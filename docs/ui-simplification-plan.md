@@ -1,9 +1,11 @@
 # UI simplification plan — making the departure suite beginner-friendly
 
-**Status:** Phase 0 done · **Date:** 2026-12-01 · **Baseline:** v7 complete, 311 unit/e2e tests green, 22 browser checks.
+**Status:** Phases 0–1 done · **Date:** 2026-12-01 · **Baseline:** v7 complete, 311 unit/e2e tests green, 22 browser checks.
 
-> **Phase 0 landed.** See [§10 Phase 0 — what shipped](#10-phase-0--what-shipped) for the record,
-> including two defects found after this plan was written and one correction to §2.8.
+> **Phases 0 and 1 landed.** See [§10](#10-phase-0--what-shipped) and [§11](#11-phase-1--what-shipped).
+> Between them they correct three premises in this plan: §2.8's "blank vs zero", §6's assumption that
+> the CSS could simply be reconciled, and §6's assumption that the nine `app.js` shells are copies of
+> one thing. **Two Phase 1 items are deliberately incomplete** — §11.3 and §11.4 say why.
 
 This plan covers the **presentation layer only**. `shared/services/*`, `shared/rbac.js`, `shared/store.js` and the
 13-status bag chain are **not changed**. Every phase must leave `npm run check` green.
@@ -251,7 +253,7 @@ Delivered as described, with three deviations recorded in §10: one §2.8 defect
 further missing icons were found by auditing all 134 icon names, and vendoring Lucide alone turned out not
 to achieve "runs offline" — four more libraries were on CDNs.
 
-### Phase 1 — One shell · ~2 days
+### Phase 1 — One shell · ~2 days — **PARTLY DONE** (see §11)
 
 Extract, don't rewrite. The target is subtraction, not new features.
 
@@ -482,3 +484,158 @@ edit   transport/js/app.js · checkin-staff/js/{app,api}.js · checkin-staff/js/
 
 Phase 1 (one shell) is the prerequisite for everything after it, and §10.2 is the argument for doing it:
 the numeric-alignment bug existed in triplicate because the stylesheet was copied rather than shared.
+
+
+---
+
+## 11. Phase 1 — what shipped
+
+Landed 2026-12-01. `npm run check` green — **328 unit/e2e tests + 11 todo**; `npm run test:browser`
+green — **22/22**. Verified visually: all 10 role homes re-captured in both themes and pixel-diffed
+against the Phase 0 baseline. No service, RBAC rule or bag status touched.
+
+**Net −4,835 lines**: −5,752 from the app copies, +917 in the new shared modules.
+(The plan estimated ~4,000.)
+
+### 11.1 One router — done, all 13 apps
+
+`shared/ui/router.js` is now the only hash router. All 13 copies were byte-identical, so the move
+was content-preserving.
+
+**Each app keeps a 6-line `js/router.js` that re-exports it**, rather than deleting the file as the
+plan said. 99 files import `./router.js`; rewriting those paths would churn 99 files for exactly the
+same result. A re-export shim cannot drift — there is nothing in it to drift.
+
+Moving the file into `shared/` put it under eslint and tsc for the first time, which immediately
+surfaced **two latent bugs no one could have seen**:
+
+- an unused `catch (e)` binding, and
+- a `@type` annotation that had **never matched the code** — it declared `render`, every call site
+  has always used `handler`. App folders are not in `tsconfig.json`'s `include`, so the router had
+  never been typechecked in its life.
+
+### 11.2 One set of UI helpers — done, all 9 departure apps
+
+`shared/ui/format.js`, 28 exports. Same shim approach (251 files import `../ui.js`).
+**3,349 lines of duplicated helpers removed.**
+
+The drift was *not* all accidental, which the plan did not anticipate. Classifying all 24 exports
+across 9 apps:
+
+| | Count | Treatment |
+| --- | ---: | --- |
+| Identical in all 9 apps | 15 | moved verbatim |
+| Identical wherever present | 7 | moved verbatim |
+| **Divergent — strict superset** | 3 | reconciled to the fuller version |
+| **Divergent — real per-app policy** | 2 | became a parameter, not a fork |
+
+The three supersets: `fmtWeight` now guards null everywhere, `openDrawer` honours `opts.large`
+everywhere, `playBeep(low)` takes its tone argument everywhere. Callers that passed nothing are
+unaffected.
+
+The two real differences are now explicit, and each app states its own policy in its shim:
+
+- **Countdown wording.** Seven apps say `"1 h 20 min"`; the Warehouse says `"04:31"` / `"Passed"`,
+  commented in the original as "per this app's countdown micro-copy". Shared exports `fmtDuration`
+  and `fmtClock`; each shim aliases the one it wants to `fmtCountdown`.
+- **Countdown urgency.** The Warehouse calls a countdown critical at 30 min, the Airport Coordinator
+  at 45. Shared exports `makeCountdownClass({criticalMin})`; each shim states its threshold.
+
+Being typechecked for the first time also surfaced **10 latent DOM-typing gaps** here
+(`EventTarget` never narrowed to `Element`, `querySelector` results never narrowed to
+`HTMLElement`, a thenable union never discriminated, Safari's `webkitAudioContext`). All fixed with
+annotations; no runtime behaviour changed.
+
+### 11.3 CSS — done for 4 apps of 9, and **deliberately stopped there**
+
+> **This is a correction to §6.** The plan said "reconcile the 9 + 10 drifted variants into one
+> each". That cannot be done safely as a mechanical transform.
+
+Parsing every rule across the 9 departure apps:
+
+| | `base.css` | `components.css` |
+| --- | ---: | ---: |
+| Distinct selectors | 76 | 233 |
+| Identical in all 9 apps | 41 | 56 |
+| Used by exactly one app | 11 | 60 |
+| **Genuinely divergent** | **10** | **29** |
+
+Merging means **reordering rules**, and CSS resolves equal-specificity conflicts by source order.
+A check for "a local rule that used to come *before* a shared rule, where both set the same
+property at the same specificity" found **142 such pairs in `base.css` and 934 in
+`components.css`**. Most are certainly harmless (`.btn` and `.card` never match the same element),
+but the check cannot tell which are real without knowing the live DOM — and the home-screen
+screenshots do not exercise drawers, modals, steppers, tabs or toasts.
+
+**What shipped** is the part that is provably safe: `backend-team`, `checkin-staff`, `transport` and
+`window-monitor` had **byte-identical** `base.css` and `components.css`, so those now live in
+`shared/ui/` — same rules, same order, no cascade change. Confirmed: all four render
+**pixel-identical** to the Phase 0 baseline.
+
+**What did not** — `warehouse-staff`, `airport-coordinator`, `operations-manager`, `system-admin`
+and `pilgrim` keep their own copies. `pilgrim` in particular is a mobile shell with a tab bar
+instead of a sidebar, so its `#app-shell`, `body`, `main#app` and `.topbar` differ for good reason.
+
+**Recommendation:** finish this as its own piece of work with component-level visual coverage
+(a page that renders every component in every app, screenshotted and diffed), not as part of a
+phase budgeted in hours.
+
+### 11.4 `shared/ui/shell.js` — **not done; the premise was wrong**
+
+> **This is a correction to §6.** The plan assumed "the sidebar + topbar + nav + guard wiring
+> repeated in all nine `app.js` files". It is not repeated.
+
+Hashing every function across the nine shells:
+
+```
+mountShell             9 apps → 9 different versions
+navHtml                7 apps → 6 different versions
+wireShellInteractions  3 apps → 3 different versions
+registerRoutes         3 apps → 3 different versions
+openProfileDropdown    3 apps → 3 different versions
+```
+
+**Every single `mountShell` is different**, and the shells range from 76 lines (`backend-team`) to
+423 (`airport-coordinator`). They are not nine copies of one shell — they are nine different shells
+sharing a vocabulary. The genuinely identical functions (`currentPath`, `renderIcons`,
+`scheduleIconRender`, `closeAllDropdowns`, `isUserBusy`, `refreshBell`, `toggleBell`) are one- to
+three-line helpers shared by 2–3 apps each; lifting them would add more import noise than it removes.
+
+Building one shell that serves all nine is **a design job, not an extraction** — and doing it now
+would mean doing it twice, because:
+
+- **Phase 3 replaces every home screen** with the "Do this next" dashboard, and
+- **Phase 5 turns the field apps' sidebar into a bottom tab bar below 768px** — which is what
+  `pilgrim` already does, and the main reason its shell differs today.
+
+**Recommendation: resequence `shell.js` to after Phase 3**, when the shape the shared shell has to
+serve is actually known.
+
+### 11.5 Legacy screens moved out of the live folders — done
+
+35 unimported `legacy-*.js` files moved from `js/views/` to `js/_legacy/`, each folder carrying a
+README explaining the standing "hidden, not deleted" rule. `js/views/` now lists only live screens:
+
+| App | Live | Legacy |
+| --- | ---: | ---: |
+| `operations-manager` | 8 | 11 |
+| `system-admin` | 6 | 14 |
+| `warehouse-staff` | 15 | 4 |
+| `checkin-staff` | 9 | 2 |
+| `airport-coordinator` | 8 | 4 |
+
+(`js/views/` → `js/_legacy/` is the same depth, so their relative imports still resolve;
+`build-check` confirms it.)
+
+### 11.6 Where Phase 1 stands
+
+| Item | Status |
+| --- | --- |
+| `shared/ui/router.js` | done — 13 apps |
+| `shared/ui/format.js` | done — 9 departure apps |
+| `shared/ui/base.css` + `components.css` | **4 of 9 apps**; 5 deferred (§11.3) |
+| `shared/ui/shell.js` | **not done** — resequence after Phase 3 (§11.4) |
+| `js/_legacy/` | done — 35 files |
+
+Phase 2 (one status language) is unblocked and can start now: it depends on `format.js`, which
+is done.

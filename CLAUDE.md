@@ -140,7 +140,26 @@ A 7-phase plan to make the suite beginner-friendly: **13 bag statuses → 6 plac
 tones**, and every role's home becomes one "Do this next" card instead of a row of KPI tiles. **Presentation layer
 only** — no service, RBAC rule or bag status changes, and `npm run check` must stay green at every phase.
 
-**Phase 0 is done** (plan §10); Phase 1 (one shared shell) is next and gates Phases 2–5.
+**Phases 0–1 are done** (plan §10, §11); **Phase 2 (one status language) is next and is unblocked.**
+
+* **`shared/ui/router.js`** — THE hash router for all 13 apps. **`shared/ui/format.js`** — THE 28 UI
+  helpers for all 9 departure apps. Each app keeps a one-line `js/router.js` / `js/ui.js` that
+  re-exports them, so the ~350 view files importing `./router.js` and `../ui.js` are unchanged.
+  **Never add behaviour to a shim** — change the shared module, or the apps diverge again.
+  Where apps genuinely disagreed the difference is a parameter, not a fork: countdown wording is
+  `fmtDuration` ("1 h 20 min") vs `fmtClock` ("04:31" / "Passed"), each shim aliasing one to
+  `fmtCountdown`; countdown urgency is `makeCountdownClass({criticalMin})` — Warehouse 30 min,
+  Airport Coordinator 45.
+* **`shared/ui/base.css` + `components.css`** — shared by `backend-team`, `checkin-staff`,
+  `transport` and `window-monitor` only, whose copies were byte-identical. The other five apps keep
+  their own: 39 selectors genuinely differ and merging means reordering rules, which CSS resolves by
+  source order (142 + 934 equal-specificity collisions found). **Do not merge them without
+  component-level visual coverage** — plan §11.3.
+* **There is no `shared/ui/shell.js`, deliberately.** All nine `mountShell` functions differ (9 apps,
+  9 versions; `navHtml` 7 apps, 6 versions). The shells are not copies of one thing. Building a
+  shared one is a design job and is resequenced to after Phase 3 — plan §11.4.
+* **`<app>/js/_legacy/`** — the 35 unimported pre-v7 views live here, out of `js/views/` so that
+  folder lists only live screens. Still hidden-not-deleted; each folder has a README.
 
 * **`shared/vendor/`** — third-party bundles vendored verbatim so the static demo runs with no network:
   `lucide.min.js` 0.344.0 · `html5-qrcode.min.js` 2.3.8 · `qrcode.min.js` 1.0.0 · `JsBarcode.all.min.js` 3.11.6 ·
