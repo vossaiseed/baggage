@@ -1,0 +1,484 @@
+# UI simplification plan — making the departure suite beginner-friendly
+
+**Status:** Phase 0 done · **Date:** 2026-12-01 · **Baseline:** v7 complete, 311 unit/e2e tests green, 22 browser checks.
+
+> **Phase 0 landed.** See [§10 Phase 0 — what shipped](#10-phase-0--what-shipped) for the record,
+> including two defects found after this plan was written and one correction to §2.8.
+
+This plan covers the **presentation layer only**. `shared/services/*`, `shared/rbac.js`, `shared/store.js` and the
+13-status bag chain are **not changed**. Every phase must leave `npm run check` green.
+
+---
+
+## 1. The finding in one sentence
+
+The domain is genuinely complex — a 13-step chain of custody across 10 roles — and the UI passes that complexity
+straight through to the screen instead of absorbing it.
+
+Nothing is broken. The apps are consistent, the copy is careful, the services are well-factored. The problem is
+that **a new user is shown the system's internal model rather than their own next action.**
+
+---
+
+## 2. Evidence
+
+### 2.1 The user meets ~68 distinct status words
+
+| Vocabulary | Count | Example |
+| --- | ---: | --- |
+| `BAG_STATUSES` | 13 | Loaded to Collection Truck |
+| `SIDE_STATUS_LIST` | 3 | Held – Cancelled Flight |
+| `ASSIGNMENT_STATUSES` | 8 | Handed to Transport |
+| `BAG_TAG_STATUSES` | 6 | Released |
+| `TRIP_STATUSES` | 5 | Dispatched |
+| `FLIGHT_STATUSES` | 5 | Rebooked |
+| `EXCEPTION_STATUSES` | 5 | Escalated |
+| `EXCEPTION_TYPES_V7` | 12 | Wrong Flight Tag |
+| `EXCEPTION_SEVERITIES` | 4 | Critical |
+| `DRIVER_STATUSES` / `TRUCK_STATUSES` | 7 | Rerouting |
+| **Total** | **~68** | |
+
+All of them render as the same five chip colours (`chip-blue/green/amber/red/grey`), chosen ad hoc at each call
+site. Nothing tells the reader which words belong to the same ladder, which mean "fine", or which mean "stop".
+
+Observed on Backend → Data collection: three adjacent columns — **Source** `Nusuk + flight data`, **Data**
+`matched`, **State** `To verify` — are three chips carrying one fact.
+
+### 2.2 Dashboards are counters, not instructions
+
+Every role's home screen is the same shape: a row of KPI tiles, then a list. But the shape is implemented
+differently each time and the tiles say nothing about what to do.
+
+| App | Tiles on home | Tiles on its busiest screen | Markup |
+| --- | ---: | ---: | --- |
+| Backend | 5 | 6 (Data collection) | `.tile > .n/.l` + `.kpi-grid` |
+| Warehouse | 4 | — | `.kpi-tile` + `.grid-cols-4` |
+| Transport | 4 | — | `.kpi-tile` |
+| Ops | 0 (home is a flight list) | 4 (Exceptions) | mixed |
+
+Concrete problems seen on screen:
+
+- **Backend dashboard**: five tiles, three of them `0`. The three zeroes occupy the same space and weight as the
+  two real numbers. Nothing says which to open first; nothing names an action. 60% of the viewport is empty
+  while the actual work sits behind a nav click.
+- **Ops → Exceptions**: four tiles all reading `0`, a search box and two filters — a full screen of chrome in
+  front of "Nothing open".
+- **Transport → Dispatch**: three area rows all reading `0 bag(s) waiting`, no action, no explanation of what
+  would make a number appear. A dead screen with no way forward.
+- **Ops → Flights**: no overview at all. The Operations Manager's home is a raw list of five flight cards.
+
+### 2.3 Dense prose where a beginner needs structure
+
+Ops → Flights, one line per card:
+
+> `6 bag(s) · 6 with travelers · 0 in the line · 0 at the airport · 0 on the aircraft · stage: Residence collection`
+
+Ops → Areas & slots, one card:
+
+> `1 check-in · 1 transport · 5 residence(s) · 1 collection(s) to do · 0 bag(s) waiting for pickup · 0 active trip(s)`
+> `Slots: 1/90 booked across 15 slot(s)`
+> `SV 1821 0/1 · SV 1944 1/1 · GA 981 0/1 · PK 760 0/1 · GA 7005 0/1`
+
+Six to eleven numbers in a run-on sentence, middle-dot separated, no hierarchy. The last line is raw flight
+codes with bare fractions — unreadable without knowing the schema.
+
+### 2.4 Action weight is flat
+
+On Ops → Flights, each card carries `Bags & details` · `Edit cut-off` · `Cancel flight` at near-equal weight.
+Five cards on screen means **five Cancel-flight buttons visible at once**, each one step from a fan-out that
+notifies eight roles and every affected traveller.
+
+On Backend → Data collection, `Verify all matched` (a bulk state change on 7 travellers) sits in the same
+undifferentiated toolbar row as the `All flights` filter dropdown.
+
+### 2.5 The primary button is often not the next step
+
+Check-in Staff → Assignments. Each assignment card's only button is **`Open in Maps`**, full width. The actual
+next step — *Start route* — is not on the card; you have to discover that the card itself is tappable. The most
+prominent control on the field app's home screen is a side errand.
+
+### 2.6 The shell is copied, not shared
+
+| Artefact | Copies | Distinct versions |
+| --- | ---: | ---: |
+| `js/router.js` | 13 | **1** (byte-identical — pure duplication) |
+| `js/ui.js` | 13 | 13 (~4,840 lines; drifted: 337–396 lines each) |
+| `css/base.css` | 13 | **9** (drifted) |
+| `css/components.css` | 13 | **10** (drifted) |
+| `css/tokens.css` | 13 | 13 (correct — only the accent differs) |
+
+`shared/ui/` already proves the pattern works (`appbar.js`, `theme.js`, `scanner.js` are properly shared). The
+rest never followed. A chip fix today must be made in up to ten places, and the ten will drift again.
+
+### 2.7 Surface area
+
+**84 routes and 51 nav destinations across 9 departure apps.** Plus ~20 unimported `legacy-*.js` files still
+sitting in the live `js/views/` folders, so `ls` does not tell you what is real.
+
+### 2.8 Small confirmed defects found while looking
+
+1. **Missing icon.** `transport/js/app.js:22` uses `iconName: 'id-card'`. The apps pin Lucide **0.344.0**, which
+   does not contain `id-card` (added ~0.447). Transport → **Drivers** renders with no icon and reads as an
+   indented child of *Staff*. Verified against the pinned bundle; it is the only missing name of the 47 in use.
+2. **Shift timer never resets.** `checkin-staff/js/app.js:122` and `warehouse-staff/js/app.js:80` render
+   `fmtElapsed(session.startedAt)` from a localStorage session that survives across days — observed showing
+   `336h 4m` and `70h 25m`.
+3. **Blank vs zero.** Warehouse → Monitor renders an empty cell under *Received* and `0` under *On truck* in the
+   same row. Two notations for the same fact.
+4. **CDN dependency.** All 13 `index.html` files load Lucide from `unpkg.com`. A "static, zero-build" demo that
+   loses every icon offline.
+5. **Warehouse default view.** Monitor's only row is a **cancelled** flight's 8 bags, shown green with
+   `1m in warehouse`. The default screen leads with the exception case.
+
+---
+
+## 3. The principle this plan follows
+
+> **Absorb the complexity; don't delete it.**
+
+The 13 statuses are correct — they are the chain of custody, and each one is a legal hand-off. Collapsing the
+*domain* would break the audit trail, the RBAC derivation and 311 tests.
+
+So every simplification below happens in the **presentation layer**: the same state, told in fewer words, in the
+reader's vocabulary, with the next action attached.
+
+Three rules drive every change:
+
+1. **A screen answers "what do I do next", before it answers "what is the state".**
+2. **Zero is not news.** A count of zero is hidden, not displayed in a tile.
+3. **One primary action per screen.** Everything else is secondary, tertiary, or in an overflow menu.
+
+---
+
+## 4. The two reframings that do most of the work
+
+### 4.1 Thirteen statuses → six places
+
+A beginner cannot hold 13 ordered strings. They can hold **six physical places**, because that is how the real
+world works. New module `shared/ui/stages.js`, pure presentation, no service change:
+
+| Stage shown | Statuses it covers |
+| --- | --- |
+| 1 · **With the traveller** | Declared · Data Verified · Tag Assigned · Checked-in |
+| 2 · **Heading to the warehouse** | Loaded to Collection Truck |
+| 3 · **At the warehouse** | Received at Warehouse · Screened · Loaded to Airport Truck |
+| 4 · **Heading to the airport** | In Transit to Airport |
+| 5 · **At the airport** | Received at Airport · Handed to Airport Authority · SGS Voucher Accepted |
+| 6 · **On the aircraft** | Loaded on Aircraft |
+
+The three side statuses become a **badge**, not a stage: `On hold` · `Rebooked` · `Returned`.
+
+Lists, tiles and progress bars show the stage. The exact status stays visible on the bag's own timeline, where
+someone looking at one bag wants precision. Nobody loses information; most people stop having to parse it.
+
+### 4.2 Five chip colours chosen ad hoc → five named tones
+
+New module `shared/ui/status.js` — one function, one table, one meaning per tone:
+
+| Tone | Means | Used for |
+| --- | --- | --- |
+| `neutral` | nothing to do | Scheduled, Available, Imported |
+| `working` | in progress, on time | En Route, Dispatched, Screened |
+| `done` | finished, good | Verified, Collected, Loaded on Aircraft |
+| `warn` | needs you soon | amber timer, Mismatch, To verify |
+| `stop` | blocked now | Seal Broken, Count Mismatch, Cancelled |
+
+```js
+statusChip('bag', bag.status)        // → tone + plain label
+statusChip('exception', ex.severity) // → tone + plain label
+```
+
+Every call site stops choosing a colour. Colour becomes information.
+
+---
+
+## 5. The dashboard design
+
+One skeleton, used by all ten roles. Same structure, different content.
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  Good morning, Khalid                        ● All on time   │
+│                                                              │
+│  ┌────────────────────────────────────────────────────────┐  │
+│  │  DO THIS NEXT                                          │  │
+│  │                                                        │  │
+│  │  Verify 7 travellers for SV 1821                       │  │
+│  │  Cut-off in 5h 59m · they can't be collected until     │  │
+│  │  you do                                                │  │
+│  │                                           [  Open  ]   │  │
+│  └────────────────────────────────────────────────────────┘  │
+│                                                              │
+│  Also waiting on you                                         │
+│                                                              │
+│    1 traveller has no collection area                    →   │
+│    2 boarding passes to check                            →   │
+│                                                              │
+│  ────────────────────────────────────────────────────────    │
+│  Everything else is fine. ✓                                  │
+└──────────────────────────────────────────────────────────────┘
+```
+
+**Rules that make it beginner-friendly:**
+
+| Rule | Why |
+| --- | --- |
+| Exactly **one** "Do this next" card | Removes the "which tile first?" decision entirely |
+| Every item is a **sentence with a verb and a number** | "Verify 7 travellers", not "Data rows pending: 7" |
+| Every item says **why it matters** in one clause | "they can't be collected until you do" |
+| **Zero-count items are omitted** | The Backend dashboard goes from 5 tiles (3 of them `0`) to 1 card + 2 lines |
+| **Max 3 items** above the fold; the rest behind "Show all" | Caps the cognitive load regardless of load |
+| An explicit **"Everything else is fine"** | An empty dashboard is a *result*, not a blank page |
+| The "Do this next" item is chosen by **deadline, then blocking-ness** | The system does the triage, not the user |
+
+The ranking rule is already computable from existing services — `forecast()`, `computeAlerts()`,
+`exceptionSummary()` and each role's queue function already return everything needed. The dashboard becomes a
+thin renderer over a new `shared/ui/nextAction.js` that asks each role's existing service for its queue and
+sorts it.
+
+**Where the numbers go.** They are not deleted — they move one level down, onto the screen that owns them, where
+they have context. A manager who wants the full picture gets a "Full numbers" link.
+
+---
+
+## 6. Phases
+
+Each phase is independently shippable, keeps `npm run check` green, and touches no service.
+
+### Phase 0 — Baseline and guard rails · ~0.5 day — **DONE**
+
+Delivered as described, with three deviations recorded in §10: one §2.8 defect was mis-diagnosed, two
+further missing icons were found by auditing all 134 icon names, and vendoring Lucide alone turned out not
+to achieve "runs offline" — four more libraries were on CDNs.
+
+### Phase 1 — One shell · ~2 days
+
+Extract, don't rewrite. The target is subtraction, not new features.
+
+- `shared/ui/router.js` ← the 13 byte-identical copies. Delete the copies.
+- `shared/ui/base.css` + `shared/ui/components.css` ← reconcile the 9 + 10 drifted variants into one each. Keep
+  `tokens.css` per app (it is correctly per-role).
+- `shared/ui/format.js` ← the common half of the 13 `ui.js` files (`esc`, `fmtTime`, `fmtDate`, `fmtRelative`,
+  `fmtCountdown`, `icon`, `toast`, `confirmDialog`, `openModal`). App-specific helpers stay local.
+- `shared/ui/shell.js` ← the sidebar + topbar + nav + guard wiring repeated in all nine `app.js` files. Each app
+  keeps only its `NAV` array and its route table.
+- Move every unimported `legacy-*.js` into `js/_legacy/` per app. **Kept, not deleted** — per the standing rule —
+  but out of the live folder so the live screens are visible at a glance.
+
+**Expected:** ~4,000 lines removed, ~12 files of divergence collapsed to 4 shared ones, and the Phase 2–4 changes
+become one-place edits instead of ten.
+
+### Phase 2 — One status language · ~1.5 days
+
+- Build `shared/ui/stages.js` and `shared/ui/status.js` per §4, with the mapping tables as the single source.
+  Unit-test that **every** member of all 11 vocabularies maps to exactly one tone and one plain label — so a new
+  status can never be added without a label.
+- Replace ad-hoc `chip('…','blue')` calls across all live views with `statusChip(kind, value)`.
+- Replace bag-status lists and progress bars with the six-stage renderer; keep the exact status on bag detail.
+- Collapse Backend → Data collection's three chip columns (**Source / Data / State**) into one **Status** column
+  plus a "why" tooltip.
+
+### Phase 3 — The beginner dashboard · ~3 days
+
+- `shared/ui/nextAction.js` — ranks each role's existing queues by deadline, then blocking-ness.
+- `shared/ui/dashboard.js` — the §5 skeleton: greeting, one "Do this next" card, up to 3 "Also waiting" lines,
+  an explicit all-clear.
+- Roll it out role by role, in this order (simplest domain first, so the pattern is proven before the hard ones):
+  **Backend → Transport → Warehouse → Check-in → Airport → Ops → Admin → Window Monitor → Traveller.**
+- Give **Ops a real home**. Today its home is a flight list; it becomes the dashboard, with Flights as the second
+  nav item.
+- Keep every current screen reachable. Nothing is removed — the dashboard is a new front door.
+
+### Phase 4 — Calm the dense screens · ~2.5 days
+
+- **Run-on metric lines → a labelled micro-table.** The six numbers on an Ops flight card become a 3×2 grid with
+  labels above values; the stage becomes the six-stage bar.
+- **Areas & slots**: drop the raw `SV 1821 0/1 · …` line to a collapsible "Per flight" detail; surface only the
+  one number that asks for action.
+- **Action weight ladder**, applied everywhere:
+  - one `btn-primary` per screen;
+  - `Cancel flight`, `Reject`, `Void` and friends move into a `⋯` overflow on the card;
+  - bulk actions (`Verify all matched`) get their own row above the filters, with a count in the label
+    (`Verify all 7 matched`) and a confirm step.
+- **Empty screens get a next step.** Transport → Dispatch's three `0 bag(s) waiting` rows gain one line:
+  *"Bags appear here once Check-in Staff hand them over at the pickup point."*
+- Filters and search collapse behind a **Filter** button until used.
+
+### Phase 5 — Guided task flows · ~2 days
+
+The long single-page flows (check-in assignment, warehouse receiving, airport offload) are well-built but show
+every step at once.
+
+- Add a **"Step 3 of 7"** header with named steps to each flow, driven by the state the service already returns.
+- Show the current step expanded, completed steps collapsed to a one-line summary with a ✓, future steps as
+  dimmed titles. No logic change — the sections already render conditionally.
+- **Check-in Assignments card**: promote `Start route` to the card's primary button; `Open in Maps` becomes a
+  secondary icon button. (§2.5)
+- Give the field apps (`checkin-staff`, `transport/trips`) a real mobile layout: the sidebar becomes a bottom tab
+  bar below 768px, matching `pilgrim`'s existing `tabbar`.
+
+### Phase 6 — Prove it · ~1 day
+
+- Extend `tests/e2e/apps.spec.js`: every departure home renders a "Do this next" card or an explicit all-clear;
+  no screen shows more than one `btn-primary`; no zero-valued tile is rendered.
+- Add `tests/unit/stages.test.js` exhaustiveness: every status in every vocabulary has a stage and a tone.
+- A short **"first ten minutes"** walkthrough per role in `docs/`, replacing the current
+  `docs/manual-test-walkthrough.md` as the onboarding path.
+- Update `CLAUDE.md` with the new `shared/ui/` contract and the two mapping tables.
+
+---
+
+## 7. Effort and sequencing
+
+| Phase | Work | Days | Independently shippable |
+| --- | --- | ---: | --- |
+| 0 | Baseline + 5 small fixes | 0.5 | ✓ |
+| 1 | One shell (extract + dedupe) | 2 | ✓ |
+| 2 | One status language | 1.5 | ✓ |
+| 3 | The beginner dashboard | 3 | ✓ (role by role) |
+| 4 | Calm the dense screens | 2.5 | ✓ (screen by screen) |
+| 5 | Guided task flows | 2 | ✓ (flow by flow) |
+| 6 | Tests + docs | 1 | ✓ |
+| | **Total** | **12.5** | |
+
+Phases 1 and 2 are prerequisites for 3–5 — doing the dashboard before the shell means building it ten times.
+Phase 0 can run in parallel with anything.
+
+**If only three days are available:** Phase 0, then Phase 2 (status language), then Phase 3 for Backend and
+Warehouse only. That delivers the single biggest readability win — 13 statuses becoming 6 places, and tiles
+becoming instructions — on the two roles a new user meets first.
+
+---
+
+## 8. What this plan deliberately does not do
+
+- **Does not touch any service, RBAC rule, or the bag chain.** All 311 tests must keep passing untouched. If a
+  change needs a service edit, it is out of scope for this plan.
+- **Does not delete legacy code.** It moves it to `_legacy/` folders, per the standing "hidden, not deleted" rule.
+- **Does not touch the arrival apps** (`accommodation-receiving-staff`, `delivery-staff`, `driver`, `/arr/*`).
+  They keep their own stores and are out of the departure scope. Phase 1's shared shell is written so they *can*
+  adopt it later, but they are not migrated here.
+- **Does not reduce the number of roles or screens.** 51 nav destinations is a consequence of 10 real jobs. The
+  fix is making each role's own slice obvious, not merging jobs that are genuinely separate.
+- **Does not add a framework.** Zero-build, vanilla ES modules, hash router — unchanged.
+
+---
+
+## 9. How we will know it worked
+
+| Measure | Today | Target |
+| --- | --- | --- |
+| Distinct status words on a typical list screen | 6–8 | ≤ 3 |
+| Numbers on a role's home screen | 4–6 tiles, up to 3 reading `0` | 1 action + ≤ 3 lines, none reading `0` |
+| Visible `btn-primary` per screen | up to 5 (Ops → Flights) | 1 |
+| Duplicated shell files | 12 variants across 4 artefacts | 4 shared |
+| Lines in the presentation layer | ~24,000 | ~19,000 |
+| "What do I do next?" answered on the home screen | no role | all 10 |
+
+
+---
+
+## 10. Phase 0 — what shipped
+
+Landed 2026-12-01. `npm run check` and `npm run test:browser` both green; **328 unit/e2e tests
+(311 + 17 new) + 11 todo markers, 22 browser checks**. No service, RBAC rule or bag status was touched.
+
+### 10.1 Baseline
+
+| | Before Phase 0 | After |
+| --- | ---: | ---: |
+| Unit/e2e tests | 311 | 328 (+11 todo) |
+| Browser checks | 22 | 22 |
+| `build-check` modules / pages | 374 / 14 | 380 / 14 |
+| Screenshot baseline | none | 20 (10 roles × light + dark) |
+
+`npm run shots` captures every departure role's home in both themes to `docs/baseline/`
+(`npm run shots -- phase3` → `docs/baseline-phase3/`). It is a **before/after record, not a
+visual-regression gate** — Phases 3–5 redesign these screens on purpose, so an assertion that they
+look unchanged would only produce noise.
+
+### 10.2 Correction to §2.8
+
+**"Blank vs zero" was wrong.** Read back from the running app, Warehouse → Monitor renders a real `8`
+under *Received*; there is no blank cell. What the screenshot actually showed is a **cascade
+collision**: in `warehouse-staff.css`, `.table-wrap > table thead th` (specificity 0,1,3) sets
+`text-align:start` and wins over `th.num` (0,1,1), so numeric **headings** sat left while their
+**values** sat right. The same rule, byte-identical, is in `operations-manager.css` and
+`system-admin.css`.
+
+Fixed in all three by restating the alignment at matching specificity. This is exactly the class of bug
+Phase 1 exists to prevent — one rule, copied three times, silently cancelling another.
+
+### 10.3 Defects fixed
+
+| # | Defect | Fix |
+| --- | --- | --- |
+| 1 | `id-card` missing from the pinned Lucide 0.344 — Transport → Drivers rendered iconless | → `contact`; icon now renders and the item aligns with its siblings |
+| 2 | Shift timer counted from a localStorage session that survives days (`336h 4m`, `70h 25m`) | New `shared/ui/shift.js`; a shift older than `MAX_SHIFT_MS` (12 h) is over and restarts on boot. Now reads `0m` |
+| 3 | Numeric table headings misaligned over their values (see §10.2) | Alignment restated at matching specificity in all three stylesheets |
+| 4 | All 14 HTML pages loaded Lucide from a CDN | Vendored — **and four more libraries besides**, see §10.4 |
+| 5 | Warehouse → Monitor led with a cancelled flight's bags, shown green with a running timer | Live flights first; cancelled rows sit under a divider that says what to do, muted, with no dwell timer |
+
+### 10.4 Two findings beyond the plan
+
+**Three missing icons, not one.** §2.8 checked the 47 nav `iconName` values. Auditing *all* 134 icon
+names in the repo — `iconName:`, `icon('…')` and `data-lucide="…"` — found `clock-alert` and
+`triangle-alert` missing too. The one in a departure app (`checkin-staff/js/views/handover.js`) is
+fixed. **Ten usages remain in `driver/`**, which `CLAUDE.md` says not to touch for departure work — left
+alone deliberately, listed here for a decision:
+
+```
+driver/js/components/delay-sheet.js · driver/js/components/bag-timeline.js
+driver/js/views/{map,count,profile,offload,complete,pretrip,trip-overview}.js · driver/js/app.js
+```
+
+**Vendoring Lucide did not achieve "runs offline".** Four more libraries were on CDNs. All are now in
+`shared/vendor/` and verified loading from the local origin:
+
+| Library | Pinned | Used by |
+| --- | --- | --- |
+| `lucide.min.js` | 0.344.0 | all 14 pages |
+| `html5-qrcode.min.js` | 2.3.8 | the camera scanner — 7 apps |
+| `qrcode.min.js` | 1.0.0 | QR previews — 9 apps |
+| `JsBarcode.all.min.js` | 3.11.6 | tag/label previews — 2 apps |
+| `leaflet.min.js` + `.css` | 1.9.4 | maps — 3 apps |
+
+`shared/vendor/**` is excluded from `eslint.config.js` and `tsconfig.json` (third-party, minified).
+
+**Still external, by choice:** the Inter webfont from `fonts.googleapis.com` / `fonts.gstatic.com`
+(2 requests). It degrades gracefully — `--font` already falls back to
+`system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif` — whereas a missing scanner or
+barcode library breaks a feature outright. Vendoring the woff2 files is a visual-risk change; **your
+call whether Phase 1 should take it on.**
+
+Verified in-browser: `{lucide: object, Html5Qrcode: function, JsBarcode: function, QRCode: function}`,
+with the only non-local requests being the two font hosts.
+
+### 10.5 Test scaffolding for Phase 2
+
+- `tests/unit/shift.test.js` — **9 real tests** for the new module, including a guard that
+  `fmtShift` can never again render the multi-day count the bug produced.
+- `tests/unit/stages.test.js` — the six-stage mapping table as the spec Phase 2 implements against,
+  with 5 live guards (every forward status mapped exactly once, all six stages used, stage order
+  monotonic with status order, side statuses badged not staged) + 5 `it.todo` contract markers.
+- `tests/unit/status.test.js` — the eleven vocabularies and the anchor tones, with 3 live guards +
+  6 `it.todo` markers. One of them pins the plan's own arithmetic: the vocabularies really do total
+  **68** words.
+
+### 10.6 Files touched
+
+```
+new    shared/ui/shift.js · shared/vendor/{lucide,html5-qrcode,qrcode,JsBarcode.all,leaflet}.min.js
+       shared/vendor/leaflet.min.css · scripts/capture-homes.mjs
+       tests/unit/{shift,stages,status}.test.js · docs/baseline/*.png (20)
+edit   transport/js/app.js · checkin-staff/js/{app,api}.js · checkin-staff/js/views/handover.js
+       warehouse-staff/js/app.js · warehouse-staff/js/views/monitor.js
+       {warehouse-staff,operations-manager,system-admin}/css/*.css
+       all 14 index.html (vendored script/link paths)
+       eslint.config.js · tsconfig.json · package.json
+```
+
+### 10.7 Next
+
+Phase 1 (one shell) is the prerequisite for everything after it, and §10.2 is the argument for doing it:
+the numeric-alignment bug existed in triplicate because the stylesheet was copied rather than shared.

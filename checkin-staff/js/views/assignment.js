@@ -17,7 +17,7 @@ let weightDraft = {};
 let absent = null; // result of markAbsent, shown until the staff leaves
 
 export function render(params, app) {
-  el = app; id = params.id; weightDraft = {}; absent = null;
+  el = app; id = params.id; weightDraft = {}; absent = null; peeked.clear();
   draw();
   return { destroy, refresh: draw };
 }
@@ -174,6 +174,7 @@ function nextTarget() {
   return null;
 }
 let forced = null; // bag the staff tapped to re-scan
+const peeked = new Set(); // demo only: bag ids whose printed codes the staff asked to see on screen
 
 function drawBags(mountScanner) {
   const host = el?.querySelector('#bag-rows');
@@ -201,15 +202,26 @@ function drawBags(mountScanner) {
     const ready = b.status === 'Tag Assigned';
     const isCur = target?.bag?.id === b.id;
     const airline = ck.needsAirlineScan(b);
+    // Demo only: on a real round the codes are printed on the tag in the staff member's hand,
+    // so a pending scan shows "to scan". "Show codes" reveals them for a demo with no paper.
+    const shown = peeked.has(b.id);
+    const pending = (code) => (shown ? `<span class="mono demo-code">${esc(code)}</span>` : '<span class="muted">to scan</span>');
+    const canPeek = ready && (!b.internal_scanned || (airline && !b.airline_scanned));
     return `<div class="bag-row ${isCur ? 'current' : ''}">
       <div><strong>Bag ${i + 1}</strong>${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}<div class="fs-xs muted">${esc(b.status)}</div></div>
-      <div class="fs-sm">${airline ? `Airline tag: ${b.airline_scanned ? `<span class="crit-ok">✓ ${esc(b.airline_tag_no)}</span>` : '<span class="muted">to scan</span>'}` : '<span class="chip chip-grey">No airline tag</span>'}<br>
-        Rabel label: ${b.internal_scanned ? `<span class="crit-ok">✓ ${esc(b.tag_no)}</span>` : '<span class="muted">to scan</span>'}</div>
+      <div class="fs-sm">${airline ? `Airline tag: ${b.airline_scanned ? `<span class="crit-ok">✓ ${esc(b.airline_tag_no)}</span>` : pending(b.airline_tag_no)}` : '<span class="chip chip-grey">No airline tag</span>'}<br>
+        Rabel label: ${b.internal_scanned ? `<span class="crit-ok">✓ ${esc(b.tag_no)}</span>` : pending(b.tag_no)}</div>
       <div class="row gap-2 wrap">
         ${ready ? `${airline && b.airline_scanned ? `<button type="button" class="btn btn-ghost" data-rescan="${esc(b.id)}|AIRLINE">Re-scan tag</button>` : ''}${airline ? `<button type="button" class="btn btn-ghost" data-damaged="${esc(b.id)}">Damaged tag</button>` : ''}`
           : `<span class="chip chip-amber">Waiting for Backend tag</span><button type="button" class="btn btn-ghost" data-leave="${esc(b.id)}">Leave with traveler</button>`}
+        ${canPeek ? `<button type="button" class="btn btn-ghost demo-peek" data-peek="${esc(b.id)}" aria-pressed="${shown}">${icon('flask-conical', 14)} ${shown ? 'Hide' : 'Show'} codes <span class="chip chip-grey">demo</span></button>` : ''}
       </div></div>`;
   }).join('') || '<p class="muted">No bags.</p>';
+  host.querySelectorAll('[data-peek]').forEach((btn) => btn.addEventListener('click', () => {
+    const bagId = btn.dataset.peek;
+    if (peeked.has(bagId)) peeked.delete(bagId); else peeked.add(bagId);
+    drawBags(false);
+  }));
   host.querySelectorAll('[data-damaged]').forEach((btn) => btn.addEventListener('click', async () => {
     const ok = await confirmDialog({ title: 'Report damaged tag?', body: 'Backend will void this airline tag and release a replacement. Re-scan the new tag when it arrives.', confirmLabel: 'Request replacement' });
     if (ok) { run((s, c) => ck.requestDamagedTag(s, btn.dataset.damaged, 'Damaged at the residence', c), 'Replacement requested from Backend.'); drawBags(false); drawMatch(); }

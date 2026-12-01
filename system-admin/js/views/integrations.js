@@ -22,6 +22,7 @@ function row(r) {
       <div class="row gap-2 wrap">
         ${chip(r.mode === 'simulated' ? 'Simulated' : esc(r.mode), r.mode === 'simulated' ? 'blue' : 'green')}
         ${chip(r.adapter === 'wired' ? 'Adapter wired' : 'No adapter', r.adapter === 'wired' ? 'green' : 'red')}
+        ${r.simulatedOutage ? chip('Simulated outage', 'red') : ''}
       </div>
     </div>
     <div class="fs-sm"><b>${r.usage.n}</b> ${esc(r.usage.label)} in this demo</div>
@@ -29,7 +30,12 @@ function row(r) {
     <div class="fs-sm muted">${r.lastCheck
     ? `Last test ${esc(fmtRelative(r.lastCheck.at))} by ${esc(r.lastCheck.by || 'unknown')} — ${r.lastCheck.ok ? '✓' : '✗'} ${esc(r.lastCheck.note)}`
     : 'Never tested.'}</div>
-    <div><button type="button" class="btn btn-secondary" data-test="${esc(r.id)}">Test connection</button></div>
+    <div class="row gap-2 wrap">
+      <button type="button" class="btn btn-secondary" data-test="${esc(r.id)}">Test connection</button>
+      ${r.canSimulateOutage ? `<button type="button" class="btn btn-ghost" data-outage="${esc(r.id)}" data-on="${r.simulatedOutage ? '0' : '1'}">${r.simulatedOutage ? 'End simulated outage' : 'Simulate outage'}</button>` : ''}
+    </div>
+    ${r.id === 'nusuk' ? `<p class="fs-xs muted">With Nusuk down, Backend → Data collection switches to the airline's flight data alone:
+      a traveler Nusuk has never returned can be verified from the flight data with a reason, and stays badged “Flight data only”.</p>` : ''}
   </article>`;
 }
 
@@ -55,6 +61,9 @@ function draw() {
   el.querySelectorAll('[data-test]').forEach((b) => b.addEventListener('click', () => run(
     (s, c) => adm.testIntegration(s, b.getAttribute('data-test'), c),
     (res) => `${res.ok ? 'OK' : 'Failed'} — ${res.note}`, draw)));
+  el.querySelectorAll('[data-outage]').forEach((b) => b.addEventListener('click', () => run(
+    (s, c) => adm.setIntegrationOutage(s, b.getAttribute('data-outage'), b.getAttribute('data-on') === '1', c),
+    (res) => `${res.label} is now ${res.offline ? 'simulated as down' : 'answering again'}.`, draw)));
   el.querySelector('#reset').addEventListener('click', openReset);
 }
 

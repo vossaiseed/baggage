@@ -33,7 +33,7 @@ function renderData(data) {
   appEl.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Shift handover</h1></div></div>
 
-    ${data.blocked ? `<div class="result-card danger">${icon('triangle-alert', 20)} You have a check-in in progress. <a href="#/checkin">Complete it</a> before handing over.</div>` : ''}
+    ${data.blocked ? `<div class="result-card danger">${icon('alert-triangle', 20)} You have a check-in in progress. <a href="#/checkin">Complete it</a> before handing over.</div>` : ''}
 
     <div class="kpi-grid">
       ${kpiTile({ label: 'Pilgrims checked in', value: s.pilgrims })}

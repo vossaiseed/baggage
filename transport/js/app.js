@@ -3,6 +3,8 @@ import { isAuthed, getSession } from './session.js';
 import { logout, user, isManager } from './data.js';
 import { route, setGuard, setNotFound, startRouter, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
+import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
+import { getPreset } from '../../shared/rbac.js';
 import * as loginView from './views/login.js';
 import * as dispatchView from './views/manager/dispatch.js';
 import * as windowBoardView from './views/manager/windowBoard.js';
@@ -16,7 +18,7 @@ import * as tripView from './views/staff/trip.js';
 const MANAGER_NAV = [
   { hash: '#/', match: '/', label: 'Dispatch', iconName: 'send' },
   { hash: '#/staff', match: '/staff', label: 'Staff', iconName: 'users' },
-  { hash: '#/drivers', match: '/drivers', label: 'Drivers', iconName: 'id-card' },
+  { hash: '#/drivers', match: '/drivers', label: 'Drivers', iconName: 'contact' },
   { hash: '#/trucks', match: '/trucks', label: 'Trucks', iconName: 'truck' },
   { hash: '#/window', match: '/window', label: 'Window board', iconName: 'layout-dashboard' },
   { hash: '#/reports', match: '/reports', label: 'Reports', iconName: 'bar-chart-3' },
@@ -43,16 +45,25 @@ function mountShell() {
     <a href="#main" class="skip-link">Skip to main content</a>
     <div id="app-shell">
       <nav class="sidebar" aria-label="Primary"><div class="brand"><span class="brand-name">Rabel</span><span class="brand-ar">Transport</span></div><div class="stack gap-1" id="nav-list">${navHtml()}</div></nav>
-      <header class="topbar"><div class="row gap-3"><span class="badge-env">DEMO</span><span class="fs-sm fw-semibold">${esc(s?.name || '')}</span><span class="fs-sm muted">${esc(user()?.id || '')}</span></div>
-        <button type="button" class="btn btn-secondary" id="logout">${icon('log-out', 16)} Sign out</button></header>
+      <header class="topbar">
+        <div class="topbar-identity"><span class="badge-env">DEMO</span></div>
+        <div class="topbar-actions">${themeToggleHtml()}${userChipHtml({ name: s?.name, roleLabel: getPreset(user()?.role)?.label })}</div>
+      </header>
       <main id="app" tabindex="-1"></main>
     </div><div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
-  document.getElementById('logout').addEventListener('click', () => { logout(); location.hash = '#/login'; });
+  mountAppbar({
+    name: s?.name,
+    roleLabel: getPreset(user()?.role)?.label,
+    employeeId: user()?.id,
+    onLogout: () => { logout(); location.hash = '#/login'; },
+  });
   renderIcons();
 }
 function mountBare() {
   shell = false;
-  document.body.innerHTML = '<div id="bare-root"><main id="app" tabindex="-1"></main></div><div id="toast-root" aria-live="polite" aria-atomic="true"></div>';
+  document.body.innerHTML = `<div id="bare-root"><main id="app" tabindex="-1"></main></div>${bareThemeToggleHtml()}<div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
+  mountThemeToggle();
+  renderIcons();
 }
 const wrap = (view) => (params) => { mountShell(); const r = view.render(params, document.getElementById('app')); renderIcons(); return r || { destroy: view.destroy }; };
 

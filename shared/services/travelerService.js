@@ -122,7 +122,7 @@ export function syncFromNusuk(state, travelerId, ctx = {}) {
   if (!t) throw new ServiceError('NOT_FOUND', 'Traveler not found.');
   assertCan(travelerUser(t), 'nusuk:sync');
   if (!t.nusuk_id) throw new ServiceError('NO_NUSUK', 'This booking has no Nusuk ID — it came from the airline.');
-  const rec = integrations().nusuk.fetchTraveler({ nusukId: t.nusuk_id, passport: t.passport });
+  const rec = integrations().nusuk.fetchTraveler({ nusukId: t.nusuk_id, passport: t.passport }, state);
   if (!rec) throw new ServiceError('NOT_FOUND', 'Booking not found in Nusuk');
   upsertFromNusuk(state, rec, ctx);
   audit(state, { user: travelerUser(t), now: ctx.now }, { action: 'traveler.nusuk_sync', entity: 'Traveler', entityId: t.id });
