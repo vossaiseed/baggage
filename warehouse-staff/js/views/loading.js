@@ -37,9 +37,10 @@ function truckHtml(trip) {
     </div>
     ${trip.status === 'Dispatched' ? '<div id="scanner-host"></div>' : `<p class="fs-sm">Closed at ${esc(fmtDateTime(trip.loaded_at))}. Transport drives it to the airport.</p>`}
     <div id="onboard-host">${onBoardHtml(onBoard)}</div>
-    ${trip.status === 'Dispatched' ? `<div class="row gap-2 wrap">
+    ${trip.status === 'Dispatched' ? `<p class="fs-xs muted">Closing tells Transport and the Airport Coordinator what is on board.</p>
+    <div class="action-bar">
       <button type="button" class="btn btn-primary btn-lg" id="close-load" ${trip.bag_ids.length ? '' : 'disabled'}>Close the load (${trip.bag_ids.length})</button>
-      <span class="fs-xs muted">Closing tells Transport and the Airport Coordinator what is on board.</span></div>` : ''}
+    </div>` : ''}
   </div>`;
 }
 

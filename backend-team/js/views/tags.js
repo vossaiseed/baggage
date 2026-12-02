@@ -3,6 +3,7 @@ import { S, run, chip } from '../data.js';
 import * as tags from '../../../shared/services/tagService.js';
 import { SAMPLE_TAG_FILES } from '../../../shared/seed/departure.js';
 import { esc, openDrawer, closeDrawer, toast, fmtDateTime } from '../ui.js';
+import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
 let sheet = null; // { areaId, slotId }
@@ -22,13 +23,38 @@ function flightCard(f) {
     <div class="row" style="justify-content:space-between;gap:var(--s2);flex-wrap:wrap"><h2 class="section-title" style="margin:0">${esc(f.code)} <span class="muted fs-sm">${esc(f.route || '')}</span></h2>
       ${f.no_airline_tag ? '<span class="badge-noairline">No airline tag</span>' : ''}</div>
     <div class="pill-row">${chip(`Imported ${n('Imported')}`)} ${chip(`Assigned ${n('Assigned')}`, 'blue')} ${chip(`Released ${n('Released')}`, 'green')} ${chip(`Void ${n('Void')}`, n('Void') ? 'red' : 'grey')} ${chip(`${verified} bag(s) awaiting a tag`, verified ? 'amber' : 'grey')}</div>
-    <div class="row gap-2 wrap">
-      <button type="button" class="btn btn-primary" data-import="${esc(f.id)}">Import tag list</button>
-      <button type="button" class="btn btn-secondary" data-assign="${esc(f.id)}" ${n('Imported') ? '' : 'disabled'}>Assign</button>
-      <button type="button" class="btn btn-secondary" data-release="${esc(f.id)}" ${n('Assigned') ? '' : 'disabled'}>Release to check-in</button>
-      ${ts.length === 0 ? `<button type="button" class="btn btn-ghost" data-internal="${esc(f.id)}" ${verified ? '' : 'disabled'}>Issue internal tags only</button>` : ''}
-    </div>
+${tagSteps(f, n, ts, verified)}
     ${internalOnly && ts.length === 0 ? '<p class="fs-xs muted">No airline tag list imported — you can issue Rabel internal tags only; the flight is flagged for Ops.</p>' : ''}
+  </div>`;
+}
+
+/**
+ * Import → Assign → Release is a sequence, so all three stay on the card: hiding a step would
+ * hide the order they run in. Only the one that can run next carries any weight — the others
+ * are quiet and stay disabled exactly as before. "Issue internal tags only" is the exception
+ * path and moves into the ⋯.
+ */
+function tagSteps(f, n, ts, verified) {
+  const steps = [
+    { label: 'Import tag list', data: { import: f.id }, ready: true },
+    { label: 'Assign', data: { assign: f.id }, ready: !!n('Imported') },
+    { label: 'Release to check-in', data: { release: f.id }, ready: !!n('Assigned') },
+  ];
+  // The next step is the last one already done plus one — i.e. the last ready step in the chain.
+  const nextIdx = steps.map((s) => s.ready).lastIndexOf(true);
+  const btn = (s, i) => {
+    const [[k, v]] = Object.entries(s.data);
+    return `<button type="button" class="btn ${i === nextIdx ? 'btn-secondary' : ''}" data-${esc(k)}="${esc(v)}" ${s.ready ? '' : 'disabled'}>${esc(s.label)}</button>`;
+  };
+  return `<div class="action-bar">
+    ${btn(steps[nextIdx], nextIdx)}
+    <span class="action-alt">
+      ${steps.map((s, i) => (i === nextIdx ? '' : btn(s, i))).join('')}
+      ${overflowHtml({
+    label: `More tag actions for ${f.code}`,
+    items: [ts.length === 0 && { label: 'Issue internal tags only', data: { internal: f.id }, iconName: 'tag', disabled: !verified }],
+  })}
+    </span>
   </div>`;
 }
 
@@ -58,7 +84,7 @@ function draw() {
     <h2 class="section-title mt">Damaged tag — void &amp; replace</h2>
     <div class="card stack gap-3">
       <p class="fs-sm muted">Check-in staff report a damaged tag; you void the old LPN and a spare from the same batch is assigned and released.</p>
-      ${damaged.length ? `<ul class="stack gap-2">${damaged.map((e) => `<li class="row gap-2 wrap fs-sm" style="justify-content:space-between"><span>${esc(e.notes || e.id)}</span>${e.tag_id ? `<button type="button" class="btn btn-primary" data-void-exc="${esc(e.id)}">Void &amp; replace</button>` : ''}</li>`).join('')}</ul>` : '<p class="fs-sm muted">No open requests from check-in.</p>'}
+      ${damaged.length ? `<ul class="stack gap-2">${damaged.map((e) => `<li class="row gap-2 wrap fs-sm" style="justify-content:space-between"><span>${esc(e.notes || e.id)}</span>${e.tag_id ? `<button type="button" class="btn btn-secondary" data-void-exc="${esc(e.id)}">Void &amp; replace</button>` : ''}</li>`).join('')}</ul>` : '<p class="fs-sm muted">No open requests from check-in.</p>'}
       <form class="row gap-2 wrap" id="void-form"><input id="void-lpn" class="mono" placeholder="10-digit tag number" maxlength="10" style="min-width:200px" />
         <input id="void-why" placeholder="Reason (required)" style="min-width:220px" /><button type="submit" class="btn btn-secondary">Void &amp; replace</button></form>
     </div>
@@ -68,10 +94,11 @@ function draw() {
       <div class="row gap-2 wrap">
         <select id="sh-area" aria-label="Collection area">${areas.map((a) => `<option value="${esc(a.id)}" ${a.id === sheet.areaId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
         <select id="sh-slot" aria-label="Slot"><option value="">All slots</option>${slots.map((s) => `<option value="${esc(s.id)}" ${s.id === sheet.slotId ? 'selected' : ''}>${esc(fmtDateTime(s.start))}</option>`).join('')}</select>
-        <button type="button" class="btn btn-secondary" id="sh-go">Generate sheet</button><button type="button" class="btn btn-primary" id="sh-print">Print</button></div>
+        <button type="button" class="btn btn-secondary" id="sh-go">Generate sheet</button><button type="button" class="btn" id="sh-print">Print</button></div>
       <div id="label-print"><div class="label-sheet" id="label-sheet"></div></div>
     </div>`;
 
+  mountOverflows(el);
   el.querySelectorAll('[data-import]').forEach((b) => b.addEventListener('click', () => openImport(b.dataset.import)));
   el.querySelectorAll('[data-assign]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.assignTags(s, b.dataset.assign, c), (r) => `${r.assigned} tag(s) assigned${r.shortage ? ` — ${r.shortage} bag(s) still need a tag` : ''}.`, draw)));
   el.querySelectorAll('[data-release]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.releaseTags(s, b.dataset.release, c), (r) => `${r.released} tag(s) released — bags are now "Tag Assigned".`, draw)));

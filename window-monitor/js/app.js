@@ -6,7 +6,9 @@
 import { isAuthed, getSession } from './session.js';
 import { logout, user } from './data.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
-import { icon, esc } from './ui.js';
+import { icon } from './ui.js';
+import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
+import { getPreset } from '../../shared/rbac.js';
 import * as loginView from './views/login.js';
 import * as boardView from './views/board.js';
 
@@ -20,22 +22,26 @@ function mountShell() {
     <a href="#main" class="skip-link">Skip to the board</a>
     <div id="app-shell" class="wb-shell">
       <header class="topbar wb-topbar">
-        <div class="row gap-3 wrap">
+        <div class="topbar-identity">
           <span class="brand-name">Rabel</span>
           <span class="badge-env">DEMO</span>
-          <span class="fs-sm fw-semibold">${esc(s?.name || '')}</span>
-          <span class="fs-sm muted">${esc(user()?.employee_id || '')}</span>
           <span class="fs-sm muted">Read-only board</span>
         </div>
-        <div class="row gap-2">
+        <div class="topbar-actions">
           <button type="button" class="btn btn-ghost" id="fullscreen">${icon('maximize', 16)} Full screen</button>
-          <button type="button" class="btn btn-secondary" id="logout">${icon('log-out', 16)} Sign out</button>
+          ${themeToggleHtml()}
+          ${userChipHtml({ name: s?.name, roleLabel: getPreset(user()?.role)?.label })}
         </div>
       </header>
       <main id="app" tabindex="-1"></main>
     </div>
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
-  document.getElementById('logout').addEventListener('click', () => { logout(); navigate('#/login'); });
+  mountAppbar({
+    name: s?.name,
+    roleLabel: getPreset(user()?.role)?.label,
+    employeeId: user()?.employee_id,
+    onLogout: () => { logout(); navigate('#/login'); },
+  });
   document.getElementById('fullscreen').addEventListener('click', () => {
     if (document.fullscreenElement) document.exitFullscreen?.();
     else document.documentElement.requestFullscreen?.().catch(() => { /* blocked without a gesture */ });
@@ -45,8 +51,11 @@ function mountShell() {
 
 route('/login', (params) => {
   shellMounted = false;
-  document.body.innerHTML = '<div id="bare-root"><main id="app" tabindex="-1"></main></div><div id="toast-root" aria-live="polite" aria-atomic="true"></div>';
-  return loginView.render(params, document.getElementById('app'));
+  document.body.innerHTML = `<div id="bare-root"><main id="app" tabindex="-1"></main></div>${bareThemeToggleHtml()}<div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
+  const r = loginView.render(params, document.getElementById('app'));
+  mountThemeToggle();
+  window.lucide?.createIcons?.();
+  return r;
 });
 route('/', (params) => {
   mountShell();

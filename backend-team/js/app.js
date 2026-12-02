@@ -3,6 +3,8 @@ import { isAuthed, getSession } from './session.js';
 import { logout, user } from './data.js';
 import { route, setGuard, setNotFound, startRouter, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
+import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
+import { getPreset } from '../../shared/rbac.js';
 import * as loginView from './views/login.js';
 import * as dashboardView from './views/dashboard.js';
 import * as collectionView from './views/collection.js';
@@ -35,16 +37,25 @@ function mountShell() {
     <a href="#main" class="skip-link">Skip to main content</a>
     <div id="app-shell">
       <nav class="sidebar" aria-label="Primary"><div class="brand"><span class="brand-name">Rabel</span><span class="brand-ar">Backend Team</span></div><div class="stack gap-1" id="nav-list">${navHtml()}</div></nav>
-      <header class="topbar"><div class="row gap-3"><span class="badge-env">DEMO</span><span class="fs-sm fw-semibold">${esc(s?.name || '')}</span><span class="fs-sm muted">${esc(user()?.employee_id || '')}</span></div>
-        <button type="button" class="btn btn-secondary" id="logout">${icon('log-out', 16)} Sign out</button></header>
+      <header class="topbar">
+        <div class="topbar-identity"><span class="badge-env">DEMO</span></div>
+        <div class="topbar-actions">${themeToggleHtml()}${userChipHtml({ name: s?.name, roleLabel: getPreset(user()?.role)?.label })}</div>
+      </header>
       <main id="app" tabindex="-1"></main>
     </div><div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
-  document.getElementById('logout').addEventListener('click', () => { logout(); location.hash = '#/login'; });
+  mountAppbar({
+    name: s?.name,
+    roleLabel: getPreset(user()?.role)?.label,
+    employeeId: user()?.employee_id,
+    onLogout: () => { logout(); location.hash = '#/login'; },
+  });
   renderIcons();
 }
 function mountBare() {
   shell = false;
-  document.body.innerHTML = '<div id="bare-root"><main id="app" tabindex="-1"></main></div><div id="toast-root" aria-live="polite" aria-atomic="true"></div>';
+  document.body.innerHTML = `<div id="bare-root"><main id="app" tabindex="-1"></main></div>${bareThemeToggleHtml()}<div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
+  mountThemeToggle();
+  renderIcons();
 }
 const wrap = (view) => (params) => { mountShell(); const r = view.render(params, document.getElementById('app')); renderIcons(); return r || { destroy: view.destroy }; };
 

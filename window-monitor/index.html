@@ -11,9 +11,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/tokens.css" />
-<link rel="stylesheet" href="css/base.css" />
-<link rel="stylesheet" href="css/components.css" />
+<link rel="stylesheet" href="../shared/ui/base.css" />
+<link rel="stylesheet" href="../shared/ui/components.css" />
 <link rel="stylesheet" href="css/window-monitor.css" />
+<link rel="stylesheet" href="../shared/ui/actions.css" />
+<!-- Theme before first paint: no flash of the wrong theme on load. Owned by shared/ui/theme.js from here on. -->
+<script>try{var m=localStorage.getItem('rabel_theme')||'system';var d=m==='dark'||(m==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}</script>
+<link rel="stylesheet" href="../shared/ui/appbar.css" />
+<link rel="stylesheet" href="../shared/ui/theme.css" />
 </head>
 <body>
 <div id="app-shell">
@@ -21,7 +26,8 @@
 </div>
 <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
 
-<script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js"></script>
+<!-- Vendored so the static demo keeps its icons with no network. Pinned lucide 0.344.0. -->
+<script src="../shared/vendor/lucide.min.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

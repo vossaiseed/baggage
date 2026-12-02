@@ -1,0 +1,109 @@
+/**
+ * Top bar identity cluster — shared by every Rabel role app.
+ *
+ * Linked after the app's own `base.css`/`components.css`, so the two `.topbar`
+ * rules below deliberately correct it: `.topbar` used to be `flex-wrap:wrap`
+ * with two un-flexed children, which let the right-hand controls break onto
+ * their own line (and drift away from the right edge) at narrow widths. Now the
+ * bar itself never wraps — the identity block wraps inside its own box and the
+ * action cluster stays pinned to the inline end.
+ */
+
+.topbar{flex-wrap:nowrap;gap:var(--s3)}
+
+.topbar-identity{
+  flex:1 1 auto;min-width:0;
+  display:flex;align-items:center;gap:var(--s3);
+  flex-wrap:wrap;row-gap:var(--s1);
+}
+.topbar-identity > *{min-width:0}
+
+.topbar-actions{
+  flex:0 0 auto;margin-inline-start:auto;
+  display:flex;align-items:center;gap:var(--s2);
+}
+
+/* ===== Avatar ===== */
+.avatar{
+  width:34px;height:34px;border-radius:50%;flex:none;
+  display:grid;place-items:center;
+  background:var(--accent-soft);color:var(--accent-hover);
+  border:1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  font-size:var(--fs-sm);font-weight:var(--fw-bold);letter-spacing:.02em;
+  user-select:none;
+}
+.avatar-lg{width:44px;height:44px;font-size:var(--fs-md)}
+
+/* ===== User chip (the button that opens the menu) ===== */
+.user-menu-wrap{position:relative}
+.user-chip{
+  display:flex;align-items:center;gap:var(--s2);
+  height:44px;padding-inline:var(--s1) var(--s2);
+  border-radius:var(--r-pill);border:1px solid transparent;background:transparent;color:var(--text);
+  max-width:232px;
+  transition:background var(--t-fast),border-color var(--t-fast);
+}
+.user-chip:hover{background:var(--surface-2);border-color:var(--border)}
+.user-chip[aria-expanded="true"]{background:var(--surface-2);border-color:var(--border-strong)}
+.user-chip-text{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;min-width:0}
+.user-chip-name{
+  font-size:var(--fs-sm);font-weight:var(--fw-semibold);
+  max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.user-chip-role{
+  font-size:var(--fs-xs);color:var(--muted);
+  max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.user-chip-caret{color:var(--muted);flex:none}
+
+/* ===== The menu ===== */
+.user-menu{
+  position:absolute;inset-inline-end:0;top:calc(100% + 8px);
+  width:280px;max-width:calc(100vw - var(--s6));
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);
+  box-shadow:var(--shadow-3);z-index:var(--z-nav);overflow:hidden;
+}
+.user-menu-head{display:flex;align-items:center;gap:var(--s3);padding:var(--s4);border-bottom:1px solid var(--border)}
+.user-menu-head .who{min-width:0}
+.user-menu-head .who-name{font-size:var(--fs-sm);font-weight:var(--fw-semibold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.user-menu-head .who-meta{font-size:var(--fs-xs);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.user-menu-sep{height:1px;background:var(--border)}
+
+.menu-item{
+  display:flex;align-items:center;gap:var(--s3);
+  width:100%;padding:var(--s3) var(--s4);
+  background:none;border:none;font:inherit;color:var(--text);text-align:start;cursor:pointer;
+}
+.menu-item:hover{background:var(--surface-2)}
+.menu-item svg{flex:none;color:var(--muted)}
+.menu-item-danger{color:var(--danger)}
+.menu-item-danger svg{color:var(--danger)}
+
+.menu-row{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);padding:var(--s3) var(--s4)}
+.menu-row-label{display:flex;align-items:center;gap:var(--s3);font-size:var(--fs-sm);color:var(--text)}
+.menu-row-label svg{flex:none;color:var(--muted)}
+
+/* ===== Three-way theme control ===== */
+.theme-seg{display:inline-flex;gap:2px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-pill);padding:2px;flex:none}
+.theme-seg button{
+  height:26px;min-width:34px;padding-inline:8px;border:none;background:none;border-radius:var(--r-pill);
+  font-size:var(--fs-xs);font-weight:var(--fw-medium);color:var(--muted);
+  transition:background var(--t-fast),color var(--t-fast);
+}
+.theme-seg button:hover{color:var(--text)}
+.theme-seg button[aria-pressed="true"]{background:var(--surface);color:var(--text);box-shadow:var(--shadow-1)}
+
+/* ===== Bare screens (login): no bar to sit in, so the toggle parks in the corner ===== */
+.bare-theme-toggle{position:fixed;top:var(--s4);inset-inline-end:var(--s4);z-index:var(--z-nav)}
+
+/* ===== Narrow screens: the chip collapses to the avatar, the cluster stays put ===== */
+@media (max-width:1100px){
+  .user-chip{max-width:none;padding-inline:var(--s1)}
+  .user-chip-text,.user-chip-caret{display:none}
+}
+@media (max-width:767px){
+  .topbar-identity{row-gap:var(--s1)}
+  .user-menu{width:min(280px, calc(100vw - var(--s4) * 2))}
+}
+
+@media print{ .topbar-actions{display:none!important} }

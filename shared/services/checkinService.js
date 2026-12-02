@@ -337,7 +337,12 @@ export function scanTag(state, assignmentId, bagId, kind, scan, ctx) {
     if (!needsAirlineScan(bag)) return fail('WRONG_STEP', 'This bag runs on the internal label only — no airline tag to scan.', null, 'NO_AIRLINE_TAG');
     const airline = state.airlines.find((x) => x.code === state.flights.find((f) => f.id === a.flight_id)?.airline_code);
     const v = validateLpn(scan.value, { mode: 'scan', airline, tags: state.bagTags, flightId: a.flight_id, travelerId: t.id });
-    if (!v.ok) return fail(v.result, v.message, v.exception_type, v.code);
+    if (!v.ok) {
+      // Scanning the bag's own Rabel label here is an ordering slip, not a bad tag — say which code is wanted.
+      const own = bags.find((b) => norm(b.tag_no) === norm(scan.value));
+      const hint = own ? ` That is the Rabel label — scan the airline tag first, then ${own.tag_no}.` : '';
+      return fail(v.result, v.message + hint, v.exception_type, v.code);
+    }
     const tag = v.tag;
     // the tag must be one of THIS traveler's bags' tags; swap with whichever bag currently holds it
     const holder = bags.find((b) => b.id === tag.bag_id);

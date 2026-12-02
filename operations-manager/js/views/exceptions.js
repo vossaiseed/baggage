@@ -5,11 +5,16 @@
 import { S, run, read, chip, severityColor } from '../data.js';
 import * as ex from '../../../shared/services/exceptionService.js';
 import { EXCEPTION_TYPES_V7, EXCEPTION_SEVERITIES } from '../../../shared/constants.js';
-import { esc, fmtDateTime, fmtRelative, openDrawer, closeDrawer, emptyState } from '../ui.js';
+import { esc, icon, fmtDateTime, fmtRelative, openDrawer, closeDrawer, emptyState } from '../ui.js';
 import { kpiTile } from '../components/kpi-tile.js';
+import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
 let filters = { q: '', type: '', severity: '', status: '', includeClosed: false };
+/** Filters stay out of the way until asked for; open sticks across the redraw each keystroke causes. */
+let filtersOpen = false;
+/** How many filters are narrowing the list — shown on the toggle so one can never be left on invisibly. */
+const activeFilters = () => [filters.q, filters.type, filters.severity, filters.includeClosed].filter(Boolean).length;
 
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw, poll: draw }; }
 export function destroy() { el = null; }
@@ -45,13 +50,19 @@ function row(r) {
       ${e.resolution ? ` · resolved: ${esc(e.resolution)}` : ''}
     </div>
     ${(e.updates || []).length ? `<ul class="exc-log">${e.updates.slice(-3).map((u) => `<li>${esc(fmtRelative(u.at))} — ${esc(u.text)}</li>`).join('')}</ul>` : ''}
-    <div class="row gap-2 wrap">
-      ${open ? `<button type="button" class="btn btn-secondary" data-assign="${esc(e.id)}">Assign</button>` : ''}
-      ${open ? `<button type="button" class="btn btn-ghost" data-note="${esc(e.id)}">Add note</button>` : ''}
-      ${open ? `<button type="button" class="btn btn-ghost" data-escalate="${esc(e.id)}">Escalate</button>` : ''}
-      ${open ? `<button type="button" class="btn btn-primary" data-resolve="${esc(e.id)}">Resolve</button>` : ''}
-      ${e.status === 'Resolved' ? `<button type="button" class="btn btn-primary" data-close="${esc(e.id)}">Close</button>` : ''}
-      ${!open ? `<button type="button" class="btn btn-ghost" data-reopen="${esc(e.id)}">Reopen</button>` : ''}
+    <div class="action-bar">
+      ${open ? `<button type="button" class="btn btn-secondary" data-resolve="${esc(e.id)}">Resolve</button>`
+    : e.status === 'Resolved' ? `<button type="button" class="btn btn-secondary" data-close="${esc(e.id)}">Close</button>`
+      : `<button type="button" class="btn btn-secondary" data-reopen="${esc(e.id)}">Reopen</button>`}
+      <span class="action-alt">${overflowHtml({
+    label: `More actions for ${e.id}`,
+    items: [
+      open && { label: 'Assign an owner', data: { assign: e.id }, iconName: 'user-plus' },
+      open && { label: 'Add a note', data: { note: e.id }, iconName: 'pencil' },
+      open && { label: 'Escalate', data: { escalate: e.id }, iconName: 'alert-triangle', danger: true },
+      e.status === 'Resolved' && { label: 'Reopen', data: { reopen: e.id }, iconName: 'rotate-ccw' },
+    ],
+  })}</span>
     </div>
   </article>`;
 }
@@ -71,7 +82,13 @@ function draw() {
       ${kpiTile({ label: 'Unassigned', value: sum.unassigned })}
       ${kpiTile({ label: 'Oldest open', value: sum.oldest ? ageText(sum.oldest.ageMinutes) : '—' })}
     </div>
-    <div class="toolbar">
+    <div class="filter-head">
+      <button type="button" class="btn btn-secondary" id="f-toggle" aria-expanded="${filtersOpen}" aria-controls="f-bar">
+        ${icon('sliders-horizontal', 16)} Filters${activeFilters() ? ` <span class="chip chip-blue">${activeFilters()}</span>` : ''}
+      </button>
+      ${activeFilters() ? '<button type="button" class="btn btn-ghost" id="f-clear">Clear filters</button>' : ''}
+    </div>
+    <div class="toolbar filter-bar" id="f-bar" ${filtersOpen ? '' : 'hidden'}>
       <input type="search" id="f-q" placeholder="Search id, bag, traveler, flight…" value="${esc(filters.q)}" />
       <select id="f-type"><option value="">Every type</option>${EXCEPTION_TYPES_V7.map((t) => `<option ${filters.type === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <select id="f-sev"><option value="">Every severity</option>${EXCEPTION_SEVERITIES.map((t) => `<option ${filters.severity === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
@@ -79,6 +96,11 @@ function draw() {
     </div>
     <div class="card" style="padding:0">${rows.map(row).join('') || emptyState({ message: filters.includeClosed ? 'No exceptions.' : 'Nothing open — every exception has been worked off.' })}</div>`;
 
+  el.querySelector('#f-toggle').addEventListener('click', () => { filtersOpen = !filtersOpen; draw(); });
+  el.querySelector('#f-clear')?.addEventListener('click', () => {
+    filters.q = ''; filters.type = ''; filters.severity = ''; filters.includeClosed = false;
+    draw();
+  });
   const q = /** @type {HTMLInputElement} */ (el.querySelector('#f-q'));
   q.addEventListener('input', () => {
     const caret = q.selectionStart;
@@ -98,6 +120,7 @@ function draw() {
   el.querySelectorAll('[data-resolve]').forEach((b) => b.addEventListener('click', () => openText(b.getAttribute('data-resolve'), 'Resolve', 'How was this resolved?', (id, text) => (s, c) => ex.resolveException(s, id, { resolution: text }, c), 'Resolved.')));
   el.querySelectorAll('[data-reopen]').forEach((b) => b.addEventListener('click', () => openText(b.getAttribute('data-reopen'), 'Reopen', 'Why is this being reopened?', (id, text) => (s, c) => ex.reopenException(s, id, text, c), 'Reopened.')));
   el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => run((s, c) => ex.closeException(s, b.getAttribute('data-close'), c), 'Closed.', draw)));
+  mountOverflows(el);
 }
 
 /** One text-field drawer used by note / escalate / resolve / reopen. */

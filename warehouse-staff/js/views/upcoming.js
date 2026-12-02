@@ -22,7 +22,7 @@ function card(r) {
     </div>
     <div class="fs-sm">${esc(r.area?.name || 'Unknown area')} → here · <strong>${r.bags}</strong> bag(s) · ${esc(r.driver?.name || 'no driver')}</div>
     <div class="fs-xs muted">Dispatched ${esc(fmtDateTime(t.dispatched_at))}${t.departed_at ? ` · departed ${esc(fmtRelative(t.departed_at))}` : ''}${t.arrived_at ? ` · arrived ${esc(fmtRelative(t.arrived_at))}` : ''}</div>
-    ${atGate ? `<button type="button" class="btn btn-primary" data-receive="${esc(t.id)}">Receive this truck</button>`
+    ${atGate ? `<button type="button" class="btn btn-secondary" data-receive="${esc(t.id)}">Receive this truck</button>`
       : '<p class="fs-xs muted">Transport will mark it arrived at the gate.</p>'}
   </div>`;
 }

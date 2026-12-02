@@ -49,6 +49,9 @@ export function integrationStatus(state, user) {
       adapterError: adapters[i.id] ? null : adapterError,
       usage: usageOf(state, i.id),
       lastCheck: saved ? { at: saved.last_check_at, ok: saved.last_check_ok, note: saved.last_check_note, by: saved.checked_by } : null,
+      // Adapters with a probe() can be taken down for the demo (today: Nusuk).
+      canSimulateOutage: typeof adapters[i.id]?.probe === 'function',
+      simulatedOutage: !!state.simulated?.outages?.[i.id],
     };
   });
 }
@@ -80,7 +83,7 @@ export function testIntegration(state, id, ctx) {
   let note = '';
   try {
     const api = integrations()[id];
-    if (id === 'nusuk') { const n = api.fetchAll().length; ok = n > 0; note = `${n} traveler record(s) available.`; }
+    if (id === 'nusuk') { const probe = api.probe(state); ok = probe.ok; note = probe.note; }
     else if (id === 'airlineFeed') { const n = api.fetchReservations().length; ok = n > 0; note = `${n} reservation(s) available.`; }
     else if (id === 'sgs') { ok = typeof api.submitHandover === 'function'; note = ok ? 'Handover endpoint answers.' : 'Adapter has no handover endpoint.'; }
     else { ok = typeof api.send === 'function'; note = ok ? 'Message endpoint answers.' : 'Adapter has no send endpoint.'; }
@@ -95,6 +98,27 @@ export function testIntegration(state, id, ctx) {
   if (existing) Object.assign(existing, next); else state.integrations.push(next);
   audit(state, ctx, { action: 'integration.test', entity: 'Integration', entityId: id, after: { ok, note } });
   return { id, ok, note, at };
+}
+
+/**
+ * Take an integration down (or bring it back) for the demo. Only adapters with a `probe()` can be
+ * simulated — today that is Nusuk, and taking it down is what puts the Backend desk into
+ * flight-data-only mode. The switch lives on `state.simulated.outages`, outside the domain data,
+ * so "Reset demo data" clears it.
+ * @param {object} state @param {string} id @param {boolean} offline @param {object} ctx
+ */
+export function setIntegrationOutage(state, id, offline, ctx) {
+  assertCan(ctx.user, 'integration:manage');
+  const spec = INTEGRATIONS.find((i) => i.id === id);
+  if (!spec) throw new ServiceError('NOT_FOUND', `Unknown integration "${id}".`);
+  let api = null;
+  try { api = integrations()[id]; } catch { api = null; }
+  if (typeof api?.probe !== 'function') throw new ServiceError('NOT_SIMULABLE', `${spec.label} has no probe, so its outage cannot be simulated.`);
+  state.simulated = state.simulated || {};
+  state.simulated.outages = state.simulated.outages || {};
+  state.simulated.outages[id] = !!offline;
+  audit(state, ctx, { action: offline ? 'integration.simulate_outage' : 'integration.simulate_restore', entity: 'Integration', entityId: id });
+  return { id, offline: !!offline, label: spec.label };
 }
 
 /* ───────────────────────── airline policy ───────────────────────── */

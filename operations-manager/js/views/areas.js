@@ -1,10 +1,16 @@
 /**
  * Areas & slots — the residence pickup points and their 2-hour collection slots.
  * Slot times always come from a flight's 8-hour collection window; Ops only sets capacity.
+ *
+ * Each area also carries its data-collection standing (collectionDataService, the same read model
+ * the Backend desk uses): how many of its travelers are verified, flight-wise, and how many were
+ * verified from the airline's flight data alone because Nusuk had no record for them.
  */
 import { S, run, read, chip, levelColor } from '../data.js';
 import * as ar from '../../../shared/services/areaService.js';
+import * as cd from '../../../shared/services/collectionDataService.js';
 import { esc, fmtDateTime, fmtTime, openDrawer, closeDrawer, emptyState } from '../ui.js';
+import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
 let openAreaId = null;
@@ -30,17 +36,48 @@ function areaCard(r) {
       ${r.assignmentsOpen} collection(s) to do · ${r.pendingPickups} bag(s) waiting for pickup · ${r.activeTrips} active trip(s)
     </div>
     <div class="fs-sm">Slots: ${r.slots.booked}/${r.slots.capacity} booked across ${r.slots.total} slot(s)</div>
-    <div class="row gap-2 wrap">
+    ${dataLine(r.data)}
+    <div class="action-bar">
       <button type="button" class="btn btn-secondary" data-slots="${esc(a.id)}">Slots</button>
-      <button type="button" class="btn btn-ghost" data-edit="${esc(a.id)}">Edit</button>
-      <button type="button" class="btn btn-ghost" data-detail="${esc(a.id)}">Collections</button>
+      <span class="action-alt">${overflowHtml({
+    label: `More actions for ${a.name}`,
+    items: [
+      { label: 'Data collection', data: { data: a.id }, iconName: 'database' },
+      { label: 'Collections', data: { detail: a.id }, iconName: 'list-checks' },
+      { label: 'Edit area', data: { edit: a.id }, iconName: 'pencil' },
+    ],
+  })}</span>
     </div>
   </article>`;
+}
+
+/** The area's data-collection standing, flight-wise, as one line of chips. */
+function dataLine(d) {
+  if (!d) return '';
+  if (!d.travelers) return '<div class="fs-sm muted">Data collection: no travelers in this area yet.</div>';
+  const st = d.stages;
+  const chips = [
+    chip(`${d.verified}/${d.travelers} verified`, d.verified === d.travelers ? 'green' : 'amber'),
+    st.to_verify ? chip(`${st.to_verify} to verify`, 'blue') : '',
+    st.mismatch ? chip(`${st.mismatch} mismatch`, 'amber') : '',
+    st.flight_data_only ? chip(`${st.flight_data_only} awaiting flight-data verify`, 'amber') : '',
+    st.awaiting_nusuk ? chip(`${st.awaiting_nusuk} awaiting Nusuk`, 'grey') : '',
+    st.awaiting_airline ? chip(`${st.awaiting_airline} awaiting flight data`, 'grey') : '',
+    st.recheck ? chip(`${st.recheck} to re-check`, 'amber') : '',
+    d.airlineOnlyVerified ? chip(`${d.airlineOnlyVerified} flight data only`, 'amber') : '',
+  ].filter(Boolean).join(' ');
+  return `<div class="fs-sm">Data collection: <span class="row gap-2 wrap" style="display:inline-flex">${chips}</span>
+    <div class="fs-xs muted">${d.flights.map((f) => `${esc(f.label)} ${f.verified}/${f.travelers}`).join(' · ')}</div></div>`;
 }
 
 function draw() {
   if (!el) return;
   const rows = read((s, u) => ar.listAreas(s, u, { now: Date.now() }), []) || [];
+  const data = read((s, u) => cd.byArea(s, u), []) || [];
+  const nusuk = read((s) => cd.nusukStatus(s), null);
+  const byId = new Map(data.map((g) => [g.key, g]));
+  const withData = rows.map((r) => ({ ...r, data: byId.get(r.area.id) || null }));
+  const unmapped = byId.get('__unmapped__');
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Areas &amp; slots</h1><p class="page-subtitle">Residence pickup points · 2-hour slots inside each flight's 8-hour collection window</p></div>
@@ -49,13 +86,21 @@ function draw() {
         <button type="button" class="btn btn-primary" id="new">New area</button>
       </div>
     </div>
-    <div class="stack gap-3">${rows.map(areaCard).join('') || emptyState({ message: 'No collection areas yet.' })}</div>`;
+    ${nusuk && !nusuk.ok ? `<div class="card" style="margin-block-end:var(--s3);border-inline-start:4px solid var(--danger)">
+      <strong>Nusuk is not answering</strong> <span class="fs-sm muted">— ${esc(nusuk.note)}</span>
+      <div class="fs-sm">Backend is collecting from the airline's flight data alone; those travelers carry a “flight data only” badge until Nusuk confirms them.</div></div>` : ''}
+    ${unmapped ? `<div class="card" style="margin-block-end:var(--s3)"><strong>${unmapped.travelers} traveler(s) with no collection area</strong>
+      <span class="fs-sm muted">— Backend must link their residence before collection can be booked.</span>
+      <div class="fs-xs muted">${unmapped.flights.map((f) => `${esc(f.label)}: ${f.travelers}`).join(' · ')}</div></div>` : ''}
+    <div class="stack gap-3">${withData.map(areaCard).join('') || emptyState({ message: 'No collection areas yet.' })}</div>`;
 
   el.querySelector('#new').addEventListener('click', openCreate);
   el.querySelector('#gen').addEventListener('click', openGenerate);
   el.querySelectorAll('[data-slots]').forEach((b) => b.addEventListener('click', () => openSlots(b.getAttribute('data-slots'))));
+  el.querySelectorAll('[data-data]').forEach((b) => b.addEventListener('click', () => openData(b.getAttribute('data-data'))));
   el.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(b.getAttribute('data-edit'))));
   el.querySelectorAll('[data-detail]').forEach((b) => b.addEventListener('click', () => openDetail(b.getAttribute('data-detail'))));
+  mountOverflows(el);
   if (openAreaId) { const id = openAreaId; openAreaId = null; openSlots(id); }
 }
 
@@ -164,5 +209,31 @@ function openDetail(areaId) {
           <td>${r.assignment.bags_declared ?? '—'}</td>
           <td>${esc(r.assignment.status)}${r.assignment.slot_outside_window ? ` ${chip('slot outside window', 'amber')}` : ''}</td>
         </tr>`).join('') || '<tr><td colspan="5" class="muted">No collections booked in this area.</td></tr>'}</tbody></table></div>`,
+  });
+}
+
+/** Flight-wise and Nusuk-wise data collection for one area — read-only; Backend does the work. */
+function openData(areaId) {
+  const area = S().collectionAreas.find((x) => x.id === areaId);
+  const flights = read((s, u) => cd.byFlight(s, u, { areaId }), []) || [];
+  const sources = read((s, u) => cd.byNusuk(s, u, { areaId }), []) || [];
+  const sum = read((s, u) => cd.collectionSummary(s, u, { areaId }), null);
+  const cols = (g) => `<td>${g.travelers}</td><td>${g.verified}</td><td>${g.stages.to_verify}</td><td>${g.stages.mismatch}</td>
+    <td>${g.stages.flight_data_only + g.airlineOnlyVerified}</td><td>${g.stages.awaiting_nusuk + g.stages.awaiting_airline}</td>`;
+  const head = '<tr><th>Group</th><th>Travelers</th><th>Verified</th><th>To&nbsp;verify</th><th>Mismatch</th><th>Flight data only</th><th>Awaiting data</th></tr>';
+  openDrawer({
+    title: `${area.name} — data collection`,
+    large: true,
+    bodyHtml: `
+      <p class="fs-sm muted">Nusuk is ${sum?.nusuk.ok ? 'answering.' : `<strong>not answering</strong> — ${esc(sum?.nusuk.note || '')}`}
+      ${sum?.airlineOnlyVerified ? `${sum.airlineOnlyVerified} traveler(s) here were verified from the airline's flight data alone.` : ''}</p>
+      <h3 class="section-title">Flight-wise</h3>
+      <div class="table-wrap"><table><thead>${head}</thead><tbody>${flights.map((g) => `<tr>
+        <td style="white-space:nowrap"><strong>${esc(g.label)}</strong>${g.cutOffAt ? `<div class="fs-xs muted">cut-off ${esc(fmtDateTime(g.cutOffAt))}</div>` : ''}</td>${cols(g)}</tr>`).join('')
+      || '<tr><td colspan="7" class="muted">No travelers in this area.</td></tr>'}</tbody></table></div>
+      <h3 class="section-title">Nusuk-wise</h3>
+      <div class="table-wrap"><table><thead>${head}</thead><tbody>${sources.map((g) => `<tr>
+        <td><strong style="white-space:nowrap">${esc(g.label)}</strong><div class="fs-xs muted">${esc(g.what)}</div></td>${cols(g)}</tr>`).join('')
+      || '<tr><td colspan="7" class="muted">No travelers in this area.</td></tr>'}</tbody></table></div>`,
   });
 }
