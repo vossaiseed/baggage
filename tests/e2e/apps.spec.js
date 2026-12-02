@@ -49,6 +49,19 @@ async function signIn(page, app, employeeId, { otp = null } = {}) {
   await expect(page.locator('.sidebar, .wb-topbar').first()).toBeVisible();
 }
 
+/**
+ * Click an action that lives behind a ⋯ overflow menu (shared/ui/overflow.js).
+ * Rare and destructive actions moved there in the action-ladder pass, so a test that used to
+ * click them directly now has to open the menu first — exactly as a person does.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} selector the item's own `data-*` selector, unchanged by the move
+ */
+async function clickInOverflow(page, selector) {
+  const menu = page.locator('[data-overflow]').filter({ has: page.locator(selector) }).first();
+  await menu.locator('.overflow-btn').click();
+  await page.locator(selector).first().click();
+}
+
 test.describe('every app boots', () => {
   test('the landing page lists all ten departure roles and links them', async ({ page }) => {
     const errors = watchErrors(page);
@@ -117,7 +130,7 @@ test.describe('the shared store', () => {
     // Ops cancels another flight whose bags are still with travelers — nothing new to rack
     await signIn(page, 'operations-manager', 'OPS-001');
     await expect(page.getByRole('heading', { name: 'Flights' })).toBeVisible();
-    await page.locator('[data-cancel]').first().click();
+    await clickInOverflow(page, '[data-cancel]');
     await page.fill('#c-why', 'Browser check: airline cancelled the departure.');
     await page.locator('#c-go').click();
     const code = await page.locator('#confirm-title').innerText();
@@ -155,7 +168,7 @@ test.describe('the shared store', () => {
     // The System Admin takes Nusuk down.
     await signIn(page, 'system-admin', 'ADM-001', { otp: '123456' });
     await page.goto('/system-admin/index.html#/integrations');
-    await page.locator('[data-outage="nusuk"]').click();
+    await clickInOverflow(page, '[data-outage="nusuk"]');
     await expect(page.locator('[data-outage="nusuk"]')).toHaveText('End simulated outage');
 
     // Backend imports a traveler Nusuk has never returned, and verifies them from the flight data.
@@ -177,7 +190,7 @@ test.describe('the shared store', () => {
     await signIn(page, 'operations-manager', 'OPS-001');
     await page.goto('/operations-manager/index.html#/areas');
     await expect(page.getByText('Nusuk is not answering')).toBeVisible();
-    await page.locator('[data-data="AREA-AZIZIYAH"]').click();
+    await clickInOverflow(page, '[data-data="AREA-AZIZIYAH"]');
     await expect(page.getByRole('heading', { name: 'Flight-wise' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Nusuk-wise' })).toBeVisible();
     const opsNotified = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7'))

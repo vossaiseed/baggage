@@ -639,3 +639,80 @@ README explaining the standing "hidden, not deleted" rule. `js/views/` now lists
 
 Phase 2 (one status language) is unblocked and can start now: it depends on `format.js`, which
 is done.
+
+
+---
+
+## 12. The action ladder — what shipped
+
+Landed 2026-12-02. `npm run check` green — **328 unit/e2e tests + 11 todo**; `npm run test:browser`
+green — **22/22**. No service, RBAC rule or bag status touched.
+
+This is the **buttons-and-forms slice of Phases 4 and 5**, taken out of order because it needs
+neither Phase 2's status language nor Phase 3's dashboard. The wizard half of Phase 5 (step
+headers, collapsing completed cards) is **not** here and is still open.
+
+### 12.1 Two new shared modules
+
+| | What it is |
+| --- | --- |
+| `shared/ui/actions.css` | The layout vocabulary: `.action-bar` / `.action-alt`, `.is-current` + `.step-hint`, `.overflow*`, `.form-grid`, `.filter-head` / `.filter-bar`, `.bulk-bar`, `.row-actions`. All tokens, so it needs no dark override of its own. Linked by all nine departure apps **after** the app stylesheet and **before** `theme.css`. |
+| `shared/ui/overflow.js` | The ⋯ menu. `overflowHtml({items})` + `mountOverflows(root)`. |
+
+The decision that made the rollout cheap: **an overflow item keeps whatever `data-*` attribute the
+view already wires**, so moving a button into a menu is a markup move, not a rewiring job. Falsy
+entries are dropped, so a view can write `cond && { label: … }` inline and never guard.
+
+### 12.2 The three rules, and where they bit
+
+1. **One `btn-primary` per screen.** Per-row and per-card actions are never the screen's primary.
+2. **Rare and destructive actions live behind a ⋯.** Ops → Flights rendered **five visible
+   `Cancel flight` buttons**, each one tap from a fan-out that notifies eight roles and every
+   affected traveller. Now: five ⋯.
+3. **A bulk state change is not a filter.** It gets its own band, the count in the label
+   (`Verify all 7 matched`, not `Verify all matched`), and a confirm step.
+
+### 12.3 Per app
+
+| App | Change |
+| --- | --- |
+| `checkin-staff` | Assignment cards lead with the **next step as a verb** (`Start route`, `Confirm identity`, `Hand to Transport`); `Open in Maps` demoted to an icon. Mid-flow, only the card you are on carries the primary — `currentStep()` derives it from `countMatch()`, which the view already read. Per-bag re-scan / damaged-tag / leave-with-traveller into a ⋯. Identity fields into a `.form-grid`. |
+| `operations-manager` | Flights: one `Bags & details` per card, Edit cut-off + Cancel flight in the ⋯; held bags outrank both and become the card's action. Exceptions: filters behind one **Filters** button carrying an active count; Assign / Add note / Escalate into the ⋯. Areas, Staff, Closure: row actions into the ⋯, action bars. |
+| `backend-team` | Data collection: `Sync Nusuk` the one primary, a **bulk band** with the count and a confirm, filters on their own row, one button + ⋯ per table row (`rowActions()` never drops an applicable action — a mismatch that is *also* verifiable from flight data offers both). Tags: Import → Assign → Release stay visible as a sequence; only the step that can run next carries weight. |
+| `transport` | Per-row `Dispatch` demoted. The three dead `0 bag(s) waiting` rows gained the Phase 4 line: *"Bags appear here once Check-in Staff hand them over at this area's pickup point."* Staff row actions into the ⋯. |
+| `warehouse-staff` | Per-truck and per-bag primaries demoted; each screen's one action keeps the primary, with its explanatory hint moved above the button rather than beside it. |
+| `airport-coordinator` | Per-truck / per-flight / per-voucher primaries demoted across incoming, seal, offload, handover, voucher. |
+| `system-admin` | Accounts and Integrations row actions into the ⋯. |
+| `pilgrim`, `window-monitor` | Almost nothing needed — both were already one-primary-per-screen. The mobile app had the discipline the desk apps lacked. |
+
+### 12.4 Four defects found by clicking
+
+Two were in the new shared component, and only showed up once it was used in anger:
+
+1. **Menus were clipped by `.table-wrap`.** An absolutely-positioned menu is cut off by any
+   scrolling ancestor — the last account row lost *Disable account* entirely. The menu is now
+   `position: fixed`, placed by JS, flipping above the trigger when there is no room below.
+2. **Any scroll closed the menu — including the scroll a click inside it causes.** It now
+   *repositions* on scroll and closes only when the trigger leaves the viewport.
+3. **The scanner said "All tags scanned ✓" over rows reading `Waiting for Backend tag`.**
+   `nextTarget()` returning null meant two different things and the hint assumed the happy one.
+4. **Check-in → Handover linked to `#/checkin`**, a route guarded to `#/` by `LEGACY_PATHS`, so it
+   silently dumped the user on Assignments.
+
+### 12.5 Test changes
+
+Three browser checks clicked buttons that now live behind a ⋯. The move is intentional, so
+`tests/e2e/apps.spec.js` gained a `clickInOverflow()` helper that opens the menu first — as a
+person does — rather than weakening the assertion. One gratuitous copy change was reverted so the
+spec's wording assertion stays meaningful.
+
+### 12.6 Still open
+
+- **The wizard half of Phase 5**: step headers, one step expanded, completed steps collapsed. The
+  long flows still show every card at once — the ladder now says which one to act on, which is as
+  far as this pass goes.
+- **Phase 3's "zero is not news"**: Ops → Exceptions still shows four tiles reading `0`, and
+  Check-in → Handover eight.
+- **The 12 unimported view files** (3,812 lines) still sitting in live `js/views/` folders — §11.5
+  moved only the files already *named* `legacy-*.js`. Four of them carry the only eslint errors in
+  the repo's app folders. See `docs/workflow-simplification-analysis.md` §5.3 C1.

@@ -3,10 +3,11 @@
  * Start route → Arrived (GPS) → identity → bag count → weigh → attach & scan tags → count match →
  * Complete check-in → hand bags to Transport → Next assignment.
  */
-import { S, me, run } from '../v7.js';
+import { S, run } from '../v7.js';
 import * as ck from '../../../shared/services/checkinService.js';
 import { airlinePolicyFor } from '../../../shared/services/travelerService.js';
 import { createScanner } from '../../../shared/ui/scanner.js';
+import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { esc, icon, fmtTime, fmtDate, toast, confirmDialog, openModal } from '../ui.js';
 import { navigate } from '../router.js';
 
@@ -24,7 +25,6 @@ export function render(params, app) {
 export function destroy() { scanner?.destroy(); scanner = null; el = null; }
 
 const asg = () => S().collectionAssignments.find((a) => a.id === id);
-const ctxUser = () => me();
 
 function gps() {
   return new Promise((resolve) => {
@@ -35,6 +35,24 @@ function gps() {
     navigator.geolocation.getCurrentPosition((p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, simulated: false }), fallback, { timeout: 4000, maximumAge: 60000 });
   });
 }
+
+/**
+ * Which of the four in-residence cards is the one to act on now, derived from the state the
+ * screen already reads. Only that card carries a primary button, so there is exactly one on
+ * screen — the same action on a satisfied card drops to secondary.
+ * @param {object} a assignment
+ * @param {{declared: number, weighed: number, tagged: number, repack: number}} cm countMatch
+ * @returns {'count'|'weigh'|'tags'|'match'}
+ */
+function currentStep(a, cm) {
+  if (!a.count_check) return 'count';
+  if (cm.weighed < cm.declared || cm.repack) return 'weigh';
+  if (cm.tagged < cm.declared) return 'tags';
+  return 'match';
+}
+
+/** The primary/secondary class for a step's own button. @param {boolean} isCurrent */
+const stepBtn = (isCurrent) => (isCurrent ? 'btn btn-primary big-btn' : 'btn btn-secondary');
 
 function draw() {
   if (!el) return;
@@ -51,62 +69,66 @@ function draw() {
   const cm = ck.countMatch(state, a.id);
   const inProgress = a.status === 'Arrived';
   const verified = !!a.identity?.verified;
+  const step = currentStep(a, cm);
 
   el.innerHTML = `<div class="page-wrap">
     <a href="#/" class="btn btn-ghost" style="margin-block-end:var(--s3)">${icon('arrow-left', 16)} Assignments</a>
     <div class="step-card">
-      <div class="asg-top"><strong class="fs-lg">${esc(t.name)}</strong><span class="chip chip-blue">${esc(a.status)}</span></div>
+      <div class="asg-top"><strong class="fs-lg">${esc(t.name)}</strong><span class="chip chip-blue">${esc(a.status)}</span>
+        ${res?.lat != null ? `<span class="row-actions"><a class="btn overflow-btn" href="https://www.google.com/maps?q=${res.lat},${res.lng}" target="_blank" rel="noopener" aria-label="Open this residence in Maps" title="Open in Maps">${icon('map-pin', 18)}</a></span>` : ''}</div>
       <div class="asg-meta">${esc(flight?.code || '')} · ${esc(flight?.route || '')} · ${slot ? `${esc(fmtDate(slot.start))}, ${esc(fmtTime(slot.start))}–${esc(fmtTime(slot.end))}` : ''}</div>
       <div class="asg-meta" style="margin-block-start:var(--s2)"><strong>${esc(res?.building || '')}</strong>, flat ${esc(res?.flat_no || '')} · ${esc(res?.street || '')}, ${esc(res?.district || '')}${res?.landmark ? ` · ${esc(res.landmark)}` : ''}<br>${icon('phone', 14)} ${esc(res?.contact_phone || '')}</div>
       <div class="chips" style="margin-block-start:var(--s2)"><span class="chip chip-blue">${bags.length} bag(s)</span>
         <span class="chip chip-grey">Max ${pol.max_bag_weight_kg} kg / bag (${esc(pol.airline.code)})</span>
         ${a.extra_bags ? `<span class="chip chip-amber">${a.extra_bags} extra — approval ${esc(String(a.extra_approval || '').toLowerCase())}</span>` : ''}
         <span class="chip chip-${t.boarding_pass_verified ? 'green' : t.boarding_pass_flag ? 'red' : 'grey'}">Boarding pass: ${t.boarding_pass_verified ? 'Verified' : t.boarding_pass_flag ? 'Flagged' : 'Not verified'}</span></div>
-      ${res?.lat != null ? `<a class="btn btn-secondary" style="margin-block-start:var(--s3)" href="https://www.google.com/maps?q=${res.lat},${res.lng}" target="_blank" rel="noopener">${icon('map-pin', 16)} Open in Maps</a>` : ''}
     </div>
     ${routeSection(a, t)}
-    ${inProgress && verified ? countSection(a, bags) : ''}
+    ${inProgress && verified ? countSection(a, bags, step === 'count') : ''}
     ${inProgress && verified ? `<div class="step-card" id="weigh-card"></div>` : ''}
-    ${inProgress && verified ? `<div class="step-card" id="tags-card"><h2>${icon('scan-line', 18)} Attach &amp; scan tags</h2><div id="scanner-host"></div><div id="bag-rows" style="margin-block-start:var(--s3)"></div></div>` : ''}
+    ${inProgress && verified ? `<div class="step-card ${step === 'tags' ? 'is-current' : ''}" id="tags-card">${step === 'tags' ? `<span class="step-hint">${icon('scan-line', 14)} Do this now</span>` : ''}<h2>${icon('scan-line', 18)} Attach &amp; scan tags</h2><div id="scanner-host"></div><div id="bag-rows" style="margin-block-start:var(--s3)"></div></div>` : ''}
     ${inProgress && verified ? `<div class="step-card ${cm.ok ? 'done' : ''}" id="match-card"></div>` : ''}
     ${a.status === 'Collected' ? receiptSection(a) : ''}
     ${a.status === 'Handed to Transport' ? doneSection(a) : ''}
   </div>`;
   wire(a);
   if (inProgress && verified) { drawWeigh(); drawBags(true); drawMatch(); }
+  mountOverflows(el);
 }
 
 /* ───────── route / arrival / identity ───────── */
 function routeSection(a, t) {
   if (a.status === 'Assigned' || a.status === 'Rescheduled') {
-    return `<div class="step-card"><h2>${icon('navigation', 18)} Route</h2>
+    return `<div class="step-card is-current"><span class="step-hint">${icon('navigation', 14)} Do this now</span><h2>${icon('navigation', 18)} Route</h2>
       <p class="fs-sm muted">Travelers get an ETA when you start. Stops are ordered by flight priority, then distance.</p>
-      <button type="button" class="btn btn-primary big-btn" data-act="start">Start route</button></div>`;
+      <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="start">Start route</button></div></div>`;
   }
   if (a.status === 'En Route') {
-    return `<div class="step-card"><h2>${icon('navigation', 18)} On the way</h2>
+    return `<div class="step-card is-current"><span class="step-hint">${icon('navigation', 14)} Do this now</span><h2>${icon('navigation', 18)} On the way</h2>
       <p class="fs-sm">ETA ${esc(fmtTime(a.eta))}${a.route_order ? ` · stop ${a.route_order}` : ''}</p>
-      <button type="button" class="btn btn-primary big-btn" data-act="arrived">Arrived — capture location</button>
-      <button type="button" class="btn btn-secondary big-btn" style="margin-block-start:var(--s2)" data-act="absent">Traveler not at residence</button></div>`;
+      <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="arrived">Arrived — capture location</button>
+        <span class="action-alt"><button type="button" class="btn is-danger" data-act="absent">${icon('user-x', 16)} Traveler not at residence</button></span></div></div>`;
   }
   if (a.status === 'Arrived') {
     if (a.identity?.verified) {
       return `<div class="step-card done"><h2>${icon('badge-check', 18)} Identity confirmed <span class="chip chip-green">Verified by Backend ✓</span></h2>
         <p class="fs-sm muted">Arrived ${esc(fmtTime(a.arrived_at))}${a.gps ? ` · GPS ${a.gps.simulated ? '(simulated) ' : ''}${esc(String(a.gps.lat ?? '—'))}, ${esc(String(a.gps.lng ?? '—'))}` : ''}</p>
-        <button type="button" class="btn btn-ghost" data-act="absent">Traveler left / not at residence</button></div>`;
+        <div class="action-bar"><span class="action-alt"><button type="button" class="btn is-danger" data-act="absent">${icon('user-x', 16)} Traveler left / not at residence</button></span></div></div>`;
     }
     if (!t.data_verified) {
       return `<div class="step-card"><h2>${icon('user-check', 18)} Confirm identity</h2>
         <div class="stopper" role="alert"><strong>Call supervisor — stop.</strong><p class="fs-sm">This traveler has not been verified by Backend. Do not continue check-in.${a.supervisor_called ? ' Operations has been notified.' : ''}</p></div>
-        <button type="button" class="btn btn-danger big-btn" data-act="identity-stop">${a.supervisor_called ? 'Notify Operations again' : 'Call supervisor'}</button>
-        <button type="button" class="btn btn-secondary big-btn" style="margin-block-start:var(--s2)" data-act="absent">Traveler not at residence</button></div>`;
+        <div class="action-bar"><button type="button" class="btn btn-danger big-btn" data-act="identity-stop">${a.supervisor_called ? 'Notify Operations again' : 'Call supervisor'}</button>
+          <span class="action-alt"><button type="button" class="btn is-danger" data-act="absent">${icon('user-x', 16)} Traveler not at residence</button></span></div></div>`;
     }
-    return `<div class="step-card"><h2>${icon('user-check', 18)} Confirm identity <span class="chip chip-green">Verified by Backend ✓</span></h2>
-      <div class="field"><label for="last4">Passport — last 4 characters</label><input id="last4" maxlength="4" autocomplete="off" style="text-transform:uppercase" /></div>
-      <div class="field"><label for="photo">Photo (optional, not stored)</label><input id="photo" type="file" accept="image/*" capture="environment" /></div>
-      <label class="checkbox-row"><input type="checkbox" id="photo-ok" /> Photo / ID matches the traveler</label>
-      <button type="button" class="btn btn-primary big-btn" style="margin-block-start:var(--s3)" data-act="identity">Confirm identity</button>
-      <button type="button" class="btn btn-secondary big-btn" style="margin-block-start:var(--s2)" data-act="absent">Traveler not at residence</button></div>`;
+    return `<div class="step-card is-current"><span class="step-hint">${icon('user-check', 14)} Do this now</span><h2>${icon('user-check', 18)} Confirm identity <span class="chip chip-green">Verified by Backend ✓</span></h2>
+      <div class="form-grid">
+        <div class="field"><label for="last4">Passport — last 4 characters</label><input id="last4" maxlength="4" autocomplete="off" style="text-transform:uppercase" /></div>
+        <div class="field"><label for="photo">Photo (optional, not stored)</label><input id="photo" type="file" accept="image/*" capture="environment" /></div>
+      </div>
+      <label class="checkbox-row" style="margin-block-start:var(--s3)"><input type="checkbox" id="photo-ok" /> Photo / ID matches the traveler</label>
+      <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="identity">Confirm identity</button>
+        <span class="action-alt"><button type="button" class="btn is-danger" data-act="absent">${icon('user-x', 16)} Traveler not at residence</button></span></div></div>`;
   }
   return '';
 }
@@ -117,22 +139,24 @@ function absentSection() {
     ${absent.rescheduleOffered ? `<p class="fs-sm">The traveler was told to choose a new slot. Or book one now:</p>
       <div class="asg-list">${absent.slots.map((s) => `<button type="button" class="btn btn-secondary" data-slot="${esc(s.id)}">${esc(fmtDate(s.start))}, ${esc(fmtTime(s.start))}–${esc(fmtTime(s.end))} (${s.remaining} left)</button>`).join('')}</div>`
       : '<p class="fs-sm"><strong>The flight window is closing.</strong> No slot is left, so Operations has been notified.</p>'}
-    <a class="btn btn-primary big-btn" style="margin-block-start:var(--s3)" href="#/">Next assignment</a></div>`;
+    <div class="action-bar"><a class="btn btn-primary big-btn" href="#/">Next assignment</a></div></div>`;
 }
 
 /* ───────── bag count ───────── */
-function countSection(a, bags) {
+function countSection(a, bags, isCurrent) {
   const c = a.count_check;
   const outcomeText = c ? ({
     ok: 'Count matches the booking.', fewer: `${c.withdrawn} bag(s) not presented — left out.`,
     extra_requested: `${c.extraRequested} extra bag(s) accepted — tag request sent to Backend.${c.leftWithTraveler ? ` ${c.leftWithTraveler} stay with the traveler (over the limit).` : ''}`,
     over_limit: `Over the airline limit — ${c.leftWithTraveler} bag(s) stay with the traveler.`,
   }[c.outcome]) : '';
-  return `<div class="step-card ${c ? 'done' : ''}"><h2>${icon('luggage', 18)} Bag count</h2>
+  return `<div class="step-card ${c ? 'done' : ''} ${isCurrent ? 'is-current' : ''}">
+    ${isCurrent ? `<span class="step-hint">${icon('luggage', 14)} Do this now</span>` : ''}
+    <h2>${icon('luggage', 18)} Bag count</h2>
     <p class="fs-sm muted">Declared ${bags.length}. Count the bags the traveler presents.</p>
     <div class="field"><label for="presented">Bags presented</label><input id="presented" type="number" min="0" max="10" inputmode="numeric" class="weigh-input" value="${c ? c.presented : bags.length}" /></div>
-    <button type="button" class="btn btn-secondary big-btn" data-act="count">Check count</button>
-    ${c ? `<p class="fs-sm" style="margin-block-start:var(--s2)">${esc(outcomeText)}</p>` : ''}</div>`;
+    ${c ? `<p class="fs-sm">${esc(outcomeText)}</p>` : ''}
+    <div class="action-bar"><button type="button" class="${stepBtn(isCurrent)}" data-act="count">${c ? 'Re-check count' : 'Check count'}</button></div></div>`;
 }
 
 /* ───────── weigh ───────── */
@@ -143,13 +167,16 @@ function drawWeigh() {
   const state = S();
   const max = airlinePolicyFor(state, state.travelers.find((x) => x.id === a.traveler_id)).max_bag_weight_kg;
   const bags = ck.activeBags(state, a);
+  const isCurrent = currentStep(a, ck.countMatch(state, a.id)) === 'weigh';
   const crit = (w) => (w > 0 ? (w <= max ? `<span class="crit-ok" data-crit>Meets airline criteria ✓ (max ${max} kg)</span>` : `<span class="crit-bad" data-crit>Meets airline criteria ✗ (max ${max} kg) — Repack required</span>`) : '<span class="muted" data-crit>Enter the weight</span>');
-  host.innerHTML = `<h2>${icon('scale', 18)} Weigh all bags</h2>
+  host.className = `step-card ${isCurrent ? 'is-current' : ''}`;
+  host.innerHTML = `${isCurrent ? `<span class="step-hint">${icon('scale', 14)} Do this now</span>` : ''}
+    <h2>${icon('scale', 18)} Weigh all bags</h2>
     ${bags.map((b, i) => { const w = weightDraft[b.id] ?? (b.weight_kg ?? ''); const n = Number(w);
       return `<div class="bag-row ${n > max ? 'bad' : ''}" data-row="${esc(b.id)}"><div><strong>Bag ${i + 1}</strong>${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}<div class="fs-xs muted">${esc(b.tag_no || 'no label yet')}</div></div>
         <input class="weigh-input" type="number" step="0.1" min="0" inputmode="decimal" data-w="${esc(b.id)}" value="${esc(String(w))}" placeholder="kg" aria-label="Weight of bag ${i + 1} in kg" />
         <div class="fs-sm">${crit(n)}</div></div>`; }).join('')}
-    <button type="button" class="btn btn-primary big-btn" data-act="weigh">Save weights</button>`;
+    <div class="action-bar"><button type="button" class="${stepBtn(isCurrent)}" data-act="weigh">Save weights</button></div>`;
   host.querySelectorAll('[data-w]').forEach((inp) => inp.addEventListener('input', () => {
     weightDraft[inp.dataset.w] = inp.value;
     const row = inp.closest('.bag-row'); const n = Number(inp.value);
@@ -212,11 +239,20 @@ function drawBags(mountScanner) {
       <div class="fs-sm">${airline ? `Airline tag: ${b.airline_scanned ? `<span class="crit-ok">✓ ${esc(b.airline_tag_no)}</span>` : pending(b.airline_tag_no)}` : '<span class="chip chip-grey">No airline tag</span>'}<br>
         Rabel label: ${b.internal_scanned ? `<span class="crit-ok">✓ ${esc(b.tag_no)}</span>` : pending(b.tag_no)}</div>
       <div class="row gap-2 wrap">
-        ${ready ? `${airline && b.airline_scanned ? `<button type="button" class="btn btn-ghost" data-rescan="${esc(b.id)}|AIRLINE">Re-scan tag</button>` : ''}${airline ? `<button type="button" class="btn btn-ghost" data-damaged="${esc(b.id)}">Damaged tag</button>` : ''}`
-          : `<span class="chip chip-amber">Waiting for Backend tag</span><button type="button" class="btn btn-ghost" data-leave="${esc(b.id)}">Leave with traveler</button>`}
+        ${ready ? '' : '<span class="chip chip-amber">Waiting for Backend tag</span>'}
         ${canPeek ? `<button type="button" class="btn btn-ghost demo-peek" data-peek="${esc(b.id)}" aria-pressed="${shown}">${icon('flask-conical', 14)} ${shown ? 'Hide' : 'Show'} codes <span class="chip chip-grey">demo</span></button>` : ''}
+        <span class="row-actions">${overflowHtml({
+          label: `More actions for bag ${i + 1}`,
+          items: ready
+            ? [
+              airline && b.airline_scanned && { label: 'Re-scan airline tag', data: { rescan: `${b.id}|AIRLINE` }, iconName: 'rotate-ccw' },
+              airline && { label: 'Report damaged tag', data: { damaged: b.id }, iconName: 'alert-triangle', danger: true },
+            ]
+            : [{ label: 'Leave with traveler', data: { leave: b.id }, iconName: 'user-x', danger: true }],
+        })}</span>
       </div></div>`;
   }).join('') || '<p class="muted">No bags.</p>';
+  mountOverflows(host);
   host.querySelectorAll('[data-peek]').forEach((btn) => btn.addEventListener('click', () => {
     const bagId = btn.dataset.peek;
     if (peeked.has(bagId)) peeked.delete(bagId); else peeked.add(bagId);
@@ -232,9 +268,18 @@ function drawBags(mountScanner) {
   }));
   host.querySelectorAll('[data-rescan]').forEach((btn) => btn.addEventListener('click', () => { const [bagId, kind] = btn.dataset.rescan.split('|'); forced = { bagId, kind }; drawBags(false); }));
 }
+/**
+ * The scanner's hint. `nextTarget()` returning null means two different things — every tag is
+ * scanned, or no bag is ready to be scanned yet because Backend has not released its tags — and
+ * saying "All tags scanned ✓" over a list of `Waiting for Backend tag` rows is simply untrue.
+ * @param {{n: number, kind: string}|null} target
+ * @returns {string}
+ */
 function hintFor(target) {
-  if (!target) return 'All tags scanned ✓';
-  return `Bag ${target.n} — ${target.kind === 'AIRLINE' ? 'Scan airline tag (10 digits)' : 'Scan Rabel label (RBL-D-…)'}`;
+  if (target) return `Bag ${target.n} — ${target.kind === 'AIRLINE' ? 'Scan airline tag (10 digits)' : 'Scan Rabel label (RBL-D-…)'}`;
+  const bags = ck.activeBags(S(), asg());
+  if (bags.some((b) => b.status !== 'Tag Assigned')) return 'Nothing to scan yet — Backend has not released these tags.';
+  return 'All tags scanned ✓';
 }
 
 /* ───────── count match + complete ───────── */
@@ -243,11 +288,13 @@ function drawMatch() {
   if (!host) return;
   const a = asg();
   const m = ck.countMatch(S(), a.id);
-  host.className = `step-card ${m.ok ? 'done' : ''}`;
-  host.innerHTML = `<h2>${icon('equal', 18)} Count match</h2>
+  const isCurrent = currentStep(a, m) === 'match';
+  host.className = `step-card ${m.ok ? 'done' : ''} ${isCurrent && m.ok ? 'is-current' : ''}`;
+  host.innerHTML = `${isCurrent && m.ok ? `<span class="step-hint">${icon('equal', 14)} Do this now</span>` : ''}
+    <h2>${icon('equal', 18)} Count match</h2>
     <div class="count-grid"><div><b>${m.declared}</b>declared</div><div><b>${m.weighed}</b>weighed</div><div><b>${m.tagged}</b>tags scanned</div></div>
     ${m.ok ? '<p class="crit-ok" style="margin-block-start:var(--s2)">All counts match ✓</p>' : `<ul class="fs-sm muted" style="margin-block-start:var(--s2)">${m.blockers.map((x) => `<li>• ${esc(x)}</li>`).join('')}</ul>`}
-    <button type="button" class="btn btn-primary big-btn" style="margin-block-start:var(--s3)" data-act="complete" ${m.ok ? '' : 'disabled'}>Complete check-in</button>`;
+    <div class="action-bar"><button type="button" class="${stepBtn(isCurrent && m.ok)}" data-act="complete" ${m.ok ? '' : 'disabled'}>Complete check-in</button></div>`;
   host.querySelector('[data-act="complete"]').addEventListener('click', () => {
     if (run((s, c) => ck.completeCheckin(s, a.id, c), 'Checked in — digital receipt sent.')) draw();
   });
@@ -258,12 +305,12 @@ function receiptSection(a) {
   return `<div class="step-card done"><h2>${icon('receipt', 18)} Digital receipt ${esc(a.receipt.no)}</h2>
     <p class="fs-sm muted">Sent to the traveler (SMS + app).</p>
     <ul class="fs-sm">${a.receipt.bags.map((b, i) => `<li>Bag ${i + 1}: ${esc(b.airline_tag_no || 'no airline tag')} · ${esc(b.tag_no)} · ${esc(String(b.weight_kg))} kg</li>`).join('')}</ul>
-    <button type="button" class="btn btn-primary big-btn" data-act="handoff" style="margin-block-start:var(--s3)">Hand bags to Transport (pickup point)</button></div>`;
+    <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="handoff">${icon('truck', 18)} Hand bags to Transport</button></div></div>`;
 }
 function doneSection(a) {
   return `<div class="step-card done"><h2>${icon('check-circle', 18)} Handed to Transport</h2>
     <p class="fs-sm">${a.handed_bag_ids?.length ?? 0} bag(s) are waiting at the residence pickup point. Transport counts them against your check-in log.</p>
-    <button type="button" class="btn btn-primary big-btn" data-act="next">Next assignment</button></div>`;
+    <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="next">Next assignment</button></div></div>`;
 }
 
 /* ───────── wiring ───────── */

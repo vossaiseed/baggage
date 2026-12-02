@@ -39,7 +39,7 @@ function drawQueue() {
           ${r.priority <= 3 ? chip(`P${r.priority}`, 'blue') : ''}</div>
         <div class="fs-sm">${esc(r.warehouse?.name || 'Warehouse')} · <strong>${r.trip.bag_ids.length}</strong> bag(s) · ${esc(r.flights.join(', ') || '—')}</div>
         <div class="fs-xs muted">${(r.trip.offload?.scanned_bag_ids || []).length} already scanned off · arrived ${esc(fmtDateTime(r.trip.arrived_at))}</div>
-        <button type="button" class="btn btn-primary" data-open="${esc(r.trip.id)}">Offload this truck</button>
+        <button type="button" class="btn btn-secondary" data-open="${esc(r.trip.id)}">Offload this truck</button>
       </div>`).join('')}</div>`
     : '<div class="state-block"><p>Nothing to unload. A truck appears here once its seal has been checked — see <a href="#/dep/seal">Seal check</a>.</p></div>'}
     ${cancelled.length ? holdingHtml(cancelled) : ''}`;
@@ -114,8 +114,8 @@ function drawTruck() {
         <a class="btn btn-primary" href="#/dep/seal">Go to the seal check</a></div>`
     : done ? `<div class="card stack gap-2"><h2 class="section-title">Offloaded</h2>
         <p class="fs-sm">${t.bag_ids.length} bag(s) are at the airport, received ${esc(fmtDateTime(t.offload.completed_at))}. The driver and truck are free again.</p>
-        <div class="row gap-2 wrap"><a class="btn btn-primary" href="#/dep/handover">Hand over to the Authority</a>
-        <button type="button" class="btn btn-secondary" id="return-trip">Send the empty truck back</button></div></div>`
+        <div class="action-bar"><a class="btn btn-primary" href="#/dep/handover">Hand over to the Authority</a>
+        <span class="action-alt"><button type="button" class="btn" id="return-trip">Send the empty truck back</button></span></div></div>`
       : `${sealProblem ? `<div class="card alert-red stack gap-1" style="margin-block-end:var(--s4)">
           <strong>Seal problem recorded${t.seal_check.exception_id ? ` (${esc(t.seal_check.exception_id)})` : ''}</strong>
           <span class="fs-sm">Ops has been told. Unload anyway, keep these bags together and do not mix them with another truck.</span></div>` : ''}
@@ -126,8 +126,8 @@ function drawTruck() {
       </div>
       <div class="card stack gap-2" style="margin-block-start:var(--s4)">
         <div id="progress-host">${progressHtml()}</div>
-        <div class="row gap-2 wrap"><button type="button" class="btn btn-primary btn-lg" id="complete">Receive the bags at the airport</button>
-        <span class="fs-xs muted">Advances every bag to “Received at Airport”. A short count is blocked.</span></div>
+        <p class="fs-xs muted">Advances every bag to “Received at Airport”. A short count is blocked.</p>
+        <div class="action-bar"><button type="button" class="btn btn-primary btn-lg" id="complete">Receive the bags at the airport</button></div>
       </div>`}
     <a class="btn btn-ghost mt" href="#/dep/offload">&larr; Back to offload</a>`;
 

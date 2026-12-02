@@ -1,0 +1,172 @@
+/**
+ * The action ladder — shared layout for buttons and forms.
+ *
+ * Loaded AFTER each app's own stylesheet and BEFORE theme.css, so it wins ties against app CSS
+ * while dark mode still gets the last word. Every colour here is a token, so it needs no dark
+ * override of its own.
+ *
+ * Three rules this file exists to make cheap:
+ *   1. One primary action per screen. `.action-bar > .btn-primary` is it; everything else goes in
+ *      `.action-alt`, quiet and auto-width, or inside `.overflow` behind a ⋯.
+ *   2. The action for the step you are on is primary; the same action on a step already satisfied
+ *      is secondary. `.is-current` marks that card.
+ *   3. A form is labels above controls, one column on a phone, side by side when there is room.
+ */
+
+/* ── 1 · The action bar ─────────────────────────────────────────────────────
+   DOM order is primary first (correct reading and tab order), alternates after.
+   Phone: primary full width on top, alternates in a quiet row beneath.
+   ≥640px: primary at the inline start, alternates pushed to the inline end. */
+.action-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin-block-start: var(--s4);
+}
+.action-bar > .btn { width: 100% }
+.action-alt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  align-items: center;
+  justify-content: center;
+}
+/* An alternate is never as loud as the primary: no fill, no border, no big height. */
+.action-alt > .btn {
+  height: 40px;
+  padding-inline: var(--s3);
+  width: auto;
+  font-size: var(--fs-sm);
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+  box-shadow: none;
+}
+.action-alt > .btn:hover { background: var(--surface-2); color: var(--text) }
+.action-alt > .btn-danger,
+.action-alt > .btn.is-danger { color: var(--danger) }
+.action-alt > .btn-danger:hover,
+.action-alt > .btn.is-danger:hover { background: var(--danger-soft); color: var(--danger) }
+
+/* The media query is viewport-based, but an action bar can sit in a narrow card inside a 4-up
+   grid. So the row must be allowed to wrap, and the main button must never claim more width
+   than its container has — otherwise the alternates break onto ragged lines of their own. */
+@media (min-width: 640px) {
+  .action-bar { flex-direction: row; align-items: center; flex-wrap: wrap }
+  .action-bar > .btn { width: auto; min-width: min(200px, 100%) }
+  .action-alt { margin-inline-start: auto; justify-content: flex-end }
+}
+
+/* ── 2 · The step you are on ────────────────────────────────────────────────
+   One card on a multi-step screen carries the primary button. Mark it so the eye
+   finds it without reading every heading. */
+.is-current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) }
+.step-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+/* ── 3 · The ⋯ overflow ─────────────────────────────────────────────────────
+   Where rare, destructive and advanced actions live so they are reachable but
+   never one stray tap away. Behaviour is in shared/ui/overflow.js. */
+.overflow { position: relative; display: inline-flex }
+.overflow-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: var(--r);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.overflow-btn:hover { background: var(--surface-2); color: var(--text) }
+.overflow-btn[aria-expanded="true"] { background: var(--surface-2); border-color: var(--border) }
+/* `position: fixed`, placed by shared/ui/overflow.js. An absolutely-positioned menu is clipped
+   by any scrolling ancestor, and these menus live in `.table-wrap` elements that set
+   `overflow:auto` — the last row's menu lost half its items to the clip. */
+.overflow-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 208px;
+  padding: var(--s1);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.overflow-menu[hidden] { display: none }
+.overflow-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  min-height: 40px;
+  padding: var(--s2) var(--s3);
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.overflow-item:hover { background: var(--surface-2) }
+.overflow-item:disabled { opacity: .5; cursor: not-allowed }
+.overflow-item.danger { color: var(--danger) }
+.overflow-item.danger:hover { background: var(--danger-soft) }
+.overflow-sep { height: 1px; margin: var(--s1) 0; background: var(--border) }
+
+/* ── 4 · Forms ──────────────────────────────────────────────────────────────
+   Labels above controls, always. One column on a phone; side by side only when
+   each field still has room to be read. */
+.form-grid { display: grid; gap: var(--s3) var(--s4); grid-template-columns: 1fr }
+.form-grid > .field { margin-block-end: 0 }
+.form-grid > .field-wide { grid-column: 1 / -1 }
+@media (min-width: 640px) {
+  .form-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) }
+}
+
+/* A row of actions that belongs to one list item, held to the inline end. */
+.row-actions { display: flex; align-items: center; gap: var(--s1); margin-inline-start: auto }
+
+/* ── 5 · Filters, out of the way until asked for ─────────────────────────────
+   A search box and three dropdowns in front of "Nothing open" is a screen of
+   chrome guarding an empty result. The toggle carries a count so a filter can
+   never be left on invisibly. */
+.filter-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-block-end: var(--s3) }
+.filter-bar[hidden] { display: none }
+
+/* ── 6 · Bulk actions ────────────────────────────────────────────────────────
+   A state change over many rows is not a filter and must not sit in the same
+   undifferentiated row as one. Its own band, and the count belongs in the
+   label — "Verify all 7 matched", never a bare "Verify all". */
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3);
+  margin-block-end: var(--s3);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+}
+.bulk-bar .bulk-label {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--text-2);
+  margin-inline-end: auto;
+}

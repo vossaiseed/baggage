@@ -6,6 +6,7 @@
 import { S, run, read, chip, store, user } from '../data.js';
 import * as adm from '../../../shared/services/adminService.js';
 import { esc, fmtRelative, toast, confirmDialog, emptyState } from '../ui.js';
+import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
 
@@ -32,7 +33,15 @@ function row(r) {
     : 'Never tested.'}</div>
     <div class="row gap-2 wrap">
       <button type="button" class="btn btn-secondary" data-test="${esc(r.id)}">Test connection</button>
-      ${r.canSimulateOutage ? `<button type="button" class="btn btn-ghost" data-outage="${esc(r.id)}" data-on="${r.simulatedOutage ? '0' : '1'}">${r.simulatedOutage ? 'End simulated outage' : 'Simulate outage'}</button>` : ''}
+      <span class="row-actions">${overflowHtml({
+    label: `More actions for ${r.label || r.id}`,
+    items: [r.canSimulateOutage && {
+      label: r.simulatedOutage ? 'End simulated outage' : 'Simulate outage',
+      data: { outage: r.id, on: r.simulatedOutage ? '0' : '1' },
+      iconName: 'power',
+      danger: !r.simulatedOutage,
+    }],
+  })}</span>
     </div>
     ${r.id === 'nusuk' ? `<p class="fs-xs muted">With Nusuk down, Backend → Data collection switches to the airline's flight data alone:
       a traveler Nusuk has never returned can be verified from the flight data with a reason, and stays badged “Flight data only”.</p>` : ''}
@@ -65,6 +74,7 @@ function draw() {
     (s, c) => adm.setIntegrationOutage(s, b.getAttribute('data-outage'), b.getAttribute('data-on') === '1', c),
     (res) => `${res.label} is now ${res.offline ? 'simulated as down' : 'answering again'}.`, draw)));
   el.querySelector('#reset').addEventListener('click', openReset);
+  mountOverflows(el);
 }
 
 async function openReset() {

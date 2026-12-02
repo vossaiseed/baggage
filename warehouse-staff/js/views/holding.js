@@ -59,7 +59,7 @@ function rebookedSection(awaiting, ready) {
       <thead><tr><th>Rabel label</th><th>New flight</th><th>Held from</th><th></th></tr></thead>
       <tbody>${ready.map((b) => `<tr><td class="mono fs-sm">${esc(b.tag_no)}</td><td>${esc(flightCode(b))}</td>
         <td class="fs-sm">${esc(b.held_from_status || '—')}</td>
-        <td><button type="button" class="btn btn-primary" data-release="${esc(b.id)}">Release back to the line</button></td></tr>`).join('')}</tbody></table></div>`
+        <td><button type="button" class="btn btn-secondary" data-release="${esc(b.id)}">Release back to the line</button></td></tr>`).join('')}</tbody></table></div>`
     : ''}
   </section>`;
 }

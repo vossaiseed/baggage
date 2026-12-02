@@ -9,7 +9,8 @@
 import { S, run, read, chip, flightOptions } from '../data.js';
 import * as be from '../../../shared/services/backendService.js';
 import * as cd from '../../../shared/services/collectionDataService.js';
-import { esc, openDrawer, closeDrawer, toast } from '../ui.js';
+import { esc, openDrawer, closeDrawer, toast, confirmDialog } from '../ui.js';
+import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
 let flightId = '';
@@ -57,11 +58,9 @@ function rowsTable(rows) {
       ${col('source', `<td>${sourceChip(r)}</td>`)}
       <td>${chip(r.match.status + detail, MATCH_COLOR[r.match.status])}${t.data_rejected ? ` ${chip('Rejected', 'red')}` : ''}</td>
       <td>${stageChip(r)}${r.verifiedSource === 'airline_only' ? ` ${chip('Flight data only', 'amber')}` : ''}</td>
-      <td><div class="row gap-2 wrap">
-        ${r.canVerify ? `<button type="button" class="btn btn-primary" data-verify="${esc(t.id)}">Match &amp; verify</button>` : ''}
-        ${r.stage === 'mismatch' || r.stage === 'recheck' ? `<button type="button" class="btn btn-secondary" data-fix="${esc(t.id)}">Fix</button>` : ''}
-        ${r.canVerifyFromFlightData ? `<button type="button" class="btn btn-secondary" data-flightdata="${esc(t.id)}">Verify from flight data</button>` : ''}
-        ${!t.data_verified && !t.data_rejected ? `<button type="button" class="btn btn-ghost" data-reject="${esc(t.id)}">Reject</button>` : ''}
+      <td><div class="row gap-2 wrap" style="align-items:center">
+        ${mainActionHtml(rowActions(r, t).main)}
+        <span class="row-actions">${overflowHtml({ label: `More actions for ${t.name}`, items: rowActions(r, t).rest })}</span>
       </div></td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
@@ -133,11 +132,16 @@ function draw() {
       <p class="page-subtitle">Nusuk + the airline's flight data → matched, mismatch, or flight data only</p></div></div>
     ${banner(sum.nusuk)}
     ${tiles(sum)}
-    <div class="toolbar">
+    <div class="action-bar">
       <button type="button" class="btn btn-primary" id="sync">Sync Nusuk</button>
-      <button type="button" class="btn btn-secondary" id="import">Import airline file</button>
-      <button type="button" class="btn btn-secondary" id="verify-all">Verify all matched</button>
+      <span class="action-alt"><button type="button" class="btn" id="import">Import airline file</button></span>
+    </div>
+    ${sum.stages.to_verify || fallbackWaiting ? `<div class="bulk-bar">
+      <span class="bulk-label">Bulk actions</span>
+      ${sum.stages.to_verify ? `<button type="button" class="btn btn-secondary" id="verify-all">Verify all ${sum.stages.to_verify} matched</button>` : ''}
       ${fallbackWaiting ? `<button type="button" class="btn btn-secondary" id="verify-fd">Verify ${fallbackWaiting} from flight data</button>` : ''}
+    </div>` : ''}
+    <div class="toolbar">
       <select id="flt" aria-label="Flight" style="max-width:260px"><option value="">All flights</option>${flightOptions(flightId)}</select>
       <select id="view" aria-label="Group by" style="max-width:220px">${VIEWS.map((v) => `<option value="${v.id}" ${v.id === view ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
     </div>
@@ -152,7 +156,15 @@ function draw() {
   el.querySelector('#flt').addEventListener('change', (e) => { flightId = e.target.value; draw(); });
   el.querySelector('#view').addEventListener('change', (e) => { view = e.target.value; draw(); });
   el.querySelector('#sync').addEventListener('click', () => run((s, c) => be.syncNusuk(s, c), (r) => `Nusuk: ${r.checked} checked, ${r.created} new, ${r.updated} updated.`, draw));
-  el.querySelector('#verify-all').addEventListener('click', () => run((s, c) => be.verifyAllMatched(s, flightId || null, c), (r) => `${r.verified} traveler(s) verified.`, draw));
+  el.querySelector('#verify-all')?.addEventListener('click', async () => {
+    const n = sum.stages.to_verify;
+    if (!(await confirmDialog({
+      title: `Verify all ${n} matched traveler(s)?`,
+      body: 'Each one\u2019s bags advance to "Data Verified" and are issued an internal label. This cannot be undone from here.',
+      confirmLabel: `Verify all ${n}`,
+    }))) return;
+    run((s, c) => be.verifyAllMatched(s, flightId || null, c), (r) => `${r.verified} traveler(s) verified.`, draw);
+  });
   el.querySelector('#import').addEventListener('click', openImport);
   el.querySelector('#verify-fd')?.addEventListener('click', () => openFlightDataBulk(fallbackWaiting));
   el.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', () => run((s, c) => be.matchAndVerify(s, b.dataset.verify, c), (r) => `Verified — ${r.bagsVerified} bag(s) now "Data Verified".`, draw)));
@@ -163,6 +175,32 @@ function draw() {
     const area = el.querySelector(`[data-area="${b.dataset.map}"]`).value;
     run((s, c) => be.mapResidence(s, b.dataset.map, area, c), 'Address linked to the collection area.', draw);
   }));
+  mountOverflows(el);
+}
+
+/**
+ * Split a row's applicable actions into the one it is asking for and the rest.
+ *
+ * `main` is the first that applies, in the order the desk works them; everything else that
+ * applies goes behind the row's ⋯ — never dropped, because a mismatch can also be verifiable
+ * from flight data and the row must offer both. Reject is always last, and always in the menu.
+ * A table of 14 rows used to render 14 primary buttons.
+ */
+function rowActions(r, t) {
+  const avail = [];
+  if (r.canVerify) avail.push({ label: 'Match & verify', data: { verify: t.id }, iconName: 'badge-check' });
+  if (r.stage === 'mismatch' || r.stage === 'recheck') avail.push({ label: 'Fix the mismatch', data: { fix: t.id }, iconName: 'pencil' });
+  if (r.canVerifyFromFlightData) avail.push({ label: 'Verify from flight data', data: { flightdata: t.id }, iconName: 'database' });
+  const rest = avail.slice(1);
+  if (!t.data_verified && !t.data_rejected) rest.push({ label: 'Reject & notify Ops', data: { reject: t.id }, iconName: 'ban', danger: true });
+  return { main: avail[0] || null, rest };
+}
+
+/** The row's one visible button, carrying whatever `data-*` attribute the view already wires. */
+function mainActionHtml(main) {
+  if (!main) return '';
+  const [[k, v]] = Object.entries(main.data);
+  return `<button type="button" class="btn btn-secondary" data-${esc(k)}="${esc(v)}">${esc(main.label)}</button>`;
 }
 
 function groupSub(g) {

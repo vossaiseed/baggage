@@ -140,8 +140,18 @@ A 7-phase plan to make the suite beginner-friendly: **13 bag statuses → 6 plac
 tones**, and every role's home becomes one "Do this next" card instead of a row of KPI tiles. **Presentation layer
 only** — no service, RBAC rule or bag status changes, and `npm run check` must stay green at every phase.
 
-**Phases 0–1 are done** (plan §10, §11); **Phase 2 (one status language) is next and is unblocked.**
+**Phases 0–1 are done** (plan §10, §11), and the **action ladder** slice of Phases 4–5 shipped across all
+nine departure apps (plan §12). **Phase 2 (one status language) is next and is unblocked.**
 
+* **`shared/ui/actions.css` + `shared/ui/overflow.js`** — THE action ladder, linked by all nine departure
+  apps after their own stylesheet and before `theme.css`. Three rules it exists to make cheap:
+  **one `btn-primary` per screen** (`.action-bar` holds it; alternates go quiet in `.action-alt`),
+  **rare and destructive actions live behind a ⋯** (`overflowHtml()` / `mountOverflows()`), and
+  **a bulk state change is not a filter** (`.bulk-bar`, count in the label, confirm step).
+  An overflow item **keeps whatever `data-*` attribute the view already wires**, so moving a button into a
+  menu is a markup move, not a rewiring job. The menu is `position: fixed` and placed by JS — an absolutely
+  positioned one is clipped by `.table-wrap`'s `overflow`, and it **repositions** on scroll rather than
+  closing, because clicking an item can itself scroll the page. Call `mountOverflows(el)` after every render.
 * **`shared/ui/router.js`** — THE hash router for all 13 apps. **`shared/ui/format.js`** — THE 28 UI
   helpers for all 9 departure apps. Each app keeps a one-line `js/router.js` / `js/ui.js` that
   re-exports them, so the ~350 view files importing `./router.js` and `../ui.js` are unchanged.

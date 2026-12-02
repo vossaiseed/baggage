@@ -8,6 +8,7 @@ import { S, run, chip, user } from '../data.js';
 import * as staff from '../../../shared/services/staffService.js';
 import { ROLE_PRESETS, canManageRole } from '../../../shared/rbac.js';
 import { esc, fmtDateTime, openDrawer, closeDrawer, emptyState } from '../ui.js';
+import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
 let showAll = false;
@@ -34,10 +35,15 @@ function row(u, mine) {
     <td>${u.status === 'Disabled' ? chip(`Disabled${u.disabled_reason ? ` — ${u.disabled_reason}` : ''}`, 'red') : chip('Active', 'green')}</td>
     <td>${esc(fmtDateTime(u.created_at))}</td>
     <td>${mine ? `<div class="row gap-2 wrap">
-      <button type="button" class="btn btn-ghost" data-pin="${esc(u.id)}">Reset PIN</button>
-      ${u.status === 'Disabled'
-    ? `<button type="button" class="btn btn-secondary" data-enable="${esc(u.id)}">Enable</button>`
-    : `<button type="button" class="btn btn-ghost" data-disable="${esc(u.id)}">Disable</button>`}
+      <span class="row-actions">${overflowHtml({
+    label: `More actions for ${u.name}`,
+    items: [
+      { label: 'Reset PIN', data: { pin: u.id }, iconName: 'key-round' },
+      u.status === 'Disabled'
+        ? { label: 'Enable account', data: { enable: u.id }, iconName: 'power' }
+        : { label: 'Disable account', data: { disable: u.id }, iconName: 'power', danger: true },
+    ],
+  })}</span>
     </div>` : '<span class="fs-xs muted">Managed elsewhere</span>'}</td>
   </tr>`;
 }
@@ -67,6 +73,7 @@ function draw() {
   el.querySelectorAll('[data-enable]').forEach((b) => b.addEventListener('click', () => run(
     (s, c) => staff.enableStaff(s, b.getAttribute('data-enable'), c), 'Account enabled.', draw)));
   el.querySelectorAll('[data-disable]').forEach((b) => b.addEventListener('click', () => openDisable(b.getAttribute('data-disable'))));
+  mountOverflows(el);
 }
 
 function openCreate() {

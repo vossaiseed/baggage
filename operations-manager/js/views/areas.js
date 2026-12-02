@@ -10,6 +10,7 @@ import { S, run, read, chip, levelColor } from '../data.js';
 import * as ar from '../../../shared/services/areaService.js';
 import * as cd from '../../../shared/services/collectionDataService.js';
 import { esc, fmtDateTime, fmtTime, openDrawer, closeDrawer, emptyState } from '../ui.js';
+import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
 let openAreaId = null;
@@ -36,11 +37,16 @@ function areaCard(r) {
     </div>
     <div class="fs-sm">Slots: ${r.slots.booked}/${r.slots.capacity} booked across ${r.slots.total} slot(s)</div>
     ${dataLine(r.data)}
-    <div class="row gap-2 wrap">
+    <div class="action-bar">
       <button type="button" class="btn btn-secondary" data-slots="${esc(a.id)}">Slots</button>
-      <button type="button" class="btn btn-ghost" data-data="${esc(a.id)}">Data collection</button>
-      <button type="button" class="btn btn-ghost" data-edit="${esc(a.id)}">Edit</button>
-      <button type="button" class="btn btn-ghost" data-detail="${esc(a.id)}">Collections</button>
+      <span class="action-alt">${overflowHtml({
+    label: `More actions for ${a.name}`,
+    items: [
+      { label: 'Data collection', data: { data: a.id }, iconName: 'database' },
+      { label: 'Collections', data: { detail: a.id }, iconName: 'list-checks' },
+      { label: 'Edit area', data: { edit: a.id }, iconName: 'pencil' },
+    ],
+  })}</span>
     </div>
   </article>`;
 }
@@ -94,6 +100,7 @@ function draw() {
   el.querySelectorAll('[data-data]').forEach((b) => b.addEventListener('click', () => openData(b.getAttribute('data-data'))));
   el.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(b.getAttribute('data-edit'))));
   el.querySelectorAll('[data-detail]').forEach((b) => b.addEventListener('click', () => openDetail(b.getAttribute('data-detail'))));
+  mountOverflows(el);
   if (openAreaId) { const id = openAreaId; openAreaId = null; openSlots(id); }
 }
 

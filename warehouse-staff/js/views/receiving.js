@@ -35,7 +35,7 @@ function drawQueue() {
         <div class="row gap-2" style="align-items:center"><strong class="fs-md">${esc(r.trip.truck_id)}</strong>${chip('At the gate', 'amber')}${r.priority <= 3 ? chip(`P${r.priority}`, 'blue') : ''}</div>
         <div class="fs-sm">${esc(r.area?.name || '')} · <strong>${r.bags}</strong> bag(s) · ${esc(r.driver?.name || '')}</div>
         <div class="fs-xs muted">Arrived ${esc(fmtDateTime(r.trip.arrived_at))}</div>
-        <button type="button" class="btn btn-primary" data-open="${esc(r.trip.id)}">Start receiving</button>
+        <button type="button" class="btn btn-secondary" data-open="${esc(r.trip.id)}">Start receiving</button>
       </div>`).join('')}</div>`
       : '<div class="state-block"><p>No trucks waiting. Trucks appear here once Transport marks them arrived at the gate — see <a href="#/upcoming">Upcoming</a>.</p></div>'}`;
   el.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => navigate(`#/receiving/${/** @type {HTMLElement} */ (b).dataset.open}`)));
@@ -74,7 +74,8 @@ function drawTruck() {
       <p class="page-subtitle">${esc(area?.name || '')} → warehouse · ${t.bag_ids.length} bag(s) on board · ${chip(done ? 'Received' : truckScanned ? 'Unloading' : 'At the gate', done ? 'green' : 'amber')}</p></div></div>
     ${done ? `<div class="card stack gap-2"><h2 class="section-title">Received</h2>
         <p class="fs-sm">${t.bag_ids.length} bag(s) are in the warehouse. The 2-hour warehouse clock started at ${esc(fmtDateTime(t.receiving.completed_at))}.</p>
-        <div class="row gap-2"><a class="btn btn-primary" href="#/screening">Go to screening</a><a class="btn btn-secondary" href="#/receiving">Next truck</a></div></div>`
+        <div class="action-bar"><a class="btn btn-primary" href="#/screening">Go to screening</a>
+          <span class="action-alt"><a class="btn" href="#/receiving">Next truck</a></span></div></div>`
     : `<div class="card stack gap-3">
         <h2 class="section-title">${truckScanned ? 'Scan each Rabel label' : 'Scan the truck QR code'}</h2>
         <p class="fs-sm muted">${truckScanned
@@ -83,8 +84,8 @@ function drawTruck() {
         <div id="scanner-host"></div>
       </div>
       ${truckScanned ? `<div class="card stack gap-2" style="margin-block-start:var(--s4)"><div id="progress-host">${progressHtml()}</div>
-        <div class="row gap-2 wrap"><button type="button" class="btn btn-primary btn-lg" id="complete">Receive the bags</button>
-        <span class="fs-xs muted">Receiving advances every bag to “Received at Warehouse”. A short count is blocked.</span></div></div>` : ''}`}
+        <p class="fs-xs muted">Receiving advances every bag to “Received at Warehouse”. A short count is blocked.</p>
+        <div class="action-bar"><button type="button" class="btn btn-primary btn-lg" id="complete">Receive the bags</button></div></div>` : ''}`}
     <a class="btn btn-ghost mt" href="#/receiving">&larr; Back to receiving</a>`;
 
   if (done) return;
