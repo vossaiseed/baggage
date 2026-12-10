@@ -198,6 +198,57 @@ test.describe('the shared store', () => {
     expect(opsNotified).toBe(true);
   });
 
+  test('travelers airline-wise: Backend groups them, drills into one, and Admin counts the same', async ({ page }) => {
+    await page.goto('/backend-team/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.goto('/backend-team/index.html#/data');
+
+    // One group per airline company, by code, each carrying the policy its bags are held to.
+    await page.selectOption('#view', 'airline');
+    const headings = await page.locator('.section-title').allInnerTexts();
+    expect(headings.filter((h) => h.includes(' · '))).toEqual(['GA · Garuda Indonesia', 'PK · Pakistan International', 'SV · Saudia']);
+    await expect(page.getByText('2+2 bag(s) · 23 kg')).toBeVisible();   // Saudia's policy
+    await expect(page.getByText('BTIC 065')).toBeVisible();
+    await expect(page.getByText('Feed Not connected')).toBeVisible();   // PIA's
+
+    // The airline filter narrows every grouping, and drops the column it has pinned.
+    await page.selectOption('#air', 'SV');
+    await expect(page.locator('.card .section-title', { hasText: ' · ' })).toHaveText(['SV · Saudia']);
+    await page.selectOption('#view', 'flight');
+    await expect(page.locator('.card .section-title', { hasText: /^[A-Z]{2} \d+$/ })).toHaveText(['SV 1821', 'SV 1944']);
+    await expect(page.locator('thead th', { hasText: 'Airline' })).toHaveCount(0);
+
+    // Any row opens the airline company's own record for that traveler, beside Nusuk's.
+    await clickInOverflow(page, '[data-detail]');
+    await expect(page.getByRole('heading', { name: 'Airline company' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: "Nusuk vs the airline's flight data" })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Bags & tags' })).toBeVisible();
+    await expect(page.locator('.drawer').getByText('Saudia')).toBeVisible();
+    await expect(page.locator('.drawer td', { hasText: 'Booking ref' })).toBeVisible();
+    await page.locator('[data-act="close-drawer"]').click();
+
+    // Ops reads the same airlines on a collection area, and the System Admin the same counts.
+    await signIn(page, 'operations-manager', 'OPS-001');
+    await page.goto('/operations-manager/index.html#/areas');
+    await clickInOverflow(page, '[data-data="AREA-AZIZIYAH"]');
+    await expect(page.getByRole('heading', { name: 'Airline-wise' })).toBeVisible();
+    await expect(page.locator('.drawer').getByText('SV · Saudia')).toBeVisible();
+
+    await signIn(page, 'system-admin', 'ADM-001', { otp: '123456' });
+    await page.goto('/system-admin/index.html#/airlines');
+    await expect(page.locator('thead th', { hasText: 'Verified' })).toBeVisible();
+    const expected = await page.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('rabel_v7'));
+      const sv = new Set(s.flights.filter((f) => f.airline_code === 'SV').map((f) => f.id));
+      return s.travelers.filter((t) => !t.legacy && sv.has(t.flight_id)).length;
+    });
+    const sv = page.locator('tbody tr', { has: page.locator('td', { hasText: /^SV$/ }) });
+    const cells = await sv.locator('td').allInnerTexts();
+    expect(cells[8]).toBe(String(expected));                        // travelers behind SV, the same number Backend grouped
+    expect(cells[9]).toMatch(new RegExp(`^\\d+/${expected}$`));      // verified / travelers
+  });
+
   test('the Window Monitor board shows the same flights as the Ops console', async ({ page }) => {
     await page.goto('/operations-manager/index.html?seed=departure#/login');
     await page.waitForLoadState('networkidle');

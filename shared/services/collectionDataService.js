@@ -3,15 +3,22 @@
  * data say about every traveler, grouped the three ways the desk actually works in.
  *
  *   nusukStatus            is the Nusuk integration answering right now?
- *   collectionRows         one row per traveler: source, match, stage, flight, collection area
- *   byFlight / byNusuk / byArea      the three groupings (flight-wise, Nusuk-wise, area-wise)
+ *   collectionRows         one row per traveler: source, match, stage, flight, airline, area
+ *   byFlight / byNusuk / byArea / byAirline   the four groupings
+ *   airlineBreakdown       the same airline-wise counts with no traveler identity in them
+ *   travelerDetail         one traveler: Nusuk vs the airline's record, field by field, + bags
  *   collectionSummary      the tiles above them
  *   verifyFromFlightData   the fallback: verify from the airline's flight data while Nusuk is down
  *   verifyAllFromFlightData        the same, for a whole flight
  *
  * The matching rule itself stays in backendService.matchStatus — this service only classifies and
- * groups, so the Backend desk and the Ops "Areas & slots" screen can never disagree about a
- * traveler. Pre-v7 (`legacy: true`) travelers are history and never appear here.
+ * groups, so the Backend desk, the Ops "Areas & slots" screen and the Admin airline-policy table
+ * can never disagree about a traveler. Pre-v7 (`legacy: true`) travelers never appear here.
+ *
+ * "The airline company" is the flight's `airline_code`, falling back to the code the traveler
+ * record carries — an airline-only traveler whose flight Rabel does not have still belongs to an
+ * airline. The airline row it resolves to is the one `shared/models.js` `makeAirline` holds: the
+ * policy the booking, the residence weigh-in and `validateLpn` all read.
  *
  * The workflow it encodes:
  *   1. Nusuk answers  → sync Nusuk + import the airline file → match → verify (source "matched").
@@ -94,11 +101,48 @@ function stageOf(t, source, match, nusukOffline) {
   return 'no_data';
 }
 
+/** The airline company a traveler belongs to: the flight's airline, else the code the row carries. */
+function airlineCodeOf(t, flight) { return flight?.airline_code || t.airline_code || null; }
+
+/** One row from one traveler — the shared core of every grouping and of `travelerDetail`. */
+function buildRow(state, t, nusukOffline) {
+  const res = (state.residences || []).find((r) => r.id === t.residence_id) || null;
+  const flight = (state.flights || []).find((f) => f.id === t.flight_id) || null;
+  const area = (state.collectionAreas || []).find((a) => a.id === (res?.collection_area_id ?? t.collection_area_id)) || null;
+  const airlineCode = airlineCodeOf(t, flight);
+  const airline = airlineCode ? ((state.airlines || []).find((a) => a.code === airlineCode) || null) : null;
+  const source = sourceOf(t);
+  const match = matchStatus(t);
+  const stage = stageOf(t, source, match, nusukOffline);
+  return {
+    traveler: t,
+    flight,
+    flightCode: flight?.code || (t.airline?.flight_code ?? t.nusuk?.flight_code ?? null),
+    airlineCode,
+    airline,
+    airlineName: airline?.name || airlineCode || null,
+    area,
+    areaName: area?.name || null,
+    residence: res,
+    address: res ? `${res.building}, flat ${res.flat_no}, ${res.district}` : null,
+    mapped: !!area,
+    source,
+    sourceLabel: DATA_SOURCES[source],
+    match,
+    stage,
+    stageLabel: STAGES[stage].label,
+    verifiedSource: t.data_verified ? (t.verified_source || 'matched') : null,
+    bags: (state.bags || []).filter((b) => b.traveler_id === t.id && !b.legacy).length,
+    canVerify: stage === 'to_verify',
+    canVerifyFromFlightData: stage === 'flight_data_only' && !!t.flight_id,
+  };
+}
+
 /**
- * One row per traveler, with everything both screens need. Scoped through RBAC on `travelers`,
+ * One row per traveler, with everything every screen needs. Scoped through RBAC on `travelers`,
  * so an area-scoped role only ever sees its own area.
  * @param {object} state @param {object} user
- * @param {{ flightId?: string|null, areaId?: string|null, now?: number|string|Date }} [filters]
+ * @param {{ flightId?: string|null, areaId?: string|null, airlineCode?: string|null, now?: number|string|Date }} [filters]
  */
 export function collectionRows(state, user, filters = {}) {
   assertCan(user, 'traveler:read');
@@ -106,32 +150,8 @@ export function collectionRows(state, user, filters = {}) {
   return live(scopeFilter(user, 'travelers', state.travelers))
     .filter((t) => (filters.flightId ? t.flight_id === filters.flightId : true))
     .filter((t) => (filters.areaId ? t.collection_area_id === filters.areaId : true))
-    .map((t) => {
-      const res = (state.residences || []).find((r) => r.id === t.residence_id) || null;
-      const flight = (state.flights || []).find((f) => f.id === t.flight_id) || null;
-      const area = (state.collectionAreas || []).find((a) => a.id === (res?.collection_area_id ?? t.collection_area_id)) || null;
-      const source = sourceOf(t);
-      const match = matchStatus(t);
-      const stage = stageOf(t, source, match, nusuk.offline);
-      return {
-        traveler: t,
-        flight,
-        flightCode: flight?.code || (t.airline?.flight_code ?? t.nusuk?.flight_code ?? null),
-        area,
-        areaName: area?.name || null,
-        address: res ? `${res.building}, flat ${res.flat_no}, ${res.district}` : null,
-        mapped: !!area,
-        source,
-        sourceLabel: DATA_SOURCES[source],
-        match,
-        stage,
-        stageLabel: STAGES[stage].label,
-        verifiedSource: t.data_verified ? (t.verified_source || 'matched') : null,
-        bags: (state.bags || []).filter((b) => b.traveler_id === t.id && !b.legacy).length,
-        canVerify: stage === 'to_verify',
-        canVerifyFromFlightData: stage === 'flight_data_only' && !!t.flight_id,
-      };
-    })
+    .map((t) => buildRow(state, t, nusuk.offline))
+    .filter((r) => (filters.airlineCode ? r.airlineCode === filters.airlineCode : true))
     .sort((a, b) => String(a.flightCode || 'zz').localeCompare(String(b.flightCode || 'zz'))
       || String(a.traveler.name).localeCompare(String(b.traveler.name)));
 }
@@ -155,6 +175,24 @@ function tally(rows) {
     airlineOnlyVerified,
     stages,
   };
+}
+
+/**
+ * The flight-wise split of a group's own rows, earliest cut-off first. Both the area-wise and the
+ * airline-wise groupings carry one, so "which of my flights is behind?" is answerable in place.
+ */
+function flightBreakdown(rows) {
+  const keyOf = (r) => r.flight?.id || '__none__';
+  const seen = [...new Map(rows.map((r) => [keyOf(r), r])).values()];
+  return seen
+    .map((r) => ({
+      key: keyOf(r),
+      label: r.flight ? r.flight.code : 'No flight',
+      cutOffAt: r.flight?.cut_off_at || null,
+      flightStatus: r.flight?.status || null,
+      ...tally(rows.filter((x) => keyOf(x) === keyOf(r))),
+    }))
+    .sort((a, b) => String(a.cutOffAt || '9999').localeCompare(String(b.cutOffAt || '9999')) || String(a.label).localeCompare(String(b.label)));
 }
 
 /* ───────────────────────── groupings ───────────────────────── */
@@ -214,19 +252,149 @@ export function byArea(state, user, filters = {}) {
   return [...groups.values()].map((g) => ({
     ...g,
     ...tally(g.rows),
-    flights: [...new Map(g.rows.map((r) => [r.flight?.id || '__none__', r])).values()]
-      .map((r) => {
-        const fr = g.rows.filter((x) => (x.flight?.id || '__none__') === (r.flight?.id || '__none__'));
-        return { key: r.flight?.id || '__none__', label: r.flight ? r.flight.code : 'No flight', cutOffAt: r.flight?.cut_off_at || null, ...tally(fr) };
-      })
-      .sort((a, b) => String(a.cutOffAt || '9999').localeCompare(String(b.cutOffAt || '9999'))),
+    flights: flightBreakdown(g.rows),
   })).sort((a, b) => (a.key === '__unmapped__' ? 1 : 0) - (b.key === '__unmapped__' ? 1 : 0) || String(a.label).localeCompare(String(b.label)));
+}
+
+/**
+ * Airline-wise: one group per airline company, by code, with the policy the desk needs to read the
+ * numbers against (bags allowed, extra bags, maximum weight, the BTIC issuer codes its tags must
+ * start with, whether its data feed is connected) and its own flight-wise breakdown.
+ *
+ * A traveler whose airline Rabel has no policy row for still groups under the code the record
+ * carries — that gap is the point of the group, not a reason to hide the traveler. "No airline"
+ * (neither the flight nor the record names one) sorts last.
+ * @param {object} state @param {object} user @param {object} [filters] see collectionRows
+ */
+export function byAirline(state, user, filters = {}) {
+  return groupByAirline(collectionRows(state, user, filters));
+}
+
+function groupByAirline(rows) {
+  const groups = new Map();
+  for (const r of rows) {
+    const key = r.airlineCode || '__none__';
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        code: r.airlineCode,
+        airline: r.airline,
+        known: !!r.airline,
+        label: r.airline ? `${r.airline.code} · ${r.airline.name}`
+          : (r.airlineCode ? `${r.airlineCode} — no airline policy` : 'No airline'),
+        policy: r.airline
+          ? {
+            bags_allowed: r.airline.bags_allowed,
+            extra_bags_max: r.airline.extra_bags_max,
+            max_bag_weight_kg: r.airline.max_bag_weight_kg,
+            btic_codes: [...(r.airline.btic_codes || [])],
+          }
+          : null,
+        feedStatus: r.airline?.data_feed_status || 'Unknown',
+        rows: [],
+      });
+    }
+    groups.get(key).rows.push(r);
+  }
+  return [...groups.values()]
+    .map((g) => ({ ...g, ...tally(g.rows), flights: flightBreakdown(g.rows) }))
+    .sort((a, b) => (a.key === '__none__' ? 1 : 0) - (b.key === '__none__' ? 1 : 0)
+      || String(a.code || 'zz').localeCompare(String(b.code || 'zz')));
+}
+
+/**
+ * The airline-wise counts with **no traveler identity in them** — the groups, minus their rows.
+ * Unscoped on purpose and gated by nothing: the caller gates on its own permission. This is what
+ * the System Admin airline-policy table reads, so its numbers come from the same classifier as
+ * the Backend desk's without widening what a System Admin may see of a traveler.
+ * @param {object} state
+ */
+export function airlineBreakdown(state) {
+  const nusuk = nusukStatus(state);
+  const rows = live(state.travelers).map((t) => buildRow(state, t, nusuk.offline));
+  return groupByAirline(rows).map(({ rows: _rows, ...g }) => g);
+}
+
+/** The fields the two sources hold. The first three are what `matchStatus` compares. */
+const COMPARE_FIELDS = Object.freeze([
+  { field: 'name', label: 'Name', nusuk: (t) => t.nusuk?.name, airline: (t) => t.airline?.name },
+  { field: 'passport', label: 'Passport', nusuk: (t) => t.nusuk?.passport, airline: (t) => t.airline?.passport },
+  { field: 'flight', label: 'Flight', nusuk: (t) => t.nusuk?.flight_code, airline: (t) => t.airline?.flight_code },
+  { field: 'booking_ref', label: 'Booking ref', airlineOnly: true, nusuk: () => null, airline: (t) => t.airline?.booking_ref ?? t.booking_ref },
+  { field: 'boarding_pass_no', label: 'Boarding pass', airlineOnly: true, nusuk: () => null, airline: (t) => t.airline?.boarding_pass_no ?? t.boarding_pass_no },
+]);
+
+const same = (a, b) => String(a ?? '').replace(/\s+/g, ' ').trim().toUpperCase() === String(b ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+/**
+ * One traveler, both sides: what Nusuk returned, what the airline company's flight data holds,
+ * field by field, against the airline's own policy and this traveler's bags and tags.
+ *
+ * Read-only and scoped exactly like `collectionRows` — an area-scoped role can only open a
+ * traveler in its own area. The comparison never decides anything: `disputed` is whatever
+ * `matchStatus` still counts as unresolved, `resolved` is what a Backend fix already settled.
+ * @param {object} state @param {object} user @param {string} travelerId
+ */
+export function travelerDetail(state, user, travelerId) {
+  assertCan(user, 'traveler:read');
+  const t = live(scopeFilter(user, 'travelers', state.travelers)).find((x) => x.id === travelerId);
+  if (!t) throw new ServiceError('NOT_FOUND', 'Traveler not found.');
+  const nusuk = nusukStatus(state);
+  const row = buildRow(state, t, nusuk.offline);
+  const disputed = row.match.fields;
+  const settled = t.mismatch_resolved?.fields || [];
+  const fields = COMPARE_FIELDS.map((f) => {
+    const a = f.nusuk(t) ?? null;
+    const b = f.airline(t) ?? null;
+    return {
+      field: f.field,
+      label: f.label,
+      nusuk: a,
+      airline: b,
+      airlineOnly: !!f.airlineOnly,
+      agree: f.airlineOnly || a == null || b == null ? null : same(a, b),
+      disputed: disputed.includes(f.field),
+      resolved: settled.includes(f.field),
+    };
+  });
+  const bags = (state.bags || []).filter((b) => b.traveler_id === t.id && !b.legacy)
+    .map((b) => ({
+      bag: b,
+      tagNo: b.tag_no || null,
+      airlineTagNo: b.airline_tag_no || null,
+      status: b.status,
+      weightKg: b.weight_kg ?? null,
+      meetsAirlineCriteria: b.meets_airline_criteria ?? null,
+      extra: !!b.extra,
+    }));
+  const allowed = row.airline ? row.airline.bags_allowed : null;
+  const extraMax = row.airline ? row.airline.extra_bags_max : null;
+  return {
+    ...row,
+    fields,
+    bags,
+    bagCount: bags.length,
+    policy: row.airline
+      ? { bags_allowed: allowed, extra_bags_max: extraMax, max_bag_weight_kg: row.airline.max_bag_weight_kg, btic_codes: [...(row.airline.btic_codes || [])], data_feed_status: row.airline.data_feed_status }
+      : null,
+    allowance: row.airline
+      ? { allowed, extraMax, declared: bags.length, overLimit: Math.max(0, bags.length - (allowed + extraMax)) }
+      : null,
+    boarding: { no: t.boarding_pass_no || null, verified: !!t.boarding_pass_verified, flag: t.boarding_pass_flag || null },
+    nusuk,
+  };
 }
 
 /** The tiles above the groupings: the totals, plus where Nusuk stands. */
 export function collectionSummary(state, user, filters = {}) {
   const rows = collectionRows(state, user, filters);
-  return { ...tally(rows), nusuk: nusukStatus(state), flights: new Set(rows.map((r) => r.flight?.id).filter(Boolean)).size, areas: new Set(rows.map((r) => r.area?.id).filter(Boolean)).size };
+  return {
+    ...tally(rows),
+    nusuk: nusukStatus(state),
+    flights: new Set(rows.map((r) => r.flight?.id).filter(Boolean)).size,
+    areas: new Set(rows.map((r) => r.area?.id).filter(Boolean)).size,
+    airlines: new Set(rows.map((r) => r.airlineCode).filter(Boolean)).size,
+  };
 }
 
 /* ───────────────────────── the flight-data-only fallback ───────────────────────── */

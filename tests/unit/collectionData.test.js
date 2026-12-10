@@ -147,6 +147,72 @@ describe('groupings', () => {
     expect(az.flights.map((f) => f.label)).toContain('SV 1821');
   });
 
+  it('airline-wise: one group per airline company, by code, carrying its policy', () => {
+    const groups = cd.byAirline(s, BE);
+    expect(groups.map((g) => g.code)).toEqual(['GA', 'PK', 'SV']);
+    const sv = groups.find((g) => g.code === 'SV');
+    expect(sv.label).toBe('SV · Saudia');
+    expect(sv.known).toBe(true);
+    expect(sv.policy).toMatchObject({ bags_allowed: 2, extra_bags_max: 2, max_bag_weight_kg: 23, btic_codes: ['065'] });
+    expect(sv.feedStatus).toBe('Connected');
+    // SV 1821 + SV 1944 are both Saudia, and the group's flight breakdown says so
+    expect(sv.flights.map((f) => f.label)).toEqual(['SV 1821', 'SV 1944']);
+    expect(sv.flights.reduce((n, f) => n + f.travelers, 0)).toBe(sv.travelers);
+    expect(groups.find((g) => g.code === 'PK').feedStatus).toBe('Not connected');
+    for (const g of groups) {
+      expect(Object.values(g.stages).reduce((a, b) => a + b, 0)).toBe(g.travelers);
+      expect(g.rows.every((r) => r.airlineCode === g.code)).toBe(true);
+    }
+    expect(groups.reduce((n, g) => n + g.travelers, 0)).toBe(14);
+  });
+
+  it('airline-wise agrees with flight-wise, airline by airline', () => {
+    const byAir = cd.byAirline(s, BE);
+    const byFlt = cd.byFlight(s, BE);
+    for (const g of byAir) {
+      const fromFlights = byFlt.filter((f) => f.flight?.airline_code === g.code);
+      expect(g.travelers).toBe(fromFlights.reduce((n, f) => n + f.travelers, 0));
+      expect(g.verified).toBe(fromFlights.reduce((n, f) => n + f.verified, 0));
+    }
+  });
+
+  it('the airline filter narrows every grouping, and a traveler Rabel has no airline for is still shown', () => {
+    expect(cd.collectionRows(s, BE, { airlineCode: 'GA' }).every((r) => r.airlineCode === 'GA')).toBe(true);
+    expect(cd.byFlight(s, BE, { airlineCode: 'SV' }).map((g) => g.label)).toEqual(['SV 1821', 'SV 1944']);
+    expect(cd.collectionSummary(s, BE, { airlineCode: 'PK' }).airlines).toBe(1);
+    expect(cd.collectionRows(s, BE, { airlineCode: 'ZZ' })).toHaveLength(0);
+
+    // the airline record names a flight Rabel does not have → no airline resolves, and it sorts last
+    be.importAirlineFile(s, ['booking_ref,passport,name,flight,boarding_pass_no', 'ZZ9001,QQ7777777,Nadir Khan,QR 404,BP-Z'].join('\n'), ctx(BE));
+    const groups = cd.byAirline(s, BE);
+    expect(groups.at(-1)).toMatchObject({ key: '__none__', label: 'No airline', travelers: 1, known: false });
+    expect(groups.at(-1).rows[0].traveler.booking_ref).toBe('ZZ9001');
+  });
+
+  it('an airline with no policy row groups under its code and says so', () => {
+    s.flights.push({ id: 'FLT-QR-1', code: 'QR 404', airline_code: 'QR', status: 'Scheduled', cut_off_at: new Date(NOW + 20 * 3600e3).toISOString() });
+    be.importAirlineFile(s, ['booking_ref,passport,name,flight,boarding_pass_no', 'QR9001,QQ7777777,Nadir Khan,QR 404,BP-Q'].join('\n'), ctx(BE));
+    const qr = cd.byAirline(s, BE).find((g) => g.code === 'QR');
+    expect(qr).toMatchObject({ known: false, policy: null, feedStatus: 'Unknown', travelers: 1 });
+    expect(qr.label).toBe('QR — no airline policy');
+  });
+
+  it('airline-wise is scoped like every other grouping', () => {
+    const mine = cd.byAirline(s, CHK1);
+    expect(mine.reduce((n, g) => n + g.travelers, 0)).toBe(cd.collectionRows(s, CHK1).length);
+    expect(mine.every((g) => g.rows.every((r) => r.traveler.collection_area_id === AZIZIYAH))).toBe(true);
+    expect(() => cd.byAirline(s, ADM)).toThrow(PermissionError); // a System Admin holds no traveler:read
+  });
+
+  it('airlineBreakdown is the same numbers with no traveler identity in them', () => {
+    const scoped = cd.byAirline(s, BE);
+    const flat = cd.airlineBreakdown(s);
+    expect(flat.map((g) => g.key)).toEqual(scoped.map((g) => g.key));
+    expect(flat.map((g) => g.travelers)).toEqual(scoped.map((g) => g.travelers));
+    expect(flat.map((g) => g.verified)).toEqual(scoped.map((g) => g.verified));
+    expect(flat.every((g) => !('rows' in g))).toBe(true);
+  });
+
   it('the summary agrees with the groups and carries the Nusuk standing', () => {
     const sum = cd.collectionSummary(s, BE);
     const groups = cd.byFlight(s, BE);
@@ -155,6 +221,7 @@ describe('groupings', () => {
     expect(sum.unmapped).toBe(be.unmappedAddresses(s).length);
     expect(sum.nusuk.ok).toBe(true);
     expect(sum.areas).toBe(3);
+    expect(sum.airlines).toBe(3);
   });
 });
 
@@ -224,5 +291,59 @@ describe('verify from flight data (Nusuk unavailable)', () => {
     // fixing the mismatch settles it
     be.fixMismatch(s, t.id, { name: 'nusuk' }, 'Nusuk is the system of record', ctx(BE));
     expect(rowFor(BE, t.id).stage).toBe('verified');
+  });
+});
+
+describe('traveler detail — Nusuk beside the airline company\'s record', () => {
+  it('compares the fields both sources hold and marks what only the airline carries', () => {
+    const t = s.travelers.find((x) => x.nusuk_id === '2000000001');
+    const d = cd.travelerDetail(s, BE, t.id);
+    expect(d.fields.map((f) => f.field)).toEqual(['name', 'passport', 'flight', 'booking_ref', 'boarding_pass_no']);
+    const name = d.fields.find((f) => f.field === 'name');
+    expect(name).toMatchObject({ nusuk: t.nusuk.name, airline: t.airline.name, agree: true, disputed: false, airlineOnly: false });
+    const ref = d.fields.find((f) => f.field === 'booking_ref');
+    expect(ref).toMatchObject({ airlineOnly: true, nusuk: null, agree: null });
+    expect(ref.airline).toBe(t.booking_ref);
+  });
+
+  it('carries the airline company, its policy and the traveler\'s bags and tags', () => {
+    const t = s.travelers.find((x) => x.flight_id === 'FLT-SV-1944'); // the cancelled flight: 2 seeded bags
+    const d = cd.travelerDetail(s, BE, t.id);
+    expect(d.airlineCode).toBe('SV');
+    expect(d.airline.name).toBe('Saudia');
+    expect(d.policy).toMatchObject({ bags_allowed: 2, extra_bags_max: 2, max_bag_weight_kg: 23, data_feed_status: 'Connected' });
+    expect(d.allowance).toMatchObject({ allowed: 2, extraMax: 2, declared: 2, overLimit: 0 });
+    expect(d.bagCount).toBe(2);
+    expect(d.bags.every((b) => /^RBL-D-\d{6}$/.test(b.tagNo))).toBe(true);
+    expect(d.bags.every((b) => typeof b.airlineTagNo === 'string')).toBe(true);
+    expect(d.boarding).toMatchObject({ verified: true });
+    // it is a collectionRows row too, so the drawer can reuse every chip the table uses
+    expect(d.stage).toBe('verified');
+    expect(d.sourceLabel).toBe(cd.DATA_SOURCES[d.source]);
+  });
+
+  it('reports an over-limit declaration against the airline that set the limit', () => {
+    const t = s.travelers.find((x) => x.flight_id === 'FLT-PK-760'); // PK allows 2 + 0
+    const before = cd.travelerDetail(s, BE, t.id);
+    expect(before.policy).toMatchObject({ bags_allowed: 2, extra_bags_max: 0 });
+    for (let i = 0; i < 3; i++) s.bags.push(makeBag({ id: `BAG-PK-${i}`, traveler_id: t.id, flight_id: t.flight_id, status: 'Declared' }));
+    const d = cd.travelerDetail(s, BE, t.id);
+    expect(d.allowance.declared).toBe(before.bagCount + 3);
+    expect(d.allowance.overLimit).toBe(before.bagCount + 3 - 2);
+  });
+
+  it('shows the unresolved mismatch fields, and stops showing them once Backend has fixed them', () => {
+    const row = cd.collectionRows(s, BE).find((r) => r.stage === 'mismatch');
+    const field = row.match.fields[0];
+    expect(cd.travelerDetail(s, BE, row.traveler.id).fields.find((f) => f.field === field)).toMatchObject({ disputed: true, resolved: false, agree: false });
+    be.fixMismatch(s, row.traveler.id, Object.fromEntries(row.match.fields.map((f) => [f, 'nusuk'])), 'Nusuk is the system of record', ctx(BE));
+    expect(cd.travelerDetail(s, BE, row.traveler.id).fields.find((f) => f.field === field)).toMatchObject({ disputed: false, resolved: true });
+  });
+
+  it('is scoped and refuses a traveler the user may not see', () => {
+    const outside = cd.collectionRows(s, BE).find((r) => r.traveler.collection_area_id !== AZIZIYAH);
+    expect(() => cd.travelerDetail(s, CHK1, outside.traveler.id)).toThrowError(expect.objectContaining({ code: 'NOT_FOUND' }));
+    expect(() => cd.travelerDetail(s, ADM, outside.traveler.id)).toThrow(PermissionError);
+    expect(() => cd.travelerDetail(s, BE, 'TRV-NOPE')).toThrowError(expect.objectContaining({ code: 'NOT_FOUND' }));
   });
 });

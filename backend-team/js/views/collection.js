@@ -1,26 +1,32 @@
 /**
- * Data collection — Nusuk + the airline's flight data, grouped flight-wise, Nusuk-wise or
- * area-wise (collectionDataService owns the grouping, so Ops sees the same numbers).
+ * Data collection — Nusuk + the airline's flight data, grouped flight-wise, airline-wise,
+ * Nusuk-wise or area-wise (collectionDataService owns the grouping, so Ops and Admin see the
+ * same numbers).
  *
  * Normal path:  Sync Nusuk → Import airline file → match & verify (fix / reject a mismatch).
  * Nusuk down:   Import airline file → "Verify from flight data" with a reason; the traveler is
  *               badged "Flight data only" everywhere afterwards.
+ *
+ * Any row opens a detail drawer: what Nusuk returned beside what the airline company's flight
+ * data holds, field by field, against that airline's policy and the traveler's bags and tags.
  */
 import { S, run, read, chip, flightOptions } from '../data.js';
 import * as be from '../../../shared/services/backendService.js';
 import * as cd from '../../../shared/services/collectionDataService.js';
-import { esc, openDrawer, closeDrawer, toast, confirmDialog } from '../ui.js';
+import { esc, fmtDateTime, openDrawer, closeDrawer, toast, confirmDialog } from '../ui.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
 let flightId = '';
-let view = 'flight'; // flight | nusuk | area | all
+let airlineCode = '';
+let view = 'flight'; // flight | airline | nusuk | area | all
 
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw }; }
 export function destroy() { el = null; }
 
 const VIEWS = [
   { id: 'flight', label: 'By flight' },
+  { id: 'airline', label: 'By airline' },
   { id: 'nusuk', label: 'By Nusuk source' },
   { id: 'area', label: 'By collection area' },
   { id: 'all', label: 'All travelers' },
@@ -38,15 +44,23 @@ function sourceChip(r) {
   return chip(r.sourceLabel, color);
 }
 
-/** The column the current grouping already answers is dropped from the rows. */
-const HIDDEN_COLUMN = { flight: 'flight', nusuk: 'source', area: 'area', all: null };
+/** The columns the current grouping (or filter) already answers are dropped from the rows. */
+const HIDDEN_COLUMNS = { flight: ['flight'], airline: ['airline'], nusuk: ['source'], area: ['area'], all: [] };
+
+/** Which columns this render drops: what the grouping answers, plus what a filter has pinned. */
+function hiddenColumns() {
+  const hide = [...(HIDDEN_COLUMNS[view] || [])];
+  if (flightId) hide.push('flight');
+  if (airlineCode) hide.push('airline');
+  return hide;
+}
 
 function rowsTable(rows) {
   if (!rows.length) return '<p class="fs-sm muted">No travelers in this group.</p>';
-  const hide = HIDDEN_COLUMN[view];
-  const col = (id, html) => (hide === id ? '' : html);
+  const hide = hiddenColumns();
+  const col = (id, html) => (hide.includes(id) ? '' : html);
   return `<div class="table-wrap"><table class="data-table">
-    <thead><tr><th>Traveler</th>${col('flight', '<th>Flight</th>')}${col('area', '<th>Collection area</th>')}${col('source', '<th>Source</th>')}<th>Data</th><th>State</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Traveler</th>${col('flight', '<th>Flight</th>')}${col('airline', '<th>Airline</th>')}${col('area', '<th>Collection area</th>')}${col('source', '<th>Source</th>')}<th>Data</th><th>State</th><th>Actions</th></tr></thead>
     <tbody>${rows.map((r) => {
     const t = r.traveler;
     const detail = r.match.status === 'mismatch' ? ` · ${r.match.fields.join(', ')}`
@@ -54,6 +68,7 @@ function rowsTable(rows) {
     return `<tr><td><strong>${esc(t.name)}</strong>
         <div class="fs-xs muted">${esc(t.nusuk_id || t.booking_ref || t.id)} · ${esc(t.passport || '—')}${r.bags ? ` · ${r.bags} bag(s)` : ''}</div></td>
       ${col('flight', `<td style="white-space:nowrap">${esc(r.flightCode || '—')}</td>`)}
+      ${col('airline', `<td style="white-space:nowrap">${r.airlineCode ? `<span class="mono">${esc(r.airlineCode)}</span>${r.airline ? '' : ` ${chip('no policy', 'red')}`}` : chip('No airline', 'grey')}</td>`)}
       ${col('area', `<td>${r.areaName ? esc(r.areaName) : chip('Unmapped', 'red')}</td>`)}
       ${col('source', `<td>${sourceChip(r)}</td>`)}
       <td>${chip(r.match.status + detail, MATCH_COLOR[r.match.status])}${t.data_rejected ? ` ${chip('Rejected', 'red')}` : ''}</td>
@@ -86,10 +101,20 @@ function groupCard(g, sub = '') {
     <div class="row wrap" style="justify-content:space-between;gap:var(--s3);align-items:flex-start">
       <div><h2 class="section-title" style="margin:0">${esc(g.label)}</h2>
         ${sub ? `<p class="fs-sm muted" style="margin:2px 0 0">${sub}</p>` : ''}</div>
-      <div class="row gap-2 wrap">${groupCounts(g)}</div>
+      <div class="row gap-2 wrap">${g.policy ? policyChips(g) : ''}${groupCounts(g)}</div>
     </div>
     ${rowsTable(g.rows)}
   </section>`;
+}
+
+/** An airline group's policy, as chips: what its travelers' bags are actually held to. */
+function policyChips(g) {
+  const p = g.policy;
+  return [
+    chip(`${p.bags_allowed}${p.extra_bags_max ? `+${p.extra_bags_max}` : ''} bag(s) · ${p.max_bag_weight_kg} kg`, 'blue'),
+    chip(`BTIC ${p.btic_codes.length ? p.btic_codes.join(', ') : 'none'}`, p.btic_codes.length ? 'grey' : 'red'),
+    chip(`Feed ${g.feedStatus}`, g.feedStatus === 'Connected' ? 'green' : 'grey'),
+  ].join(' ') + ' ';
 }
 
 function banner(n) {
@@ -117,13 +142,14 @@ function tiles(sum) {
 
 function draw() {
   if (!el) return;
-  const filters = { flightId: flightId || null };
+  const filters = { flightId: flightId || null, airlineCode: airlineCode || null };
   const sum = read((s, u) => cd.collectionSummary(s, u, filters));
   if (!sum) return;
   const groups = view === 'flight' ? read((s, u) => cd.byFlight(s, u, filters), [])
-    : view === 'nusuk' ? read((s, u) => cd.byNusuk(s, u, filters), [])
-      : view === 'area' ? read((s, u) => cd.byArea(s, u, filters), [])
-        : null;
+    : view === 'airline' ? read((s, u) => cd.byAirline(s, u, filters), [])
+      : view === 'nusuk' ? read((s, u) => cd.byNusuk(s, u, filters), [])
+        : view === 'area' ? read((s, u) => cd.byArea(s, u, filters), [])
+          : null;
   const unmapped = be.unmappedAddresses(S());
   const fallbackWaiting = sum.stages.flight_data_only;
 
@@ -142,6 +168,7 @@ function draw() {
       ${fallbackWaiting ? `<button type="button" class="btn btn-secondary" id="verify-fd">Verify ${fallbackWaiting} from flight data</button>` : ''}
     </div>` : ''}
     <div class="toolbar">
+      <select id="air" aria-label="Airline" style="max-width:240px"><option value="">All airlines</option>${airlineOptions()}</select>
       <select id="flt" aria-label="Flight" style="max-width:260px"><option value="">All flights</option>${flightOptions(flightId)}</select>
       <select id="view" aria-label="Group by" style="max-width:220px">${VIEWS.map((v) => `<option value="${v.id}" ${v.id === view ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
     </div>
@@ -154,6 +181,13 @@ function draw() {
     : groupCard({ label: 'All travelers', rows: read((s, u) => cd.collectionRows(s, u, filters), []) || [], ...sum })}`;
 
   el.querySelector('#flt').addEventListener('change', (e) => { flightId = e.target.value; draw(); });
+  el.querySelector('#air').addEventListener('change', (e) => {
+    airlineCode = e.target.value;
+    // A flight belongs to one airline: keep the flight filter only while it still belongs to this one.
+    const f = S().flights.find((x) => x.id === flightId);
+    if (airlineCode && f && f.airline_code !== airlineCode) flightId = '';
+    draw();
+  });
   el.querySelector('#view').addEventListener('change', (e) => { view = e.target.value; draw(); });
   el.querySelector('#sync').addEventListener('click', () => run((s, c) => be.syncNusuk(s, c), (r) => `Nusuk: ${r.checked} checked, ${r.created} new, ${r.updated} updated.`, draw));
   el.querySelector('#verify-all')?.addEventListener('click', async () => {
@@ -171,11 +205,24 @@ function draw() {
   el.querySelectorAll('[data-fix]').forEach((b) => b.addEventListener('click', () => openFix(b.dataset.fix)));
   el.querySelectorAll('[data-flightdata]').forEach((b) => b.addEventListener('click', () => openFlightData(b.dataset.flightdata)));
   el.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => openReject(b.dataset.reject)));
+  el.querySelectorAll('[data-detail]').forEach((b) => b.addEventListener('click', () => openDetail(b.dataset.detail)));
   el.querySelectorAll('[data-map]').forEach((b) => b.addEventListener('click', () => {
     const area = el.querySelector(`[data-area="${b.dataset.map}"]`).value;
     run((s, c) => be.mapResidence(s, b.dataset.map, area, c), 'Address linked to the collection area.', draw);
   }));
   mountOverflows(el);
+}
+
+/** Every airline the policy table holds, plus any code the travelers carry that it does not. */
+function airlineOptions() {
+  const codes = [...new Set([
+    ...S().airlines.map((a) => a.code),
+    ...(read((s, u) => cd.byAirline(s, u), []) || []).map((g) => g.code).filter(Boolean),
+  ])].sort();
+  return codes.map((code) => {
+    const a = S().airlines.find((x) => x.code === code);
+    return `<option value="${esc(code)}" ${code === airlineCode ? 'selected' : ''}>${esc(code)}${a ? ` — ${esc(a.name)}` : ' — no policy'}</option>`;
+  }).join('');
 }
 
 /**
@@ -192,6 +239,8 @@ function rowActions(r, t) {
   if (r.stage === 'mismatch' || r.stage === 'recheck') avail.push({ label: 'Fix the mismatch', data: { fix: t.id }, iconName: 'pencil' });
   if (r.canVerifyFromFlightData) avail.push({ label: 'Verify from flight data', data: { flightdata: t.id }, iconName: 'database' });
   const rest = avail.slice(1);
+  // Always openable: the airline's own record for this traveler is the thing the desk checks against.
+  rest.push({ label: 'Traveler details', data: { detail: t.id }, iconName: 'user-search' });
   if (!t.data_verified && !t.data_rejected) rest.push({ label: 'Reject & notify Ops', data: { reject: t.id }, iconName: 'ban', danger: true });
   return { main: avail[0] || null, rest };
 }
@@ -206,6 +255,11 @@ function mainActionHtml(main) {
 function groupSub(g) {
   if (g.what) return esc(g.what);
   if (g.cutOffAt) return `Cut-off ${esc(new Date(g.cutOffAt).toLocaleString())}${g.flightStatus ? ` · ${esc(g.flightStatus)}` : ''}`;
+  if (g.code !== undefined && !g.known) {
+    return g.code
+      ? `This airline has no policy row, so no tag of its can validate — add <span class="mono">${esc(g.code)}</span> under System Admin → Airline policy.`
+      : 'Neither the flight nor the airline record names an airline for these travelers.';
+  }
   if (g.flights) return g.flights.map((f) => `${esc(f.label)}: ${f.verified}/${f.travelers} verified`).join(' · ');
   return '';
 }
@@ -260,8 +314,80 @@ function openFlightDataBulk(n) {
     <div class="field"><label for="why">Reason <span class="req">*</span></label><textarea id="why" rows="3" placeholder="Nusuk outage — verified against the airline manifest"></textarea></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="go">Verify from flight data</button>' });
   d.el.querySelector('#go').addEventListener('click', () => run(
-    (s, c) => cd.verifyAllFromFlightData(s, { flightId: flightId || null }, d.el.querySelector('#why').value, c),
+    (s, c) => cd.verifyAllFromFlightData(s, { flightId: flightId || null, airlineCode: airlineCode || null }, d.el.querySelector('#why').value, c),
     (r) => `${r.verified} traveler(s) verified from flight data${r.bags ? ` — ${r.bags} bag(s) now "Data Verified"` : ''}.`, () => { closeDrawer(); draw(); }));
+}
+
+/**
+ * One traveler, both sides. Read-only: every action on this traveler already has its own screen
+ * and its own confirmation — this answers "what does the airline company actually say about them".
+ */
+function openDetail(id) {
+  const d = read((s, u) => cd.travelerDetail(s, u, id), null);
+  if (!d) return;
+  const t = d.traveler;
+  const dash = '—';
+  const cell = (v) => (v == null || v === '' ? `<span class="muted">${dash}</span>` : esc(String(v)));
+  const verdict = (f) => {
+    if (f.airlineOnly) return `<span class="fs-xs muted">airline only</span>`;
+    if (f.disputed) return chip('differs', 'amber');
+    if (f.resolved) return chip('fixed', 'blue');
+    if (f.agree === true) return chip('agree', 'green');
+    return `<span class="fs-xs muted">one side only</span>`;
+  };
+  const fieldRows = d.fields.map((f) => `<tr>
+    <td>${esc(f.label)}</td><td>${cell(f.nusuk)}</td><td>${cell(f.airline)}</td><td>${verdict(f)}</td></tr>`).join('');
+
+  const bagRows = d.bags.map((b) => `<tr>
+    <td class="mono">${cell(b.tagNo)}</td>
+    <td class="mono">${b.airlineTagNo ? esc(b.airlineTagNo) : chip('No airline tag', 'amber')}</td>
+    <td>${b.weightKg != null ? `${esc(b.weightKg)} kg` : `<span class="muted">${dash}</span>`}
+      ${b.meetsAirlineCriteria === false ? ` ${chip('over limit', 'red')}` : ''}</td>
+    <td>${esc(b.status)}${b.extra ? ` ${chip('extra', 'blue')}` : ''}</td></tr>`).join('');
+
+  openDrawer({
+    title: `${t.name} — traveler details`,
+    large: true,
+    bodyHtml: `
+      <div class="row gap-2 wrap" style="margin-block-end:var(--s3)">
+        ${stageChip(d)} ${sourceChip(d)}
+        ${d.verifiedSource === 'airline_only' ? chip('Flight data only', 'amber') : ''}
+        ${t.data_rejected ? chip('Rejected', 'red') : ''}
+        ${d.mapped ? '' : chip('Unmapped address', 'red')}
+      </div>
+
+      <h3 class="section-title">Airline company</h3>
+      ${d.airline ? `<p class="fs-sm"><strong class="mono">${esc(d.airline.code)}</strong> ${esc(d.airline.name)}
+        · ${d.policy.bags_allowed}${d.policy.extra_bags_max ? `+${d.policy.extra_bags_max}` : ''} bag(s) at ${d.policy.max_bag_weight_kg} kg
+        · BTIC ${d.policy.btic_codes.length ? `<span class="mono">${esc(d.policy.btic_codes.join(', '))}</span>` : chip('none', 'red')}
+        · ${chip(`Feed ${d.policy.data_feed_status}`, d.policy.data_feed_status === 'Connected' ? 'green' : 'grey')}</p>
+        ${d.allowance.overLimit ? `<p class="fs-sm">${chip(`${d.allowance.declared} bag(s) — ${d.allowance.overLimit} over what ${esc(d.airline.code)} allows`, 'red')}</p>` : ''}`
+      : `<p class="fs-sm">${d.airlineCode
+        ? `${chip(`${d.airlineCode} has no policy row`, 'red')} <span class="muted">No tag of this airline's can validate until it is added under System Admin → Airline policy.</span>`
+        : `${chip('No airline', 'grey')} <span class="muted">Neither the flight nor the airline record names one.</span>`}</p>`}
+      <p class="fs-sm muted">Flight <strong>${esc(d.flightCode || dash)}</strong>${d.flight ? ` · ${esc(d.flight.route || '')} · ${esc(d.flight.status)} · cut-off ${esc(fmtDateTime(d.flight.cut_off_at))}` : ' — Rabel does not have this flight.'}</p>
+
+      <h3 class="section-title">Nusuk vs the airline's flight data</h3>
+      <div class="table-wrap"><table><thead><tr><th>Field</th><th>Nusuk</th><th>Airline record</th><th></th></tr></thead>
+        <tbody>${fieldRows}</tbody></table></div>
+      <p class="fs-xs muted">${d.match.status === 'mismatch'
+        ? `Unresolved: ${esc(d.match.fields.join(', '))} — fix it from the row's ⋯ menu.`
+        : d.match.status === 'missing' ? `Not in ${esc(d.match.missing_from)} data.` : 'Both sources agree on every compared field.'}</p>
+
+      <h3 class="section-title">Residence &amp; collection</h3>
+      <ul class="fs-sm stack gap-1" style="margin-block-end:var(--s3)">
+        <li>Address: <strong>${cell(d.address)}</strong></li>
+        <li>Collection area: <strong>${d.areaName ? esc(d.areaName) : 'not linked'}</strong></li>
+        <li>Phone: <strong>${cell(d.residence?.contact_phone)}</strong></li>
+        <li>Boarding pass: <strong>${cell(d.boarding.no)}</strong>
+          ${d.boarding.verified ? chip('verified', 'green') : d.boarding.flag ? chip(esc(d.boarding.flag), 'amber') : chip('not verified', 'grey')}</li>
+      </ul>
+
+      <h3 class="section-title">Bags &amp; tags <span class="chip chip-grey">${d.bagCount}</span></h3>
+      ${d.bagCount ? `<div class="table-wrap"><table><thead><tr><th>Rabel label</th><th>Airline tag</th><th>Weight</th><th>Status</th></tr></thead>
+        <tbody>${bagRows}</tbody></table></div>`
+      : '<p class="fs-sm muted">No bags declared yet.</p>'}`,
+  });
 }
 
 function openReject(id) {

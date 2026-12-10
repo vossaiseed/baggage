@@ -4,6 +4,8 @@
  *
  *   integrationStatus / testIntegration   which adapter is live, and does it answer
  *   listAirlines / createAirline / updateAirlinePolicy   bags, weight and BTIC codes
+ *                                         (each row carries the airline's data-collection standing,
+ *                                          from collectionDataService.airlineBreakdown — counts only)
  *   auditTrail                            the read model for the Audit screen
  *   resetDemoData                         rebuilds the v7 store from the seed (nothing else is deleted)
  *
@@ -15,6 +17,7 @@ import { makeAirline } from '../models.js';
 import { getConfig } from '../config.js';
 import { integrations } from '../integrations/index.js';
 import { audit, nowIso } from './audit.js';
+import { airlineBreakdown } from './collectionDataService.js';
 import { ServiceError } from './errors.js';
 
 /** The integrations this build knows about, in the order the Admin screen lists them. */
@@ -123,16 +126,48 @@ export function setIntegrationOutage(state, id, offline, ctx) {
 
 /* ───────────────────────── airline policy ───────────────────────── */
 
-/** @param {object} state @param {object} user */
+/**
+ * One row per airline: its policy, how many flights and travelers sit behind it, and where its
+ * travelers' data stands. The standing comes from `collectionDataService.airlineBreakdown`, so
+ * this table and the Backend desk's "By airline" grouping can never disagree — it returns counts
+ * only, which is all a System Admin may see of a traveler (no `traveler:read` in the preset).
+ * @param {object} state @param {object} user
+ */
 export function listAirlines(state, user) {
   assertCan(user, 'airline_policy:manage');
+  const data = new Map(airlineBreakdown(state).map((g) => [g.key, g]));
   return [...(state.airlines || [])]
-    .map((a) => ({
-      airline: a,
-      flights: (state.flights || []).filter((f) => f.airline_code === a.code).length,
-      travelers: (state.travelers || []).filter((t) => !t.legacy && (state.flights || []).some((f) => f.id === t.flight_id && f.airline_code === a.code)).length,
-    }))
+    .map((a) => {
+      const d = data.get(a.code) || null;
+      return {
+        airline: a,
+        // Pre-v7 (legacy) flights are excluded, as they are from every other count: they cannot
+        // move through the v7 line, and counting one here beside travelers that exclude it reads
+        // as a flight with nobody on it.
+        flights: (state.flights || []).filter((f) => f.airline_code === a.code && !f.legacy).length,
+        travelers: d?.travelers ?? 0,
+        verified: d?.verified ?? 0,
+        pending: d?.pending ?? 0,
+        bags: d?.bags ?? 0,
+        unmapped: d?.unmapped ?? 0,
+        airlineOnlyVerified: d?.airlineOnlyVerified ?? 0,
+        stages: d?.stages ?? null,
+        flightRows: d?.flights ?? [],
+      };
+    })
     .sort((x, y) => String(x.airline.code).localeCompare(String(y.airline.code)));
+}
+
+/**
+ * Travelers grouped under an airline code that has **no** policy row — the gap that makes
+ * `validateLpn` refuse every tag for them, plus the "no airline at all" group. Empty when the
+ * policy table covers everyone.
+ * @param {object} state @param {object} user
+ */
+export function unknownAirlines(state, user) {
+  assertCan(user, 'airline_policy:manage');
+  const known = new Set((state.airlines || []).map((a) => a.code));
+  return airlineBreakdown(state).filter((g) => !g.code || !known.has(g.code));
 }
 
 function validatePolicy(patch) {

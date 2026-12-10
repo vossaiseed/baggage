@@ -101,13 +101,27 @@ Who sets what is derived from the presets (`bag:advance:<status>`): Backend (Dat
 * **Demo data:** "Reset demo data" on Admin → Integrations and Ops → Reports (both hold `demo:reset`), or `?seed=departure` on any departure app (applied as `shared/store.js` loads, then stripped from the URL). `npm run seed:departure` builds and validates the seed in Node; there is deliberately no `departure.seed.json` (cut-offs are relative to "now", so a frozen snapshot would ship stale ones).
 * **Tests:** `tests/e2e/departure-line.test.js` drives one bag through all 13 statuses across every role and asserts the status order, that each step was set by a role `rbac.js` allows, and that every scan carries its method. `tests/e2e/apps.spec.js` (Playwright, `npm run test:browser`) boots all 13 apps with zero console errors, checks the route guards, `?seed=departure`, the cross-app cancel fan-out and that pre-v7 routes still redirect.
 
-## Data collection: flight-wise / Nusuk-wise / area-wise (`shared/services/collectionDataService.js`)
+## Data collection: flight-wise / airline-wise / Nusuk-wise / area-wise (`shared/services/collectionDataService.js`)
 See `docs/data-collection-workflow.md`.
-* **One read model** behind Backend → Data collection and Ops → Areas & slots, so the two screens can never
-  disagree: `collectionRows` (one row per traveler: source · match · **stage** · flight · collection area) →
-  `byFlight` (earliest cut-off first) · `byNusuk` (flight-data-only first) · `byArea` (unmapped last, each area
-  carrying its own flight-wise breakdown) · `collectionSummary`. Filters are `{ flightId, areaId }`; everything is
-  scoped through `scopeFilter(user, 'travelers', …)`, and `legacy: true` travelers never appear.
+* **One read model** behind Backend → Data collection, Ops → Areas & slots and Admin → Airline policy, so no two
+  screens can disagree: `collectionRows` (one row per traveler: source · match · **stage** · flight · **airline** ·
+  collection area) → `byFlight` (earliest cut-off first) · `byAirline` (by code, "No airline" last, each carrying
+  its policy + flight-wise breakdown) · `byNusuk` (flight-data-only first) · `byArea` (unmapped last, each area
+  carrying its own flight-wise breakdown) · `collectionSummary`. Filters are `{ flightId, areaId, airlineCode }`;
+  everything is scoped through `scopeFilter(user, 'travelers', …)`, and `legacy: true` travelers never appear.
+* **The airline company** is the flight's `airline_code`, falling back to the traveler's own — an airline-only
+  traveler whose flight Rabel lacks still belongs to one. A code with **no policy row** gets its own group
+  (`XX — no airline policy`): `validateLpn` refuses every tag of that airline's until Admin adds it, so the gap is
+  the point of the group, not a reason to hide the travelers.
+* **`airlineBreakdown(state)`** is `byAirline` with **no traveler identity in it** (groups minus their rows),
+  unscoped and gated by nothing — `adminService.listAirlines` calls it under its own `airline_policy:manage` check
+  so the Admin table shares the classifier **without a System Admin gaining `traveler:read`**. Never "fix" that by
+  widening the preset. `adminService.unknownAirlines` is the same thing filtered to the codes with no policy row.
+* **`travelerDetail(state, user, travelerId)`** — one traveler, both sides: `fields` (name · passport · flight with
+  an `agree`/`disputed`/`resolved` verdict, then `booking_ref` + `boarding_pass_no` as `airlineOnly`), the airline's
+  `policy` + `allowance` (`overLimit` = bags beyond allowed + extra), `bags` (Rabel label, airline tag, weight,
+  status) and `boarding`. It decides nothing — `disputed` is whatever `matchStatus` still counts as unresolved.
+  Scoped like `collectionRows`; out of scope is `NOT_FOUND`, not a leak. Backend row ⋯ → "Traveler details".
 * **`STAGES`** is the one state a traveler's data is in and the action it asks for: `to_verify` · `mismatch` ·
   `awaiting_airline` · `awaiting_nusuk` · `flight_data_only` · `recheck` · `verified` · `rejected` · `no_data`.
   Matching itself stays in `backendService.matchStatus` — this service only classifies and groups.

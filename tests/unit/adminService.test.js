@@ -3,6 +3,7 @@ import { createStore } from '../../shared/store.js';
 import { seedDeparture } from '../../shared/seed/departure.js';
 import * as adm from '../../shared/services/adminService.js';
 import * as staff from '../../shared/services/staffService.js';
+import * as cd from '../../shared/services/collectionDataService.js';
 import { validateLpn } from '../../shared/tags/validateLpn.js';
 import { PermissionError } from '../../shared/rbac.js';
 
@@ -46,6 +47,44 @@ describe('airline policy', () => {
     expect(rows.map((r) => r.airline.code)).toEqual(['GA', 'PK', 'SV']);
     expect(rows.find((r) => r.airline.code === 'SV').flights).toBe(2);
     expect(rows.find((r) => r.airline.code === 'SV').travelers).toBeGreaterThan(0);
+  });
+
+  it('excludes pre-v7 flights, as every other count on the row does', () => {
+    s.flights.push({ id: 'FLT-SV-OLD', code: 'SV 2077', airline_code: 'SV', status: 'Scheduled', legacy: true });
+    expect(adm.listAirlines(s, ADM).find((r) => r.airline.code === 'SV').flights).toBe(2);
+  });
+
+  it('each row carries that airline\'s data-collection standing, from the one read model', () => {
+    const rows = adm.listAirlines(s, ADM);
+    const breakdown = new Map(cd.airlineBreakdown(s).map((g) => [g.key, g]));
+    for (const r of rows) {
+      const g = breakdown.get(r.airline.code);
+      expect(r.travelers).toBe(g.travelers);
+      expect(r.verified).toBe(g.verified);
+      expect(r.bags).toBe(g.bags);
+      expect(r.verified + r.pending).toBe(r.travelers);
+      expect(r.flightRows.reduce((n, f) => n + f.travelers, 0)).toBe(r.travelers);
+    }
+    // counts only — the table names no traveler
+    expect(rows.every((r) => !('rows' in r))).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain('nusuk_id');
+  });
+
+  it('names the travelers whose airline the policy table does not hold', () => {
+    expect(adm.unknownAirlines(s, ADM)).toHaveLength(0);
+    s.flights.push({ id: 'FLT-QR-1', code: 'QR 404', airline_code: 'QR', status: 'Scheduled', cut_off_at: new Date(NOW + 20 * 3600e3).toISOString() });
+    s.travelers.push({ id: 'TRV-QR-1', name: 'Nadir Khan', flight_id: 'FLT-QR-1', airline_code: 'QR', nusuk: null, airline: null, data_verified: false, data_rejected: false });
+    const gaps = adm.unknownAirlines(s, ADM);
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]).toMatchObject({ code: 'QR', known: false, travelers: 1 });
+    // adding the policy closes the gap, and the row appears in the table
+    adm.createAirline(s, { code: 'QR', name: 'Qatar Airways', btic_codes: '157' }, ctx(ADM));
+    expect(adm.unknownAirlines(s, ADM)).toHaveLength(0);
+    expect(adm.listAirlines(s, ADM).find((r) => r.airline.code === 'QR').travelers).toBe(1);
+  });
+
+  it('refuses the airline standing to anyone but a System Admin', () => {
+    expect(() => adm.unknownAirlines(s, s.users.find((u) => u.id === 'BE-001'))).toThrow(PermissionError);
   });
 
   it('validates every field before it changes the rules travelers are held to', () => {
