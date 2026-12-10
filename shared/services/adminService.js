@@ -4,6 +4,8 @@
  *
  *   integrationStatus / testIntegration   which adapter is live, and does it answer
  *   listAirlines / createAirline / updateAirlinePolicy   bags, weight and BTIC codes
+ *                                         (each row carries the airline's data-collection standing,
+ *                                          from collectionDataService.airlineBreakdown — counts only)
  *   auditTrail                            the read model for the Audit screen
  *   resetDemoData                         rebuilds the v7 store from the seed (nothing else is deleted)
  *
@@ -15,6 +17,7 @@ import { makeAirline } from '../models.js';
 import { getConfig } from '../config.js';
 import { integrations } from '../integrations/index.js';
 import { audit, nowIso } from './audit.js';
+import { airlineBreakdown } from './collectionDataService.js';
 import { ServiceError } from './errors.js';
 
 /** The integrations this build knows about, in the order the Admin screen lists them. */
@@ -49,6 +52,9 @@ export function integrationStatus(state, user) {
       adapterError: adapters[i.id] ? null : adapterError,
       usage: usageOf(state, i.id),
       lastCheck: saved ? { at: saved.last_check_at, ok: saved.last_check_ok, note: saved.last_check_note, by: saved.checked_by } : null,
+      // Adapters with a probe() can be taken down for the demo (today: Nusuk).
+      canSimulateOutage: typeof adapters[i.id]?.probe === 'function',
+      simulatedOutage: !!state.simulated?.outages?.[i.id],
     };
   });
 }
@@ -80,7 +86,7 @@ export function testIntegration(state, id, ctx) {
   let note = '';
   try {
     const api = integrations()[id];
-    if (id === 'nusuk') { const n = api.fetchAll().length; ok = n > 0; note = `${n} traveler record(s) available.`; }
+    if (id === 'nusuk') { const probe = api.probe(state); ok = probe.ok; note = probe.note; }
     else if (id === 'airlineFeed') { const n = api.fetchReservations().length; ok = n > 0; note = `${n} reservation(s) available.`; }
     else if (id === 'sgs') { ok = typeof api.submitHandover === 'function'; note = ok ? 'Handover endpoint answers.' : 'Adapter has no handover endpoint.'; }
     else { ok = typeof api.send === 'function'; note = ok ? 'Message endpoint answers.' : 'Adapter has no send endpoint.'; }
@@ -97,18 +103,71 @@ export function testIntegration(state, id, ctx) {
   return { id, ok, note, at };
 }
 
+/**
+ * Take an integration down (or bring it back) for the demo. Only adapters with a `probe()` can be
+ * simulated — today that is Nusuk, and taking it down is what puts the Backend desk into
+ * flight-data-only mode. The switch lives on `state.simulated.outages`, outside the domain data,
+ * so "Reset demo data" clears it.
+ * @param {object} state @param {string} id @param {boolean} offline @param {object} ctx
+ */
+export function setIntegrationOutage(state, id, offline, ctx) {
+  assertCan(ctx.user, 'integration:manage');
+  const spec = INTEGRATIONS.find((i) => i.id === id);
+  if (!spec) throw new ServiceError('NOT_FOUND', `Unknown integration "${id}".`);
+  let api = null;
+  try { api = integrations()[id]; } catch { api = null; }
+  if (typeof api?.probe !== 'function') throw new ServiceError('NOT_SIMULABLE', `${spec.label} has no probe, so its outage cannot be simulated.`);
+  state.simulated = state.simulated || {};
+  state.simulated.outages = state.simulated.outages || {};
+  state.simulated.outages[id] = !!offline;
+  audit(state, ctx, { action: offline ? 'integration.simulate_outage' : 'integration.simulate_restore', entity: 'Integration', entityId: id });
+  return { id, offline: !!offline, label: spec.label };
+}
+
 /* ───────────────────────── airline policy ───────────────────────── */
 
-/** @param {object} state @param {object} user */
+/**
+ * One row per airline: its policy, how many flights and travelers sit behind it, and where its
+ * travelers' data stands. The standing comes from `collectionDataService.airlineBreakdown`, so
+ * this table and the Backend desk's "By airline" grouping can never disagree — it returns counts
+ * only, which is all a System Admin may see of a traveler (no `traveler:read` in the preset).
+ * @param {object} state @param {object} user
+ */
 export function listAirlines(state, user) {
   assertCan(user, 'airline_policy:manage');
+  const data = new Map(airlineBreakdown(state).map((g) => [g.key, g]));
   return [...(state.airlines || [])]
-    .map((a) => ({
-      airline: a,
-      flights: (state.flights || []).filter((f) => f.airline_code === a.code).length,
-      travelers: (state.travelers || []).filter((t) => !t.legacy && (state.flights || []).some((f) => f.id === t.flight_id && f.airline_code === a.code)).length,
-    }))
+    .map((a) => {
+      const d = data.get(a.code) || null;
+      return {
+        airline: a,
+        // Pre-v7 (legacy) flights are excluded, as they are from every other count: they cannot
+        // move through the v7 line, and counting one here beside travelers that exclude it reads
+        // as a flight with nobody on it.
+        flights: (state.flights || []).filter((f) => f.airline_code === a.code && !f.legacy).length,
+        travelers: d?.travelers ?? 0,
+        verified: d?.verified ?? 0,
+        pending: d?.pending ?? 0,
+        bags: d?.bags ?? 0,
+        unmapped: d?.unmapped ?? 0,
+        airlineOnlyVerified: d?.airlineOnlyVerified ?? 0,
+        stages: d?.stages ?? null,
+        flightRows: d?.flights ?? [],
+      };
+    })
     .sort((x, y) => String(x.airline.code).localeCompare(String(y.airline.code)));
+}
+
+/**
+ * Travelers grouped under an airline code that has **no** policy row — the gap that makes
+ * `validateLpn` refuse every tag for them, plus the "no airline at all" group. Empty when the
+ * policy table covers everyone.
+ * @param {object} state @param {object} user
+ */
+export function unknownAirlines(state, user) {
+  assertCan(user, 'airline_policy:manage');
+  const known = new Set((state.airlines || []).map((a) => a.code));
+  return airlineBreakdown(state).filter((g) => !g.code || !known.has(g.code));
 }
 
 function validatePolicy(patch) {

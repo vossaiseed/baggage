@@ -3,7 +3,7 @@
   "version": "0.7.0",
   "private": true,
   "type": "module",
-  "description": "Rabel Hajj Baggage — static role apps + shared departure v7 domain layer",
+  "description": "Rabel Hajj Baggage \u2014 static role apps + shared departure v7 domain layer",
   "scripts": {
     "dev": "http-server . -p 5173 -c-1 --silent",
     "lint": "eslint shared tests scripts",
@@ -12,7 +12,8 @@
     "test:browser": "playwright test",
     "build": "node scripts/build-check.mjs",
     "seed:departure": "node scripts/seed-departure.mjs",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run seed:departure"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run seed:departure",
+    "shots": "node scripts/capture-homes.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

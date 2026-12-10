@@ -46,12 +46,12 @@ function draw() {
         ${a ? `
           <div class="row gap-2 wrap">${statusChip(a.status)} <span class="fs-sm">${esc(slotLabel(tr.slot))}</span></div>
           <p class="fs-sm">${a.bags_declared} bag${a.bags_declared === 1 ? '' : 's'}${a.extra_bags ? ` · ${a.extra_bags} extra — airline approval ${esc(String(a.extra_approval || '').toLowerCase())}` : ''}</p>
-          <div class="row gap-2 wrap"><button type="button" class="btn btn-primary" data-go="#/track">Track my bags</button>
-          <button type="button" class="btn btn-secondary" data-go="#/booking/${esc(a.id)}">Booking details</button></div>`
+          <div class="action-bar"><button type="button" class="btn btn-primary" data-go="#/track">Track my bags</button>
+          <span class="action-alt"><button type="button" class="btn" data-go="#/booking/${esc(a.id)}">Booking details</button></span></div>`
           : tr.flight?.status === 'Cancelled'
             ? '<p class="fs-sm muted">Your flight was cancelled. Collection cannot be booked.</p>'
             : `<p class="fs-sm muted">Choose a time and we will collect your bags from your residence.</p>
-               <button type="button" class="btn btn-primary btn-lg" data-go="#/book">Book bag collection</button>`}
+               <div class="action-bar"><button type="button" class="btn btn-primary btn-lg" data-go="#/book">Book bag collection</button></div>`}
       </div>
 
       <form class="card stack gap-3" id="contact-form" novalidate>

@@ -7,6 +7,7 @@ import * as staff from '../../../shared/services/staffService.js';
 import { ROLE_PRESETS, canManageRole } from '../../../shared/rbac.js';
 import { user } from '../data.js';
 import { esc, openDrawer, closeDrawer, emptyState } from '../ui.js';
+import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
 let roleFilter = '';
@@ -32,13 +33,18 @@ function row(u) {
     <td>${esc(preset?.label || u.role)}</td>
     <td>${esc(scopeCell(u))}</td>
     <td>${u.status === 'Disabled' ? chip(`Disabled${u.disabled_reason ? ` — ${u.disabled_reason}` : ''}`, 'red') : chip('Active', 'green')}</td>
-    <td><div class="row gap-2 wrap">
+    <td><div class="row gap-2 wrap" style="align-items:center">
       ${u.role === 'checkin' ? `<select data-move="${esc(u.id)}" aria-label="Move ${esc(u.name)} to another area">
         ${S().collectionAreas.map((a) => `<option value="${esc(a.id)}" ${a.id === u.area_id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>` : ''}
-      <button type="button" class="btn btn-ghost" data-pin="${esc(u.id)}">Reset PIN</button>
-      ${u.status === 'Disabled'
-    ? `<button type="button" class="btn btn-secondary" data-enable="${esc(u.id)}">Enable</button>`
-    : `<button type="button" class="btn btn-ghost" data-disable="${esc(u.id)}">Disable</button>`}
+      <span class="row-actions">${overflowHtml({
+    label: `More actions for ${u.name}`,
+    items: [
+      { label: 'Reset PIN', data: { pin: u.id }, iconName: 'key-round' },
+      u.status === 'Disabled'
+        ? { label: 'Enable account', data: { enable: u.id }, iconName: 'power' }
+        : { label: 'Disable account', data: { disable: u.id }, iconName: 'power', danger: true },
+    ],
+  })}</span>
     </div></td></tr>`;
 }
 
@@ -68,6 +74,7 @@ function draw() {
   el.querySelectorAll('[data-enable]').forEach((b) => b.addEventListener('click', () => run(
     (s, c) => staff.enableStaff(s, b.getAttribute('data-enable'), c), 'Account enabled.', draw)));
   el.querySelectorAll('[data-disable]').forEach((b) => b.addEventListener('click', () => openDisable(b.getAttribute('data-disable'))));
+  mountOverflows(el);
 }
 
 function openCreate() {

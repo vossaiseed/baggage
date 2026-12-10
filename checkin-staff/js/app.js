@@ -5,6 +5,8 @@ import { isAuthed, getSession, isDemoMode, setDemoMode } from './store.js';
 import * as api from './api.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, toast, esc } from './ui.js';
+import { fmtShift } from '../../shared/ui/shift.js';
+import { themeToggleHtml, avatarHtml, themeRowHtml, wireThemeRow, mountThemeToggle, bareThemeToggleHtml } from '../../shared/ui/appbar.js';
 
 import * as loginView from './views/login.js';
 import * as dashboardView from './views/dashboard.js';
@@ -59,8 +61,11 @@ function mountBare() {
   document.body.innerHTML = `
     <a href="#main" class="skip-link">Skip to main content</a>
     <div id="bare-root"><main id="app" tabindex="-1"></main></div>
+    ${bareThemeToggleHtml()}
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
   `;
+  mountThemeToggle();
+  renderIcons();
 }
 
 function navHtml() {
@@ -87,13 +92,7 @@ function wireNavLinks(root) {
   }));
 }
 
-function fmtElapsed(startIso) {
-  if (!startIso) return '—';
-  const mins = Math.max(0, Math.round((Date.now() - new Date(startIso).getTime()) / 60000));
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-}
+
 
 function mountShell() {
   if (shellMounted) { updateNavHighlight(); return; }
@@ -110,24 +109,29 @@ function mountShell() {
         <div class="stack gap-1" id="nav-list">${navHtml()}</div>
       </nav>
       <header class="topbar">
-        <div class="row gap-3 wrap">
+        <div class="topbar-identity">
           <span class="badge-env">DEMO</span>
           <span class="fs-sm fw-semibold">${esc(session?.areaName || '')}</span>
-          <span class="fs-sm muted">${esc(session?.name || '')}</span>
         </div>
-        <div class="row gap-3">
-          <span class="shift-timer" id="shift-timer">${icon('clock', 16)} ${fmtElapsed(session?.shiftStartedAt)}</span>
+        <div class="topbar-actions">
+          <span class="shift-timer" id="shift-timer">${icon('clock', 16)} ${fmtShift(session?.shiftStartedAt)}</span>
+          <button type="button" class="btn btn-secondary" id="end-shift-btn">${icon('clipboard-check', 16)} End shift</button>
           <div class="bell-wrap">
             <button type="button" class="btn btn-ghost btn-icon" id="bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
               ${icon('bell', 20)}<span class="bell-badge visually-hidden" id="bell-badge-count"></span>
             </button>
           </div>
+          ${themeToggleHtml()}
           <div class="bell-wrap">
-            <button type="button" class="btn btn-ghost" id="profile-btn" aria-haspopup="true" aria-expanded="false">
-              ${icon('user-circle', 20)}<span class="fs-sm">${esc(session?.name || 'Staff')}</span>
+            <button type="button" class="user-chip" id="profile-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account menu">
+              ${avatarHtml(session?.name || '')}
+              <span class="user-chip-text">
+                <span class="user-chip-name">${esc(session?.name || 'Staff')}</span>
+                <span class="user-chip-role">Check-in Staff</span>
+              </span>
+              <span class="user-chip-caret">${icon('chevron-down', 16)}</span>
             </button>
           </div>
-          <button type="button" class="btn btn-secondary" id="end-shift-btn">${icon('log-out', 16)} End shift</button>
         </div>
       </header>
       <main id="app" tabindex="-1"></main>
@@ -135,6 +139,7 @@ function mountShell() {
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
   `;
   renderIcons();
+  mountThemeToggle();
   wireShellInteractions();
   wireNavLinks(document.getElementById('nav-list'));
   refreshBellBadge();
@@ -149,7 +154,7 @@ function updateShiftTimer() {
   const el = document.getElementById('shift-timer');
   if (!el) return;
   const session = getSession();
-  el.innerHTML = `${icon('clock', 16)} ${fmtElapsed(session?.shiftStartedAt)}`;
+  el.innerHTML = `${icon('clock', 16)} ${fmtShift(session?.shiftStartedAt)}`;
   renderIcons();
 }
 
@@ -226,6 +231,8 @@ function openProfileDropdown() {
   const dd = document.createElement('div');
   dd.className = 'bell-dropdown';
   dd.innerHTML = `
+    ${themeRowHtml()}
+    <div class="user-menu-sep"></div>
     <button type="button" class="bell-item" data-act="toggle-demo">
       ${icon('flask-conical', 16)} <span style="flex:1">Demo mode</span> ${demoOn ? '<span class="chip chip-green">On</span>' : ''}
     </button>
@@ -237,6 +244,7 @@ function openProfileDropdown() {
   `;
   wrap.appendChild(dd);
   renderIcons();
+  wireThemeRow(dd);
   dd.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;

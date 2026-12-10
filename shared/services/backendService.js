@@ -20,10 +20,21 @@ const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
 /** Pre-v7 imported travelers/bags are read-only history and never appear in Backend work queues. */
 const liveTravelers = (state) => state.travelers.filter((t) => !t.legacy);
 
-/** "Sync Nusuk" — pull every Nusuk record. @returns {{checked:number, created:number, updated:number}} */
+/**
+ * "Sync Nusuk" — pull every Nusuk record. When Nusuk is not answering this throws
+ * NUSUK_UNAVAILABLE: the desk then works from the airline's flight data alone
+ * (collectionDataService.verifyFromFlightData).
+ * @returns {{checked:number, created:number, updated:number}}
+ */
 export function syncNusuk(state, ctx) {
   assertCan(ctx.user, 'nusuk:sync');
-  const records = integrations().nusuk.fetchAll();
+  let records;
+  try {
+    records = integrations().nusuk.fetchAll(state);
+  } catch (err) {
+    if (err?.code !== 'NUSUK_UNAVAILABLE') throw err;
+    throw new ServiceError('NUSUK_UNAVAILABLE', `${err.message} Import the airline file and verify from the flight data instead.`);
+  }
   let created = 0;
   for (const rec of records) if (upsertFromNusuk(state, rec, ctx).created) created++;
   audit(state, ctx, { action: 'data.nusuk_sync', entity: 'Traveler', entityId: '*', after: { checked: records.length, created } });
@@ -62,8 +73,11 @@ export function matchStatus(t) {
 }
 
 /** Rows for the Data collection tab (incl. residence address). */
-export function dataRows(state, { flightId = null } = {}) {
-  return liveTravelers(state).filter((t) => !flightId || t.flight_id === flightId).map((t) => {
+export function dataRows(state, { flightId = null, areaId = null } = {}) {
+  return liveTravelers(state)
+    .filter((t) => !flightId || t.flight_id === flightId)
+    .filter((t) => !areaId || t.collection_area_id === areaId)
+    .map((t) => {
     const res = state.residences.find((r) => r.id === t.residence_id) || null;
     const flight = state.flights.find((f) => f.id === t.flight_id);
     return {

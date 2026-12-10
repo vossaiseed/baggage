@@ -46,6 +46,9 @@ Who sets what is derived from the presets (`bag:advance:<status>`): Backend (Dat
 
 ## Phase 3 additions (Check-in at the residence + scanner)
 * **Check-in flow** (`shared/services/checkinService.js`, UI `checkin-staff/js/views/{dashboard,assignment}.js`): `listAssignments` (my area, grouped by slot, sorted by flight priority P1 first, nearest-neighbour stop order) → `startRoute` (En Route + ETA, traveler notified) → `markArrived` (GPS) → `confirmIdentity` (passport last 4 + photo; not verified by Backend → "call supervisor" and STOP, Ops notified) → `checkBagCount` (fewer → withdrawn + Count Mismatch; extra within `extra_bags_max` → extra bag + tag request to Backend; beyond → stays with traveler + Over Airline Limit) → `recordWeights` (per-row "Meets airline criteria ✓/✗ (max X kg)", repack only on ✗ rows) → `scanTag` (airline tag ITF once + internal label once per bag; binds to the bag, swapping with the traveler's other bag if needed) → `countMatch` (declared = weighed = tags scanned, no repack) → `completeCheckin` (bags Tag Assigned → Checked-in via `advanceBag`, receipt + SMS, assignment Collected) → `handToTransport` (area `pending_pickups` +n). `markAbsent` → Traveler Absent exception + reschedule inside the window, or Ops notified if no slot is left.
+* **Demo affordance**: on *Attach & scan tags* each bag row carries **Show codes (demo)**, which reveals that bag's own
+  pending airline tag + Rabel label (`.demo-code`) — the codes are printed on the physical tag in real use, so a demo with no
+  paper has nothing to scan otherwise. Reveal state is per bag, in-memory only, and clears when the screen is re-entered.
 * **Scanner**: ONE component `shared/ui/scanner.js` (+ `scanner.css`) — handheld wedge (focus kept/returned), camera via html5-qrcode (ITF/CODE_128/QR, 300×120 box, BarcodeDetector when available, 2 identical consecutive ITF reads via `shared/scan/readFilter.js`, pause after accept, beep + vibrate), manual entry (exception path, method MANUAL). Output `{value, method, symbology, device_id}`. Mode-aware hint via `setHint`. Every scan is persisted by `scanService.recordScan` (method always set).
 * **Scan failures** return `{ ok:false, result, message }` with the exact reason (Invalid format / Duplicate / Not released / Wrong flight …), a ScanEvent, and the matching exception (deduped while open). `validateLpn` scan mode looks the tag up first so another flight's tag reports "wrong flight".
 * **Backend side**: Damaged Tag requests (`requestDamagedTag`) appear in Backend → Tags with "Void & replace" (closes the request); extra-bag requests → `tagService.issueExtraBagTags`.
@@ -93,11 +96,108 @@ Who sets what is derived from the presets (`bag:advance:<status>`): Backend (Dat
 * **`shared/services/exceptionService.js`** — `raiseException` plus the Ops lifecycle: `exceptionQueue` / `exceptionSummary`, `assignException`, `addExceptionNote`, `escalateException` (severity +1, ceiling Critical), `resolveException`, `closeException`, `reopenException`. Statuses in `EXCEPTION_STATUSES`; `OPEN_EXCEPTION_STATUSES` is what dedupe and the queue use. **Only Ops may work an exception off** — every other role can read and raise.
 * **`shared/services/reportService.js`** — `opsReport` (flights and window compliance, check-in, transport, warehouse, airport, exceptions, scans, over a time range), `bagLedger` / `exceptionLedger` / `scanLedger` and `toCsv` (the one CSV writer).
 * **`shared/services/monitorService.js`** — `wallBoard` composes `forecastBoard` + `listAreas` + `exceptionSummary` so the wall can never disagree with a console; `alertOps` is the only write the read-only role may make.
-* **`shared/services/adminService.js`** — `integrationStatus` / `testIntegration` (asks the adapter for something real and records the answer), `listAirlines` / `createAirline` / `updateAirlinePolicy` (a BTIC code added here is what `validateLpn` accepts from then on), `auditTrail` / `auditFacets`, and `resetDemoData(store, ctx)`.
+* **`shared/services/adminService.js`** — `integrationStatus` / `testIntegration` (asks the adapter for something real and records the answer), `listAirlines` / `createAirline` / `updateAirlinePolicy` (a BTIC code added here is what `validateLpn` accepts from then on), `auditTrail` / `auditFacets`, `setIntegrationOutage` (the demo switch that takes Nusuk down) and `resetDemoData(store, ctx)`.
 * **Apps:** `operations-manager/` rebuilt (Flights `/` · Forecast · Exceptions · Areas & slots · Staff · Reports · Closure); new `window-monitor/` (one read-only board, full-screen button, 30 s refresh); `system-admin/` rebuilt (Accounts · Roles · Integrations · Airline policy · Audit; sign-in keeps the 2FA step). Pre-v7 screens in both are guarded to `#/` and kept as `legacy-*.js`, unimported. The **Roles** screen is generated from `ROLE_PRESETS`, so it cannot drift.
 * **Demo data:** "Reset demo data" on Admin → Integrations and Ops → Reports (both hold `demo:reset`), or `?seed=departure` on any departure app (applied as `shared/store.js` loads, then stripped from the URL). `npm run seed:departure` builds and validates the seed in Node; there is deliberately no `departure.seed.json` (cut-offs are relative to "now", so a frozen snapshot would ship stale ones).
 * **Tests:** `tests/e2e/departure-line.test.js` drives one bag through all 13 statuses across every role and asserts the status order, that each step was set by a role `rbac.js` allows, and that every scan carries its method. `tests/e2e/apps.spec.js` (Playwright, `npm run test:browser`) boots all 13 apps with zero console errors, checks the route guards, `?seed=departure`, the cross-app cancel fan-out and that pre-v7 routes still redirect.
 
+## Data collection: flight-wise / airline-wise / Nusuk-wise / area-wise (`shared/services/collectionDataService.js`)
+See `docs/data-collection-workflow.md`.
+* **One read model** behind Backend → Data collection, Ops → Areas & slots and Admin → Airline policy, so no two
+  screens can disagree: `collectionRows` (one row per traveler: source · match · **stage** · flight · **airline** ·
+  collection area) → `byFlight` (earliest cut-off first) · `byAirline` (by code, "No airline" last, each carrying
+  its policy + flight-wise breakdown) · `byNusuk` (flight-data-only first) · `byArea` (unmapped last, each area
+  carrying its own flight-wise breakdown) · `collectionSummary`. Filters are `{ flightId, areaId, airlineCode }`;
+  everything is scoped through `scopeFilter(user, 'travelers', …)`, and `legacy: true` travelers never appear.
+* **The airline company** is the flight's `airline_code`, falling back to the traveler's own — an airline-only
+  traveler whose flight Rabel lacks still belongs to one. A code with **no policy row** gets its own group
+  (`XX — no airline policy`): `validateLpn` refuses every tag of that airline's until Admin adds it, so the gap is
+  the point of the group, not a reason to hide the travelers.
+* **`airlineBreakdown(state)`** is `byAirline` with **no traveler identity in it** (groups minus their rows),
+  unscoped and gated by nothing — `adminService.listAirlines` calls it under its own `airline_policy:manage` check
+  so the Admin table shares the classifier **without a System Admin gaining `traveler:read`**. Never "fix" that by
+  widening the preset. `adminService.unknownAirlines` is the same thing filtered to the codes with no policy row.
+* **`travelerDetail(state, user, travelerId)`** — one traveler, both sides: `fields` (name · passport · flight with
+  an `agree`/`disputed`/`resolved` verdict, then `booking_ref` + `boarding_pass_no` as `airlineOnly`), the airline's
+  `policy` + `allowance` (`overLimit` = bags beyond allowed + extra), `bags` (Rabel label, airline tag, weight,
+  status) and `boarding`. It decides nothing — `disputed` is whatever `matchStatus` still counts as unresolved.
+  Scoped like `collectionRows`; out of scope is `NOT_FOUND`, not a leak. Backend row ⋯ → "Traveler details".
+* **`STAGES`** is the one state a traveler's data is in and the action it asks for: `to_verify` · `mismatch` ·
+  `awaiting_airline` · `awaiting_nusuk` · `flight_data_only` · `recheck` · `verified` · `rejected` · `no_data`.
+  Matching itself stays in `backendService.matchStatus` — this service only classifies and groups.
+* **Nusuk down → collect from the airline's flight data alone.** `nusukStatus(state)` asks the adapter's
+  `probe()` (never throws). `verifyFromFlightData(state, travelerId, reason, ctx)` is the guarded fallback: only
+  while Nusuk is **not** answering, only for a traveler Nusuk has never returned (`t.nusuk` empty), reason
+  mandatory, flight must exist. It stamps `verified_source: 'airline_only'` + `verified_from_flight_data`,
+  advances the bags `Declared → Data Verified` through `advanceBag` (internal label issued), audits
+  `traveler.verify_flight_data_only` and notifies Ops. `verifyAllFromFlightData` does a whole flight on one
+  reason. When Nusuk returns and disagrees the traveler comes back as stage `recheck`, not quietly verified.
+* **The outage is a demo switch**, `state.simulated.outages.nusuk` (same shape as the SGS `voucherDrops`):
+  `adminService.setIntegrationOutage` writes it from Admin → Integrations ("Simulate outage", only for adapters
+  with a `probe()`), `shared/integrations/nusuk.js` honours it — `probe` reports it and `fetchAll`/`fetchTraveler`
+  throw `NUSUK_UNAVAILABLE`, which is what `backendService.syncNusuk` surfaces. "Reset demo data" clears it.
+
+## Shell chrome: theme + account menu (`shared/ui/`)
+* **One top bar across all 10 departure roles.** `shared/ui/appbar.js` owns the identity cluster: `themeToggleHtml()` (quick light⇄dark button) · `userChipHtml({name, roleLabel})` (initials avatar + name + role) · `mountAppbar({name, roleLabel, employeeId, meta, onLogout, extraItemsHtml, onItem})`, which builds the menu (who you are, the three-way theme control, Sign out in danger red). Bare screens (login) use `bareThemeToggleHtml()` + `mountThemeToggle()`. Shells that keep their own dropdown (demo-mode tooling: `checkin-staff`, `airport-coordinator`, `pilgrim`) drop `themeRowHtml()` + `wireThemeRow(dd)` into it instead.
+* **Sign out lives in the account menu**, not as a top-bar button. Markup contract: `.topbar` holds exactly `.topbar-identity` (context — DEMO badge, warehouse/area/airport, shift timer) and `.topbar-actions` (bell, theme, chip). `appbar.css` pins the bar `flex-wrap:nowrap`, gives the identity `flex:1 1 auto;min-width:0` so it wraps inside its own box, and holds the action cluster to the inline end with `margin-inline-start:auto` — the right edge stays fixed at every width (the chip collapses to the avatar below 1100px). Don't put a control directly under `.topbar`.
+* **Theme** (`shared/ui/theme.js`): `light` | `dark` | `system` (default), stamped on `<html data-theme>`, stored in its own `rabel_theme` localStorage key — a per-device display preference, deliberately **not** in `rabel_v7`, so "Reset demo data" can't change it and the login screen has a theme before there is a session. Each `index.html` applies it in an inline pre-paint script; `theme.js` owns every change after that and keeps following the OS while the mode is `system`.
+* **Dark palette** (`shared/ui/theme.css`, linked last): redefines the neutrals and the semantic hues, derives `--accent-soft`/`--on-accent` from whatever accent the app set, and corrects the component library's hard-coded light-mode colours. Only the accent is per-role — each app's `tokens.css` carries a one-line `:root[data-theme="dark"]{--accent;--accent-hover}` at the 400 level. Two rules when touching colour: semantic hues are **bright because their dominant use is text on a dark tint**, so any new `background:var(--danger|--success)` *under white text* must be pinned back to a 600-level hue in `theme.css` (see the five existing pins); and the paper surfaces (`.tag-preview`, `.receipt-preview`, `.manifest-preview`, `.label`, `.qr-box`) stay white in dark mode with their ink pinned dark, because they stand for printed artefacts.
+
 ## Status of the v7 rollout
-See `docs/v7-departure-plan.md`. **All seven phases are done**: 1 foundation · 2 Traveler + Backend · 3 Check-in + scanner · 4 Transport · 5 Warehouse Manager · 6 Airport run + Coordinator · 7 Ops, Window Monitor, System Admin, seed tooling and e2e. 279 unit/e2e tests + 20 browser checks.
+See `docs/v7-departure-plan.md`. **All seven phases are done**: 1 foundation · 2 Traveler + Backend · 3 Check-in + scanner · 4 Transport · 5 Warehouse Manager · 6 Airport run + Coordinator · 7 Ops, Window Monitor, System Admin, seed tooling and e2e.
+Since then: **data collection is flight-wise / Nusuk-wise / area-wise with a flight-data-only fallback**
+(see the section above and `docs/data-collection-workflow.md`). 328 unit/e2e tests + 22 browser checks.
 Known gaps, all recorded in the plan's §17: no pull-for-inspection exception type for screening, no airline approval workflow behind an extra bag, and the airline/ground-handler module stays outside the departure flow.
+
+## UI simplification (`docs/ui-simplification-plan.md`)
+A 7-phase plan to make the suite beginner-friendly: **13 bag statuses → 6 places**, ~68 status words → **5 named
+tones**, and every role's home becomes one "Do this next" card instead of a row of KPI tiles. **Presentation layer
+only** — no service, RBAC rule or bag status changes, and `npm run check` must stay green at every phase.
+
+**Phases 0–1 are done** (plan §10, §11), and the **action ladder** slice of Phases 4–5 shipped across all
+nine departure apps (plan §12). **Phase 2 (one status language) is next and is unblocked.**
+
+* **`shared/ui/actions.css` + `shared/ui/overflow.js`** — THE action ladder, linked by all nine departure
+  apps after their own stylesheet and before `theme.css`. Three rules it exists to make cheap:
+  **one `btn-primary` per screen** (`.action-bar` holds it; alternates go quiet in `.action-alt`),
+  **rare and destructive actions live behind a ⋯** (`overflowHtml()` / `mountOverflows()`), and
+  **a bulk state change is not a filter** (`.bulk-bar`, count in the label, confirm step).
+  An overflow item **keeps whatever `data-*` attribute the view already wires**, so moving a button into a
+  menu is a markup move, not a rewiring job. The menu is `position: fixed` and placed by JS — an absolutely
+  positioned one is clipped by `.table-wrap`'s `overflow`, and it **repositions** on scroll rather than
+  closing, because clicking an item can itself scroll the page. Call `mountOverflows(el)` after every render.
+* **`shared/ui/router.js`** — THE hash router for all 13 apps. **`shared/ui/format.js`** — THE 28 UI
+  helpers for all 9 departure apps. Each app keeps a one-line `js/router.js` / `js/ui.js` that
+  re-exports them, so the ~350 view files importing `./router.js` and `../ui.js` are unchanged.
+  **Never add behaviour to a shim** — change the shared module, or the apps diverge again.
+  Where apps genuinely disagreed the difference is a parameter, not a fork: countdown wording is
+  `fmtDuration` ("1 h 20 min") vs `fmtClock` ("04:31" / "Passed"), each shim aliasing one to
+  `fmtCountdown`; countdown urgency is `makeCountdownClass({criticalMin})` — Warehouse 30 min,
+  Airport Coordinator 45.
+* **`shared/ui/base.css` + `components.css`** — shared by `backend-team`, `checkin-staff`,
+  `transport` and `window-monitor` only, whose copies were byte-identical. The other five apps keep
+  their own: 39 selectors genuinely differ and merging means reordering rules, which CSS resolves by
+  source order (142 + 934 equal-specificity collisions found). **Do not merge them without
+  component-level visual coverage** — plan §11.3.
+* **There is no `shared/ui/shell.js`, deliberately.** All nine `mountShell` functions differ (9 apps,
+  9 versions; `navHtml` 7 apps, 6 versions). The shells are not copies of one thing. Building a
+  shared one is a design job and is resequenced to after Phase 3 — plan §11.4.
+* **`<app>/js/_legacy/`** — the 35 unimported pre-v7 views live here, out of `js/views/` so that
+  folder lists only live screens. Still hidden-not-deleted; each folder has a README.
+
+* **`shared/vendor/`** — third-party bundles vendored verbatim so the static demo runs with no network:
+  `lucide.min.js` 0.344.0 · `html5-qrcode.min.js` 2.3.8 · `qrcode.min.js` 1.0.0 · `JsBarcode.all.min.js` 3.11.6 ·
+  `leaflet.min.js`/`.css` 1.9.4. **Never load these from a CDN again**; the folder is excluded from `eslint.config.js`
+  and `tsconfig.json`. The Inter webfont is still a Google Fonts link (it degrades to the `--font` fallback stack).
+  Lucide is pinned at **0.344.0**: check a new icon name exists in `shared/vendor/lucide.min.js` before using it —
+  `id-card`, `clock-alert` and `triangle-alert` do not (the last two still appear 10× in `driver/`, left alone).
+* **`shared/ui/shift.js`** — the only place the top-bar shift clock is computed. A shift is a working day, not a
+  session: anything older than `MAX_SHIFT_MS` (12 h) is over and restarts on boot, so a restored localStorage
+  session can never render `336h 4m` again. Used by `checkin-staff` and `warehouse-staff`.
+* **`npm run shots`** → `docs/baseline/` — every departure role's home, light + dark (20 PNGs).
+  `npm run shots -- phase3` writes `docs/baseline-phase3/`. It is a **before/after record, not a regression gate**.
+* **`tests/unit/{stages,status}.test.js`** hold the Phase 2 mapping tables as the spec, with live guards plus
+  `it.todo` contract markers. The exhaustiveness rule they encode: **a new status cannot ship without a stage and
+  a tone.**
+* Watch the cascade when editing table CSS: `.table-wrap > table thead th` (0,1,3) outranks `th.num` (0,1,1), so
+  numeric headings must restate `text-align:end` — see the three stylesheets that got this wrong.

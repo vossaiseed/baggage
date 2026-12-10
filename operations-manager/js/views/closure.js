@@ -70,11 +70,11 @@ function draw() {
     ${c ? `<section class="card mb">
       <h2 class="section-title">${esc(c.flight.code)}</h2>
       ${checklistHtml(c)}
-      <div class="row gap-2 wrap mt">
+      <div class="action-bar">
         ${c.flight.status === 'Completed'
-    ? `${chip(`Closed ${fmtDateTime(c.flight.completed_at)}`, 'green')}${c.flight.closure_note ? `<span class="fs-sm muted">${esc(c.flight.closure_note)}</span>` : ''}`
+    ? `<span>${chip(`Closed ${fmtDateTime(c.flight.completed_at)}`, 'green')}${c.flight.closure_note ? `<span class="fs-sm muted">${esc(c.flight.closure_note)}</span>` : ''}</span>`
     : `<button type="button" class="btn btn-primary" id="close-go" ${c.canClose ? '' : 'disabled'}>Close flight</button>`}
-        <button type="button" class="btn btn-ghost" id="clear">Pick another flight</button>
+        <span class="action-alt"><button type="button" class="btn" id="clear">Pick another flight</button></span>
       </div>
     </section>` : ''}
     <section class="card">

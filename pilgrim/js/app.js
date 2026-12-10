@@ -6,6 +6,7 @@ import { isAuthed, isDemoMode, setDemoMode, getSession } from './store.js';
 import * as api from './api.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, toast, esc } from './ui.js';
+import { themeToggleHtml, avatarHtml, themeRowHtml, wireThemeRow, mountThemeToggle, bareThemeToggleHtml } from '../../shared/ui/appbar.js';
 
 import * as loginView from './v7/login.js';
 import * as v7Api from './v7/api.js';
@@ -82,8 +83,11 @@ function mountBare() {
   document.body.innerHTML = `
     <a href="#main" class="skip-link">Skip to main content</a>
     <div id="bare-root"><main id="app" tabindex="-1"></main></div>
+    ${bareThemeToggleHtml()}
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
   `;
+  mountThemeToggle();
+  renderIcons();
 }
 
 function tabBarHtml() {
@@ -92,6 +96,11 @@ function tabBarHtml() {
     <a class="tab-link" href="${item.hash}" ${isTabActive(item, path) ? 'aria-current="page"' : ''}>
       ${icon(item.iconName, 22)}<span>${esc(item.label)}</span>
     </a>`).join('');
+}
+
+/** @returns {string} the signed-in traveler's name, from whichever mode this session is in */
+function travelerName() {
+  try { return (v7Api.isV7() ? v7Api.me()?.name : getSession()?.name) || ''; } catch { return ''; }
 }
 
 function mountShell() {
@@ -105,15 +114,17 @@ function mountShell() {
           <span class="brand-name">Rabel</span>
           <span class="brand-ar">رابل — خدمة أمتعة الحجاج</span>
         </div>
-        <div class="row gap-2">
+        <div class="topbar-actions">
           <div class="bell-wrap">
             <button type="button" class="btn btn-ghost btn-icon" id="bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
               ${icon('bell', 20)}<span class="bell-badge visually-hidden" id="bell-badge-count"></span>
             </button>
           </div>
+          ${themeToggleHtml()}
           <div class="bell-wrap">
-            <button type="button" class="btn btn-ghost btn-icon" id="profile-btn" aria-label="Menu" aria-haspopup="true" aria-expanded="false">
-              ${icon('more-vertical', 20)}
+            <button type="button" class="user-chip" id="profile-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account menu">
+              ${avatarHtml(travelerName())}
+              <span class="user-chip-caret">${icon('chevron-down', 16)}</span>
             </button>
           </div>
         </div>
@@ -124,6 +135,7 @@ function mountShell() {
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
   `;
   renderIcons();
+  mountThemeToggle();
   wireShellInteractions();
   refreshBellBadge();
 }
@@ -207,13 +219,18 @@ function openProfileDropdown() {
   dd.className = 'bell-dropdown';
   const demoOn = isDemoMode();
   if (v7Api.isV7()) {
-    dd.innerHTML = `<button type="button" class="bell-item" style="color:var(--danger)" data-act="logout">${icon('log-out', 16)} Log out</button>`;
+    dd.innerHTML = `${themeRowHtml()}
+      <div class="user-menu-sep"></div>
+      <button type="button" class="bell-item" style="color:var(--danger)" data-act="logout">${icon('log-out', 16)} Log out</button>`;
     wrap.appendChild(dd);
     renderIcons();
+    wireThemeRow(dd);
     dd.addEventListener('click', (e) => { if (e.target.closest('[data-act="logout"]')) { closeAllDropdowns(); v7Api.logout(); window.location.href = '../index.html'; } });
     return;
   }
   dd.innerHTML = `
+    ${themeRowHtml()}
+    <div class="user-menu-sep"></div>
     <button type="button" class="bell-item" data-act="toggle-demo">${icon('flask-conical', 16)} <span style="flex:1">Demo mode</span> ${demoOn ? '<span class="chip chip-green">On</span>' : ''}</button>
     ${demoOn ? `
       <button type="button" class="bell-item" data-act="demo-checkin">${icon('qr-code', 16)} Simulate check-in</button>
@@ -228,6 +245,7 @@ function openProfileDropdown() {
   `;
   wrap.appendChild(dd);
   renderIcons();
+  wireThemeRow(dd);
   dd.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
