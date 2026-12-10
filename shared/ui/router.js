@@ -96,6 +96,27 @@ function resetScrollAndFocus(app) {
     app.setAttribute('tabindex', '-1');
     app.focus({ preventScroll: true });
   }
+  revealCurrentNavItem();
+}
+
+/**
+ * Below 768px the sidebar is a horizontal strip, so the item you are actually on can sit well
+ * past its right edge — on a 390px phone the Warehouse Manager's "Exceptions" starts at x=729,
+ * leaving the strip showing three other labels and no highlight at all.
+ *
+ * This nudges the strip's OWN `scrollLeft` only. It never calls `scrollIntoView`, which would
+ * also scroll the page and fight the `window.scrollTo` above, and it returns early when the
+ * sidebar is not horizontally scrollable — which is every desktop render, where the sidebar
+ * scrolls vertically and `scrollWidth === clientWidth`.
+ */
+function revealCurrentNavItem() {
+  const current = document.querySelector('.sidebar .nav-item[aria-current="page"]');
+  const bar = current?.closest('.sidebar');
+  if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+  const item = current.getBoundingClientRect();
+  const strip = bar.getBoundingClientRect();
+  if (item.left >= strip.left && item.right <= strip.right) return;
+  bar.scrollLeft += (item.left - strip.left) - (strip.width - item.width) / 2;
 }
 
 /** Starts listening to hash changes and performs the initial route resolution. */
