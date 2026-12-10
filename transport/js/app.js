@@ -42,7 +42,7 @@ function mountShell() {
   document.body.innerHTML = `
     <a href="#main" class="skip-link">Skip to main content</a>
     <div id="app-shell">
-      <nav class="sidebar" aria-label="Primary"><div class="brand"><span class="brand-name">Rabel</span><span class="brand-ar">Transport</span></div><div class="stack gap-1" id="nav-list">${navHtml()}</div></nav>
+      <nav class="sidebar" aria-label="Primary"><div class="brand"><span class="brand-name">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div><div class="stack gap-1" id="nav-list">${navHtml()}</div></nav>
       <header class="topbar"><div class="row gap-3"><span class="badge-env">DEMO</span><span class="fs-sm fw-semibold">${esc(s?.name || '')}</span><span class="fs-sm muted">${esc(user()?.id || '')}</span></div>
         <button type="button" class="btn btn-secondary" id="logout">${icon('log-out', 16)} Sign out</button></header>
       <main id="app" tabindex="-1"></main>

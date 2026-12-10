@@ -19,9 +19,9 @@ export function render(params, app) {
   app.innerHTML = `
     <div class="login-shell">
       <div class="login-card">
-        <div class="brand" style="margin-block-end:var(--s6);align-items:center;text-align:center">
-          <span class="brand-name fs-xl">Rabel</span>
-          <span class="brand-ar">رابل — خدمة أمتعة الحجاج</span>
+        <div class="brand brand-center" style="margin-block-end:var(--s6)">
+          <span class="brand-name fs-xl">Check <span class="brand-in">In</span></span>
+          <span class="brand-ar">Hajj Baggage Logistics</span>
         </div>
         <h1 class="fs-lg" style="text-align:center">Login with Nusuk</h1>
         <p class="muted fs-sm" style="margin-block-end:var(--s5);text-align:center">Track and manage your Hajj baggage.</p>

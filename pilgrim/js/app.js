@@ -32,7 +32,7 @@ import * as completeView from './views/complete.js';
 import * as notificationsView from './views/notifications.js';
 import * as profileView from './views/profile.js';
 
-window.RABEL_DEBUG = window.RABEL_DEBUG || false;
+window.CHECKIN_DEBUG = window.CHECKIN_DEBUG || false;
 
 const TAB_ITEMS = [
   { hash: '#/', prefixes: ['/'], label: 'Home', iconName: 'home' },
@@ -102,8 +102,8 @@ function mountShell() {
     <div id="app-shell">
       <header class="topbar">
         <div class="brand">
-          <span class="brand-name">Rabel</span>
-          <span class="brand-ar">رابل — خدمة أمتعة الحجاج</span>
+          <span class="brand-name">Check <span class="brand-in">In</span></span>
+          <span class="brand-ar">Hajj Baggage Logistics</span>
         </div>
         <div class="row gap-2">
           <div class="bell-wrap">

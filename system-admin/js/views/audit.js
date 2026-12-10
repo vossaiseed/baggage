@@ -64,6 +64,6 @@ function draw() {
     const all = read((s, u) => adm.auditTrail(s, u, { ...filters, limit: undefined }), []) || [];
     const flat = all.map((r) => ({ ...r.entry, before: JSON.stringify(r.entry.before ?? ''), after: JSON.stringify(r.entry.after ?? ''), by: r.by?.name || '' }));
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-    downloadBlob(`rabel-audit-${stamp}.csv`, toCsv(['id', 'at', 'action', 'entity', 'entity_id', 'user_id', 'role', 'by', 'before', 'after', 'note'], flat), 'text/csv');
+    downloadBlob(`check-in-audit-${stamp}.csv`, toCsv(['id', 'at', 'action', 'entity', 'entity_id', 'user_id', 'role', 'by', 'before', 'after', 'note'], flat), 'text/csv');
   });
 }

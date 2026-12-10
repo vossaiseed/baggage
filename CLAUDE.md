@@ -1,4 +1,4 @@
-# Rabel Hajj Baggage — project guide
+# Check In Hajj Baggage — project guide
 
 Static, zero-build, vanilla-JS suite of role apps (one folder per app, hash router, mock `api.js` over `localStorage`).
 Needs an HTTP server (ES modules): `npm run dev` → http://localhost:5173. Quality gates: `npm run check`
@@ -11,6 +11,9 @@ still pass where no browser exists.
 * Arrival apps (`accommodation-receiving-staff`, `delivery-staff`, `driver`, `/arr/*` and `/arrival/*` routes) are **unchanged** and keep their own `rabel_ui_*` stores. Do not touch them for departure work.
 * Old per-app code that v7 replaces is **hidden, not deleted** (menus + routes guarded; data kept read-only, labelled "Legacy").
 
+## Brand
+The product is **Check In** (formerly Rabel). Logo and lockup live in `shared/brand/` (`logo.svg` = bag tag folded into a check, also the tab icon; the user chose this exact design; every app shows the same lockup as the landing page, logo + "Check In" + "Hajj Baggage Logistics" in fixed brand colours; `brand.css` loaded after each app's CSS); body font is Plus Jakarta Sans (`--font` in each `tokens.css`), display font Outfit. The `rabel_*` localStorage keys and the `RBL-D-` label prefix keep the old name on purpose: saved data depends on them.
+
 ## Departure v7 rules
 
 **No check-in counter.** Check-in Staff go to the traveler's residence, check in + tag bags there, and hand them to Transport at the residence pickup point. Centres, counters, appointments and carts are Legacy (read-only).
@@ -22,7 +25,7 @@ Declared → Data Verified → Tag Assigned → Checked-in → Loaded to Collect
 Side statuses (named helpers only): `Held – Cancelled Flight`, `Rebooked` (re-enters at Tag Assigned with a NEW tag), `Returned to Traveler`. Old → new: Tagged→Checked-in, Tag Pre-printed→Tag Assigned, Stored→Held (cancelled flight) or Screened, Handed to Airline→Handed to Airport Authority (`shared/migrations/statusMap.js`).
 Who sets what is derived from the presets (`bag:advance:<status>`): Backend (Data Verified, Tag Assigned, Loaded on Aircraft) · Check-in (Checked-in) · Transport Staff (Loaded to Collection Truck, In Transit to Airport — idempotent) · Warehouse Manager (Received at Warehouse, Screened, Loaded to Airport Truck) · Airport Coordinator (Received at Airport, Handed to Airport Authority, SGS Voucher Accepted).
 
-**Tag rule.** Rabel cannot create IATA tags. Backend imports the airline's 10-digit LPNs (CSV now, API later), assigns them to traveler + flight, releases them to check-in staff. LPN is a **string** `^\d{10}$` (leading zero kept), issuer code must be in the airline's `btic_codes`, unique, flight must exist. Every bag also has an internal label `tag_no` = `RBL-D-xxxxxx` (sequential, `counters.internalTag`) used for every internal hand-off. No airline tags for a flight → internal tag only, "No airline tag" badge, flagged for Ops. Damaged tag → void → replacement from Backend (no reprint).
+**Tag rule.** Check In cannot create IATA tags. Backend imports the airline's 10-digit LPNs (CSV now, API later), assigns them to traveler + flight, releases them to check-in staff. LPN is a **string** `^\d{10}$` (leading zero kept), issuer code must be in the airline's `btic_codes`, unique, flight must exist. Every bag also has an internal label `tag_no` = `RBL-D-xxxxxx` (sequential, `counters.internalTag`) used for every internal hand-off. No airline tags for a flight → internal tag only, "No airline tag" badge, flagged for Ops. Damaged tag → void → replacement from Backend (no reprint).
 
 **Scan points — one scan per hand-off.** Residence: airline tag (ITF) once + internal label once · Pickup point: no per-bag scan, count match vs check-in log · Warehouse receiving: truck QR once + each internal label once · Warehouse loading: internal label once onto the airport truck · Airport offload: internal label once (count match) · SGS handover: airline tag list reconciled to the manifest (scan only disputed bags).
 

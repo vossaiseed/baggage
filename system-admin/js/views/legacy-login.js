@@ -20,8 +20,8 @@ function renderStep1(app) {
     <div class="login-shell">
       <div class="login-card">
         <div class="brand" style="margin-block-end:var(--s6)">
-          <span class="brand-name fs-xl">Rabel</span>
-          <span class="brand-ar">رابل — خدمة أمتعة الحجاج</span>
+          <span class="brand-name fs-xl">Check <span class="brand-in">In</span></span>
+          <span class="brand-ar">Hajj Baggage Logistics</span>
         </div>
         <h1 class="fs-lg">System Admin sign in</h1>
         <p class="muted fs-sm" style="margin-block-end:var(--s5)">Platform administration console.</p>
@@ -98,8 +98,8 @@ function renderStep2(app) {
     <div class="login-shell">
       <div class="login-card">
         <div class="brand" style="margin-block-end:var(--s6)">
-          <span class="brand-name fs-xl">Rabel</span>
-          <span class="brand-ar">رابل — خدمة أمتعة الحجاج</span>
+          <span class="brand-name fs-xl">Check <span class="brand-in">In</span></span>
+          <span class="brand-ar">Hajj Baggage Logistics</span>
         </div>
         <h1 class="fs-lg">Two-factor verification</h1>
         <p class="muted fs-sm" style="margin-block-end:var(--s5)">Enter the 6-digit code sent to your device. (Demo code: <strong class="mono">123456</strong>)</p>

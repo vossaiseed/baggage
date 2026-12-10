@@ -1,5 +1,5 @@
 /**
- * Loading — screened bags onto the airport truck. One scan per hand-off: the Rabel internal label,
+ * Loading — screened bags onto the airport truck. One scan per hand-off: the Check In internal label,
  * once, as each bag goes on. The truck itself is dispatched by the Transport Manager; the warehouse
  * asks for one here and closes the load when the truck is full.
  */
@@ -44,9 +44,9 @@ function truckHtml(trip) {
 }
 
 function onBoardHtml(onBoard) {
-  if (!onBoard.length) return '<p class="fs-sm muted">Nothing on board yet. Scan a Rabel label to load the first bag.</p>';
+  if (!onBoard.length) return '<p class="fs-sm muted">Nothing on board yet. Scan a Check In label to load the first bag.</p>';
   return `<div class="table-wrap"><table>
-    <thead><tr><th>#</th><th>Rabel label</th><th>Airline tag</th><th>Flight</th></tr></thead>
+    <thead><tr><th>#</th><th>Check In label</th><th>Airline tag</th><th>Flight</th></tr></thead>
     <tbody>${onBoard.map((b, i) => `<tr><td class="num">${i + 1}</td><td class="mono fs-sm">${esc(b.tag_no)}</td>
       <td class="mono fs-sm">${esc(b.airline_tag_no || 'No airline tag')}</td>
       <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td></tr>`).join('')}</tbody></table></div>`;
@@ -75,7 +75,7 @@ function draw() {
 
   if (tripId) {
     scanner = createScanner(el.querySelector('#scanner-host'), {
-      hint: 'Scan Rabel label',
+      hint: 'Scan Check In label',
       onScan: (scan) => {
         const r = runScan((s, c) => wh.scanBagToAirportTruck(s, tripId, scan, c));
         const t = S().trips.find((x) => x.id === tripId);

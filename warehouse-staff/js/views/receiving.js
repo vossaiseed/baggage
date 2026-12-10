@@ -1,5 +1,5 @@
 /**
- * Receiving — one scan per hand-off, as the rule says: the truck's QR once, then every Rabel internal
+ * Receiving — one scan per hand-off, as the rule says: the truck's QR once, then every Check In internal
  * label once as the bags come off. Nothing changes status until the count matches the truck's load;
  * a short count raises a Count Mismatch exception and blocks the receipt.
  */
@@ -52,7 +52,7 @@ function progressHtml() {
       ${p.missing.length ? chip(`${p.missing.length} still on board`, 'amber') : chip('Count matches', 'green')}
     </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Rabel label</th><th>Airline tag</th><th>Flight</th><th>Status</th></tr></thead>
+      <thead><tr><th>Check In label</th><th>Airline tag</th><th>Flight</th><th>Status</th></tr></thead>
       <tbody>${p.expected.map((b) => {
     const done = p.scanned.some((x) => x.id === b.id);
     return `<tr><td class="mono fs-sm">${esc(b.tag_no || '—')}</td><td class="mono fs-sm">${esc(b.airline_tag_no || 'No airline tag')}</td>
@@ -76,7 +76,7 @@ function drawTruck() {
         <p class="fs-sm">${t.bag_ids.length} bag(s) are in the warehouse. The 2-hour warehouse clock started at ${esc(fmtDateTime(t.receiving.completed_at))}.</p>
         <div class="row gap-2"><a class="btn btn-primary" href="#/screening">Go to screening</a><a class="btn btn-secondary" href="#/receiving">Next truck</a></div></div>`
     : `<div class="card stack gap-3">
-        <h2 class="section-title">${truckScanned ? 'Scan each Rabel label' : 'Scan the truck QR code'}</h2>
+        <h2 class="section-title">${truckScanned ? 'Scan each Check In label' : 'Scan the truck QR code'}</h2>
         <p class="fs-sm muted">${truckScanned
       ? 'One scan per bag as it comes off. Duplicates and labels from another truck are refused.'
       : `Confirm this is ${esc(t.truck_id)} before anything comes off — bags are never counted against the wrong truck.`}</p>
@@ -90,7 +90,7 @@ function drawTruck() {
   if (done) return;
   const host = el.querySelector('#scanner-host');
   scanner = createScanner(host, {
-    hint: truckScanned ? 'Scan Rabel label' : 'Scan truck QR',
+    hint: truckScanned ? 'Scan Check In label' : 'Scan truck QR',
     onScan: (scan) => {
       if (!truckScanned) {
         const r = runScan((s, c) => wh.startReceiving(s, tripId, scan, c));

@@ -121,7 +121,7 @@ function renderPage() {
 
   scanInstance?.destroy();
   scanInstance = createScanInput(appEl.querySelector('#receiving-scan-root'), {
-    label: 'Scan airline tag or Rabel tag',
+    label: 'Scan airline tag or Check In tag',
     placeholder: 'e.g. 0812100001',
     onSubmit: onScan,
   });

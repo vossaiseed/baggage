@@ -30,7 +30,7 @@ export class BagStateError extends Error {
  * @type {Record<string, (bag: any, ctx: any, state: any) => string|null>}
  */
 export const STATUS_GUARDS = {
-  'Tag Assigned': (bag) => (bag.tag_no ? null : 'A Rabel internal tag (tag_no) must be issued first.'),
+  'Tag Assigned': (bag) => (bag.tag_no ? null : 'A Check In internal tag (tag_no) must be issued first.'),
   'Checked-in': (bag, ctx) => {
     if (!(bag.weight_kg > 0)) return 'Bag must be weighed before check-in.';
     if (bag.meets_airline_criteria !== true) return 'Bag does not meet the airline weight criteria.';

@@ -104,7 +104,7 @@ function renderPage() {
 
     <div class="row gap-2 wrap no-print" style="margin-block-start:var(--s5)">
       <button type="button" class="btn btn-secondary" data-action="print">${icon('printer', 16)} Print</button>
-      <button type="button" class="btn btn-secondary" data-action="send-rabel">${icon('send', 16)} Send to Rabel</button>
+      <button type="button" class="btn btn-secondary" data-action="send-checkin">${icon('send', 16)} Send to Check In</button>
     </div>
 
     <div class="card no-print" style="margin-block-start:var(--s4)">
@@ -116,7 +116,7 @@ function renderPage() {
   if (qrEl && window.QRCode) new window.QRCode(qrEl, { text: batch.id, width: 120, height: 120 });
 
   appEl.querySelector('[data-action="print"]').addEventListener('click', () => window.print());
-  appEl.querySelector('[data-action="send-rabel"]').addEventListener('click', () => toast('Receipt sent to Rabel.', 'success'));
+  appEl.querySelector('[data-action="send-checkin"]').addEventListener('click', () => toast('Receipt sent to Check In.', 'success'));
   renderDcsPanel();
 }
 

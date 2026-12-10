@@ -39,7 +39,7 @@ function draw() {
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Integrations</h1>
-        <p class="page-subtitle">Mode comes from <span class="mono">window.RABEL_CONFIG</span>; the keys a live deployment needs are documented in <span class="mono">.env.example</span> — never in the app</p></div>
+        <p class="page-subtitle">Mode comes from <span class="mono">window.CHECKIN_CONFIG</span>; the keys a live deployment needs are documented in <span class="mono">.env.example</span> — never in the app</p></div>
     </div>
     <div class="stack gap-3">${rows.map(row).join('') || emptyState({ message: 'No integrations registered.' })}</div>
 

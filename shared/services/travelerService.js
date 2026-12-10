@@ -255,7 +255,7 @@ export function bookCollection(state, travelerId, input, ctx = {}) {
   state.collectionAssignments.push(assignment);
   slotRow.booked_count += 1;
 
-  integrations().sms.send(state, { traveler_id: t.id, phone: res.contact_phone, text: `Rabel: keep your ${n} bag(s) ready at ${res.building}, flat ${res.flat_no} at ${fmtTime(slotRow.start)}–${fmtTime(slotRow.end)}.` }, ctx);
+  integrations().sms.send(state, { traveler_id: t.id, phone: res.contact_phone, text: `Check In: keep your ${n} bag(s) ready at ${res.building}, flat ${res.flat_no} at ${fmtTime(slotRow.start)}–${fmtTime(slotRow.end)}.` }, ctx);
   audit(state, { user, now: ctx.now }, { action: 'assignment.book', entity: 'CollectionAssignment', entityId: assignment.id, after: { bags: n, slot: slotRow.id } });
   return { assignment, bags, slot: slotRow, extraCount };
 }

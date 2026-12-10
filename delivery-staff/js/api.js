@@ -408,7 +408,7 @@ export async function deliver(stopId, { signatureDataUrl, witnessName, recipient
   saveStore();
   const receipt = {
     stopId, room: stop.room, recipientType, recipientName, bagsDelivered: bags.length,
-    deliveredAt: at, qrPayload: `RABEL-DLV-${stopId}-${bags.length}`,
+    deliveredAt: at, qrPayload: `CHECKIN-DLV-${stopId}-${bags.length}`,
   };
   return ok(receipt);
 }

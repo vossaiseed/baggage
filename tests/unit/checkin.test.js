@@ -230,14 +230,14 @@ describe('attach & scan tags', () => {
     expect(s.bagTags.find((t) => t.tag_type === 'INTERNAL' && t.tag_no === l2).bag_id).toBe(b1.id);
     expect(ck.scanTag(s, a.id, b2.id, 'INTERNAL', hand(l2), ctx(CHK1))).toMatchObject({ ok: false, result: 'DUPLICATE' });
   });
-  it('another traveler’s label is refused; a non-Rabel code is unknown', () => {
+  it('another traveler’s label is refused; a non-Check In code is unknown', () => {
     prepare('SV 1821', 'sv');
     const a = asg('2000000001'); arrive(a, CHK1);
     const [b] = ck.activeBags(s, a);
     const other = bagsOf('2000000002')[0];
     other.tag_no ||= 'RBL-D-999999';
     expect(ck.scanTag(s, a.id, b.id, 'INTERNAL', hand(other.tag_no), ctx(CHK1)).message).toMatch(/another traveler/);
-    expect(ck.scanTag(s, a.id, b.id, 'INTERNAL', hand('HELLO'), ctx(CHK1)).message).toMatch(/not a Rabel label/);
+    expect(ck.scanTag(s, a.id, b.id, 'INTERNAL', hand('HELLO'), ctx(CHK1)).message).toMatch(/not a Check In label/);
   });
   it('bags that Backend has not released yet cannot be scanned', () => {
     const a = asg('2000000001'); arrive_unverified(a);

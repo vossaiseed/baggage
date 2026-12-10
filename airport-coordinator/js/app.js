@@ -21,7 +21,7 @@ import * as arrLoadingView from './views/arr-loading.js';
 import * as exceptionsView from './views/exceptions.js';
 import * as handoverView from './views/handover.js';
 
-window.RABEL_DEBUG = window.RABEL_DEBUG || false;
+window.CHECKIN_DEBUG = window.CHECKIN_DEBUG || false;
 
 const NAV_GROUPS = [
   { group: null, items: [{ hash: '#/', match: '/', label: 'Dashboard', iconName: 'layout-dashboard' }] },
@@ -138,8 +138,8 @@ function mountShell() {
     <div id="app-shell">
       <nav class="sidebar" aria-label="Primary">
         <div class="brand">
-          <span class="brand-name">Rabel</span>
-          <span class="brand-ar">رابل — خدمة أمتعة الحجاج</span>
+          <span class="brand-name">Check <span class="brand-in">In</span></span>
+          <span class="brand-ar">Hajj Baggage Logistics</span>
         </div>
         <div class="stack gap-1" id="nav-list">${navHtml()}</div>
       </nav>

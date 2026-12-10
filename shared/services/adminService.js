@@ -7,7 +7,7 @@
  *   auditTrail                            the read model for the Audit screen
  *   resetDemoData                         rebuilds the v7 store from the seed (nothing else is deleted)
  *
- * Secrets never live here: an adapter's mode comes from shared/config.js (window.RABEL_CONFIG),
+ * Secrets never live here: an adapter's mode comes from shared/config.js (window.CHECKIN_CONFIG),
  * and the keys a real deployment would need are documented in .env.example.
  */
 import { assertCan } from '../rbac.js';

@@ -3,7 +3,7 @@
  *   fetchTraveler({ nusukId?, bookingRef?, passport? }) -> NusukRecord | null
  *   fetchAll() -> NusukRecord[]
  * The simulated implementation reads shared/integrations/simulatedData.js.
- * A live implementation (RABEL_NUSUK_MODE=live) would call the Nusuk API here.
+ * A live implementation (CHECKIN_NUSUK_MODE=live) would call the Nusuk API here.
  */
 import { NUSUK_RECORDS, BOARDING_PASS_OVERRIDES } from './simulatedData.js';
 

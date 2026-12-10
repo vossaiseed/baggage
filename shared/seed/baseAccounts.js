@@ -58,7 +58,7 @@ export function ensureBaseAccounts(state) {
     if (!cur) state.collectionAreas.push({ ...a, warehouse_id: 'WH-MAKKAH', pending_pickups: 0, priority_score: 0 });
     else for (const [k, v] of Object.entries({ ...a, warehouse_id: 'WH-MAKKAH' })) if (cur[k] == null) cur[k] = v;
   }
-  if (!state.warehouses.some((w) => w.id === 'WH-MAKKAH')) state.warehouses.push({ id: 'WH-MAKKAH', name: 'Rabel Central Warehouse — Makkah' });
+  if (!state.warehouses.some((w) => w.id === 'WH-MAKKAH')) state.warehouses.push({ id: 'WH-MAKKAH', name: 'Check In Central Warehouse — Makkah' });
   for (const a of BASE_AIRPORTS) if (!state.airports.some((x) => x.id === a.id)) state.airports.push({ ...a });
   for (const d of BASE_DRIVERS) if (!state.drivers.some((x) => x.id === d.id)) state.drivers.push(makeDriver(d));
   for (const t of BASE_TRUCKS) if (!state.trucks.some((x) => x.id === t.id)) state.trucks.push(makeTruck(t));

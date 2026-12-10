@@ -1,5 +1,5 @@
 /**
- * airportService — everything the Airport Coordinator does at the airport, the last Rabel stage
+ * airportService — everything the Airport Coordinator does at the airport, the last Check In stage
  * before the bags belong to the airline:
  *
  *   incoming airport trucks → seal check at the gate → offload (one internal-label scan per bag,
@@ -47,7 +47,7 @@ function findTrip(state, id, user, permission = 'trip:read') {
 const flightOf = (state, bag) => state.flights.find((f) => f.id === bag.flight_id) || null;
 const isCancelled = (state, bag) => flightOf(state, bag)?.status === 'Cancelled';
 
-/** The tag SGS reconciles a bag by: its airline tag, or the Rabel label when the flight has no airline list. */
+/** The tag SGS reconciles a bag by: its airline tag, or the Check In label when the flight has no airline list. */
 const manifestTag = (bag) => bag.airline_tag_no || bag.tag_no;
 
 /** flight id → priority rank (1 = most urgent) for the next 24 h. */
@@ -208,7 +208,7 @@ export function scanBagAtAirport(state, tripId, scan, ctx) {
     return { ok: false, result, message, bag, scanned: trip.offload.scanned_bag_ids.length, expected };
   };
 
-  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not a Rabel label.`, null);
+  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not a Check In label.`, null);
   if (!trip.bag_ids.includes(bag.id)) return fail('WRONG_STEP', `${bag.tag_no} did not travel on ${trip.truck_id} — it belongs to another truck.`, 'Count Mismatch');
   if (trip.offload.scanned_bag_ids.includes(bag.id)) return fail('DUPLICATE', `${bag.tag_no} has already been scanned off this truck.`, null);
   if (bag.status !== 'In Transit to Airport') return fail('WRONG_STEP', `${bag.tag_no} is "${bag.status}" — it cannot be offloaded here.`, null);
@@ -387,7 +387,7 @@ export function disputeBag(state, handoverId, bagId, { reason = '' } = {}, ctx) 
 }
 
 /**
- * Scan a disputed bag's airline tag (or its Rabel label) to clear the dispute. This is the ONLY
+ * Scan a disputed bag's airline tag (or its Check In label) to clear the dispute. This is the ONLY
  * per-bag scan at the handover — the rest of the manifest is reconciled as a list.
  * @returns {{ ok: boolean, result: string, message: string, bag?: object }}
  */
@@ -402,7 +402,7 @@ export function scanDisputedTag(state, handoverId, scan, ctx) {
   };
   const fail = (result, message) => { recordScan(state, { ...base, result, note: message }, ctx); return { ok: false, result, message, bag }; };
 
-  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not a tag Rabel knows.`);
+  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not a tag Check In knows.`);
   if (!h.bag_ids.includes(bag.id)) {
     return fail(bag.flight_id === h.flight_id ? 'WRONG_STEP' : 'WRONG_FLIGHT', `${manifestTag(bag)} is not on this manifest.`);
   }

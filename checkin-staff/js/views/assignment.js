@@ -204,7 +204,7 @@ function drawBags(mountScanner) {
     return `<div class="bag-row ${isCur ? 'current' : ''}">
       <div><strong>Bag ${i + 1}</strong>${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}<div class="fs-xs muted">${esc(b.status)}</div></div>
       <div class="fs-sm">${airline ? `Airline tag: ${b.airline_scanned ? `<span class="crit-ok">✓ ${esc(b.airline_tag_no)}</span>` : '<span class="muted">to scan</span>'}` : '<span class="chip chip-grey">No airline tag</span>'}<br>
-        Rabel label: ${b.internal_scanned ? `<span class="crit-ok">✓ ${esc(b.tag_no)}</span>` : '<span class="muted">to scan</span>'}</div>
+        Check In label: ${b.internal_scanned ? `<span class="crit-ok">✓ ${esc(b.tag_no)}</span>` : '<span class="muted">to scan</span>'}</div>
       <div class="row gap-2 wrap">
         ${ready ? `${airline && b.airline_scanned ? `<button type="button" class="btn btn-ghost" data-rescan="${esc(b.id)}|AIRLINE">Re-scan tag</button>` : ''}${airline ? `<button type="button" class="btn btn-ghost" data-damaged="${esc(b.id)}">Damaged tag</button>` : ''}`
           : `<span class="chip chip-amber">Waiting for Backend tag</span><button type="button" class="btn btn-ghost" data-leave="${esc(b.id)}">Leave with traveler</button>`}
@@ -222,7 +222,7 @@ function drawBags(mountScanner) {
 }
 function hintFor(target) {
   if (!target) return 'All tags scanned ✓';
-  return `Bag ${target.n} — ${target.kind === 'AIRLINE' ? 'Scan airline tag (10 digits)' : 'Scan Rabel label (RBL-D-…)'}`;
+  return `Bag ${target.n} — ${target.kind === 'AIRLINE' ? 'Scan airline tag (10 digits)' : 'Scan Check In label (RBL-D-…)'}`;
 }
 
 /* ───────── count match + complete ───────── */

@@ -1,8 +1,8 @@
 /**
- * tagService — airline tag (LPN) import / assign / release / void, internal Rabel labels,
+ * tagService — airline tag (LPN) import / assign / release / void, internal Check In labels,
  * "internal tags only" flights, label sheets and tag verification.
  *
- * Rabel cannot create IATA tags: Backend IMPORTS the airline's numbers, assigns them to
+ * Check In cannot create IATA tags: Backend IMPORTS the airline's numbers, assigns them to
  * traveler + flight and RELEASES them to check-in staff. Every bag also gets an internal
  * label `tag_no` = RBL-D-xxxxxx used for every internal hand-off.
  */
@@ -24,7 +24,7 @@ export function findFlight(state, flightRef) {
   return state.flights.find((f) => norm(f.id) === r || norm(f.code) === r) || null;
 }
 
-/** Issue (once) the internal Rabel label for a bag. @returns {string} tag_no */
+/** Issue (once) the internal Check In label for a bag. @returns {string} tag_no */
 export function issueInternalLabel(state, bag) {
   if (bag.tag_no) return bag.tag_no;
   bag.tag_no = `${INTERNAL_TAG_PREFIX}${pad(nextCounter(state, 'internalTag'), 6)}`;
@@ -160,7 +160,7 @@ export function issueInternalOnly(state, flightId, ctx) {
     issued++;
   }
   flight.no_airline_tag = true;
-  notify(state, { role: 'ops_manager', title: `No airline tags for ${flight.code}`, body: 'Bags run on the Rabel internal tag only. Please follow up with the airline.', severity: 'warning', link: null }, ctx);
+  notify(state, { role: 'ops_manager', title: `No airline tags for ${flight.code}`, body: 'Bags run on the Check In internal tag only. Please follow up with the airline.', severity: 'warning', link: null }, ctx);
   audit(state, ctx, { action: 'tag.issue_internal_only', entity: 'Flight', entityId: flight.id, after: { issued } });
   return { issued };
 }

@@ -271,7 +271,7 @@ export async function batchScan(batchId, scannedCode) {
   const code = String(scannedCode).trim().toLowerCase();
   const bag = store.bags.find((b) => b.tagNumber.toLowerCase() === code || b.airlineTagNumber.toLowerCase() === code);
   if (!bag) return fail('Unrecognised tag.', 'not-found');
-  if (bag.batchId !== batchId) return fail(`${bag.tagNumber} belongs to another batch — return it to Rabel.`, 'foreign');
+  if (bag.batchId !== batchId) return fail(`${bag.tagNumber} belongs to another batch — return it to Check In.`, 'foreign');
   if (bag.scannedAt) return fail(`${bag.tagNumber} has already been scanned.`, 'duplicate');
   bag.status = 'Received at Airport';
   bag.scannedAt = nowIso();
