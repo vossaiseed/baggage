@@ -72,7 +72,7 @@ function navHtml() {
   const path = currentPath();
   return NAV_ITEMS.map((item) => {
     const isCurrent = item.match === '/' ? path === '/' : path.startsWith(item.match);
-    return `<a class="nav-item" href="${item.hash}" data-nav-hash="${item.hash}" ${isCurrent ? 'aria-current="page"' : ''}>
+    return `<a class="nav-item" href="${item.hash}" title="${esc(item.label)}" data-nav-hash="${item.hash}" ${isCurrent ? 'aria-current="page"' : ''}>
       ${icon(item.iconName, 20)}<span class="nav-label-text">${esc(item.label)}</span>
     </a>`;
   }).join('');
