@@ -23,7 +23,7 @@ function group(g) {
       <button type="button" class="btn btn-ghost" data-all="${esc(g.flight?.id || '')}">Select all ${g.bags.length}</button>
     </div>
     <div class="table-wrap"><table>
-      <thead><tr><th style="width:40px"></th><th>Rabel label</th><th>Airline tag</th><th>Weight</th><th>Traveler</th></tr></thead>
+      <thead><tr><th style="width:40px"></th><th>Check In label</th><th>Airline tag</th><th>Weight</th><th>Traveler</th></tr></thead>
       <tbody>${g.bags.map((b) => `<tr>
         <td><input type="checkbox" data-bag="${esc(b.id)}" aria-label="Screen ${esc(b.tag_no || b.id)}" /></td>
         <td class="mono fs-sm">${esc(b.tag_no || '—')}</td>

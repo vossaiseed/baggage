@@ -116,7 +116,7 @@ export default {
     }
 
     if (warehouse) {
-      upsert(state.warehouses, { id: 'WH-MAKKAH', name: warehouse.warehouse?.name || 'Rabel Central Warehouse — Makkah' });
+      upsert(state.warehouses, { id: 'WH-MAKKAH', name: warehouse.warehouse?.name || 'Check In Central Warehouse — Makkah' });
       for (const s of warehouse.staff || []) {
         const employee_id = String(s.employeeId).replace(/^WH-/i, 'WM-');
         upsert(state.users, makeUser({

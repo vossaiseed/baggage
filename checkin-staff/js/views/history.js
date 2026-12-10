@@ -83,7 +83,7 @@ function openReceiptModal(row) {
       body.innerHTML = `
         <div class="print-area">
           <div class="receipt-preview">
-            <div class="receipt-head"><strong class="fs-lg">Rabel Baggage Receipt</strong><div class="fs-sm muted">${row.receiptNo}</div></div>
+            <div class="receipt-head"><strong class="fs-lg">Check In Baggage Receipt</strong><div class="fs-sm muted">${row.receiptNo}</div></div>
             <div class="fs-sm">Pilgrim: ${row.pilgrimName}</div>
             <div class="fs-sm">Booking: ${row.bookingCode}</div>
             <table><thead><tr><th>Tag</th></tr></thead><tbody>${row.tagNumbers.map((t) => `<tr><td class="mono">${t}</td></tr>`).join('')}</tbody></table>

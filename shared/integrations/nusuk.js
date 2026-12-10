@@ -4,7 +4,7 @@
  *   fetchTraveler({ nusukId?, passport? }, state?) -> NusukRecord | null
  *   fetchAll(state?)                       -> NusukRecord[]
  * The simulated implementation reads shared/integrations/simulatedData.js.
- * A live implementation (RABEL_NUSUK_MODE=live) would call the Nusuk API here.
+ * A live implementation (CHECKIN_NUSUK_MODE=live) would call the Nusuk API here.
  *
  * Outage: `state.simulated.outages.nusuk` makes this adapter behave like the real thing when
  * Nusuk is down — `probe` reports it and every fetch throws `NUSUK_UNAVAILABLE`. That is what

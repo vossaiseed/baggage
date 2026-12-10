@@ -1,0 +1,46 @@
+/*
+ * Check In brand: logo lockup and display font, shared by every role app.
+ * The lockup matches the landing page and looks the same in every app; role `--accent`
+ * colours apply to the rest of each console, not to the brand.
+ * Load this after the app's own CSS. The body font is `--font` in each app's css/tokens.css.
+ */
+:root{--font-brand:'Outfit','Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif}
+
+h1,h2,.page-title{font-family:var(--font-brand);letter-spacing:-.01em}
+
+/* Lockup: [logo] Check In / Hajj Baggage Logistics */
+.brand{
+  position:relative;display:grid;grid-template-columns:auto auto;justify-content:start;
+  align-content:start;align-items:center;column-gap:12px;line-height:1.2;
+}
+.brand::before{
+  content:"";grid-column:1;grid-row:1 / span 2;width:40px;height:40px;
+  background:url("logo.svg") center / contain no-repeat;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact;
+}
+.brand .brand-name{
+  grid-column:2;align-self:end;white-space:nowrap;line-height:1.1;
+  font-family:var(--font-brand);font-size:var(--fs-xl);font-weight:800;letter-spacing:-.02em;color:#111C44;
+}
+.brand .brand-in{color:#1D4ED8}
+.brand .brand-ar{grid-column:2;align-self:start;white-space:nowrap;font-size:11px;font-weight:500;color:var(--muted)}
+
+.brand.brand-center{justify-content:center}
+.login-card .brand::before{width:52px;height:52px}
+.login-card .brand .brand-name{font-size:var(--fs-2xl)}
+.login-card .brand .brand-ar{font-size:13px}
+
+/* The 72px icon-only sidebar has room for the logo alone (text stays readable to screen readers). */
+@media (min-width:768px) and (max-width:1023px){
+  .sidebar .brand{grid-template-columns:auto;justify-content:center}
+  .sidebar .brand .brand-name,.sidebar .brand .brand-ar{
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+  }
+}
+
+/* Driver and Delivery hide the sidebar on phones, so their topbar carries the lockup there. */
+.topbar .topbar-brand{display:none}
+@media (max-width:767px){
+  .topbar .brand.topbar-brand{display:grid}
+  .topbar .topbar-brand ~ .row{order:1;flex-basis:100%}
+}

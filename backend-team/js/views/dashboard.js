@@ -23,7 +23,7 @@ function draw() {
       ${tile(t.boarding_passes_unverified, 'Boarding passes unverified', tone(t.boarding_passes_unverified), '#/boarding')}
       ${tile(t.manifest_gaps, 'Manifest gaps', tone(t.manifest_gaps, 'bad'), '#/manifest')}
     </div>
-    ${noList.length ? `<div class="card" style="margin-block-end:var(--s5)"><strong>No airline tag list:</strong> ${noList.map((f) => `<span class="badge-noairline">${esc(f.code)}</span>`).join(' ')} <span class="muted fs-sm">— bags run on the Rabel internal tag only.</span></div>` : ''}
+    ${noList.length ? `<div class="card" style="margin-block-end:var(--s5)"><strong>No airline tag list:</strong> ${noList.map((f) => `<span class="badge-noairline">${esc(f.code)}</span>`).join(' ')} <span class="muted fs-sm">— bags run on the Check In internal tag only.</span></div>` : ''}
     <div class="card"><h2 class="section-title">Notifications</h2>
       ${mine.length ? `<ul class="stack gap-2">${mine.map((n) => `<li><strong class="fs-sm">${esc(n.title)}</strong> <span class="muted fs-xs">${esc(fmtRelative(n.at))}</span><div class="fs-sm">${esc(n.body)}</div></li>`).join('')}</ul>` : '<p class="muted fs-sm">Nothing new.</p>'}</div>`;
   el.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => navigate(b.dataset.go)));

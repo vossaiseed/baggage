@@ -1,4 +1,4 @@
-# Rabel Hajj Baggage — project guide
+# Check In Hajj Baggage — project guide
 
 Static, zero-build, vanilla-JS suite of role apps (one folder per app, hash router, mock `api.js` over `localStorage`).
 Needs an HTTP server (ES modules): `npm run dev` → http://localhost:5173. Quality gates: `npm run check`
@@ -11,6 +11,9 @@ still pass where no browser exists.
 * Arrival apps (`accommodation-receiving-staff`, `delivery-staff`, `driver`, `/arr/*` and `/arrival/*` routes) are **unchanged** and keep their own `rabel_ui_*` stores. Do not touch them for departure work.
 * Old per-app code that v7 replaces is **hidden, not deleted** (menus + routes guarded; data kept read-only, labelled "Legacy").
 
+## Brand
+The product is **Check In** (formerly Check In). Logo and lockup live in `shared/brand/` (`logo.svg` = bag tag folded into a check, also the tab icon; the user chose this exact design; every app shows the same lockup as the landing page, logo + "Check In" + "Hajj Baggage Logistics" in fixed brand colours; `brand.css` loaded after each app's CSS); body font is Plus Jakarta Sans (`--font` in each `tokens.css`), display font Outfit. The `rabel_*` localStorage keys and the `RBL-D-` label prefix keep the old name on purpose: saved data depends on them.
+
 ## Departure v7 rules
 
 **No check-in counter.** Check-in Staff go to the traveler's residence, check in + tag bags there, and hand them to Transport at the residence pickup point. Centres, counters, appointments and carts are Legacy (read-only).
@@ -22,7 +25,7 @@ Declared → Data Verified → Tag Assigned → Checked-in → Loaded to Collect
 Side statuses (named helpers only): `Held – Cancelled Flight`, `Rebooked` (re-enters at Tag Assigned with a NEW tag), `Returned to Traveler`. Old → new: Tagged→Checked-in, Tag Pre-printed→Tag Assigned, Stored→Held (cancelled flight) or Screened, Handed to Airline→Handed to Airport Authority (`shared/migrations/statusMap.js`).
 Who sets what is derived from the presets (`bag:advance:<status>`): Backend (Data Verified, Tag Assigned, Loaded on Aircraft) · Check-in (Checked-in) · Transport Staff (Loaded to Collection Truck, In Transit to Airport — idempotent) · Warehouse Manager (Received at Warehouse, Screened, Loaded to Airport Truck) · Airport Coordinator (Received at Airport, Handed to Airport Authority, SGS Voucher Accepted).
 
-**Tag rule.** Rabel cannot create IATA tags. Backend imports the airline's 10-digit LPNs (CSV now, API later), assigns them to traveler + flight, releases them to check-in staff. LPN is a **string** `^\d{10}$` (leading zero kept), issuer code must be in the airline's `btic_codes`, unique, flight must exist. Every bag also has an internal label `tag_no` = `RBL-D-xxxxxx` (sequential, `counters.internalTag`) used for every internal hand-off. No airline tags for a flight → internal tag only, "No airline tag" badge, flagged for Ops. Damaged tag → void → replacement from Backend (no reprint).
+**Tag rule.** Check In cannot create IATA tags. Backend imports the airline's 10-digit LPNs (CSV now, API later), assigns them to traveler + flight, releases them to check-in staff. LPN is a **string** `^\d{10}$` (leading zero kept), issuer code must be in the airline's `btic_codes`, unique, flight must exist. Every bag also has an internal label `tag_no` = `RBL-D-xxxxxx` (sequential, `counters.internalTag`) used for every internal hand-off. No airline tags for a flight → internal tag only, "No airline tag" badge, flagged for Ops. Damaged tag → void → replacement from Backend (no reprint).
 
 **Scan points — one scan per hand-off.** Residence: airline tag (ITF) once + internal label once · Pickup point: no per-bag scan, count match vs check-in log · Warehouse receiving: truck QR once + each internal label once · Warehouse loading: internal label once onto the airport truck · Airport offload: internal label once (count match) · SGS handover: airline tag list reconciled to the manifest (scan only disputed bags).
 
@@ -47,7 +50,7 @@ Who sets what is derived from the presets (`bag:advance:<status>`): Backend (Dat
 ## Phase 3 additions (Check-in at the residence + scanner)
 * **Check-in flow** (`shared/services/checkinService.js`, UI `checkin-staff/js/views/{dashboard,assignment}.js`): `listAssignments` (my area, grouped by slot, sorted by flight priority P1 first, nearest-neighbour stop order) → `startRoute` (En Route + ETA, traveler notified) → `markArrived` (GPS) → `confirmIdentity` (passport last 4 + photo; not verified by Backend → "call supervisor" and STOP, Ops notified) → `checkBagCount` (fewer → withdrawn + Count Mismatch; extra within `extra_bags_max` → extra bag + tag request to Backend; beyond → stays with traveler + Over Airline Limit) → `recordWeights` (per-row "Meets airline criteria ✓/✗ (max X kg)", repack only on ✗ rows) → `scanTag` (airline tag ITF once + internal label once per bag; binds to the bag, swapping with the traveler's other bag if needed) → `countMatch` (declared = weighed = tags scanned, no repack) → `completeCheckin` (bags Tag Assigned → Checked-in via `advanceBag`, receipt + SMS, assignment Collected) → `handToTransport` (area `pending_pickups` +n). `markAbsent` → Traveler Absent exception + reschedule inside the window, or Ops notified if no slot is left.
 * **Demo affordance**: on *Attach & scan tags* each bag row carries **Show codes (demo)**, which reveals that bag's own
-  pending airline tag + Rabel label (`.demo-code`) — the codes are printed on the physical tag in real use, so a demo with no
+  pending airline tag + Check In label (`.demo-code`) — the codes are printed on the physical tag in real use, so a demo with no
   paper has nothing to scan otherwise. Reveal state is per bag, in-memory only, and clears when the screen is re-entered.
 * **Scanner**: ONE component `shared/ui/scanner.js` (+ `scanner.css`) — handheld wedge (focus kept/returned), camera via html5-qrcode (ITF/CODE_128/QR, 300×120 box, BarcodeDetector when available, 2 identical consecutive ITF reads via `shared/scan/readFilter.js`, pause after accept, beep + vibrate), manual entry (exception path, method MANUAL). Output `{value, method, symbology, device_id}`. Mode-aware hint via `setHint`. Every scan is persisted by `scanService.recordScan` (method always set).
 * **Scan failures** return `{ ok:false, result, message }` with the exact reason (Invalid format / Duplicate / Not released / Wrong flight …), a ScanEvent, and the matching exception (deduped while open). `validateLpn` scan mode looks the tag up first so another flight's tag reports "wrong flight".
@@ -110,7 +113,7 @@ See `docs/data-collection-workflow.md`.
   carrying its own flight-wise breakdown) · `collectionSummary`. Filters are `{ flightId, areaId, airlineCode }`;
   everything is scoped through `scopeFilter(user, 'travelers', …)`, and `legacy: true` travelers never appear.
 * **The airline company** is the flight's `airline_code`, falling back to the traveler's own — an airline-only
-  traveler whose flight Rabel lacks still belongs to one. A code with **no policy row** gets its own group
+  traveler whose flight Check In lacks still belongs to one. A code with **no policy row** gets its own group
   (`XX — no airline policy`): `validateLpn` refuses every tag of that airline's until Admin adds it, so the gap is
   the point of the group, not a reason to hide the travelers.
 * **`airlineBreakdown(state)`** is `byAirline` with **no traveler identity in it** (groups minus their rows),
@@ -119,7 +122,7 @@ See `docs/data-collection-workflow.md`.
   widening the preset. `adminService.unknownAirlines` is the same thing filtered to the codes with no policy row.
 * **`travelerDetail(state, user, travelerId)`** — one traveler, both sides: `fields` (name · passport · flight with
   an `agree`/`disputed`/`resolved` verdict, then `booking_ref` + `boarding_pass_no` as `airlineOnly`), the airline's
-  `policy` + `allowance` (`overLimit` = bags beyond allowed + extra), `bags` (Rabel label, airline tag, weight,
+  `policy` + `allowance` (`overLimit` = bags beyond allowed + extra), `bags` (Check In label, airline tag, weight,
   status) and `boarding`. It decides nothing — `disputed` is whatever `matchStatus` still counts as unresolved.
   Scoped like `collectionRows`; out of scope is `NOT_FOUND`, not a leak. Backend row ⋯ → "Traveler details".
 * **`STAGES`** is the one state a traveler's data is in and the action it asks for: `to_verify` · `mismatch` ·

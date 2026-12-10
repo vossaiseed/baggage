@@ -1,5 +1,5 @@
 /**
- * Theme preference — shared by every Rabel role app.
+ * Theme preference — shared by every Check In role app.
  *
  * Three modes: 'light', 'dark' and 'system' (the default, which follows the OS
  * and keeps following it as it changes). The chosen mode is stamped on

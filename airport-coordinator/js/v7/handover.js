@@ -104,12 +104,12 @@ function drawManifest() {
           ${scanOpen ? '<div id="scanner-host" style="margin-block-start:var(--s3)"></div>' : ''}` : ''}
       </div>` : ''}
     <div class="table-wrap"><table>
-      <thead><tr><th>Airline tag</th><th>Rabel label</th><th>Status</th><th>Reconciliation</th><th></th></tr></thead>
+      <thead><tr><th>Airline tag</th><th>Check In label</th><th>Status</th><th>Reconciliation</th><th></th></tr></thead>
       <tbody>${manifestRows(h)}</tbody></table></div>
     ${open ? `<div class="card stack gap-3" style="margin-block-start:var(--s4)">
         <h2 class="section-title">Hand over</h2>
         <p class="fs-sm muted">The Authority officer signs for ${h.bag_ids.length - unresolved.length} bag(s).
-          ${unresolved.length ? `The ${unresolved.length} disputed bag(s) stay with Rabel and raise an exception for Ops.` : ''}</p>
+          ${unresolved.length ? `The ${unresolved.length} disputed bag(s) stay with Check In and raise an exception for Ops.` : ''}</p>
         <form id="hand-form" class="stack gap-3">
           <div class="field"><label for="officer">Authority officer <span class="req">*</span></label><input id="officer" name="officer" type="text" autocomplete="off" required /></div>
           <div class="field"><label for="signature">Signature / reference <span class="req">*</span></label><input id="signature" name="signature" type="text" autocomplete="off" required />
@@ -122,7 +122,7 @@ function drawManifest() {
         <p class="fs-sm">${h.handed_bag_ids.length} bag(s) signed for by ${esc(h.officer || '—')} at ${esc(fmtDateTime(h.handed_at))}.</p>
         ${h.withdrawn.length ? `<p class="fs-sm" style="color:var(--warning)">${h.withdrawn.length} bag(s) on the manifest left the line before it was signed
           (${esc(h.withdrawn.map((w) => `${w.tag} — ${w.status}`).join(', '))}). Ops has been told.</p>` : ''}
-        ${h.disputed.filter((d) => !d.resolved_at).length ? `<p class="fs-sm" style="color:var(--danger)">${h.disputed.filter((d) => !d.resolved_at).length} disputed bag(s) stayed with Rabel.</p>` : ''}
+        ${h.disputed.filter((d) => !d.resolved_at).length ? `<p class="fs-sm" style="color:var(--danger)">${h.disputed.filter((d) => !d.resolved_at).length} disputed bag(s) stayed with Check In.</p>` : ''}
         <a class="btn btn-primary" href="#/dep/voucher">Go to the voucher</a></div>`}
     <a class="btn btn-ghost mt" href="#/dep/handover">&larr; Back to handover</a>`;
 

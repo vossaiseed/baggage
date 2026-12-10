@@ -1,5 +1,5 @@
 /**
- * Top bar identity cluster — shared by every Rabel role app.
+ * Top bar identity cluster — shared by every Check In role app.
  *
  * Linked after the app's own `base.css`/`components.css`, so the two `.topbar`
  * rules below deliberately correct it: `.topbar` used to be `flex-wrap:wrap`

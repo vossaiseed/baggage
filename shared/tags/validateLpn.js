@@ -2,9 +2,9 @@
  * validateLpn — the single validator for airline bag tag numbers (IATA LPN).
  *
  * An LPN is a 10-digit STRING `^\d{10}$` (a leading zero is valid and must be
- * kept). Layout used by Rabel: issuer code = digits 1–3 (the airline's BTIC
+ * kept). Layout used by Check In: issuer code = digits 1–3 (the airline's BTIC
  * allow-list entry), serial = digits 4–9, digit 10 = check digit (not validated:
- * Rabel cannot know the airline's algorithm).
+ * Check In cannot know the airline's algorithm).
  *
  * Two modes:
  *  - 'import' (Backend CSV): format → issuer allow-list → not a duplicate → flight exists

@@ -1,6 +1,6 @@
 /**
  * Mock REST API for the Airport Coordinator console. Covers both the
- * Departure lane (receive Rabel trucks, hand baggage to the airline) and
+ * Departure lane (receive Check In trucks, hand baggage to the airline) and
  * the Arrival lane (receive baggage from the ground handler, security-check
  * it, load hotel trucks). Every function is async, resolves after a
  * realistic delay, and can be made to reject via `?fail=1` or the one-shot

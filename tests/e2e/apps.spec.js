@@ -326,7 +326,7 @@ test.describe('check-in: attach & scan tags', () => {
     await expect(row.getByText('to scan').first()).toBeVisible();
 
     await row.locator('[data-peek]').click();
-    await expect(row.locator('.demo-code')).toHaveCount(2); // the airline tag and the Rabel label
+    await expect(row.locator('.demo-code')).toHaveCount(2); // the airline tag and the Check In label
     const lpn = (await row.locator('.demo-code').first().innerText()).trim();
     expect(lpn).toMatch(/^\d{10}$/);
 

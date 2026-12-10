@@ -116,7 +116,7 @@ function buildUsers(masterData) {
         roleLabel: role.label,
         scope: pick(scopeOptions),
         phone: `+9665${int(10000000, 99999999)}`,
-        email: `user${num}@rabel.sa`,
+        email: `user${num}@checkin.example`,
         status: disabled ? 'Disabled' : 'Active',
         disabledReason: retired ? 'Moved to Driver records' : (disabled ? pick(['Resigned', 'On leave', 'Policy violation', 'Season ended']) : null),
         twoFA: rng() < 0.7,
@@ -171,7 +171,7 @@ function buildConfig() {
       supervisorPin: { value: '9999', min: null, max: null, unit: 'PIN', help: 'Supervisor override PIN (4 digits).', liveImpact: true },
     },
     nusuk: {
-      baseUrl: 'https://api.nusuk.sa/v2', clientId: 'rabel-prod-client', clientSecret: 'nsk_live_8f2a91cd44ee', timeoutSec: 15,
+      baseUrl: 'https://api.nusuk.sa/v2', clientId: 'checkin-prod-client', clientSecret: 'nsk_live_8f2a91cd44ee', timeoutSec: 15,
       environment: 'Sandbox', lastTestOk: true, lastTestAt: hoursAgo(6),
     },
     airlines: [

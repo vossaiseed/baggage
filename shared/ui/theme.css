@@ -1,5 +1,5 @@
 /**
- * Dark theme — one sheet for every Rabel role app.
+ * Dark theme — one sheet for every Check In role app.
  *
  * Light is still the default and still lives in each app's `css/tokens.css`;
  * this file only redefines what dark needs, so it is linked LAST (after the

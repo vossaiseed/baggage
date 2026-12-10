@@ -627,7 +627,7 @@ export async function createReceipt(tripId, { receiverName, receiverId, org, sig
   if (!signatureDataUrl) return fail("Please capture the receiver's signature.");
   if (!driverConfirmed) return fail('Driver confirmation is required.');
   const bagCount = trip.direction === 'Departure' ? trip.count.loadedBagIds.length : trip.offload.unloadedBagIds.length;
-  const qrPayload = `RABEL-HO-${tripId}-${bagCount}`;
+  const qrPayload = `CHECKIN-HO-${tripId}-${bagCount}`;
   trip.handover = { receiverName: name, receiverId: id, org, signatureDataUrl, driverConfirmed: true, qrPayload, generatedAt: nowIso(), receiverScanned: false };
   log(trip, `Handover receipt generated for ${name} (${org}).`);
   saveStore();

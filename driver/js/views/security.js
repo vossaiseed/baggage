@@ -94,7 +94,7 @@ function openManifest(trip) {
       </div>`,
     onMount: () => {
       if (window.QRCode) {
-        try { new window.QRCode(document.getElementById('manifest-qr'), { text: `RABEL-MANIFEST-${trip.id}`, width: 144, height: 144 }); } catch (e) { /* ignore */ }
+        try { new window.QRCode(document.getElementById('manifest-qr'), { text: `CHECKIN-MANIFEST-${trip.id}`, width: 144, height: 144 }); } catch (e) { /* ignore */ }
       }
     },
   });

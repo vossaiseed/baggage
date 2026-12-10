@@ -23,7 +23,7 @@ function mountShell() {
     <div id="app-shell" class="wb-shell">
       <header class="topbar wb-topbar">
         <div class="topbar-identity">
-          <span class="brand-name">Rabel</span>
+          <div class="brand"><span class="brand-name">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div>
           <span class="badge-env">DEMO</span>
           <span class="fs-sm muted">Read-only board</span>
         </div>

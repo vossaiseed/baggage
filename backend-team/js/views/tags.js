@@ -24,7 +24,7 @@ function flightCard(f) {
       ${f.no_airline_tag ? '<span class="badge-noairline">No airline tag</span>' : ''}</div>
     <div class="pill-row">${chip(`Imported ${n('Imported')}`)} ${chip(`Assigned ${n('Assigned')}`, 'blue')} ${chip(`Released ${n('Released')}`, 'green')} ${chip(`Void ${n('Void')}`, n('Void') ? 'red' : 'grey')} ${chip(`${verified} bag(s) awaiting a tag`, verified ? 'amber' : 'grey')}</div>
 ${tagSteps(f, n, ts, verified)}
-    ${internalOnly && ts.length === 0 ? '<p class="fs-xs muted">No airline tag list imported — you can issue Rabel internal tags only; the flight is flagged for Ops.</p>' : ''}
+    ${internalOnly && ts.length === 0 ? '<p class="fs-xs muted">No airline tag list imported — you can issue Check In internal tags only; the flight is flagged for Ops.</p>' : ''}
   </div>`;
 }
 
@@ -67,7 +67,7 @@ function draw() {
   sheet = sheet || { areaId: areas[0]?.id, slotId: '' };
   const slots = S().collectionSlots.filter((s) => s.collection_area_id === sheet.areaId).sort((a, b) => a.start.localeCompare(b.start));
   el.innerHTML = `
-    <div class="page-header"><div><h1 class="page-title">Tags</h1><p class="page-subtitle">Airline tags (LPN) are imported, assigned and released — Rabel cannot create them</p></div></div>
+    <div class="page-header"><div><h1 class="page-title">Tags</h1><p class="page-subtitle">Airline tags (LPN) are imported, assigned and released — Check In cannot create them</p></div></div>
     <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:var(--s4)">${liveFlights().map(flightCard).join('')}</div>
 
     ${extra.length ? `<h2 class="section-title mt">Extra-bag tag requests <span class="chip chip-amber">${extra.length}</span></h2>

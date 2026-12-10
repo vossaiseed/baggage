@@ -365,7 +365,7 @@ function openDetail(id) {
       : `<p class="fs-sm">${d.airlineCode
         ? `${chip(`${d.airlineCode} has no policy row`, 'red')} <span class="muted">No tag of this airline's can validate until it is added under System Admin → Airline policy.</span>`
         : `${chip('No airline', 'grey')} <span class="muted">Neither the flight nor the airline record names one.</span>`}</p>`}
-      <p class="fs-sm muted">Flight <strong>${esc(d.flightCode || dash)}</strong>${d.flight ? ` · ${esc(d.flight.route || '')} · ${esc(d.flight.status)} · cut-off ${esc(fmtDateTime(d.flight.cut_off_at))}` : ' — Rabel does not have this flight.'}</p>
+      <p class="fs-sm muted">Flight <strong>${esc(d.flightCode || dash)}</strong>${d.flight ? ` · ${esc(d.flight.route || '')} · ${esc(d.flight.status)} · cut-off ${esc(fmtDateTime(d.flight.cut_off_at))}` : ' — Check In does not have this flight.'}</p>
 
       <h3 class="section-title">Nusuk vs the airline's flight data</h3>
       <div class="table-wrap"><table><thead><tr><th>Field</th><th>Nusuk</th><th>Airline record</th><th></th></tr></thead>
@@ -384,7 +384,7 @@ function openDetail(id) {
       </ul>
 
       <h3 class="section-title">Bags &amp; tags <span class="chip chip-grey">${d.bagCount}</span></h3>
-      ${d.bagCount ? `<div class="table-wrap"><table><thead><tr><th>Rabel label</th><th>Airline tag</th><th>Weight</th><th>Status</th></tr></thead>
+      ${d.bagCount ? `<div class="table-wrap"><table><thead><tr><th>Check In label</th><th>Airline tag</th><th>Weight</th><th>Status</th></tr></thead>
         <tbody>${bagRows}</tbody></table></div>`
       : '<p class="fs-sm muted">No bags declared yet.</p>'}`,
   });

@@ -10,7 +10,7 @@
  *
  * Output (handed to onScan, which should call a service → scanService.recordScan):
  *    { value, method: 'HANDHELD'|'CAMERA'|'MANUAL', symbology: 'ITF'|'CODE128'|'QR', device_id }
- * Mode-aware hint text: setHint('Scan airline tag') / 'Scan Rabel label' / 'Scan truck QR'.
+ * Mode-aware hint text: setHint('Scan airline tag') / 'Scan Check In label' / 'Scan truck QR'.
  */
 import { createReadFilter, inferSymbology, symbologyFromFormat } from '../scan/readFilter.js';
 

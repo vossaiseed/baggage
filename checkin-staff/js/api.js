@@ -433,12 +433,12 @@ export async function goBackToIdentity(sessionId) {
 
 function compareRows(appt, nusuk) {
   const rows = [
-    { field: 'name', label: 'Name', rabel: appt.pilgrimName, nusuk: nusuk.name },
-    { field: 'passport', label: 'Passport no.', rabel: appt.passportNo, nusuk: nusuk.passportNo },
-    { field: 'nationality', label: 'Nationality', rabel: appt.nationality, nusuk: nusuk.nationality },
-    { field: 'flight', label: 'Flight', rabel: appt.flightCode, nusuk: nusuk.flightCode },
+    { field: 'name', label: 'Name', checkin: appt.pilgrimName, nusuk: nusuk.name },
+    { field: 'passport', label: 'Passport no.', checkin: appt.passportNo, nusuk: nusuk.passportNo },
+    { field: 'nationality', label: 'Nationality', checkin: appt.nationality, nusuk: nusuk.nationality },
+    { field: 'flight', label: 'Flight', checkin: appt.flightCode, nusuk: nusuk.flightCode },
   ];
-  return rows.map((r) => ({ ...r, match: r.rabel === r.nusuk }));
+  return rows.map((r) => ({ ...r, match: r.checkin === r.nusuk }));
 }
 
 export async function checkNusuk(sessionId) {

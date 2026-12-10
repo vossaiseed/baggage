@@ -9,7 +9,7 @@ export function render(params, app) {
     <div class="card stack gap-3">
       <div class="row" style="justify-content:space-between"><strong>${esc(tr.receipt.no)}</strong><span class="fs-xs muted">${esc(fmtDateTime(tr.now))}</span></div>
       <p class="fs-sm">${esc(tr.traveler.name)} · ${esc(tr.flight?.code || '')}</p>
-      <table class="v7-table"><thead><tr><th>Bag</th><th>Airline tag</th><th>Rabel label</th><th>Weight</th></tr></thead><tbody>
+      <table class="v7-table"><thead><tr><th>Bag</th><th>Airline tag</th><th>Check In label</th><th>Weight</th></tr></thead><tbody>
         ${tr.receipt.bags.map((b, i) => `<tr><td>${i + 1}</td><td>${esc(b.airline_tag_no || 'No airline tag')}</td><td>${esc(b.tag_no || '—')}</td><td>${b.weight_kg ? `${b.weight_kg} kg` : '—'}</td></tr>`).join('')}
       </tbody></table>
       <p class="fs-xs muted">Keep this receipt. Your bags travel to the airport separately — you collect them at your destination.</p>

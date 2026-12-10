@@ -160,5 +160,5 @@ function exportCsv(kind) {
       : rep.scanLedger(s, u, { since })), []);
   if (!rows) return;
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-  downloadBlob(`rabel-${kind}-${stamp}.csv`, rep.toCsv(COLUMNS[kind], rows), 'text/csv');
+  downloadBlob(`check-in-${kind}-${stamp}.csv`, rep.toCsv(COLUMNS[kind], rows), 'text/csv');
 }

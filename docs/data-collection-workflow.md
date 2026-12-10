@@ -75,7 +75,7 @@ knows is always matched — an outage does not erase the Nusuk copy already on t
 ### The airline company
 
 "The airline" is the flight's `airline_code`, falling back to the code the traveler record
-carries — an airline-only traveler whose flight Rabel does not have still belongs to one. Each
+carries — an airline-only traveler whose flight Check In does not have still belongs to one. Each
 group carries that airline's **policy** (`bags_allowed`, `extra_bags_max`, `max_bag_weight_kg`,
 `btic_codes`, `data_feed_status`), because those are the numbers its travelers' bags are actually
 held to. A code with no policy row still gets its own group, labelled `XX — no airline policy`:
@@ -96,7 +96,7 @@ one classifier without a System Admin gaining `traveler:read`.
   `boarding_pass_no`, which only the airline record carries (`airlineOnly: true`).
 * **`policy`** and **`allowance`** — the airline's limits, and this traveler's declared bags
   against them (`overLimit` is bags beyond `bags_allowed + extra_bags_max`).
-* **`bags`** — each bag's Rabel label, airline tag, weight, airline verdict and status.
+* **`bags`** — each bag's Check In label, airline tag, weight, airline verdict and status.
 * **`boarding`** — the boarding-pass number, whether it is verified, and any flag.
 
 It decides nothing: `disputed` is whatever `matchStatus` still counts as unresolved, `resolved`

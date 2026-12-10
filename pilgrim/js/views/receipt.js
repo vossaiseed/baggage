@@ -59,8 +59,10 @@ function bodyHtml() {
   return `
     <div class="receipt card">
       <div class="stack gap-1" style="text-align:center;margin-block-end:var(--s5)">
-        <span class="fs-lg" style="color:var(--accent);font-weight:var(--fw-bold)">Rabel</span>
-        <span class="fs-xs muted">رابل — خدمة أمتعة الحجاج</span>
+        <div class="brand brand-center">
+          <span class="brand-name">Check <span class="brand-in">In</span></span>
+          <span class="brand-ar">Hajj Baggage Logistics</span>
+        </div>
         <h1 class="fs-lg" style="margin-block-start:var(--s3)">Check-in Receipt</h1>
         <p class="mono fs-sm muted">${esc(receipt.receiptNo)}</p>
       </div>

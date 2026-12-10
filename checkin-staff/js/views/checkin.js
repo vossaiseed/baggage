@@ -397,13 +397,13 @@ function renderNusukResult(main) {
   const appt = session.appointment;
   const nusukRow = (label, field) => {
     const f = n.mismatchFields.includes(field);
-    return `<tr><th>${esc(label)}</th><td class="${f ? 'mismatch' : 'match'}">${icon(f ? 'x' : 'check', 14)} Rabel vs Nusuk</td></tr>`;
+    return `<tr><th>${esc(label)}</th><td class="${f ? 'mismatch' : 'match'}">${icon(f ? 'x' : 'check', 14)} Check In vs Nusuk</td></tr>`;
   };
   main.innerHTML = `
     <div class="card">
       <h2 class="section-title">Nusuk verification</h2>
       <table class="compare-table">
-        <thead><tr><th>Field</th><th>Rabel record</th><th>Nusuk record</th></tr></thead>
+        <thead><tr><th>Field</th><th>Check In record</th><th>Nusuk record</th></tr></thead>
         <tbody>
           <tr><td>Name</td><td>${esc(appt.pilgrimName)}</td><td class="${n.mismatchFields.includes('name') ? 'mismatch' : 'match'}">${esc(appt.pilgrimName)}</td></tr>
           <tr><td>Passport</td><td class="mono">${esc(appt.passportNo)}</td><td class="mono ${n.mismatchFields.includes('passport') ? 'mismatch' : 'match'}">${n.mismatchFields.includes('passport') ? 'different number on file' : esc(appt.passportNo)}</td></tr>
@@ -616,7 +616,7 @@ function renderReceiptBody(main, r) {
       <div class="print-area">
         <div class="receipt-preview">
           <div class="receipt-head">
-            <strong class="fs-lg">Rabel Baggage Receipt</strong>
+            <strong class="fs-lg">Check In Baggage Receipt</strong>
             <div class="fs-sm muted">${esc(r.receiptNo)}</div>
           </div>
           <div class="fs-sm"><strong>${esc(r.centreName)}</strong> · Counter ${esc(r.counterNo)} · ${esc(r.staffName)}</div>

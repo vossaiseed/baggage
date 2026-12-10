@@ -123,7 +123,7 @@ export function startRoute(state, id, { etaMinutes = 20 } = {}, ctx) {
   a.check_in_staff_id = ctx.user.id;
   const t = travelerOf(state, a);
   notify(state, { traveler_id: t.id, title: 'Your collector is on the way', body: `${ctx.user.name} will arrive around ${a.eta.slice(11, 16)} UTC.` }, ctx);
-  integrations().sms.send(state, { traveler_id: t.id, phone: res?.contact_phone, text: `Rabel: ${ctx.user.name} is on the way to collect your bags (ETA ${etaMinutes} min).` }, ctx);
+  integrations().sms.send(state, { traveler_id: t.id, phone: res?.contact_phone, text: `Check In: ${ctx.user.name} is on the way to collect your bags (ETA ${etaMinutes} min).` }, ctx);
   audit(state, ctx, { action: 'assignment.start_route', entity: 'CollectionAssignment', entityId: a.id, after: { eta: a.eta, route_order: a.route_order, slot: slot?.id } });
   return a;
 }
@@ -182,7 +182,7 @@ export function markAbsent(state, id, ctx) {
   let opsNotified = false;
   if (slots.length) {
     notify(state, { traveler_id: t.id, title: 'We missed you', body: 'We missed you — choose a new collection slot in the app.', severity: 'warning' }, ctx);
-    integrations().sms.send(state, { traveler_id: t.id, text: 'Rabel: We missed you — please choose a new collection slot in the app.' }, ctx);
+    integrations().sms.send(state, { traveler_id: t.id, text: 'Check In: We missed you — please choose a new collection slot in the app.' }, ctx);
   } else {
     opsNotified = true;
     notify(state, { role: 'ops_manager', title: `Window closing: ${t.name} was absent`, body: 'No collection slot is left inside the flight window.', severity: 'critical' }, ctx);
@@ -305,7 +305,7 @@ const swap = (x, y, key) => { const t = x[key]; x[key] = y[key]; y[key] = t; };
 export function needsAirlineScan(bag) { return !!bag.airline_tag_no; }
 
 /**
- * One scan at the residence: the airline tag (ITF, once) or the Rabel internal label (once) for ONE bag.
+ * One scan at the residence: the airline tag (ITF, once) or the Check In internal label (once) for ONE bag.
  * The app binds the scanned tag/label to that bag (swapping with the traveler's other bag if needed).
  * Every scan is saved as a ScanEvent with its method. Failures return { ok:false } with the exact error
  * (Invalid format / Duplicate / Not released / Wrong flight …) and raise the matching exception.
@@ -338,9 +338,9 @@ export function scanTag(state, assignmentId, bagId, kind, scan, ctx) {
     const airline = state.airlines.find((x) => x.code === state.flights.find((f) => f.id === a.flight_id)?.airline_code);
     const v = validateLpn(scan.value, { mode: 'scan', airline, tags: state.bagTags, flightId: a.flight_id, travelerId: t.id });
     if (!v.ok) {
-      // Scanning the bag's own Rabel label here is an ordering slip, not a bad tag — say which code is wanted.
+      // Scanning the bag's own Check In label here is an ordering slip, not a bad tag — say which code is wanted.
       const own = bags.find((b) => norm(b.tag_no) === norm(scan.value));
-      const hint = own ? ` That is the Rabel label — scan the airline tag first, then ${own.tag_no}.` : '';
+      const hint = own ? ` That is the Check In label — scan the airline tag first, then ${own.tag_no}.` : '';
       return fail(v.result, v.message + hint, v.exception_type, v.code);
     }
     const tag = v.tag;
@@ -360,7 +360,7 @@ export function scanTag(state, assignmentId, bagId, kind, scan, ctx) {
   } else {
     const value = norm(scan.value);
     const owner = state.bags.find((b) => norm(b.tag_no) === value);
-    if (!owner) return fail('UNKNOWN', `"${scan.value}" is not a Rabel label.`, null, 'UNKNOWN_LABEL');
+    if (!owner) return fail('UNKNOWN', `"${scan.value}" is not a Check In label.`, null, 'UNKNOWN_LABEL');
     if (owner.traveler_id !== a.traveler_id) return fail('UNKNOWN', 'That label belongs to another traveler.', null, 'OTHER_TRAVELER');
     const holder = bags.find((b) => b.id === owner.id);
     if (!holder) return fail('UNKNOWN', 'That label belongs to a bag that is not part of this collection.', null, 'NOT_ACTIVE');
@@ -437,7 +437,7 @@ export function completeCheckin(state, id, ctx) {
   const res = state.residences.find((r) => r.id === a.residence_id);
   const list = a.receipt.bags.map((b) => b.airline_tag_no || b.tag_no).join(', ');
   notify(state, { traveler_id: t.id, title: 'Bags checked in — digital receipt', body: `Tags: ${list}` }, ctx);
-  integrations().sms.send(state, { traveler_id: t.id, phone: res?.contact_phone, text: `Rabel: ${bags.length} bag(s) checked in. Tags: ${list}. Receipt ${a.receipt.no}.` }, ctx);
+  integrations().sms.send(state, { traveler_id: t.id, phone: res?.contact_phone, text: `Check In: ${bags.length} bag(s) checked in. Tags: ${list}. Receipt ${a.receipt.no}.` }, ctx);
   audit(state, ctx, { action: 'checkin.complete', entity: 'CollectionAssignment', entityId: a.id, after: { bags: bags.length, receipt: a.receipt.no } });
   return a;
 }

@@ -46,7 +46,7 @@ function pageHeader() {
     <div class="page-header">
       <div>
         <h1 class="page-title">Dashboard</h1>
-        <p class="page-subtitle">Rabel Central Warehouse — Makkah</p>
+        <p class="page-subtitle">Check In Central Warehouse — Makkah</p>
       </div>
       <div class="row gap-2 wrap">
         <a class="btn btn-secondary" href="#/gate">Go to gate</a>

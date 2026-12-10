@@ -203,7 +203,7 @@ function renderScanStep(root) {
       <button type="button" class="btn btn-primary" data-action="send" ${batchData.bags.length ? '' : 'disabled aria-disabled="true"'}>Send to airline ${icon('arrow-right', 16)}</button>
     </div>`;
   scanInstance = createScanInput(root.querySelector('#batch-scan-root'), {
-    label: 'Scan Rabel tag',
+    label: 'Scan Check In tag',
     placeholder: 'e.g. RBL-A-0070',
     onSubmit: async (code) => {
       const result = await api.batchScanBag(batchId, code);
@@ -538,7 +538,7 @@ async function renderAcceptedStep(root) {
     <div class="receipt card no-print-margin">
       <div class="state-block" style="padding-block:var(--s4)">
         ${icon('check-circle', 48)}
-        <h2 class="fs-lg">Rabel → Airline receipt</h2>
+        <h2 class="fs-lg">Check In → Airline receipt</h2>
       </div>
       <div class="stack gap-2" style="margin-block-start:var(--s4)">
         <div class="row" style="justify-content:space-between"><span class="muted fs-sm">Batch</span><strong class="mono">${esc(receipt.batch.id)}</strong></div>

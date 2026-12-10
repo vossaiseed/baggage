@@ -1,5 +1,5 @@
 /**
- * Top-bar identity cluster — shared by every Rabel role app.
+ * Top-bar identity cluster — shared by every Check In role app.
  *
  * Gives each shell the three pieces it was missing: a quick light/dark button,
  * an initials avatar naming who is signed in, and one menu holding the role,

@@ -1,6 +1,6 @@
 /**
  * Mock data for the Airport Coordinator console. Covers both the Departure
- * lane (receive Rabel trucks, hand baggage to the airline) and the Arrival
+ * lane (receive Check In trucks, hand baggage to the airline) and the Arrival
  * lane (receive baggage from the ground handler, security-check it, load
  * hotel trucks). The two seeded scenarios are hand-specified to match the
  * product brief; everything incidental is generated deterministically.

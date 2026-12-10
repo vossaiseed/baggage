@@ -1,6 +1,6 @@
 /**
  * Departure — Voucher: the receipt the Airport Authority (SGS) issues for a handover. Accepting one
- * is the bags' last Rabel step, "SGS Voucher Accepted"; from there the airline's own manifest takes
+ * is the bags' last Check In step, "SGS Voucher Accepted"; from there the airline's own manifest takes
  * over (Backend reconciles it). A tag the Authority did not count raises an SGS Voucher Mismatch
  * and moves nothing.
  */
