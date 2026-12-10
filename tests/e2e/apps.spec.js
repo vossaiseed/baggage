@@ -249,6 +249,24 @@ test.describe('the shared store', () => {
     expect(cells[9]).toMatch(new RegExp(`^\\d+/${expected}$`));      // verified / travelers
   });
 
+  test('the brand lockup stays readable in both themes', async ({ page }) => {
+    // The lockup is a fixed-colour mark (#111C44), which is invisible on a dark surface — so
+    // brand.css carries a dark override. This is the check that it never goes missing again.
+    await page.goto('/operations-manager/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'operations-manager', 'OPS-001');
+    const colourOf = async (mode) => {
+      await page.evaluate((m) => document.documentElement.setAttribute('data-theme', m), mode);
+      return page.evaluate(() => getComputedStyle(document.querySelector('.brand-name')).color);
+    };
+    const light = await colourOf('light');
+    const dark = await colourOf('dark');
+    expect(light).toBe('rgb(17, 28, 68)');   // the brand navy
+    expect(dark).not.toBe(light);            // lifted off the navy, or it cannot be read
+    const [r, g, b] = dark.match(/\d+/g).map(Number);
+    expect(0.299 * r + 0.587 * g + 0.114 * b).toBeGreaterThan(160); // light text on a dark surface
+  });
+
   test('the Window Monitor board shows the same flights as the Ops console', async ({ page }) => {
     await page.goto('/operations-manager/index.html?seed=departure#/login');
     await page.waitForLoadState('networkidle');
