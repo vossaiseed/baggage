@@ -34,7 +34,7 @@ const renderIcons = () => window.lucide?.createIcons?.();
 function navHtml() {
   const p = path();
   const nav = isManager() ? MANAGER_NAV : STAFF_NAV;
-  return nav.map((n) => `<a class="nav-item" href="${n.hash}" ${(n.match === '/' ? p === '/' : p.startsWith(n.match)) ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`).join('');
+  return nav.map((n) => `<a class="nav-item" href="${n.hash}" title="${esc(n.label)}" ${(n.match === '/' ? p === '/' : p.startsWith(n.match)) ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`).join('');
 }
 
 function mountShell() {

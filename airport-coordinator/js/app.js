@@ -106,7 +106,7 @@ function navHtml() {
   const focus = getFocus();
   return NAV_GROUPS.filter((g) => !g.group || g.group === focus || focus === 'both').map((g) => g.items.map((item) => {
     const isCurrent = item.match === '/' ? path === '/' : path.startsWith(item.match);
-    return `<a class="nav-item" href="${item.hash}" ${isCurrent ? 'aria-current="page"' : ''}>
+    return `<a class="nav-item" href="${item.hash}" title="${esc(item.label)}" ${isCurrent ? 'aria-current="page"' : ''}>
       ${icon(item.iconName, 20)}<span class="nav-label-text">${esc(item.label)}</span>
     </a>`;
   }).join('')).join('');

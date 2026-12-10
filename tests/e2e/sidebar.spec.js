@@ -70,9 +70,19 @@ for (const [app, employeeId, otp] of SIDEBAR_APPS) {
     // ── the 72px icon rail ───────────────────────────────────────────────────
     await page.setViewportSize(RAIL);
     await page.waitForTimeout(250);
-    const named = await page.evaluate(() => [...document.querySelectorAll('.nav-item')]
-      .map((i) => (i.getAttribute('aria-label') || i.textContent || '').trim())
-      .filter((n) => n.length === 0).length);
-    expect(named, 'every item in the icon rail needs an accessible name').toBe(0);                 // §3.3
+    const rail = await page.evaluate(() => {
+      const items = [...document.querySelectorAll('.nav-item')];
+      const name = (i) => (i.getAttribute('aria-label') || i.textContent || '').trim();
+      return {
+        unnamed: items.filter((i) => name(i).length === 0).length,
+        // the label is hidden from sight but must stay in the accessibility tree, and the
+        // tooltip is what gives a sighted mouse user the same label
+        untitled: items.filter((i) => !(i.getAttribute('title') || '').trim()).length,
+        mismatched: items.filter((i) => i.getAttribute('title') !== name(i)).length,
+      };
+    });
+    expect(rail.unnamed, 'every item in the icon rail needs an accessible name').toBe(0);          // §3.3
+    expect(rail.untitled, 'every item in the icon rail needs a tooltip').toBe(0);                  // §3.3
+    expect(rail.mismatched, 'the tooltip must say the same thing as the label').toBe(0);
   });
 }

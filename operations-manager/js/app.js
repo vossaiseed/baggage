@@ -41,7 +41,7 @@ function navHtml() {
   const p = path();
   return NAV.map((n) => {
     const current = n.match === '/' ? p === '/' || p.startsWith('/flights') : p.startsWith(n.match);
-    return `<a class="nav-item" href="${n.hash}" data-nav-hash="${n.hash}" ${current ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`;
+    return `<a class="nav-item" href="${n.hash}" title="${esc(n.label)}" data-nav-hash="${n.hash}" ${current ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`;
   }).join('');
 }
 
