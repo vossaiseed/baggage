@@ -3,7 +3,7 @@
  *   submitHandover(state, handover, flight) -> { voucher_no, counted_tags, issued_at }
  *   fetchVoucher(state, voucherNo)          -> { voucher_no, counted_tags } | null
  *
- * Simulated: SGS counts exactly the airline tags Rabel handed over, minus any tag listed in
+ * Simulated: SGS counts exactly the airline tags Check In handed over, minus any tag listed in
  * `state.simulated.voucherDrops[flightId]` — the switch that demos an "SGS Voucher Mismatch"
  * (the same shape as `manifestDrops` in the airline feed). Voucher numbers are deterministic
  * per handover so re-fetching one never invents a new number.

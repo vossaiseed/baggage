@@ -56,7 +56,7 @@ function renderData(notifications, exceptions) {
   }));
   appEl.querySelector('[data-action="contact"]').addEventListener('click', openContactModal);
   appEl.querySelector('[data-action="emergency"]').addEventListener('click', async () => {
-    const ok = await confirmDialog({ title: 'Emergency call', body: 'Place an emergency call to Rabel operations?', confirmLabel: 'Call now', danger: true });
+    const ok = await confirmDialog({ title: 'Emergency call', body: 'Place an emergency call to Check In operations?', confirmLabel: 'Call now', danger: true });
     if (!ok) return;
     try { await api.contactSupervisor(null, 'Emergency call.'); toast('Emergency call placed.', 'success'); } catch (err) { toast(err.message, 'error'); }
   });

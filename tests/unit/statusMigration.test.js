@@ -83,7 +83,7 @@ describe('legacy import (existing data)', () => {
       exceptions: [{ id: 'EXC-1', type: 'Missing Bag' }],
     },
     'rabel_ui_warehouse-staff': {
-      __v: 1, warehouse: { name: 'Rabel Central Warehouse — Makkah' },
+      __v: 1, warehouse: { name: 'Check In Central Warehouse — Makkah' },
       staff: [{ id: 'WH-001', employeeId: 'WH-001', name: 'Faisal', pin: '1234' }],
       drivers: [{ id: 'DRV-001', name: 'Tariq' }],
       bags: [{ id: 'WB-1', tagNumber: 'RBTAG-9', flightCode: 'GA 981', status: 'Stored', weightKg: 21 }],

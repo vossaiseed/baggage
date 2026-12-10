@@ -1,4 +1,4 @@
-# Rabel Departure Workflow v7 — Phase 0 Audit & Plan
+# Check In Departure Workflow v7 — Phase 0 Audit & Plan
 
 Status: **Phase 0 only (audit + plan). No application code has been changed.**
 Branch for build phases: `feature/departure-v7` (not yet created; repo is currently on `main`, clean).
@@ -183,7 +183,7 @@ The spec's "home" paths (`/staff`, `/backend`, …) are mapped to these folders;
 * **A2 Structure.** Shared domain layer in `shared/`; new apps as new folders (`backend-team`, `transport`, `window-monitor`); existing folders reused. Spec URL homes map to folders (§4); no alias folders.
 * **A3 Shared store.** Departure apps share `rabel_v7`; arrival apps untouched on `rabel_ui_*`. A departure bag that must be visible to arrival does not exist (separate flows).
 * **A4 Seed / "migrations on a fresh DB".** Seed is deterministic with stable IDs (upsert, so re-running never duplicates). `npm run seed:departure` builds the seed in Node, validates it and writes `shared/seed/departure.seed.json`; the browser loads it via `?seed=departure` or the Ops/Admin "Reset demo data" action. "Run migrations on existing data" = import from old `rabel_ui_*` keys.
-* **A5 Integrations.** `shared/integrations/{nusuk,airlineFeed,sgs,sms,maps,gps}.js` each export an interface + a simulated implementation; selection via `shared/config.js` (reads `window.RABEL_CONFIG`); `.env.example` documents the keys a future server would use. No secrets in code.
+* **A5 Integrations.** `shared/integrations/{nusuk,airlineFeed,sgs,sms,maps,gps}.js` each export an interface + a simulated implementation; selection via `shared/config.js` (reads `window.CHECKIN_CONFIG`); `.env.example` documents the keys a future server would use. No secrets in code.
 * **A6 Windows.** 12 h window = `[cut_off−12h, cut_off]`: collection/check-in `[−12h,−4h]` (8 h), warehouse `[−4h,−2h]`, drive `[−2h,0]`. Red alert when bags aren't at the airport by `cut_off−30min`. Priority = earliest cut-off, tie → more bags remaining; recalculated every 5 min (and on demand in tests via injectable clock).
 * **A7 Driver app.** Departure login and departure trips are removed from the `driver/` app; it remains available **for arrival trips only** (labelled "Arrival — legacy driver app"). Departure drivers are `Driver` records managed by the Transport Manager and operated by Transport Staff.
 * **A8 Airline/Ground Handler** stays as a module under the "Arrival & legacy" landing group; its departure-facing items (BSM/loading/acceptance) are hidden from departure menus; manifest confirmation moves to Backend.
@@ -209,14 +209,14 @@ Exact contents of `system-admin` roles/users screens, `operations-manager/api.js
 * **Done:** Traveler app (`pilgrim/js/v7/*`: Nusuk-ID/booking-ref + passport → OTP, "Synced from Nusuk" + Sync again, contact-only edits with change log, booking with airline policy and 2-hour slots in the 8 h window, confirmation without a QR, tracking with the 13-step timeline, cancelled/rebooked/absent banners and slot re-pick, digital receipt, support, notifications) and the new `backend-team/` app (dashboard tiles, data collection, tags, boarding pass, tag verification, manifest). Shared: `validateLpn`, `csv`, `tagService`, `travelerService`, `backendService`, `notify`, integration adapters + simulated data, departure seed. 109 unit tests.
 * **Traveler app is dual-mode (not in the plan):** v7 travelers use the shared store; the arrival-demo travelers still sign in through the old flow, whose city-check-in booking is now unreachable (Book tab + `/book` hidden for them).
 * **Legacy rows:** pre-v7 imported travelers/bags (`legacy: true`) never match airline data and are excluded from Backend queues; legacy flights are upgraded in place with a cut-off when the departure seed runs (found while testing against real imported browser data).
-* **LPN layout** documented: issuer = digits 1–3, serial = digits 4–9, digit 10 not validated (Rabel cannot know the airline's check-digit rule).
+* **LPN layout** documented: issuer = digits 1–3, serial = digits 4–9, digit 10 not validated (Check In cannot know the airline's check-digit rule).
 * **Boarding-pass tile** counts only travelers that have airline boarding-pass data (the one traveler missing from airline data appears under "data missing" instead).
 * **Not yet:** "Damaged tag" requests from check-in (Phase 3 creates the `Damaged Tag` exception the Backend list already reads); scan statuses Attached/Scanned (Phase 3); `seed:departure` npm script + "Reset demo data" (Phase 7).
 
 ## 13. Phase 3 — what changed vs the plan (implemented)
 * **Done:** `checkinService`, `scanService`, `exceptionService`, `shared/scan/readFilter.js`, `shared/ui/scanner.{js,css}`; Check-in Staff app rebuilt around assignments (list + per-assignment flow); Backend gets Damaged-tag "Void & replace" and extra-bag tag requests. 140 unit tests.
 * **Staff model:** a Check-in Staff signs in with the shared v7 account (CHK-001/2/3) — one per area. Old counter/centre/appointment screens remain hidden.
-* **Binding:** because a traveler's bags are interchangeable until tagged, a scanned airline tag / Rabel label is bound to the bag row being processed (swapped with the traveler's other bag when it was pre-assigned there). Duplicates are refused.
+* **Binding:** because a traveler's bags are interchangeable until tagged, a scanned airline tag / Check In label is bound to the bag row being processed (swapped with the traveler's other bag when it was pre-assigned there). Duplicates are refused.
 * **Absent:** `Traveler Absent` is an exception; staff can book a new slot immediately (status `Rescheduled`) or the traveler picks one; when no slot is left Ops is notified.
 * **`pending_pickups`** now means "checked-in bags handed over and not yet loaded onto a collection truck" (the seed recomputes it); Phase 4 decrements it when Transport loads.
 * **Not browser-testable here:** camera scanning (needs a device); it is covered by unit tests of the read-acceptance logic only. The handheld path was driven end to end in Chrome.

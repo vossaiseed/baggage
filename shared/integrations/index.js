@@ -1,6 +1,6 @@
 /**
  * Integration registry. Screens/services call `integrations().nusuk` etc.; which
- * implementation is used comes from config (RABEL_*_MODE). Only the simulated
+ * implementation is used comes from config (CHECKIN_*_MODE). Only the simulated
  * adapters exist today — a live adapter is added here without touching screens.
  */
 import { getConfig } from '../config.js';

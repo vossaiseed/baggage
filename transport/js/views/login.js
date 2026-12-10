@@ -11,7 +11,7 @@ const DEMO_ACCOUNTS = [
 export function render(params, app) {
   app.innerHTML = `
     <div class="login-shell"><div class="login-card">
-      <div class="brand" style="margin-block-end:var(--s6)"><span class="brand-name fs-xl">Rabel</span><span class="brand-ar">رابل — خدمة أمتعة الحجاج</span></div>
+      <div class="brand" style="margin-block-end:var(--s6)"><span class="brand-name fs-xl">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div>
       <h1 class="fs-lg">Transport sign in</h1>
       <p class="muted fs-sm" style="margin-block-end:var(--s5)">Managers dispatch drivers and trucks; staff run collection trips from the residence pickup point to the warehouse.</p>
       <div id="login-alert" role="alert"></div>

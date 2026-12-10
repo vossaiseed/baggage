@@ -24,7 +24,7 @@ function toHoldSection(bags) {
     </div>
     <p class="fs-sm muted">These bags belong to a cancelled flight. Store them on a rack in the holding area — they must not be screened or loaded.</p>
     <div class="table-wrap"><table>
-      <thead><tr><th style="width:40px"></th><th>Rabel label</th><th>Flight</th><th>Traveler</th><th>Status</th></tr></thead>
+      <thead><tr><th style="width:40px"></th><th>Check In label</th><th>Flight</th><th>Traveler</th><th>Status</th></tr></thead>
       <tbody>${bags.map((b) => `<tr>
         <td><input type="checkbox" data-bag="${esc(b.id)}" aria-label="Hold ${esc(b.tag_no || b.id)}" /></td>
         <td class="mono fs-sm">${esc(b.tag_no || '—')}</td><td>${esc(flightCode(b))}</td>
@@ -39,7 +39,7 @@ function heldSection(bags) {
   return `<section class="card stack gap-3">
     <div class="row gap-2" style="align-items:center"><h2 class="section-title" style="margin:0">In holding</h2>${chip(`${bags.length} bag(s)`, 'blue')}</div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Rack</th><th>Rabel label</th><th>Flight</th><th>Traveler</th><th>Held</th><th></th></tr></thead>
+      <thead><tr><th>Rack</th><th>Check In label</th><th>Flight</th><th>Traveler</th><th>Held</th><th></th></tr></thead>
       <tbody>${bags.map((b) => `<tr>
         <td><strong>${esc(b.holding_rack || '—')}</strong><div class="fs-xs muted">${esc(b.holding_area || '')}</div></td>
         <td class="mono fs-sm">${esc(b.tag_no || '—')}</td><td>${esc(flightCode(b))}</td>
@@ -56,7 +56,7 @@ function rebookedSection(awaiting, ready) {
     ${awaiting.length ? `<div><p class="fs-sm">${awaiting.length} bag(s) have been rebooked by Ops and are waiting for Backend to issue a new tag.</p>
       <div class="fs-xs mono muted">${awaiting.map((b) => esc(b.tag_no || b.id)).join(' · ')}</div></div>` : ''}
     ${ready.length ? `<div class="table-wrap"><table>
-      <thead><tr><th>Rabel label</th><th>New flight</th><th>Held from</th><th></th></tr></thead>
+      <thead><tr><th>Check In label</th><th>New flight</th><th>Held from</th><th></th></tr></thead>
       <tbody>${ready.map((b) => `<tr><td class="mono fs-sm">${esc(b.tag_no)}</td><td>${esc(flightCode(b))}</td>
         <td class="fs-sm">${esc(b.held_from_status || '—')}</td>
         <td><button type="button" class="btn btn-secondary" data-release="${esc(b.id)}">Release back to the line</button></td></tr>`).join('')}</tbody></table></div>`

@@ -218,7 +218,7 @@ export function updateFlight(state, flightId, patch, ctx) {
         title: `${flight.code}: your collection slot moved`,
         body: `The baggage cut-off changed, so your ${fmtTime(slot.start)} slot is outside the new collection window. Please pick a new slot.`,
       }, ctx);
-      if (t) integrations().sms.send(state, { traveler_id: t.id, text: `Rabel: ${flight.code} cut-off changed — please pick a new collection slot in the app.` }, ctx);
+      if (t) integrations().sms.send(state, { traveler_id: t.id, text: `Check In: ${flight.code} cut-off changed — please pick a new collection slot in the app.` }, ctx);
     }
     if (outside.length) {
       notify(state, {
@@ -287,7 +287,7 @@ export function cancelFlight(state, flightId, input, ctx) {
         ? 'Your bags are held safely in our warehouse. We will contact you about your new flight.'
         : 'Keep your bags with you. We will contact you about your new flight.',
     }, ctx);
-    integrations().sms.send(state, { traveler_id: t.id, text: `Rabel: flight ${flight.code} was cancelled. ${reason}` }, ctx);
+    integrations().sms.send(state, { traveler_id: t.id, text: `Check In: flight ${flight.code} was cancelled. ${reason}` }, ctx);
   }
 
   audit(state, ctx, {
@@ -349,7 +349,7 @@ export function rebookBags(state, input, ctx) {
         travelersMoved.push(t.id);
       }
       notify(state, { traveler_id: t.id, title: `Rebooked to ${target.code}`, body: 'Your bags are being re-tagged for the new flight.' }, ctx);
-      integrations().sms.send(state, { traveler_id: t.id, text: `Rabel: your bags are rebooked to ${target.code}.` }, ctx);
+      integrations().sms.send(state, { traveler_id: t.id, text: `Check In: your bags are rebooked to ${target.code}.` }, ctx);
     }
   }
   // When a whole cancelled flight has moved to one target, record where it went.

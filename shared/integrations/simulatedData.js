@@ -21,7 +21,7 @@ export const NUSUK_RECORDS = Object.freeze([
   { nusuk_id: '2000000011', name: 'Ibrahim Malik', passport: 'PK5566778', flight_code: 'SV 1944', residence: res('Shisha Court', '9', 'Shisha Rd', 'Shisha', 21.4003, 39.8899, '+966500000011', 'Red door') },
   { nusuk_id: '2000000012', name: 'Zainab Hussain', passport: 'PK3344556', flight_code: 'SV 1944', residence: res('Aziziyah Palace', '61', 'Al-Aziziyah St', 'Aziziyah', 21.4236, 39.8748, '+966500000012', 'Palace hotel lobby') },
   { nusuk_id: '2000000013', name: 'Khalid Rahman', passport: 'BD2233445', flight_code: 'GA 7005', residence: res('Awali Suites', '18', 'Al-Awali Main Rd', 'Al-Awali', 21.3867, 39.8417, '+966500000013', 'Suites reception') },
-  // Residence in a district Rabel has no collection area for → "Unmapped address" in Backend.
+  // Residence in a district Check In has no collection area for → "Unmapped address" in Backend.
   { nusuk_id: '2000000014', name: 'Noor Fatima', passport: 'BD5566778', flight_code: 'GA 7005', residence: res('Kudai Apartments', '44', 'Kudai Rd', 'Kudai', 21.3601, 39.8102, '+966500000014', 'Behind the fuel station') },
 ]);
 

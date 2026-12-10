@@ -45,14 +45,14 @@ tab, press **F5** in the next role's tab before judging what you see.
 
 **Scanning without hardware.** Every scan screen uses the one shared scanner. Click **Manual entry**,
 type the code, press **Enter** (it is logged with method `MANUAL`; a handheld wedge would be `HANDHELD`).
-Each screen tells you what it wants — *Scan truck QR*, *Scan Rabel label*, *Scan airline tag (10 digits)*.
+Each screen tells you what it wants — *Scan truck QR*, *Scan Check In label*, *Scan airline tag (10 digits)*.
 
 **Where the codes come from**
 
 * **On the check-in tag step, just ask the screen.** *Attach & scan tags* → each bag row has
-  **Show codes (demo)**, which reveals that bag's own airline tag and Rabel label (on a real round
+  **Show codes (demo)**, which reveals that bag's own airline tag and Check In label (on a real round
   they are printed on the tag in your hand, so a pending scan reads "to scan"). Click it again to hide.
-* **Rabel internal label** `RBL-D-xxxxxx` — printed on screen everywhere you need it: the check-in bag
+* **Check In internal label** `RBL-D-xxxxxx` — printed on screen everywhere you need it: the check-in bag
   rows, the warehouse receiving/loading tables, the airport offload table, the traveler's *Track* screen,
   and *Backend → Tags → Internal label sheet → Generate sheet*.
 * **Airline tag (LPN)** — 10 digits from the imported CSV. For the golden path traveler (booking
@@ -121,7 +121,7 @@ click the demo chip **"Ahmad — to book, GA 981"** (`2000000004` / `BX0987654`)
 | 4.2 | **Profile** → change flat no. / landmark / phone | Saves; name, passport, flight, residence building are read-only. |
 | 4.3 | **Book bag collection** → 2 bags → pick a slot → *Confirm booking* | Only 2-hour slots inside the 8 h window, future only. Booking confirmed, SMS in the notification list, bags created as **Declared**. |
 | 4.4 | Try 5 bags | Refused: GA allows at most 3 (2 + 1 extra). 3 bags would be accepted with the extra marked **Pending approval**. |
-| 4.5 | **Track my bags** | Per-bag status chips (Declared) with the Rabel label once it exists. |
+| 4.5 | **Track my bags** | Per-bag status chips (Declared) with the Check In label once it exists. |
 
 Now sign out and sign in as Siti (`2000000001` / `C1234567`, OTP `123456`) — **Track** shows her two
 Declared bags. Keep this tab to watch the statuses advance.
@@ -157,7 +157,7 @@ Sign in `CHK-001` / `1234` (Omar, Aziziyah). Nav: Assignments · Exceptions · H
 | 6.4 | **Confirm identity**: last 4 = `4567`, tick *Photo / ID matches* | Green "Verified by Backend ✓". A traveler Backend has **not** verified would instead show **Call supervisor — stop**. |
 | 6.5 | **Bag count**: presented `2` → *Check count* | "Count matches the booking." |
 | 6.6 | **Weigh**: 20 and 21 kg → *Save weights* | Each row "Meets airline criteria ✓ (max 23 kg)". Enter 25 kg to see ✗ + repack, then fix it back. |
-| 6.7 | **Attach & scan tags** — Manual entry, 4 scans: `0650012345`, then that bag's `RBL-D-…`, then `0650012346`, then the second `RBL-D-…` (*Show codes (demo)* on a bag row reveals its two codes) | Each accepted once; the hint rotates between airline tag and Rabel label; a repeat is refused as **Duplicate**. The Rabel label typed at the airline step is refused with "scan the airline tag first". |
+| 6.7 | **Attach & scan tags** — Manual entry, 4 scans: `0650012345`, then that bag's `RBL-D-…`, then `0650012346`, then the second `RBL-D-…` (*Show codes (demo)* on a bag row reveals its two codes) | Each accepted once; the hint rotates between airline tag and Check In label; a repeat is refused as **Duplicate**. The Check In label typed at the airline step is refused with "scan the airline tag first". |
 | 6.8 | **Count match** card | declared 2 = weighed 2 = tags 2, no repack → green. |
 | 6.9 | **Complete check-in** | Bags **Tag Assigned → Checked-in**; receipt `RCPT-ASG-…` + SMS. Assignment **Collected**. Traveler's *Track*/*Receipt* tab (F5) shows the receipt with both tag numbers. |
 | 6.10 | **Hand bags to Transport (pickup point)** | Assignment **Handed to Transport**; Aziziyah `pending_pickups` +2; the Transport Manager gets a notification. |
@@ -197,7 +197,7 @@ Sign in `WM-001` / `1234`. Nav: Monitor · Upcoming · Receiving · Screening ·
 | # | Do | Expect |
 | --- | --- | --- |
 | 9.1 | **Upcoming** | The inbound collection truck, most urgent flight first. |
-| 9.2 | **Receiving** → *Receive this truck* → **Start receiving**: scan `TRK-001` (or `RBL 1001`) | Truck QR accepted once; wrong value refused. The screen switches to "Scan each Rabel label". |
+| 9.2 | **Receiving** → *Receive this truck* → **Start receiving**: scan `TRK-001` (or `RBL 1001`) | Truck QR accepted once; wrong value refused. The screen switches to "Scan each Check In label". |
 | 9.3 | Scan both `RBL-D-…` labels | Progress 2/2. A repeat is **Duplicate**; a label from another truck is refused and raises **Count Mismatch**. |
 | 9.4 | **Receive the bags** | Count matches → bags **Loaded to Collection Truck → Received at Warehouse**, arrival stamped. (Short count = High **Count Mismatch** naming the missing labels, and the receipt is blocked.) |
 | 9.5 | **Monitor** | Per-flight stage counts and the 2 h warehouse timer (amber 90 min, red 120 min). |
@@ -276,7 +276,7 @@ Each is independent; most need a fresh traveler rather than a reset.
 | 15.10 | **Missing from airline data** | `BE-001` | Khalid Rahman (`2000000013`) | Listed **missing** — cannot be verified until the airline record exists. |
 | 15.11 | **Unmapped address** | `BE-001` → Data collection | Noor Fatima (Kudai) → *Link area* | Residence linked to a collection area; her booking then works. |
 | 15.12 | **Boarding-pass fix** | `BE-001` → Boarding pass | Ahmad Yusuf (`BP-GA981-0O1`) → *Fix & re-verify* with reason | Verified; the flag clears. |
-| 15.13 | **Flight with no airline tags** | `BE-001` → Tags → GA 7005 | After verifying a GA 7005 traveler: *Issue internal tags only* | Bags → **Tag Assigned** on the Rabel label only, "No airline tag" badge, Ops notified. |
+| 15.13 | **Flight with no airline tags** | `BE-001` → Tags → GA 7005 | After verifying a GA 7005 traveler: *Issue internal tags only* | Bags → **Tag Assigned** on the Check In label only, "No airline tag" badge, Ops notified. |
 | 15.14 | **Cancelled flight** | `WM-001` → Holding | SV 1944's 8 seeded bags are at the warehouse → select → *Hold the selected bags* (rack required) | Bags **Held – Cancelled Flight** in the separate holding area. Only cancelled-flight bags may be held. |
 | 15.15 | **Return to traveler** | `WM-001` → Holding | *Return to traveler* with ID check + signature | **Returned to Traveler**. |
 | 15.16 | **Rebook** | `OPS-001` → Flights → SV 1944 → *Rebook selected* → SV 1821 | Then Backend issues a **new** tag; warehouse *Release back to the line* | Bag re-enters at **Tag Assigned** with a new tag and rejoins at the stage it was held from. |

@@ -16,7 +16,7 @@
  * can never disagree about a traveler. Pre-v7 (`legacy: true`) travelers never appear here.
  *
  * "The airline company" is the flight's `airline_code`, falling back to the code the traveler
- * record carries — an airline-only traveler whose flight Rabel does not have still belongs to an
+ * record carries — an airline-only traveler whose flight Check In does not have still belongs to an
  * airline. The airline row it resolves to is the one `shared/models.js` `makeAirline` holds: the
  * policy the booking, the residence weigh-in and `validateLpn` all read.
  *
@@ -199,7 +199,7 @@ function flightBreakdown(rows) {
 
 /**
  * Flight-wise: one group per flight, in cut-off order (a traveler whose flight is unknown lands in
- * a "No flight" group — their airline record names a flight Rabel does not have).
+ * a "No flight" group — their airline record names a flight Check In does not have).
  * @param {object} state @param {object} user @param {object} [filters] see collectionRows
  */
 export function byFlight(state, user, filters = {}) {
@@ -261,7 +261,7 @@ export function byArea(state, user, filters = {}) {
  * numbers against (bags allowed, extra bags, maximum weight, the BTIC issuer codes its tags must
  * start with, whether its data feed is connected) and its own flight-wise breakdown.
  *
- * A traveler whose airline Rabel has no policy row for still groups under the code the record
+ * A traveler whose airline Check In has no policy row for still groups under the code the record
  * carries — that gap is the point of the group, not a reason to hide the traveler. "No airline"
  * (neither the flight nor the record names one) sorts last.
  * @param {object} state @param {object} user @param {object} [filters] see collectionRows
@@ -406,7 +406,7 @@ function requireFallback(state, travelerId, reason) {
   if (t.data_verified) throw new ServiceError('ALREADY_VERIFIED', `${t.name} is already verified.`);
   if (!t.airline) throw new ServiceError('NO_AIRLINE_DATA', `There is no airline flight data for ${t.name} to verify from — import the airline file first.`);
   if (t.nusuk) throw new ServiceError('HAS_NUSUK', `${t.name} is in Nusuk data — match & verify instead.`);
-  if (!t.flight_id) throw new ServiceError('NO_FLIGHT', `${t.name}'s airline record names flight "${t.airline.flight_code || '—'}", which Rabel does not have. Create the flight first.`);
+  if (!t.flight_id) throw new ServiceError('NO_FLIGHT', `${t.name}'s airline record names flight "${t.airline.flight_code || '—'}", which Check In does not have. Create the flight first.`);
   return t;
 }
 

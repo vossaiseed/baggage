@@ -84,7 +84,7 @@ function flightCardHtml(f) {
       ${atRisk ? `<p style="color:var(--danger)" class="fs-sm row gap-2">${icon('alert-triangle', 16)} ${esc(f.bagsAtRisk)} bag(s) at risk &mdash; cut-off in ${esc(fmtCountdown(f.cutoffAt))}.</p>` : ''}
       <div class="pipeline-bar" style="margin-block-end:var(--s4)">
         ${pipelineStageHtml(f.pipeline.inTransit, 'In transit', atRisk)}
-        ${pipelineStageHtml(f.pipeline.atAirport, 'At airport (Rabel)', atRisk)}
+        ${pipelineStageHtml(f.pipeline.atAirport, 'At airport (Check In)', atRisk)}
         ${pipelineStageHtml(f.pipeline.accepted, 'Accepted')}
         ${pipelineStageHtml(f.pipeline.loaded, 'Loaded')}
       </div>

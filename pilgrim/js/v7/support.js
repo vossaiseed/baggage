@@ -5,7 +5,7 @@ export function render(params, app) {
   app.innerHTML = `
     <h1 class="page-title" style="margin-block-end:var(--s4)">Contact support</h1>
     <form class="card stack gap-3" id="support-form" novalidate>
-      <p class="fs-sm">Tell us what you need. Rabel Backend and Operations are notified immediately.</p>
+      <p class="fs-sm">Tell us what you need. Check In Backend and Operations are notified immediately.</p>
       <div class="field"><label for="msg">Message</label><textarea id="msg" rows="4" maxlength="500" required></textarea></div>
       <div id="support-msg" class="fs-sm" role="status"></div>
       <button type="submit" class="btn btn-primary">Send</button>

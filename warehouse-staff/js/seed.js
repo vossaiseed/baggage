@@ -50,7 +50,7 @@ function buildDrivers() {
 
 function buildWarehouse() {
   return {
-    name: 'Rabel Central Warehouse — Makkah',
+    name: 'Check In Central Warehouse — Makkah',
     gates: ['Gate 1', 'Gate 2'],
     bays: [
       { code: 'BAY-1', status: 'Free', tripId: null },

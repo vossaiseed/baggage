@@ -5,7 +5,7 @@ import { navigate } from '../router.js';
 export function render(params, app) {
   app.innerHTML = `
     <div class="login-shell"><div class="login-card">
-      <div class="brand" style="margin-block-end:var(--s6)"><span class="brand-name fs-xl">Rabel</span><span class="brand-ar">رابل — خدمة أمتعة الحجاج</span></div>
+      <div class="brand" style="margin-block-end:var(--s6)"><span class="brand-name fs-xl">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div>
       <h1 class="fs-lg">Backend Team sign in</h1>
       <p class="muted fs-sm" style="margin-block-end:var(--s5)">Nusuk &amp; airline data, airline tags, boarding passes and manifest.</p>
       <div id="login-alert" role="alert"></div>

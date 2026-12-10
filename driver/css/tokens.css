@@ -1,5 +1,5 @@
 /**
- * Design tokens — identical across all 10 Rabel role apps.
+ * Design tokens — identical across all 10 Check In role apps.
  * This app's accent: Driver (#7C3AED violet).
  */
 :root{
@@ -12,7 +12,7 @@
   --success:#16A34A; --success-soft:#DCFCE7; --warning:#D97706; --warning-soft:#FEF3C7;
   --danger:#DC2626;  --danger-soft:#FEE2E2;  --info:#2563EB;    --info-soft:#DBEAFE;
   /* type */
-  --font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif; --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  --font:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif; --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
   --fs-xs:12px; --fs-sm:13px; --fs-base:15px; --fs-md:17px; --fs-lg:20px; --fs-xl:24px; --fs-2xl:30px; --fs-hero:44px;
   --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700; --lh:1.5;
   /* space (4px scale) */

@@ -1,5 +1,5 @@
 /**
- * warehouseService — everything the Warehouse Manager does at the Rabel warehouse, between the
+ * warehouseService — everything the Warehouse Manager does at the Check In warehouse, between the
  * collection truck and the airport truck:
  *
  *   upcoming trucks → receiving (truck QR once + every internal label once, count match)
@@ -158,7 +158,7 @@ export function startReceiving(state, tripId, scan, ctx) {
   trip.receiving = trip.receiving || { started_at: nowIso(ctx), truck_scan_at: null, scanned_bag_ids: [], completed_at: null };
   trip.receiving.truck_scan_at = nowIso(ctx);
   audit(state, ctx, { action: 'warehouse.receiving_start', entity: 'Trip', entityId: trip.id, after: { truck_id: trip.truck_id, expected: trip.bag_ids.length } });
-  return { ok: true, result: 'OK', message: `${truck.id} confirmed — scan each Rabel label as it comes off.`, trip };
+  return { ok: true, result: 'OK', message: `${truck.id} confirmed — scan each Check In label as it comes off.`, trip };
 }
 
 /**
@@ -184,7 +184,7 @@ export function scanBagAtWarehouse(state, tripId, scan, ctx) {
     return { ok: false, result, message, bag, scanned: trip.receiving.scanned_bag_ids.length, expected };
   };
 
-  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not a Rabel label.`, null);
+  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not a Check In label.`, null);
   if (!trip.bag_ids.includes(bag.id)) {
     return fail('WRONG_STEP', `${bag.tag_no} was not loaded onto ${trip.truck_id} — it belongs to another truck.`, 'Count Mismatch');
   }
@@ -364,7 +364,7 @@ export function scanBagToAirportTruck(state, tripId, scan, ctx) {
     return { ok: false, result, message, bag, loaded: trip.bag_ids.length };
   };
 
-  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not a Rabel label.`, null);
+  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not a Check In label.`, null);
   if (trip.bag_ids.includes(bag.id)) return fail('DUPLICATE', `${bag.tag_no} is already on ${trip.truck_id}.`, null);
   if (isCancelled(state, bag)) return fail('WRONG_FLIGHT', `${bag.tag_no} belongs to cancelled flight ${flightOf(state, bag)?.code} — move it to holding.`, null);
   if (bag.status !== 'Screened') return fail('WRONG_STEP', `${bag.tag_no} is "${bag.status}" — only a screened bag goes on the airport truck.`, null);

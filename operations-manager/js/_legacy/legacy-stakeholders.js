@@ -5,7 +5,7 @@ let appEl = null;
 let logState = { status: 'idle', entries: [], error: null };
 let sending = false;
 
-const AUDIENCES = ['Rabel management', 'Airlines', 'Hotels', 'Nusuk liaison'];
+const AUDIENCES = ['Check In management', 'Airlines', 'Hotels', 'Nusuk liaison'];
 
 /**
  * Renders the stakeholder notifications view.
@@ -31,7 +31,7 @@ function renderPage() {
   if (!appEl) return;
   appEl.innerHTML = `
     <div class="page-header">
-      <div><h1 class="page-title">Stakeholder notifications</h1><p class="page-subtitle">Notify Rabel management, airlines, hotels and the Nusuk liaison about operational updates.</p></div>
+      <div><h1 class="page-title">Stakeholder notifications</h1><p class="page-subtitle">Notify Check In management, airlines, hotels and the Nusuk liaison about operational updates.</p></div>
     </div>
     <div class="card" style="margin-block-end:var(--s6)">
       <h2 class="section-title">Compose notification</h2>

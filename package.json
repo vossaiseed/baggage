@@ -1,9 +1,9 @@
 {
-  "name": "rabel-hajj-baggage",
+  "name": "check-in-hajj-baggage",
   "version": "0.7.0",
   "private": true,
   "type": "module",
-  "description": "Rabel Hajj Baggage \u2014 static role apps + shared departure v7 domain layer",
+  "description": "Check In Hajj Baggage — static role apps + shared departure v7 domain layer",
   "scripts": {
     "dev": "http-server . -p 5173 -c-1 --silent",
     "lint": "eslint shared tests scripts",

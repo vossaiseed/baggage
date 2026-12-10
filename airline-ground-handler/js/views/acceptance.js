@@ -134,7 +134,7 @@ function renderScanTab(root) {
     </div>`;
 
   scanInstance = createScanInput(root.querySelector('#batch-scan-root'), {
-    label: 'Scan Rabel or airline tag',
+    label: 'Scan Check In or airline tag',
     placeholder: 'e.g. RBL-D-000401',
     onSubmit: async (code) => {
       const result = await api.batchScan(batchId, code);
@@ -446,7 +446,7 @@ function openInvestigateDrawer(bag) {
   const { el, close } = openDrawer({
     title: `Investigate — ${bag.tagNumber}`,
     bodyHtml: `
-      <div class="section-title">Pilgrim record (Rabel)</div>
+      <div class="section-title">Pilgrim record (Check In)</div>
       <div class="stack gap-1 fs-sm" style="margin-block-end:var(--s4)">
         <div class="row" style="justify-content:space-between"><span class="muted">Name</span><strong>${esc(bag.pilgrimName)}</strong></div>
         <div class="row" style="justify-content:space-between"><span class="muted">PNR</span><strong class="mono">${esc(bag.pilgrimPnr)}</strong></div>

@@ -20,7 +20,7 @@ import * as loadingView from './views/loading.js';
 import * as holdingView from './views/holding.js';
 import * as exceptionsView from './views/exceptions.js';
 
-window.RABEL_DEBUG = window.RABEL_DEBUG || false;
+window.CHECKIN_DEBUG = window.CHECKIN_DEBUG || false;
 
 const NAV = [
   { hash: '#/', match: '/', label: 'Monitor', iconName: 'layout-dashboard' },
@@ -76,7 +76,7 @@ function mountShell() {
     <a href="#main" class="skip-link">Skip to main content</a>
     <div id="app-shell">
       <nav class="sidebar" aria-label="Primary">
-        <div class="brand"><span class="brand-name">Rabel</span><span class="brand-ar">Warehouse</span></div>
+        <div class="brand"><span class="brand-name">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div>
         <div class="stack gap-1" id="nav-list">${navHtml()}</div>
       </nav>
       <header class="topbar">

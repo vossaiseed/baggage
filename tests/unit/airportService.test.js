@@ -207,7 +207,7 @@ describe('offload (one label scan per bag, count match)', () => {
     expect(() => ap.scanBagAtAirport(s, trip.id, label(bagById(trip.bag_ids[0])), ctx(APC))).toThrow(/Check the seal/);
   });
 
-  it('scans each Rabel label once and refuses unknown, duplicate and wrong-truck labels', () => {
+  it('scans each Check In label once and refuses unknown, duplicate and wrong-truck labels', () => {
     const trip = truckAtAirport();
     ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
     const first = bagById(trip.bag_ids[0]);

@@ -176,13 +176,13 @@ describe('groupings', () => {
     }
   });
 
-  it('the airline filter narrows every grouping, and a traveler Rabel has no airline for is still shown', () => {
+  it('the airline filter narrows every grouping, and a traveler Check In has no airline for is still shown', () => {
     expect(cd.collectionRows(s, BE, { airlineCode: 'GA' }).every((r) => r.airlineCode === 'GA')).toBe(true);
     expect(cd.byFlight(s, BE, { airlineCode: 'SV' }).map((g) => g.label)).toEqual(['SV 1821', 'SV 1944']);
     expect(cd.collectionSummary(s, BE, { airlineCode: 'PK' }).airlines).toBe(1);
     expect(cd.collectionRows(s, BE, { airlineCode: 'ZZ' })).toHaveLength(0);
 
-    // the airline record names a flight Rabel does not have → no airline resolves, and it sorts last
+    // the airline record names a flight Check In does not have → no airline resolves, and it sorts last
     be.importAirlineFile(s, ['booking_ref,passport,name,flight,boarding_pass_no', 'ZZ9001,QQ7777777,Nadir Khan,QR 404,BP-Z'].join('\n'), ctx(BE));
     const groups = cd.byAirline(s, BE);
     expect(groups.at(-1)).toMatchObject({ key: '__none__', label: 'No airline', travelers: 1, known: false });
@@ -265,7 +265,7 @@ describe('verify from flight data (Nusuk unavailable)', () => {
     expect(() => cd.verifyFromFlightData(s, t.id, 'again', ctx(BE))).toThrowError(expect.objectContaining({ code: 'ALREADY_VERIFIED' }));
   });
 
-  it('refuses when the airline record names a flight Rabel does not have', () => {
+  it('refuses when the airline record names a flight Check In does not have', () => {
     be.importAirlineFile(s, ['booking_ref,passport,name,flight,boarding_pass_no', 'XX1111,YY8888888,Ghost Flyer,QR 404,BP-X'].join('\n'), ctx(BE));
     const t = s.travelers.find((x) => x.booking_ref === 'XX1111');
     expect(t.flight_id).toBe(null);

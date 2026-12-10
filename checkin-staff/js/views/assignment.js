@@ -237,7 +237,7 @@ function drawBags(mountScanner) {
     return `<div class="bag-row ${isCur ? 'current' : ''}">
       <div><strong>Bag ${i + 1}</strong>${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}<div class="fs-xs muted">${esc(b.status)}</div></div>
       <div class="fs-sm">${airline ? `Airline tag: ${b.airline_scanned ? `<span class="crit-ok">✓ ${esc(b.airline_tag_no)}</span>` : pending(b.airline_tag_no)}` : '<span class="chip chip-grey">No airline tag</span>'}<br>
-        Rabel label: ${b.internal_scanned ? `<span class="crit-ok">✓ ${esc(b.tag_no)}</span>` : pending(b.tag_no)}</div>
+        Check In label: ${b.internal_scanned ? `<span class="crit-ok">✓ ${esc(b.tag_no)}</span>` : pending(b.tag_no)}</div>
       <div class="row gap-2 wrap">
         ${ready ? '' : '<span class="chip chip-amber">Waiting for Backend tag</span>'}
         ${canPeek ? `<button type="button" class="btn btn-ghost demo-peek" data-peek="${esc(b.id)}" aria-pressed="${shown}">${icon('flask-conical', 14)} ${shown ? 'Hide' : 'Show'} codes <span class="chip chip-grey">demo</span></button>` : ''}
@@ -276,7 +276,7 @@ function drawBags(mountScanner) {
  * @returns {string}
  */
 function hintFor(target) {
-  if (target) return `Bag ${target.n} — ${target.kind === 'AIRLINE' ? 'Scan airline tag (10 digits)' : 'Scan Rabel label (RBL-D-…)'}`;
+  if (target) return `Bag ${target.n} — ${target.kind === 'AIRLINE' ? 'Scan airline tag (10 digits)' : 'Scan Check In label (RBL-D-…)'}`;
   const bags = ck.activeBags(S(), asg());
   if (bags.some((b) => b.status !== 'Tag Assigned')) return 'Nothing to scan yet — Backend has not released these tags.';
   return 'All tags scanned ✓';
