@@ -4,6 +4,10 @@ One ordered pass through **every role**, in the order the system actually works:
 from *Declared* to *Loaded on Aircraft*, and each role only does its own step. Follow §2–§14 in order
 for the golden path, then §15 for the branch/negative cases and §16 for the automated gates.
 
+> **Running the demo for the first time?** Use `docs/demo-testing-guide.md` instead — same ground,
+> written as a guided A-to-Z walk with one numbered stop per role. This file is the terse matrix
+> for regression passes.
+
 The golden path is the manual twin of `tests/e2e/departure-line.test.js`, so if a step here fails,
 that test tells you which service broke.
 
