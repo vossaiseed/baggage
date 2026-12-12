@@ -132,7 +132,7 @@ New statuses with no legacy source: `Data Verified`, `Tag Assigned`, `SGS Vouche
 | Role | Home (folder) | Menu (hash routes) |
 |---|---|---|
 | Traveler | `pilgrim/` `#/` | Home/Sync · Book · Track · Receipt · Support |
-| Backend Team | `backend-team/` `#/` | Data · Tags · Boarding pass · Tag verification · Manifest |
+| Backend Team | `backend-team/` `#/` | Data · Tags · Boarding pass · Manifest |
 | Check-in Staff | `checkin-staff/` `#/` | Assignments · Route · Exceptions · Handover |
 | Transport Manager | `transport/` `#/` | Staff · Drivers · Trucks · Window board · Dispatch · Reports |
 | Transport Staff | `transport/` `#/trips` | Collection trips · Airport trips |

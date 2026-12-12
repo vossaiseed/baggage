@@ -1,0 +1,92 @@
+/*
+ * Light / Dark mode (see theme.js). Load this LAST in every console, after the app's own CSS and brand.css.
+ * Every console is already built on the same colour tokens, so Dark is mostly a second set of values for
+ * them; the few places that hard-code a colour (solid buttons with white text, soft banners with dark
+ * text, the brand name, paper-like previews) are listed below. Light mode is untouched by this file
+ * except for the toggle button. Dark applies on screen only: printing always comes out as on white paper.
+ */
+
+/* ───────── the toggle button (both modes) ───────── */
+.theme-toggle .theme-ico{display:block}
+.theme-toggle .theme-ico-sun{display:none}
+html[data-theme="dark"] .theme-toggle .theme-ico-moon{display:none}
+html[data-theme="dark"] .theme-toggle .theme-ico-sun{display:block}
+
+@media screen{
+
+/* ───────── tokens ───────── */
+html[data-theme="dark"]{
+  color-scheme:dark;               /* native controls, scrollbars, date pickers follow */
+  background:#0A1020;
+  --bg:#0B1220; --surface:#121B2E; --surface-2:#192339; --border:#26324B; --border-strong:#38476A;
+  --text:#E7ECF6; --text-2:#BAC5DA; --muted:#94A1BB; --disabled:#5F6D88;
+  /* semantic colours: the 400 shades read on dark; the "soft" fills become tints of the surface */
+  --success:#4ADE80; --warning:#FBBF24; --danger:#F87171; --info:#60A5FA;
+  --success-soft:color-mix(in srgb,#22C55E 17%,var(--surface));
+  --warning-soft:color-mix(in srgb,#F59E0B 17%,var(--surface));
+  --danger-soft:color-mix(in srgb,#EF4444 19%,var(--surface));
+  --info-soft:color-mix(in srgb,#3B82F6 19%,var(--surface));
+  --shadow-1:0 1px 2px rgba(0,0,0,.4); --shadow-2:0 4px 16px rgba(0,0,0,.45); --shadow-3:0 12px 32px rgba(0,0,0,.55);
+  /* each console keeps its own accent hue, lightened for dark (computed from that console's accent) */
+  --accent-l:color-mix(in srgb,var(--accent) 62%,#fff);
+  --accent-hover-l:color-mix(in srgb,var(--accent) 46%,#fff);
+}
+/* …applied on <body> so --accent can be re-pointed without referring to itself */
+html[data-theme="dark"] body{
+  --accent:var(--accent-l); --accent-hover:var(--accent-hover-l);
+  --accent-soft:color-mix(in srgb,var(--accent-l) 20%,var(--surface));
+  --on-accent:#0B1220;
+  --focus:0 0 0 3px color-mix(in srgb,var(--accent-l) 45%,transparent);
+}
+
+/* ───────── brand lockup (hard-coded navy in brand.css) ───────── */
+html[data-theme="dark"] .brand .brand-name{color:#F1F5FF}
+html[data-theme="dark"] .brand .brand-in{color:#7FA6FF}
+
+/* ───────── solid fills that carry white text keep a deep tone ───────── */
+html[data-theme="dark"] .btn-danger,
+html[data-theme="dark"] .bell-badge,
+html[data-theme="dark"] .wb-pill.red{background:#DC2626;color:#fff}
+html[data-theme="dark"] .btn-danger:hover{background:#B91C1C}
+html[data-theme="dark"] .sr-step.done .num,
+html[data-theme="dark"] .wb-pill.green{background:#16A34A;color:#fff}
+html[data-theme="dark"] .sop-step.done .sop-check{background:#16A34A;border-color:#16A34A;color:#fff}
+html[data-theme="dark"] .sr-step[aria-current="step"] .num{color:var(--on-accent)}
+html[data-theme="dark"] .step-log{background:#0A1020;border:1px solid var(--border);color:#E7ECF6}
+
+/* ───────── soft banners whose dark-on-light text must flip ───────── */
+html[data-theme="dark"] .scan-result-banner.ok,
+html[data-theme="dark"] .rs-result.ok,
+html[data-theme="dark"] .result-card.success,
+html[data-theme="dark"] .banner-alert.green,
+html[data-theme="dark"] .resource-pill.st-available{color:#86EFAC}
+html[data-theme="dark"] .scan-result-banner.fail,
+html[data-theme="dark"] .rs-result.fail,
+html[data-theme="dark"] .result-card.danger{color:#FCA5A5}
+html[data-theme="dark"] .result-card.warning,
+html[data-theme="dark"] .warn-note,
+html[data-theme="dark"] .banner-alert.amber,
+html[data-theme="dark"] .resource-pill.st-rerouting{color:#FCD34D}
+html[data-theme="dark"] .result-card.info,
+html[data-theme="dark"] .info-note,
+html[data-theme="dark"] .banner-alert.blue,
+html[data-theme="dark"] .resource-pill.st-busy{color:#93C5FD}
+
+/* ───────── small fixes ───────── */
+html[data-theme="dark"] .account-avatar{color:var(--text)}
+html[data-theme="dark"] .prio.p1{color:var(--on-accent)}      /* priority badge: white-on-accent becomes dark-on-light-accent */
+/* tab buttons without their own fill fall back to the browser's button face, which is a grey slab in dark */
+html[data-theme="dark"] :where(.tab){background:transparent;border-top-color:transparent;border-left-color:transparent;border-right-color:transparent} /* :where() keeps it weaker than any tab that styles its own fill */
+
+/* ───────── paper stays paper: receipts, manifests, QR codes and cut-out labels are white so they scan and
+   print as they will on the day, so their contents use the light tokens ───────── */
+html[data-theme="dark"] .receipt-preview,
+html[data-theme="dark"] .manifest-preview,
+html[data-theme="dark"] .qr-box,
+html[data-theme="dark"] .label,
+html[data-theme="dark"] .tag-preview{
+  --text:#0F172A; --text-2:#334155; --muted:#64748B; --border:#E2E8F0; --border-strong:#CBD5E1;
+  color:#0F172A;
+}
+
+}

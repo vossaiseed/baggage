@@ -3,7 +3,7 @@
  * (or a server injects it from .env — see .env.example). No secrets here.
  */
 const DEFAULTS = Object.freeze({
-  integrations: { nusuk: 'simulated', airlineFeed: 'simulated', sgs: 'simulated', sms: 'simulated', maps: 'simulated', gps: 'simulated' },
+  integrations: { nusuk: 'simulated', airlineFeed: 'simulated', hajjMission: 'simulated', sgs: 'simulated', sms: 'simulated', maps: 'simulated', gps: 'simulated' },
   demoOtp: '123456',
   defaultPin: '1234',
 });

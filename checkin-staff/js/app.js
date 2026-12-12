@@ -5,9 +5,12 @@ import { isAuthed, getSession, isDemoMode, setDemoMode } from './store.js';
 import * as api from './api.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, toast, esc } from './ui.js';
+import { accountFooterHtml } from '../../shared/ui/account.js';
+import { themeToggleHtml, mountThemeToggle } from '../../shared/ui/theme.js';
 
 import * as loginView from './views/login.js';
 import * as dashboardView from './views/dashboard.js';
+import * as flightView from './views/flight.js';
 import * as assignmentView from './views/assignment.js';
 import * as exceptionsView from './views/exceptions.js';
 import * as handoverView from './views/handover.js';
@@ -66,7 +69,7 @@ function mountBare() {
 function navHtml() {
   const path = currentPath();
   return NAV_ITEMS.map((item) => {
-    const isCurrent = item.match === '/' ? path === '/' : path.startsWith(item.match);
+    const isCurrent = item.match === '/' ? (path === '/' || path.startsWith('/f/') || path.startsWith('/a/')) : path.startsWith(item.match);
     return `<a class="nav-item" href="${item.hash}" data-nav-hash="${item.hash}" ${isCurrent ? 'aria-current="page"' : ''}>
       ${icon(item.iconName, 20)}<span class="nav-label-text">${esc(item.label)}</span>
     </a>`;
@@ -108,23 +111,24 @@ function mountShell() {
           <span class="brand-ar">Hajj Baggage Logistics</span>
         </div>
         <div class="stack gap-1" id="nav-list">${navHtml()}</div>
+        ${accountFooterHtml({ name: session?.name, role: 'checkin', id: session?.employeeId })}
       </nav>
       <header class="topbar">
         <div class="row gap-3 wrap">
           <span class="badge-env">DEMO</span>
           <span class="fs-sm fw-semibold">${esc(session?.areaName || '')}</span>
-          <span class="fs-sm muted">${esc(session?.name || '')}</span>
         </div>
         <div class="row gap-3">
           <span class="shift-timer" id="shift-timer">${icon('clock', 16)} ${fmtElapsed(session?.shiftStartedAt)}</span>
+          ${themeToggleHtml()}
           <div class="bell-wrap">
             <button type="button" class="btn btn-ghost btn-icon" id="bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
               ${icon('bell', 20)}<span class="bell-badge visually-hidden" id="bell-badge-count"></span>
             </button>
           </div>
           <div class="bell-wrap">
-            <button type="button" class="btn btn-ghost" id="profile-btn" aria-haspopup="true" aria-expanded="false">
-              ${icon('user-circle', 20)}<span class="fs-sm">${esc(session?.name || 'Staff')}</span>
+            <button type="button" class="btn btn-ghost btn-icon" id="profile-btn" aria-label="Menu" aria-haspopup="true" aria-expanded="false">
+              ${icon('more-vertical', 20)}
             </button>
           </div>
           <button type="button" class="btn btn-secondary" id="end-shift-btn">${icon('log-out', 16)} End shift</button>
@@ -134,6 +138,7 @@ function mountShell() {
     </div>
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
   `;
+  mountThemeToggle();
   renderIcons();
   wireShellInteractions();
   wireNavLinks(document.getElementById('nav-list'));
@@ -233,14 +238,12 @@ function openProfileDropdown() {
       <button type="button" class="bell-item" data-act="demo-overweight">${icon('scale', 16)} Force next scale reading overweight</button>
       <button type="button" class="bell-item" data-act="demo-reset">${icon('rotate-ccw', 16)} Reset demo data</button>
     ` : ''}
-    <button type="button" class="bell-item" style="color:var(--danger)" data-act="logout">${icon('log-out', 16)} Log out</button>
   `;
   wrap.appendChild(dd);
   renderIcons();
   dd.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
-    if (act === 'logout') { closeAllDropdowns(); api.logout(); window.location.href = '../index.html'; return; }
     if (act === 'toggle-demo') {
       setDemoMode(!demoOn);
       toast(`Demo mode ${!demoOn ? 'on' : 'off'}.`, 'info');
@@ -267,6 +270,7 @@ function wireShellInteractions() {
   document.getElementById('bell-btn')?.addEventListener('click', (e) => { e.stopPropagation(); openBellDropdown(); });
   document.getElementById('profile-btn')?.addEventListener('click', (e) => { e.stopPropagation(); openProfileDropdown(); });
   document.getElementById('end-shift-btn')?.addEventListener('click', () => navigate('#/handover'));
+  document.getElementById('logout')?.addEventListener('click', () => { closeAllDropdowns(); api.logout(); window.location.href = '../index.html'; });
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.bell-dropdown') && !e.target.closest('#bell-btn') && !e.target.closest('#profile-btn')) closeAllDropdowns();
   });
@@ -294,6 +298,7 @@ function registerRoutes() {
     return loginView.render(params, document.getElementById('app')) || { destroy: loginView.destroy };
   });
   route('/', wrapView(dashboardView));
+  route('/f/:id', wrapView(flightView));
   route('/a/:id', wrapView(assignmentView));
   route('/exceptions', wrapView(exceptionsView));
   route('/exceptions/:id', wrapView(exceptionsView));

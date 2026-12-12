@@ -75,7 +75,7 @@ main#app{
   .sidebar .nav-label-text{display:none}
 }
 @media (max-width:767px){
-  #app-shell{grid-template-columns:1fr;grid-template-rows:56px auto 1fr;grid-template-areas:"topbar" "sidebar" "main"}
+  #app-shell{grid-template-columns:minmax(0,1fr);grid-template-rows:56px auto 1fr;grid-template-areas:"topbar" "sidebar" "main"}
   .sidebar{position:static;height:auto;flex-direction:row;overflow-x:auto;border-inline-end:none;border-bottom:1px solid var(--border)}
   .sidebar .nav-label-text{display:inline}
 }

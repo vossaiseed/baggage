@@ -1,8 +1,12 @@
 /** Transport app shell: Manager (home "/") and Staff (home "/trips") share one console. */
 import { isAuthed, getSession } from './session.js';
-import { logout, user, isManager } from './data.js';
+import { logout, user, isManager, S, save } from './data.js';
 import { route, setGuard, setNotFound, startRouter, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
+import { accountFooterHtml } from '../../shared/ui/account.js';
+import { bellHtml, mountBell } from '../../shared/ui/bell.js';
+import { themeToggleHtml, mountThemeToggle } from '../../shared/ui/theme.js';
+import { notificationsFor, markNotificationsRead } from '../../shared/services/notify.js';
 import * as loginView from './views/login.js';
 import * as dispatchView from './views/manager/dispatch.js';
 import * as windowBoardView from './views/manager/windowBoard.js';
@@ -26,6 +30,7 @@ const MANAGER_PATHS = ['/', '/staff', '/drivers', '/trucks', '/window', '/report
 const STAFF_PATHS = ['/trips'];
 
 let shell = false;
+let bell = null;
 const path = () => (location.hash.replace(/^#/, '') || '/').split('?')[0];
 const renderIcons = () => window.lucide?.createIcons?.();
 
@@ -42,12 +47,16 @@ function mountShell() {
   document.body.innerHTML = `
     <a href="#main" class="skip-link">Skip to main content</a>
     <div id="app-shell">
-      <nav class="sidebar" aria-label="Primary"><div class="brand"><span class="brand-name">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div><div class="stack gap-1" id="nav-list">${navHtml()}</div></nav>
-      <header class="topbar"><div class="row gap-3"><span class="badge-env">DEMO</span><span class="fs-sm fw-semibold">${esc(s?.name || '')}</span><span class="fs-sm muted">${esc(user()?.id || '')}</span></div>
-        <button type="button" class="btn btn-secondary" id="logout">${icon('log-out', 16)} Sign out</button></header>
+      <nav class="sidebar" aria-label="Primary"><div class="brand"><span class="brand-name">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div><div class="stack gap-1" id="nav-list">${navHtml()}</div>${accountFooterHtml({ name: s?.name, role: user()?.role, id: user()?.employee_id || user()?.id })}</nav>
+      <header class="topbar"><div class="row gap-3"><span class="badge-env">DEMO</span></div><div class="row gap-2">${themeToggleHtml()}${bellHtml()}</div></header>
       <main id="app" tabindex="-1"></main>
     </div><div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
   document.getElementById('logout').addEventListener('click', () => { logout(); location.hash = '#/login'; });
+  mountThemeToggle();
+  bell = mountBell({
+    list: () => notificationsFor(S(), user()),
+    markRead: (id) => { markNotificationsRead(S(), user(), id); save(); },
+  });
   renderIcons();
 }
 function mountBare() {
@@ -78,4 +87,4 @@ setGuard((p) => {
 });
 
 startRouter();
-setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.overlay, .drawer-overlay') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) getCurrent()?.poll?.(); }, 15000);
+setInterval(() => { bell?.refresh(); if (document.visibilityState === 'visible' && !document.querySelector('.overlay, .drawer-overlay') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) getCurrent()?.poll?.(); }, 15000);

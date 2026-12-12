@@ -1,7 +1,7 @@
 /**
- * Receiving — one scan per hand-off, as the rule says: the truck's QR once, then every Check In internal
- * label once as the bags come off. Nothing changes status until the count matches the truck's load;
- * a short count raises a Count Mismatch exception and blocks the receipt.
+ * Receiving — one scan per hand-off: the truck's QR, once. That opens the list of every bag on the
+ * truck (no per-bag scan); "Receive the bags" takes the whole load into the warehouse. A bag that is
+ * no longer on board raises a Count Mismatch exception and blocks the receipt.
  */
 import { S, user, run, runScan, chip, esc } from '../data.js';
 import * as wh from '../../../shared/services/warehouseService.js';
@@ -43,21 +43,25 @@ function drawQueue() {
 
 /* ───────── one truck ───────── */
 
-function progressHtml() {
-  const p = wh.receivingProgress(S(), tripId, user());
+/** Every bag on the truck — shown once the truck QR has been scanned. */
+function loadHtml() {
+  const p = wh.truckLoad(S(), tripId, user());
+  const flights = [...new Set(p.bags.map((b) => S().flights.find((f) => f.id === b.flight_id)?.code).filter(Boolean))];
   return `
-    <div class="row gap-3 wrap mb">
-      <strong class="fs-lg">${p.scanned.length} / ${p.expected.length}</strong>
-      <span class="fs-sm muted">labels scanned off the truck</span>
-      ${p.missing.length ? chip(`${p.missing.length} still on board`, 'amber') : chip('Count matches', 'green')}
+    <div class="row gap-3 wrap mb" style="align-items:center">
+      <strong class="fs-lg">${p.bags.length}</strong>
+      <span class="fs-sm muted">bag(s) on this truck${flights.length ? ` · ${esc(flights.join(', '))}` : ''}</span>
+      ${!p.bags.length ? chip('Nothing was loaded', 'red') : p.blocked.length ? chip(`${p.blocked.length} can't be received`, 'red') : chip('All on board', 'green')}
     </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Check In label</th><th>Airline tag</th><th>Flight</th><th>Status</th></tr></thead>
-      <tbody>${p.expected.map((b) => {
-    const done = p.scanned.some((x) => x.id === b.id);
+      <thead><tr><th>Check In label</th><th>Airline tag</th><th>Traveler</th><th>Flight</th><th>Weight</th><th>Status</th></tr></thead>
+      <tbody>${p.bags.map((b) => {
+    const onBoard = b.status === 'Loaded to Collection Truck';
     return `<tr><td class="mono fs-sm">${esc(b.tag_no || '—')}</td><td class="mono fs-sm">${esc(b.airline_tag_no || 'No airline tag')}</td>
+      <td>${esc(S().travelers.find((t) => t.id === b.traveler_id)?.name || '—')}</td>
       <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td>
-      <td>${done ? chip('Off the truck', 'green') : chip('Not scanned', 'grey')}</td></tr>`;
+      <td>${b.weight_kg != null ? `${esc(b.weight_kg)} kg` : '—'}</td>
+      <td>${onBoard ? chip('On the truck', 'blue') : chip(b.status, 'red')}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 
@@ -75,34 +79,30 @@ function drawTruck() {
     ${done ? `<div class="card stack gap-2"><h2 class="section-title">Received</h2>
         <p class="fs-sm">${t.bag_ids.length} bag(s) are in the warehouse. The 2-hour warehouse clock started at ${esc(fmtDateTime(t.receiving.completed_at))}.</p>
         <div class="row gap-2"><a class="btn btn-primary" href="#/screening">Go to screening</a><a class="btn btn-secondary" href="#/receiving">Next truck</a></div></div>`
-    : `<div class="card stack gap-3">
-        <h2 class="section-title">${truckScanned ? 'Scan each Check In label' : 'Scan the truck QR code'}</h2>
-        <p class="fs-sm muted">${truckScanned
-      ? 'One scan per bag as it comes off. Duplicates and labels from another truck are refused.'
-      : `Confirm this is ${esc(t.truck_id)} before anything comes off — bags are never counted against the wrong truck.`}</p>
-        <div id="scanner-host"></div>
-      </div>
-      ${truckScanned ? `<div class="card stack gap-2" style="margin-block-start:var(--s4)"><div id="progress-host">${progressHtml()}</div>
+    : truckScanned ? `<div class="card stack gap-2">
+        <h2 class="section-title">On this truck</h2>
+        <p class="fs-sm muted">${esc(t.truck_id)} is confirmed. Check the bags below, then receive them into the warehouse.</p>
+        ${loadHtml()}
         <div class="row gap-2 wrap"><button type="button" class="btn btn-primary btn-lg" id="complete">Receive the bags</button>
-        <span class="fs-xs muted">Receiving advances every bag to “Received at Warehouse”. A short count is blocked.</span></div></div>` : ''}`}
+        <span class="fs-xs muted">Receiving advances every bag to “Received at Warehouse”.</span></div></div>`
+    : `<div class="card stack gap-3">
+        <h2 class="section-title">Scan the truck QR code</h2>
+        <p class="fs-sm muted">Confirm this is ${esc(t.truck_id)} before anything comes off — bags are never counted against the wrong truck. Once confirmed, every bag on the truck is listed here.</p>
+        <div id="scanner-host"></div>
+      </div>`}
     <a class="btn btn-ghost mt" href="#/receiving">&larr; Back to receiving</a>`;
 
   if (done) return;
-  const host = el.querySelector('#scanner-host');
-  scanner = createScanner(host, {
-    hint: truckScanned ? 'Scan Check In label' : 'Scan truck QR',
-    onScan: (scan) => {
-      if (!truckScanned) {
+  if (!truckScanned) {
+    scanner = createScanner(el.querySelector('#scanner-host'), {
+      hint: 'Scan truck QR',
+      onScan: (scan) => {
         const r = runScan((s, c) => wh.startReceiving(s, tripId, scan, c));
         if (r.ok) setTimeout(drawTruck, 600);
         return { ok: r.ok, message: r.message };
-      }
-      const r = runScan((s, c) => wh.scanBagAtWarehouse(s, tripId, scan, c));
-      const ph = el?.querySelector('#progress-host');
-      if (ph) ph.innerHTML = progressHtml();
-      return { ok: r.ok, message: r.message };
-    },
-  });
+      },
+    });
+  }
 
   el.querySelector('#complete')?.addEventListener('click', () => {
     const r = run((s, c) => wh.completeReceiving(s, tripId, c));

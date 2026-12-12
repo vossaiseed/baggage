@@ -1,20 +1,20 @@
 /**
  * Departure v7 demo seed — IDEMPOTENT: every step upserts by stable id / skips what exists, so
  * running it twice never creates duplicates and never overwrites user edits.
- * Phase 2 content: airlines, flights, collection areas + slots, 14 travelers (Nusuk + airline data,
+ * Phase 2 content: airlines, flights, collection areas + slots, 14 travelers (Nusuk + airline + Hajj Mission data,
  * residences), pre-booked collections, the cancelled flight's 8 bags, sample airline tag files.
  * Phase 7 extends this with staff/transport/trips/incidents and the "Reset demo data" action.
  */
 import { makeAirline, makeFlight, makeBag } from '../models.js';
 import { integrations } from '../integrations/index.js';
 import { ensureBaseAccounts } from './baseAccounts.js';
-import { upsertFromNusuk, upsertFromAirline, ensureSlots, bookCollection, availableSlots } from '../services/travelerService.js';
+import { upsertFromNusuk, upsertFromAirline, upsertFromMission, ensureSlots, bookCollection, availableSlots } from '../services/travelerService.js';
 import { verifyBoardingPass } from '../services/backendService.js';
 import { advanceBag } from '../services/bagService.js';
 import { issueInternalLabel } from '../services/tagService.js';
 import { nextCounter } from '../services/audit.js';
 
-export const SEED_VERSION = 5;
+export const SEED_VERSION = 6; // 6: Hajj Mission records attached to travelers
 const H = 3600e3;
 
 export const SEED_AIRLINES = Object.freeze([
@@ -32,7 +32,7 @@ export const SEED_FLIGHTS = Object.freeze([
   { id: 'FLT-GA-7005', code: 'GA 7005', airline_code: 'GA', route: 'JED → KNO', status: 'New', cut_off_h: 23 },
 ]);
 
-/** Sample airline tag files for the Backend "Import airline file" demo. SV has a leading-zero LPN + a bad-format row; GA has a duplicate. */
+/** Sample airline tag files for the CSV import path (`tagService.importTagBatch`; no screen uses them now — Match & verify gets its tags from the airline feed). SV has a leading-zero LPN + a bad-format row; GA has a duplicate. */
 export const SAMPLE_TAG_FILES = Object.freeze([
   { id: 'sv', label: 'SV 1821 — Saudia tags', file: 'SV1821_tags.csv', csv: [
     'booking_ref,flight,lpn',
@@ -79,10 +79,11 @@ export function seedDeparture(state, opts = {}) {
   for (const t of state.travelers.filter((x) => x.legacy && x.airline)) { t.airline = null; t.booking_ref = null; }
   state.airports ||= [];
 
-  // Travelers: Nusuk first (identity + residence), then airline data (booking ref, boarding pass).
-  const { nusuk, airlineFeed } = integrations();
+  // Travelers: Nusuk first (identity + residence), then airline data (booking ref, boarding pass), then the Hajj Mission roster.
+  const { nusuk, airlineFeed, hajjMission } = integrations();
   for (const rec of nusuk.fetchAll()) upsertFromNusuk(state, rec, ctx);
   for (const rec of airlineFeed.fetchReservations()) upsertFromAirline(state, rec);
+  for (const rec of hajjMission.fetchAll()) upsertFromMission(state, rec);
 
   // Slots (2-hour, inside each live flight's 8 h collection window) for every area.
   for (const f of state.flights.filter((x) => x.status !== 'Cancelled')) {

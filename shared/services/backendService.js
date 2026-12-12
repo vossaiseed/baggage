@@ -10,8 +10,8 @@ import { advanceBag } from './bagService.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
-import { issueInternalLabel, findFlight } from './tagService.js';
-import { upsertFromNusuk, upsertFromAirline, areaForDistrict } from './travelerService.js';
+import { issueInternalLabel, findFlight, tagVerifiedTraveler } from './tagService.js';
+import { upsertFromNusuk, upsertFromAirline, upsertFromMission, areaForDistrict } from './travelerService.js';
 import { parseCsv } from '../tags/csv.js';
 
 const pad = (n, w) => String(n).padStart(w, '0');
@@ -50,15 +50,42 @@ export function importAirlineFile(state, csv, ctx) {
   return { rows: records.length, created, updated: records.length - created };
 }
 
-/** @returns {{ status:'matched'|'mismatch'|'missing', fields: string[], missing_from: string|null }} */
+/**
+ * "Sync Hajj Mission" — pull the mission roster and attach each record to the traveler it names.
+ * @returns {{checked:number, created:number, updated:number, unmatched:number}} `unmatched` = records naming nobody in Check In
+ */
+export function syncHajjMission(state, ctx) {
+  assertCan(ctx.user, 'hajj_mission:sync');
+  const records = integrations().hajjMission.fetchAll();
+  let created = 0;
+  let unmatched = 0;
+  for (const rec of records) {
+    const r = upsertFromMission(state, rec);
+    if (!r.traveler) unmatched++; else if (r.created) created++;
+  }
+  audit(state, ctx, { action: 'data.hajj_mission_sync', entity: 'Traveler', entityId: '*', after: { checked: records.length, created, unmatched } });
+  return { checked: records.length, created, updated: records.length - created - unmatched, unmatched };
+}
+
+/**
+ * A traveler is verified only when Nusuk, the airline file AND the Hajj Mission list all hold a record and agree:
+ * name and passport across all three, flight between Nusuk and the airline (the mission carries no flight).
+ * @returns {{ status:'matched'|'mismatch'|'missing', fields: string[], missing_from: string|null, missing: string[] }}
+ *   `missing` lists every absent source ('nusuk' | 'airline' | 'Hajj Mission'); `missing_from` is the same, joined for display.
+ */
 export function matchStatus(t) {
-  if (!t.nusuk || !t.airline) return { status: 'missing', fields: [], missing_from: t.nusuk ? 'airline' : 'nusuk' };
+  const missing = [];
+  if (!t.nusuk) missing.push('nusuk');
+  if (!t.airline) missing.push('airline');
+  if (!t.mission) missing.push('Hajj Mission');
+  if (missing.length) return { status: 'missing', fields: [], missing_from: missing.join(' and '), missing };
+  const sources = [t.nusuk, t.airline, t.mission];
   const fields = [];
-  if (norm(t.nusuk.name) !== norm(t.airline.name)) fields.push('name');
-  if (norm(t.nusuk.passport) !== norm(t.airline.passport)) fields.push('passport');
+  if (new Set(sources.map((s) => norm(s.name))).size > 1) fields.push('name');
+  if (new Set(sources.map((s) => norm(s.passport))).size > 1) fields.push('passport');
   if (norm(t.nusuk.flight_code) !== norm(t.airline.flight_code)) fields.push('flight');
   const unresolved = fields.filter((f) => !(t.mismatch_resolved?.fields || []).includes(f));
-  return { status: unresolved.length ? 'mismatch' : 'matched', fields: unresolved, missing_from: null };
+  return { status: unresolved.length ? 'mismatch' : 'matched', fields: unresolved, missing_from: null, missing: [] };
 }
 
 /** Rows for the Data collection tab (incl. residence address). */
@@ -74,7 +101,70 @@ export function dataRows(state, { flightId = null } = {}) {
   });
 }
 
-/** "Match & verify": matched → data_verified, bags Declared → Data Verified, internal labels issued. */
+/**
+ * Everything Backend holds about one traveler, for the "Details" panel on Data collection: identity (passport included),
+ * what Nusuk, the airline file and the Hajj Mission each say side by side (differences flagged), verification, boarding
+ * pass, residence, collection booking and bags. Read-only. Backend only (`traveler:verify`).
+ * @returns {{
+ *   traveler: any, identity: any, flight: any, match: ReturnType<typeof matchStatus>, comparison: any[], mission_group: string|null,
+ *   verification: any, boardingPass: any, residence: any, booking: any, bags: any[]
+ * }}
+ */
+export function travelerDetail(state, user, travelerId) {
+  assertCan(user, 'traveler:verify');
+  const t = state.travelers.find((x) => x.id === travelerId && !x.legacy);
+  if (!t) throw new ServiceError('NOT_FOUND', 'Traveler not found.');
+  const flight = state.flights.find((f) => f.id === t.flight_id) || null;
+  const airline = state.airlines.find((a) => a.code === (t.airline_code || flight?.airline_code)) || null;
+  const res = state.residences.find((r) => r.id === t.residence_id) || null;
+  const area = state.collectionAreas.find((a) => a.id === (res?.collection_area_id || t.collection_area_id)) || null;
+  const asg = [...state.collectionAssignments].reverse().find((a) => a.traveler_id === t.id && a.status !== 'Cancelled') || null;
+  const slot = asg ? state.collectionSlots.find((x) => x.id === asg.slot_id) || null : null;
+  const resolved = t.mismatch_resolved?.fields || [];
+
+  // name / passport are held by all three sources; the flight only by Nusuk and the airline (the mission carries none)
+  const sources = [{ id: 'nusuk', label: 'Nusuk', rec: t.nusuk }, { id: 'airline', label: 'Airline', rec: t.airline }, { id: 'mission', label: 'Hajj Mission', rec: t.mission }];
+  const compare = (key, label, prop, holders) => {
+    const values = sources.map((src) => ({ source: src.label, held: holders.includes(src.id), value: holders.includes(src.id) ? (src.rec?.[prop] ?? null) : null }));
+    const differs = new Set(values.filter((v) => v.value != null).map((v) => norm(v.value))).size > 1;
+    return { key, label, values, differs, resolved: differs && resolved.includes(key) };
+  };
+  const comparison = [
+    compare('name', 'Name', 'name', ['nusuk', 'airline', 'mission']),
+    compare('passport', 'Passport number', 'passport', ['nusuk', 'airline', 'mission']),
+    compare('flight', 'Flight', 'flight_code', ['nusuk', 'airline']),
+  ];
+
+  return {
+    traveler: t,
+    identity: { name: t.name, passport: t.passport, nusuk_id: t.nusuk_id || null, booking_ref: t.booking_ref || null, source: t.source, nusuk_synced_at: t.nusuk_synced_at || null },
+    flight: flight ? { code: flight.code, route: flight.route || null, status: flight.status, cut_off_at: flight.cut_off_at || null, airline: airline?.name || null } : null,
+    match: matchStatus(t),
+    comparison,
+    mission_group: t.mission?.group_no || null,
+    verification: { verified: !!t.data_verified, rejected: !!t.data_rejected, fixed: t.mismatch_resolved ? { fields: t.mismatch_resolved.fields, reason: t.mismatch_resolved.reason, by: state.users.find((u) => u.id === t.mismatch_resolved.by)?.name || t.mismatch_resolved.by, at: t.mismatch_resolved.at } : null },
+    boardingPass: { number: t.boarding_pass_no || null, airline_number: t.airline?.boarding_pass_no || null, verified: !!t.boarding_pass_verified, flag: t.boarding_pass_flag || null },
+    residence: res ? {
+      building: res.building, flat_no: res.flat_no, street: res.street, district: res.district, landmark: res.landmark || null, phone: res.contact_phone || null,
+      area: area?.name || null, mapped: !!res.collection_area_id, lat: res.lat ?? null, lng: res.lng ?? null,
+      mapsUrl: res.lat != null ? `https://www.google.com/maps?q=${res.lat},${res.lng}` : null,
+      changes: (res.change_log || []).slice(-5).reverse().map((c) => ({ at: c.at, field: c.field, from: c.from, to: c.to })),
+    } : null,
+    booking: asg ? {
+      id: asg.id, status: asg.status, slot: slot ? { start: slot.start, end: slot.end } : null, bags_declared: asg.bags_declared, extra_bags: asg.extra_bags || 0,
+      extra_approval: asg.extra_approval || null, collector: state.users.find((u) => u.id === asg.check_in_staff_id)?.name || null,
+    } : null,
+    bags: state.bags.filter((b) => b.traveler_id === t.id && !b.legacy && !b.withdrawn).sort((a, b) => a.id.localeCompare(b.id))
+      .map((b, i) => ({ id: b.id, bag_no: i + 1, status: b.status, tag_no: b.tag_no || null, airline_tag_no: b.airline_tag_no || null, weight_kg: b.weight_kg ?? null, extra: !!b.extra })),
+  };
+}
+
+/**
+ * "Match & verify": matched → data_verified, bags Declared → Data Verified, QR (internal) labels issued, and the bags
+ * tagged with no further step — the airline's tag is requested, assigned and released (QR only if the airline has none),
+ * so the bags arrive at "Tag Assigned" ready for check-in.
+ * @returns {{ traveler: any, bagsVerified: number, tagged: number, waiting: number, tagMode: 'airline'|'internal'|'none' }}
+ */
 export function matchAndVerify(state, travelerId, ctx) {
   assertCan(ctx.user, 'traveler:verify');
   const t = state.travelers.find((x) => x.id === travelerId);
@@ -85,12 +175,13 @@ export function matchAndVerify(state, travelerId, ctx) {
   t.data_verified = true;
   let advanced = 0;
   for (const bag of state.bags.filter((b) => b.traveler_id === t.id && b.status === 'Declared')) {
-    advanceBag(state, bag.id, 'Data Verified', { user: ctx.user, now: ctx.now, note: 'Nusuk + airline data matched' });
+    advanceBag(state, bag.id, 'Data Verified', { user: ctx.user, now: ctx.now, note: 'Nusuk + airline + Hajj Mission data matched' });
     issueInternalLabel(state, bag);
     advanced++;
   }
-  audit(state, ctx, { action: 'traveler.verify', entity: 'Traveler', entityId: t.id, after: { bags: advanced } });
-  return { traveler: t, bagsVerified: advanced };
+  const tagging = tagVerifiedTraveler(state, t.id, ctx);
+  audit(state, ctx, { action: 'traveler.verify', entity: 'Traveler', entityId: t.id, after: { bags: advanced, tagged: tagging.tagged, tag_mode: tagging.mode } });
+  return { traveler: t, bagsVerified: advanced, tagged: tagging.tagged, waiting: tagging.waiting, tagMode: tagging.mode };
 }
 
 /** Verify every matched, not-yet-verified traveler (optionally one flight). */
@@ -103,20 +194,21 @@ export function verifyAllMatched(state, flightId, ctx) {
 }
 
 /**
- * Fix a mismatch: choose which source is right per field. Reason required.
- * @param {Record<string,'nusuk'|'airline'>} choices e.g. { name: 'airline' }
+ * Fix a mismatch: choose which source is right per field. Reason required. The flight is only held by Nusuk and
+ * the airline, so only those two can be chosen for it; name and passport may also take the Hajj Mission's.
+ * @param {Record<string,'nusuk'|'airline'|'mission'>} choices e.g. { name: 'airline' }
  */
 export function fixMismatch(state, travelerId, choices, reason, ctx) {
   assertCan(ctx.user, 'traveler:fix');
   if (!String(reason || '').trim()) throw new ServiceError('REASON_REQUIRED', 'A reason is required to fix a mismatch.');
   const t = state.travelers.find((x) => x.id === travelerId);
-  if (!t?.nusuk || !t?.airline) throw new ServiceError('NOT_FIXABLE', 'Only a traveler present in BOTH Nusuk and airline data can be fixed.');
+  if (!t?.nusuk || !t?.airline || !t?.mission) throw new ServiceError('NOT_FIXABLE', 'Only a traveler present in Nusuk, airline AND Hajj Mission data can be fixed.');
   const m = matchStatus(t);
   if (m.status !== 'mismatch') throw new ServiceError('NOT_MISMATCH', 'There is nothing to fix.');
   const before = { name: t.name, passport: t.passport };
   for (const f of m.fields) {
     const pick = choices?.[f];
-    if (pick !== 'nusuk' && pick !== 'airline') throw new ServiceError('CHOICE_REQUIRED', `Choose the correct source for "${f}".`);
+    if (!(f === 'flight' ? ['nusuk', 'airline'] : ['nusuk', 'airline', 'mission']).includes(pick)) throw new ServiceError('CHOICE_REQUIRED', `Choose the correct source for "${f}".`);
     if (f === 'name') t.name = t[pick].name;
     if (f === 'passport') t.passport = t[pick].passport;
   }
@@ -250,7 +342,6 @@ export function dashboardTiles(state) {
   return {
     data_rows_pending: rows.filter((r) => !r.traveler.data_verified).length,
     unmapped_addresses: unmappedAddresses(state).length,
-    tags_to_release: state.bagTags.filter((t) => t.tag_type === 'IATA_LPN' && t.status === 'Assigned').length,
     // travelers with no airline boarding-pass data yet show up under "data missing", not here
     boarding_passes_unverified: liveTravelers(state).filter((t) => t.airline?.boarding_pass_no && !t.boarding_pass_verified).length,
     manifest_gaps: state.flights.filter((f) => !['Cancelled', 'Completed'].includes(f.status)).filter((f) => manifestStatus(state, f.id).gap > 0).length,

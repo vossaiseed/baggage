@@ -53,7 +53,7 @@ function draw() {
   const verified = !!a.identity?.verified;
 
   el.innerHTML = `<div class="page-wrap">
-    <a href="#/" class="btn btn-ghost" style="margin-block-end:var(--s3)">${icon('arrow-left', 16)} Assignments</a>
+    <a href="#/f/${esc(a.flight_id)}" class="btn btn-ghost" style="margin-block-end:var(--s3)">${icon('arrow-left', 16)} ${esc(flight?.code || 'Assignments')}</a>
     <div class="step-card">
       <div class="asg-top"><strong class="fs-lg">${esc(t.name)}</strong><span class="chip chip-blue">${esc(a.status)}</span></div>
       <div class="asg-meta">${esc(flight?.code || '')} · ${esc(flight?.route || '')} · ${slot ? `${esc(fmtDate(slot.start))}, ${esc(fmtTime(slot.start))}–${esc(fmtTime(slot.end))}` : ''}</div>

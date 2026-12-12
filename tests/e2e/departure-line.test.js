@@ -13,9 +13,8 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createStore } from '../../shared/store.js';
-import { seedDeparture, SAMPLE_TAG_FILES } from '../../shared/seed/departure.js';
+import { seedDeparture } from '../../shared/seed/departure.js';
 import * as be from '../../shared/services/backendService.js';
-import * as tags from '../../shared/services/tagService.js';
 import * as ck from '../../shared/services/checkinService.js';
 import * as tr from '../../shared/services/transportService.js';
 import * as wh from '../../shared/services/warehouseService.js';
@@ -30,7 +29,6 @@ const NOW = new Date('2026-06-01T06:00:00Z').getTime();
 const AZIZIYAH = 'AREA-AZIZIYAH';
 const WH = 'WH-MAKKAH';
 const SEAL = 'SEAL-4471';
-const FLIGHT = 'SV 1821';
 
 let s; const U = {};
 const ctx = (user, now = NOW) => ({ user, now });
@@ -53,12 +51,9 @@ function runTheLine() {
   const t = trav(nid);
   const a = asg(nid);
 
-  // 1 · Backend verifies the Nusuk/airline match → Data Verified (+ internal labels)
+  // 1 · Backend presses Match & verify → Data Verified (+ QR label), then the airline's tag is requested,
+  //     assigned and released on its own → Tag Assigned. There is no import step.
   be.matchAndVerify(s, t.id, ctx(U['BE-001']));
-  // 2 · Backend imports, assigns and releases the airline's tags → Tag Assigned
-  tags.importTagBatch(s, { csv: SAMPLE_TAG_FILES.find((f) => f.id === 'sv').csv }, ctx(U['BE-001']));
-  tags.assignTags(s, FLIGHT, ctx(U['BE-001']));
-  tags.releaseTags(s, FLIGHT, ctx(U['BE-001']));
 
   // 3 · Check-in Staff at the residence → Checked-in
   ck.startRoute(s, a.id, {}, ctx(U['CHK-001']));
@@ -82,7 +77,6 @@ function runTheLine() {
 
   // 5 · Warehouse: receive → screen → load the airport truck
   wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(U['WM-001']));
-  for (const id of bagIds) wh.scanBagAtWarehouse(s, trip.id, label(bagById(id)), ctx(U['WM-001']));
   wh.completeReceiving(s, trip.id, ctx(U['WM-001']));
   wh.screenBags(s, bagIds, ctx(U['WM-001']));
   wh.requestAirportTruck(s, { warehouseId: WH }, ctx(U['WM-001']));
@@ -137,11 +131,11 @@ describe('one bag, all 13 statuses', () => {
       expect(scan.step).toBeTruthy();
       if (scan.bag_id) expect(bagById(scan.bag_id), `${scan.id} points at ${scan.bag_id}`).toBeTruthy();
     }
-    // the hand-offs that must be one scan per bag
+    // the hand-off that is one scan per bag (the warehouse gate scans the truck once, not every bag)
     const steps = s.scanEvents.filter((e) => e.result === 'OK').map((e) => e.step);
-    for (const step of ['WAREHOUSE_INTERNAL_LABEL', 'WAREHOUSE_LOAD_LABEL']) {
-      expect(steps.filter((x) => x === step)).toHaveLength(bagIds.length);
-    }
+    expect(steps.filter((x) => x === 'WAREHOUSE_LOAD_LABEL')).toHaveLength(bagIds.length);
+    expect(steps.filter((x) => x === 'WAREHOUSE_TRUCK_QR')).toHaveLength(1);
+    expect(steps).not.toContain('WAREHOUSE_INTERNAL_LABEL');
   });
 
   it('leaves the store sound, and every step in the audit trail', () => {

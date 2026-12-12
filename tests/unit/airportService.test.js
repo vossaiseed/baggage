@@ -60,7 +60,6 @@ function screened(nid = '2000000001') {
   tr.departTrip(s, trip.id, ctx(TS1));
   tr.arriveAtWarehouse(s, trip.id, ctx(TS1));
   wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(WM));
-  for (const id of [...trip.bag_ids]) wh.scanBagAtWarehouse(s, trip.id, label(bagById(id)), ctx(WM));
   wh.completeReceiving(s, trip.id, ctx(WM));
   wh.screenBags(s, trip.bag_ids, ctx(WM));
   return [...trip.bag_ids];

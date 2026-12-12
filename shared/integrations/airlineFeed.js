@@ -2,6 +2,8 @@
  * Airline data / tag feed adapter:
  *   fetchReservations() -> AirlineRecord[]
  *   fetchManifest(state, flight) -> { feed: 'Connected'|'Not connected', lpns: string[] }
+ *   canIssueTags(state, flight) -> boolean        does the airline have tags to give this flight?
+ *   issueTags(state, flight, bookingRefs) -> { booking_ref, lpn }[]   one 10-digit tag per bag (Check In cannot make these)
  * Simulated: reservations come from simulatedData.js; the "airline manifest" is
  * derived from the airline tags on bags that reached SGS Voucher Accepted or later
  * (the airline owns tag numbers, so only tagged bags appear), minus any bag listed in
@@ -13,6 +15,38 @@ import { BAG_STATUSES } from '../constants.js';
 export const simulatedAirlineFeed = {
   mode: 'simulated',
   fetchReservations() { return structuredClone([...AIRLINE_RECORDS]); },
+  /**
+   * The simulated airline has tags for every flight except one flagged `no_airline_tag`
+   * (the demo's "airline has not sent a tag list" flight), as long as it has an issuer (BTIC) code.
+   * @param {any} state @param {{airline_code?:string, no_airline_tag?:boolean}|null} flight
+   */
+  canIssueTags(state, flight) {
+    if (!flight || flight.no_airline_tag) return false;
+    return !!state.airlines.find((a) => a.code === flight.airline_code)?.btic_codes?.length;
+  },
+  /**
+   * One tag per booking ref: issuer (the airline's first BTIC code) + 6-digit serial + a check digit, never a number
+   * already on file. Serials continue from where the last request stopped (kept in `state.simulated.tagSerials`).
+   * A live adapter would call the airline's API instead; the caller never knows the difference.
+   * @param {any} state @param {{airline_code:string}} flight @param {string[]} bookingRefs
+   * @returns {{ booking_ref: string, lpn: string }[]}
+   */
+  issueTags(state, flight, bookingRefs) {
+    const issuer = state.airlines.find((a) => a.code === flight.airline_code).btic_codes[0];
+    const taken = new Set(state.bagTags.filter((t) => t.lpn).map((t) => t.lpn));
+    state.simulated ||= {};
+    const serials = (state.simulated.tagSerials ||= {});
+    return bookingRefs.map((booking_ref) => {
+      let lpn;
+      do {
+        serials[issuer] = (serials[issuer] || 100000) + 1;
+        const body = `${issuer}${String(serials[issuer]).padStart(6, '0')}`;
+        lpn = `${body}${[...body].reduce((sum, d) => sum + Number(d), 0) % 10}`;
+      } while (taken.has(lpn));
+      taken.add(lpn);
+      return { booking_ref, lpn };
+    });
+  },
   /** @param {any} state @param {{id:string, airline_code?:string}} flight */
   fetchManifest(state, flight) {
     const airline = state.airlines.find((a) => a.code === flight.airline_code);

@@ -20,6 +20,17 @@ export const BAG_STATUSES = Object.freeze([
   'Loaded on Aircraft',
 ]);
 
+/**
+ * What the Traveler sees instead of the 13 statuses: three stages, each a run of
+ * consecutive statuses (`from`..`to`, inclusive). Display only — the bag still
+ * moves through all 13 and every service keeps using BAG_STATUSES.
+ */
+export const TRAVELER_STAGES = Object.freeze([
+  Object.freeze({ key: 'preparing', label: 'Preparing', from: 'Declared', to: 'Tag Assigned' }),
+  Object.freeze({ key: 'on-the-way', label: 'On the way', from: 'Checked-in', to: 'In Transit to Airport' }),
+  Object.freeze({ key: 'at-airport', label: 'At the airport', from: 'Received at Airport', to: 'Loaded on Aircraft' }),
+]);
+
 /** Side statuses — reachable ONLY through the named helpers in bagService. */
 export const SIDE_STATUSES = Object.freeze({
   HELD: 'Held – Cancelled Flight',

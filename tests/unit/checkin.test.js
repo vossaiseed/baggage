@@ -19,7 +19,7 @@ const asg = (nid) => s.collectionAssignments.find((a) => a.traveler_id === trav(
 const bagsOf = (nid) => s.bags.filter((b) => b.traveler_id === trav(nid).id && !b.withdrawn).sort((a, b) => a.id.localeCompare(b.id));
 const hand = (value, method = 'HANDHELD', symbology) => ({ value, method, symbology, device_id: 'DEV-TEST' });
 
-/** Backend prepares a flight: verify its matched travelers, import tags, assign, release. */
+/** Backend prepares a flight: Match & verify tags its bags (QR + airline tag, released). The CSV import only adds spare, unreleased tags. */
 function prepare(code, file) {
   for (const r of be.dataRows(s)) if (r.flight === code && r.match.status === 'matched' && !r.traveler.data_verified) be.matchAndVerify(s, r.traveler.id, ctx(BE));
   tags.importTagBatch(s, { csv: csv(file) }, ctx(BE));
@@ -76,6 +76,35 @@ describe('assignment list', () => {
     const g = ck.listAssignments(s, CHK1, { now: NOW });
     expect(g).toHaveLength(1);
     expect(g[0].items.map((i) => i.priority)).toEqual([1, 3]);
+  });
+  it('lists my flights most urgent first, with customers, bags and what is left to collect', () => {
+    const rows = ck.listFlights(s, CHK1, { now: NOW });
+    expect(rows.map((r) => [r.flight.code, r.priority, r.customers, r.toCollect, r.done, r.bags])).toEqual([['SV 1821', 1, 1, 1, 0, 2], ['PK 760', 3, 1, 1, 0, 2]]);
+    expect(ck.listFlights(s, CHK2, { now: NOW }).map((r) => r.flight.code)).toEqual(['SV 1821']); // only my area
+  });
+  it('a flight with nothing left to collect drops below the flights that still need a visit; absent counts as absent; cancelled is left out', () => {
+    asg('2000000001').status = 'Collected'; // Siti — SV 1821 is now finished in my area
+    let rows = ck.listFlights(s, CHK1, { now: NOW });
+    expect(rows.map((r) => r.flight.code)).toEqual(['PK 760', 'SV 1821']);
+    expect(rows[1]).toMatchObject({ toCollect: 0, done: 1 });
+    asg('2000000007').status = 'Traveler Absent'; // Rizwan — PK 760 still needs attention (a new slot)
+    rows = ck.listFlights(s, CHK1, { now: NOW });
+    expect(rows[0]).toMatchObject({ flight: { code: 'PK 760' }, toCollect: 0, absent: 1 });
+    asg('2000000007').status = 'Cancelled';
+    expect(ck.listFlights(s, CHK1, { now: NOW }).map((r) => r.flight.code)).toEqual(['SV 1821']);
+  });
+  it('shows one flight’s customers by slot, still-to-collect first; nothing for a flight I have no collections on', () => {
+    const siti = asg('2000000001'); const asif = asg('2000000002');
+    asif.collection_area_id = siti.collection_area_id; asif.slot_id = siti.slot_id; // two SV 1821 customers in one slot of my area
+    siti.status = 'Collected';
+    const data = ck.flightCustomers(s, CHK1, 'FLT-SV-1821', { now: NOW });
+    expect(data).toMatchObject({ customers: 2, toCollect: 1, done: 1, priority: 1 });
+    expect(data.flight.code).toBe('SV 1821');
+    expect(data.groups).toHaveLength(1);
+    expect(data.groups[0].items.map((i) => i.traveler.nusuk_id)).toEqual(['2000000002', '2000000001']); // Asif still to collect, Siti collected
+    expect(data.groups[0].items[0]).toMatchObject({ mapsUrl: expect.stringMatching(/maps/), bags: expect.any(Array) });
+    expect(ck.flightCustomers(s, CHK1, 'FLT-GA-981', { now: NOW })).toBeNull();
+    expect(ck.flightCustomers(s, CHK1, 'FLT-PK-760', { now: NOW }).groups.flatMap((g) => g.items.map((i) => i.traveler.nusuk_id))).toEqual(['2000000007']);
   });
   it('released tags ready are shown per traveler', () => {
     prepare('SV 1821', 'sv');
@@ -216,6 +245,11 @@ describe('attach & scan tags', () => {
     expect(ck.scanTag(s, a.id, b2.id, 'AIRLINE', hand(b1.airline_tag_no), ctx(CHK1))).toMatchObject({ ok: false, result: 'DUPLICATE' });
     expect(s.exceptions.some((e) => e.type === 'Duplicate Tag')).toBe(true);
     expect(s.exceptions.some((e) => e.type === 'Invalid Tag Format')).toBe(true);
+    // the same failures, as Backend's "Problem scans" list: newest first, nothing that went through
+    const bad = tags.problemScans(s);
+    expect(bad.map((e) => e.result)).toEqual(['DUPLICATE', 'WRONG_STEP', 'UNKNOWN', 'INVALID_FORMAT']);
+    expect(bad[0]).toMatchObject({ raw_value: b1.airline_tag_no, step: 'RESIDENCE_AIRLINE_TAG' });
+    expect(tags.problemScans(s, { limit: 2 })).toHaveLength(2);
   });
   it('binds tag + label to the bag being processed, swapping with the other bag when needed (no duplicates)', () => {
     prepare('SV 1821', 'sv');
@@ -239,11 +273,13 @@ describe('attach & scan tags', () => {
     expect(ck.scanTag(s, a.id, b.id, 'INTERNAL', hand(other.tag_no), ctx(CHK1)).message).toMatch(/another traveler/);
     expect(ck.scanTag(s, a.id, b.id, 'INTERNAL', hand('HELLO'), ctx(CHK1)).message).toMatch(/not a Check In label/);
   });
-  it('bags that Backend has not released yet cannot be scanned', () => {
-    const a = asg('2000000001'); arrive_unverified(a);
-    function arrive_unverified(x) { be.matchAndVerify(s, trav('2000000001').id, ctx(BE)); arrive(x, CHK1); }
+  it('Match & verify has already released the bags, so check-in never waits for a tag', () => {
+    const a = asg('2000000001');
+    be.matchAndVerify(s, trav('2000000001').id, ctx(BE));
+    arrive(a, CHK1);
     const [b] = ck.activeBags(s, a);
-    expect(ck.scanTag(s, a.id, b.id, 'INTERNAL', hand('RBL-D-000001'), ctx(CHK1))).toMatchObject({ ok: false, code: 'NOT_RELEASED' });
+    expect(b.status).toBe('Tag Assigned');
+    expect(ck.scanTag(s, a.id, b.id, 'AIRLINE', hand(b.airline_tag_no, 'HANDHELD', 'ITF'), ctx(CHK1)).ok).toBe(true);
   });
   it('a flight with no airline tags runs on the internal label only', () => {
     const t = trav('2000000014'); // GA 7005: no airline list
@@ -295,14 +331,15 @@ describe('count match → complete → receipt → hand to transport', () => {
   it('complete check-in → every bag Checked-in via advanceBag, tags Scanned, receipt + SMS, assignment Collected; then hand-off', () => {
     prepare('SV 1821', 'sv');
     const a = asg('2000000001'); arrive(a, CHK1); weighAndTag(a, CHK1, 21);
+    const lpns = ck.activeBags(s, a).map((b) => b.airline_tag_no).sort();
     ck.completeCheckin(s, a.id, ctx(CHK1));
     expect(a.status).toBe('Collected');
     expect(ck.activeBags(s, a).every((b) => b.status === 'Checked-in' && b.status_history.at(-1).role === 'checkin')).toBe(true);
     expect(s.bagTags.filter((t) => t.status === 'Scanned' && t.tag_type === 'IATA_LPN' && t.flight_id === 'FLT-SV-1821')).toHaveLength(2);
-    expect(a.receipt.bags.map((x) => x.airline_tag_no).sort()).toEqual(['0650012345', '0650012346']);
+    expect(a.receipt.bags.map((x) => x.airline_tag_no).sort()).toEqual(lpns);
     const tr = tv.trackingFor(s, a.traveler_id);
     expect(tr.receipt.bags).toHaveLength(2);
-    expect(s.notifications.some((n) => n.channel === 'sms' && /checked in/.test(n.body) && /0650012345/.test(n.body))).toBe(true);
+    expect(s.notifications.some((n) => n.channel === 'sms' && /checked in/.test(n.body) && n.body.includes(lpns[0]))).toBe(true);
     const area = s.collectionAreas.find((x) => x.id === 'AREA-AZIZIYAH');
     const before = area.pending_pickups || 0;
     const h = ck.handToTransport(s, a.id, ctx(CHK1));
@@ -351,7 +388,7 @@ describe('bag count vs allowance', () => {
     expect(ck.scanTag(s, a.id, extra.id, 'INTERNAL', hand('RBL-D-000001'), ctx(CHK1)).code).toBe('NOT_RELEASED');
     expect(tags.issueExtraBagTags(s, a.traveler_id, ctx(BE))).toEqual({ issued: 1, waiting: 0 });
     expect(extra).toMatchObject({ status: 'Tag Assigned' });
-    expect(['0650012351', '0650012352']).toContain(extra.airline_tag_no);
+    expect(extra.airline_tag_no).toMatch(/^\d{10}$/);
     expect(tags.extraBagRequests(s)).toHaveLength(0);
   });
   it('beyond the limit → the extra bag stays with the traveler + Over Airline Limit; PK allows no extras', () => {

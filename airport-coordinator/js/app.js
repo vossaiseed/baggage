@@ -6,6 +6,8 @@ import { isAuthed, getSession, isDemoMode, setDemoMode, getFocus, setFocus } fro
 import * as api from './api.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, toast, esc } from './ui.js';
+import { accountFooterHtml } from '../../shared/ui/account.js';
+import { themeToggleHtml, mountThemeToggle } from '../../shared/ui/theme.js';
 
 import * as loginView from './views/login.js';
 import * as dashboardView from './views/dashboard.js';
@@ -142,6 +144,7 @@ function mountShell() {
           <span class="brand-ar">Hajj Baggage Logistics</span>
         </div>
         <div class="stack gap-1" id="nav-list">${navHtml()}</div>
+        ${accountFooterHtml({ name: session?.name, role: 'airport_coordinator', id: session?.employeeId })}
       </nav>
       <header class="topbar">
         <div class="row gap-3 wrap">
@@ -154,11 +157,11 @@ function mountShell() {
               <button type="button" role="tab" data-focus-btn="both" aria-selected="${getFocus() === 'both'}">Both</button>
             </div>
           </div>
-          <span class="fs-sm muted">${esc(session?.name || '')}</span>
           <span class="row gap-1 fs-sm muted">${icon('clock', 14)} <span id="shift-timer" class="shift-timer">00:00</span></span>
         </div>
         <div class="row gap-3">
           <a class="btn btn-secondary" href="#/handover">${icon('log-out', 16)} End shift</a>
+          ${themeToggleHtml()}
           <div class="bell-wrap">
             <button type="button" class="btn btn-ghost btn-icon" id="bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
               ${icon('bell', 20)}<span class="bell-badge visually-hidden" id="bell-badge-count"></span>
@@ -175,6 +178,7 @@ function mountShell() {
     </div>
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
   `;
+  mountThemeToggle();
   renderIcons();
   wireShellInteractions();
   startShiftTimer();
@@ -277,14 +281,12 @@ function openProfileDropdown() {
       <button type="button" class="bell-item" data-act="demo-driver-ready">${icon('check-check', 16)} Simulate driver count + seal</button>
     ` : ''}
     <button type="button" class="bell-item" data-act="demo-reset">${icon('rotate-ccw', 16)} Reset demo data</button>
-    <button type="button" class="bell-item" style="color:var(--danger)" data-act="logout">${icon('log-out', 16)} Log out</button>
   `;
   wrap.appendChild(dd);
   renderIcons();
   dd.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
-    if (act === 'logout') { closeAllDropdowns(); api.logout(); window.location.href = '../index.html'; return; }
     if (act === 'toggle-demo') {
       setDemoMode(!demoOn);
       toast(`Demo mode ${!demoOn ? 'on' : 'off'}.`, 'info');
@@ -320,6 +322,7 @@ function wireShellInteractions() {
   document.getElementById('bell-btn')?.addEventListener('click', (e) => { e.stopPropagation(); openBellDropdown(); });
   document.getElementById('profile-btn')?.addEventListener('click', (e) => { e.stopPropagation(); openProfileDropdown(); });
   document.querySelectorAll('[data-focus-btn]').forEach((btn) => btn.addEventListener('click', () => onFocusSwitch(btn.dataset.focusBtn)));
+  document.getElementById('logout')?.addEventListener('click', () => { closeAllDropdowns(); api.logout(); window.location.href = '../index.html'; });
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.bell-dropdown') && !e.target.closest('#bell-btn') && !e.target.closest('#profile-btn')) closeAllDropdowns();
   });

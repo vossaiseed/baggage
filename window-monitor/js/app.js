@@ -5,6 +5,7 @@
  */
 import { isAuthed, getSession } from './session.js';
 import { logout, user } from './data.js';
+import { themeToggleHtml, mountThemeToggle } from '../../shared/ui/theme.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
 import * as loginView from './views/login.js';
@@ -28,6 +29,7 @@ function mountShell() {
           <span class="fs-sm muted">Read-only board</span>
         </div>
         <div class="row gap-2">
+          ${themeToggleHtml()}
           <button type="button" class="btn btn-ghost" id="fullscreen">${icon('maximize', 16)} Full screen</button>
           <button type="button" class="btn btn-secondary" id="logout">${icon('log-out', 16)} Sign out</button>
         </div>
@@ -36,6 +38,7 @@ function mountShell() {
     </div>
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
   document.getElementById('logout').addEventListener('click', () => { logout(); navigate('#/login'); });
+  mountThemeToggle();
   document.getElementById('fullscreen').addEventListener('click', () => {
     if (document.fullscreenElement) document.exitFullscreen?.();
     else document.documentElement.requestFullscreen?.().catch(() => { /* blocked without a gesture */ });

@@ -45,6 +45,27 @@ export const AIRLINE_RECORDS = Object.freeze([
   { booking_ref: 'GAN6V2', passport: 'BD5566778', name: 'Noor Fatima', flight_code: 'GA 7005', boarding_pass_no: 'BP-GA7005-002' },
 ]);
 
+/**
+ * Raw Hajj Mission records (what the mission knows: who is on its roster, and their group). Linked to a traveler by passport.
+ * Intentional demo gaps: Mariam Khan (2000000008) is NOT on the list → MISSING from Hajj Mission. Dewi and Hassan are
+ * recorded here as Nusuk has them, so the airline file is the odd one out on those two mismatches.
+ */
+export const HAJJ_MISSION_RECORDS = Object.freeze([
+  { passport: 'C1234567', name: 'Siti Rahmah', group_no: 'HM-101' },
+  { passport: 'AB7654321', name: 'Asif Karim', group_no: 'HM-101' },
+  { passport: 'A09876543', name: 'Fatima Noor', group_no: 'HM-102' },
+  { passport: 'BX0987654', name: 'Ahmad Yusuf', group_no: 'HM-201' },
+  { passport: 'C7654321', name: 'Dewi Lestari', group_no: 'HM-201' },
+  { passport: 'AB1234567', name: 'Hassan Ali', group_no: 'HM-202' },
+  { passport: 'A01234567', name: 'Rizwan Ahmed', group_no: 'HM-301' },
+  { passport: 'PK8899001', name: 'Usman Tariq', group_no: 'HM-401' },
+  { passport: 'PK1122334', name: 'Aisha Bibi', group_no: 'HM-401' },
+  { passport: 'PK5566778', name: 'Ibrahim Malik', group_no: 'HM-402' },
+  { passport: 'PK3344556', name: 'Zainab Hussain', group_no: 'HM-402' },
+  { passport: 'BD2233445', name: 'Khalid Rahman', group_no: 'HM-501' },
+  { passport: 'BD5566778', name: 'Noor Fatima', group_no: 'HM-501' },
+]);
+
 /** Boarding-pass numbers the traveler/airport copy holds when they differ from the airline's (demo: 2 unverified). */
 export const BOARDING_PASS_OVERRIDES = Object.freeze({
   '2000000004': 'BP-GA981-0O1', // typo vs airline BP-GA981-001

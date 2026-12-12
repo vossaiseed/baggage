@@ -105,6 +105,53 @@ export function listAssignments(state, user, { now = Date.now(), includeDone = f
   return groups.sort((a, b) => ms(a.slot?.start ?? 0) - ms(b.slot?.start ?? 0));
 }
 
+const TO_COLLECT = ['Assigned', 'Rescheduled', 'En Route', 'Arrived'];
+const DONE = ['Collected', 'Handed to Transport'];
+
+/**
+ * My area's flights for the Assignments home, most urgent first. P1 = the earliest cut-off (the 24 h forecast rank).
+ * A flight with nothing left to collect drops below the ones that still need a visit. Cancelled collections are left out.
+ * Read-only.
+ * @returns {{ flight: any, priority: number, customers: number, toCollect: number, done: number, absent: number, bags: number }[]}
+ */
+export function listFlights(state, user, { now = Date.now() } = {}) {
+  const items = listAssignments(state, user, { now, includeDone: true }).flatMap((g) => g.items)
+    .filter((i) => i.flight && i.assignment.status !== 'Cancelled');
+  const rows = new Map();
+  for (const it of items) {
+    const r = rows.get(it.flight.id) || { flight: it.flight, priority: it.priority, customers: 0, toCollect: 0, done: 0, absent: 0, bags: 0 };
+    r.customers++;
+    r.bags += it.bags.length;
+    const st = it.assignment.status;
+    if (TO_COLLECT.includes(st)) r.toCollect++;
+    else if (DONE.includes(st)) r.done++;
+    else if (st === 'Traveler Absent') r.absent++;
+    rows.set(it.flight.id, r);
+  }
+  const finished = (r) => (r.toCollect + r.absent === 0 ? 1 : 0);
+  return [...rows.values()].sort((a, b) => finished(a) - finished(b) || a.priority - b.priority
+    || ms(a.flight.cut_off_at ?? 0) - ms(b.flight.cut_off_at ?? 0) || a.flight.id.localeCompare(b.flight.id));
+}
+
+/**
+ * One flight's customers in my area, grouped by 2 h slot (earliest first). Inside a slot the ones still to collect come
+ * first, in route order; collected ones follow. Same item shape as `listAssignments`. Read-only.
+ * @returns {{ flight: any, priority: number, customers: number, toCollect: number, done: number, absent: number, bags: number, groups: { slot: any, items: any[] }[] } | null}
+ *   null when I have no collections for that flight
+ */
+export function flightCustomers(state, user, flightId, { now = Date.now() } = {}) {
+  const summary = listFlights(state, user, { now }).find((r) => r.flight.id === flightId);
+  if (!summary) return null;
+  const collected = (i) => (DONE.includes(i.assignment.status) ? 1 : 0);
+  const groups = listAssignments(state, user, { now, includeDone: true })
+    .map((g) => ({ slot: g.slot, items: g.items.filter((i) => i.assignment.flight_id === flightId && i.assignment.status !== 'Cancelled') }))
+    .filter((g) => g.items.length);
+  for (const g of groups) {
+    g.items.sort((x, y) => collected(x) - collected(y) || (x.routeOrder ?? 99) - (y.routeOrder ?? 99) || x.assignment.id.localeCompare(y.assignment.id));
+  }
+  return { ...summary, groups };
+}
+
 /* ───────────────────────── route / arrival / absent ───────────────────────── */
 
 export function startRoute(state, id, { etaMinutes = 20 } = {}, ctx) {

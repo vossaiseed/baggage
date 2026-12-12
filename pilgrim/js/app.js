@@ -6,6 +6,7 @@ import { isAuthed, isDemoMode, setDemoMode, getSession } from './store.js';
 import * as api from './api.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, toast, esc } from './ui.js';
+import { themeToggleHtml, mountThemeToggle } from '../../shared/ui/theme.js';
 
 import * as loginView from './v7/login.js';
 import * as v7Api from './v7/api.js';
@@ -106,6 +107,7 @@ function mountShell() {
           <span class="brand-ar">Hajj Baggage Logistics</span>
         </div>
         <div class="row gap-2">
+          ${themeToggleHtml()}
           <div class="bell-wrap">
             <button type="button" class="btn btn-ghost btn-icon" id="bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
               ${icon('bell', 20)}<span class="bell-badge visually-hidden" id="bell-badge-count"></span>
@@ -123,6 +125,7 @@ function mountShell() {
     </div>
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
   `;
+  mountThemeToggle();
   renderIcons();
   wireShellInteractions();
   refreshBellBadge();

@@ -83,6 +83,151 @@ test.describe('every app boots', () => {
   }
 });
 
+test.describe('sign out sits at the bottom of the sidebar', () => {
+  // every console with a sidebar; the Traveler has its own shell and the Window Monitor is a wall board without one
+  const CONSOLES = [
+    ['backend-team', 'BE-001', { otp: null }],
+    ['checkin-staff', 'CHK-001', { otp: null }],
+    ['transport', 'TM-001', { otp: null }],
+    ['transport', 'TS-001', { otp: null }],
+    ['warehouse-staff', 'WM-001', { otp: null }],
+    ['airport-coordinator', 'APC-001', { otp: null }],
+    ['operations-manager', 'OPS-001', { otp: null }],
+    ['system-admin', 'ADM-001', { otp: '123456' }],
+  ];
+  for (const [app, id, opts] of CONSOLES) {
+    test(`${app} (${id}): the account card and Sign out are the last thing in the sidebar`, async ({ page }) => {
+      const errors = watchErrors(page);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await signIn(page, app, id, opts);
+      const card = page.locator('.sidebar .account-card');
+      await expect(card).toContainText(id);
+      await expect(page.locator('.topbar #logout')).toHaveCount(0); // not up in the top bar any more
+      await expect(page.locator('.topbar #bell-btn')).toBeVisible(); // the top bar's right-hand corner is the notification bell
+      const box = await page.evaluate(() => {
+        const sb = document.querySelector('.sidebar').getBoundingClientRect();
+        const nav = document.querySelector('#nav-list').getBoundingClientRect();
+        const b = document.querySelector('.sidebar #logout').getBoundingClientRect();
+        return { sbBottom: sb.bottom, navBottom: nav.bottom, btnTop: b.top, btnBottom: b.bottom };
+      });
+      expect(box.btnTop).toBeGreaterThan(box.navBottom);
+      expect(box.sbBottom - box.btnBottom).toBeLessThan(40); // pinned to the foot of the sidebar
+      // and it works
+      await page.click('.sidebar #logout');
+      await expect(page.locator('.sidebar')).toHaveCount(0);
+      expect(errors, `${app} console errors`).toEqual([]);
+    });
+  }
+});
+
+test.describe('the notification bell (Backend, Transport and Admin gained one)', () => {
+  test('Backend: a message for the role shows on the bell, opens in the dropdown and clears with Mark all read', async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page, 'backend-team', 'BE-001');
+    await expect(page.locator('#bell-badge-count')).toHaveClass(/visually-hidden/); // no unread → badge hidden
+
+    // another console (here: simulated by writing to the shared store) tells the Backend Team something
+    await page.evaluate(() => {
+      const st = JSON.parse(localStorage.getItem('rabel_v7'));
+      st.notifications.push({ id: 'NTF-TEST-1', at: new Date().toISOString(), roles: ['backend'], user_id: null, traveler_id: null, title: 'Manifest gap on SV 1821', body: 'One bag is missing from the voucher.', link: '#/manifest', severity: 'warning', channel: 'in-app', unread: true });
+      localStorage.setItem('rabel_v7', JSON.stringify(st));
+    });
+    await page.reload();
+    await page.waitForSelector('.sidebar');
+    await expect(page.locator('#bell-badge-count')).toHaveText('1');
+    await expect(page.locator('#bell-badge-count')).not.toHaveClass(/visually-hidden/);
+
+    await page.click('#bell-btn');
+    await expect(page.locator('.bell-dropdown')).toContainText('Manifest gap on SV 1821');
+    await page.click('.bell-dropdown [data-act="mark-all"]');
+    await expect(page.locator('.bell-dropdown')).toHaveCount(0);
+    await expect(page.locator('#bell-badge-count')).toHaveClass(/visually-hidden/); // no unread → badge hidden
+
+    // and it stays read after a reload
+    await page.reload();
+    await page.waitForSelector('.sidebar');
+    await expect(page.locator('#bell-badge-count')).toHaveClass(/visually-hidden/); // no unread → badge hidden
+    await page.click('#bell-btn');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.bell-dropdown')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('light / dark mode', () => {
+  const THEMED = [
+    ['backend-team', 'BE-001', { otp: null }],
+    ['checkin-staff', 'CHK-001', { otp: null }],
+    ['transport', 'TM-001', { otp: null }],
+    ['transport', 'TS-001', { otp: null }],
+    ['warehouse-staff', 'WM-001', { otp: null }],
+    ['airport-coordinator', 'APC-001', { otp: null }],
+    ['window-monitor', 'MON-001', { otp: null }],
+    ['operations-manager', 'OPS-001', { otp: null }],
+    ['system-admin', 'ADM-001', { otp: '123456' }],
+  ];
+  const theme = (page) => page.evaluate(() => document.documentElement.dataset.theme);
+  const bodyLum = (page) => page.evaluate(() => {
+    const m = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g).map(Number);
+    return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255;
+  });
+
+  for (const [app, id, opts] of THEMED) {
+    test(`${app} (${id}): a toggle in the top bar switches Light ⇄ Dark and remembers it`, async ({ page }) => {
+      const errors = watchErrors(page);
+      await signIn(page, app, id, opts);
+      expect(await theme(page)).toBe('light');           // Light stays the default
+      const light = await bodyLum(page);
+      await expect(page.locator('.topbar #theme-btn')).toBeVisible();
+
+      await page.click('#theme-btn');
+      expect(await theme(page)).toBe('dark');
+      expect(await bodyLum(page)).toBeLessThan(0.2);
+      expect(light).toBeGreaterThan(0.6);
+      await expect(page.locator('#theme-btn')).toHaveAttribute('aria-pressed', 'true');
+
+      await page.reload();                                // remembered, and applied before the app draws
+      await page.waitForSelector('#theme-btn');
+      expect(await theme(page)).toBe('dark');
+
+      await page.click('#theme-btn');                     // and back
+      expect(await theme(page)).toBe('light');
+      expect(await page.evaluate(() => localStorage.getItem('checkin_theme'))).toBe('light');
+      expect(errors, `${app} console errors`).toEqual([]);
+    });
+  }
+
+  test('the Traveler app has the toggle too', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/pilgrim/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    const passport = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).travelers.find((t) => t.nusuk_id === '2000000001').passport);
+    await page.fill('#idOrRef', '2000000001');
+    await page.fill('#passport', passport);
+    await page.click('#login-submit');
+    await page.fill('#otp', '123456');
+    await page.click('#otp-form button[type="submit"]');
+    await expect(page.locator('.tabbar')).toBeVisible();
+    await page.click('#theme-btn');
+    expect(await theme(page)).toBe('dark');
+    expect(await bodyLum(page)).toBeLessThan(0.2);
+    expect(errors).toEqual([]);
+  });
+
+  test('one choice covers every console, even before signing in, and printing is always on white', async ({ page }) => {
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.click('#theme-btn');
+    await page.goto('/warehouse-staff/index.html#/login'); // a different console, not signed in
+    await page.waitForSelector('#employeeId');
+    expect(await theme(page)).toBe('dark');
+
+    await page.emulateMedia({ media: 'print' });
+    expect(await bodyLum(page)).toBeGreaterThan(0.6);       // dark is a screen-only look
+    await page.emulateMedia({ media: 'screen' });
+    expect(await bodyLum(page)).toBeLessThan(0.2);
+  });
+});
+
 test.describe('the shared store', () => {
   test('?seed=departure rebuilds the demo and strips the parameter', async ({ page }) => {
     await page.goto('/operations-manager/index.html?seed=departure#/login');

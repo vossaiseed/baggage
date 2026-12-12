@@ -5,6 +5,8 @@ import { validateState, summarise } from '../../shared/seed/validate.js';
 import * as tags from '../../shared/services/tagService.js';
 import * as be from '../../shared/services/backendService.js';
 import * as tv from '../../shared/services/travelerService.js';
+import { advanceBag } from '../../shared/services/bagService.js';
+import { integrations } from '../../shared/integrations/index.js';
 import { PermissionError } from '../../shared/rbac.js';
 import { ServiceError } from '../../shared/services/errors.js';
 
@@ -35,12 +37,13 @@ describe('seed', () => {
     expect(state.travelers).toHaveLength(14);
     expect(state.travelers.every((t) => t.nusuk_id && t.residence_id)).toBe(true);
   });
-  it('has exactly 1 unmapped address, 2 unverified boarding passes, and Nusuk/airline mismatches + a missing record', () => {
+  it('has exactly 1 unmapped address, 2 unverified boarding passes, and Nusuk/airline mismatches + 2 missing records (airline, Hajj Mission)', () => {
     expect(be.unmappedAddresses(state)).toHaveLength(1);
     expect(state.travelers.filter((t) => !t.boarding_pass_verified && t.boarding_pass_flag)).toHaveLength(2);
     const rows = be.dataRows(state);
     expect(rows.filter((r) => r.match.status === 'mismatch').map((r) => r.match.fields[0]).sort()).toEqual(['name', 'passport']);
-    expect(rows.filter((r) => r.match.status === 'missing')).toHaveLength(1);
+    expect(rows.filter((r) => r.match.status === 'missing').map((r) => [r.traveler.nusuk_id, r.match.missing_from]).sort())
+      .toEqual([['2000000008', 'Hajj Mission'], ['2000000013', 'airline']]);
   });
   it('is idempotent — running twice creates no duplicates', () => {
     const snap = (s) => JSON.stringify(['travelers', 'residences', 'flights', 'airlines', 'bags', 'bagTags', 'collectionSlots', 'collectionAssignments', 'users', 'collectionAreas'].map((k) => s[k].length));
@@ -127,6 +130,19 @@ describe('Traveler booking', () => {
     const slot = tv.availableSlots(state, a.id, { now: NOW })[0];
     expect(() => tv.bookCollection(state, 'TRV-NOBODY', { bags: 2, slotId: slot.id }, {})).toThrow(ServiceError);
   });
+  it('tracking folds the 13 steps into 3 stages: Preparing · On the way · At the airport', () => {
+    const t = trav('2000000001');
+    const stagesAt = (status) => {
+      state.bags.filter((b) => b.traveler_id === t.id).forEach((b) => { b.status = status; });
+      return tv.trackingFor(state, t.id).stages.map((s) => [s.label, s.done, s.current]);
+    };
+    expect(tv.trackingFor(state, t.id).stages.map((s) => s.label)).toEqual(['Preparing', 'On the way', 'At the airport']);
+    expect(stagesAt('Declared')).toEqual([['Preparing', false, true], ['On the way', false, false], ['At the airport', false, false]]);
+    expect(stagesAt('Tag Assigned')).toEqual([['Preparing', true, false], ['On the way', false, true], ['At the airport', false, false]]);
+    expect(stagesAt('Screened')).toEqual([['Preparing', true, false], ['On the way', false, true], ['At the airport', false, false]]);
+    expect(stagesAt('In Transit to Airport')).toEqual([['Preparing', true, false], ['On the way', true, false], ['At the airport', false, true]]);
+    expect(stagesAt('Loaded on Aircraft')).toEqual([['Preparing', true, false], ['On the way', true, false], ['At the airport', true, false]]);
+  });
   it('reschedule after "Traveler Absent" moves the booking inside the window', () => {
     const t = trav('2000000003');
     const a = state.collectionAssignments.find((x) => x.traveler_id === t.id);
@@ -158,12 +174,66 @@ describe('Backend — data collection', () => {
     expect(be.importAirlineFile(state, '', ctx(BE)).rows).toBe(13);
     expect(state.travelers).toHaveLength(14);
   });
-  it('match & verify: only matched travelers; bags → Data Verified and get internal labels', () => {
+  it('Sync Hajj Mission is idempotent and Backend-only, and a mission record that names nobody never becomes a traveler', () => {
+    expect(be.syncHajjMission(state, ctx(BE))).toMatchObject({ checked: 13, created: 0, updated: 13, unmatched: 0 });
+    expect(() => be.syncHajjMission(state, ctx(CHK))).toThrow(PermissionError);
+    expect(trav('2000000001').mission).toEqual({ name: 'Siti Rahmah', passport: 'C1234567', group_no: 'HM-101' });
+    expect(tv.upsertFromMission(state, { passport: 'ZZ9999999', name: 'Nobody Here', group_no: 'HM-999' })).toEqual({ traveler: null, created: false });
+    expect(state.travelers).toHaveLength(14);
+  });
+  it('verification needs all three sources: off the Hajj Mission list = missing, a different spelling = mismatch, and Backend can fix with the mission value', () => {
+    const mariam = trav('2000000008'); // the demo traveler who is not on the mission list
+    expect(mariam.mission).toBeNull();
+    expect(be.matchStatus(mariam)).toMatchObject({ status: 'missing', missing_from: 'Hajj Mission', missing: ['Hajj Mission'] });
+    expect(() => be.matchAndVerify(state, mariam.id, ctx(BE))).toThrowError(/missing from Hajj Mission data/);
+    // the mission lists her under a different passport: linked by her name, and flagged for review
+    tv.upsertFromMission(state, { passport: 'PK4455000', name: 'Mariam Khan', group_no: 'HM-301' });
+    expect(be.matchStatus(mariam)).toMatchObject({ status: 'mismatch', fields: ['passport'] });
+    // then by her passport, under a different name
+    tv.upsertFromMission(state, { passport: 'PK4455667', name: 'Maryam Khan', group_no: 'HM-301' });
+    expect(be.matchStatus(mariam)).toMatchObject({ status: 'mismatch', fields: ['name'] });
+    expect(() => be.fixMismatch(state, mariam.id, { name: 'someone' }, 'Checked the passport', ctx(BE))).toThrowError(/Choose the correct source/);
+    be.fixMismatch(state, mariam.id, { name: 'mission' }, 'Mission roster spelling is on the passport', ctx(BE));
+    expect(mariam.name).toBe('Maryam Khan');
+    expect(be.matchAndVerify(state, mariam.id, ctx(BE)).traveler.data_verified).toBe(true);
+    // Dewi: Nusuk and the mission agree, the airline file is the odd one out
+    const dewi = trav('2000000005');
+    be.fixMismatch(state, dewi.id, { name: 'mission' }, 'Nusuk and the mission agree', ctx(BE));
+    expect(dewi.name).toBe('Dewi Lestari');
+    expect(be.matchStatus(dewi).status).toBe('matched');
+  });
+  it('traveler details: identity with the passport, the three sources side by side with differences flagged, residence, booking and bags — Backend only', () => {
+    const dewi = be.travelerDetail(state, BE, trav('2000000005').id);
+    expect(dewi.identity).toMatchObject({ name: 'Dewi Lestari', passport: 'C7654321', nusuk_id: '2000000005', booking_ref: 'GAM4R2' });
+    const name = dewi.comparison.find((r) => r.key === 'name');
+    expect(name.values.map((v) => v.value)).toEqual(['Dewi Lestari', 'Dewi Lestari Putri', 'Dewi Lestari']);
+    expect(name).toMatchObject({ differs: true, resolved: false });
+    expect(dewi.comparison.find((r) => r.key === 'passport').differs).toBe(false);
+    expect(dewi.comparison.find((r) => r.key === 'flight').values.map((v) => v.held)).toEqual([true, true, false]); // the mission carries no flight
+    expect(dewi.match.status).toBe('mismatch');
+    be.fixMismatch(state, dewi.traveler.id, { name: 'mission' }, 'Nusuk and the mission agree', ctx(BE));
+    const fixed = be.travelerDetail(state, BE, dewi.traveler.id);
+    expect(fixed.comparison.find((r) => r.key === 'name')).toMatchObject({ differs: true, resolved: true });
+    expect(fixed.verification.fixed).toMatchObject({ fields: ['name'], reason: 'Nusuk and the mission agree', by: BE.name });
+
+    const siti = be.travelerDetail(state, BE, trav('2000000001').id);
+    expect(siti).toMatchObject({ mission_group: 'HM-101', flight: { code: 'SV 1821', airline: 'Saudia' }, residence: { building: 'Al-Safwa Hotel', flat_no: '412', mapped: true }, booking: { bags_declared: 2, status: 'Assigned' } });
+    expect(siti.residence.mapsUrl).toMatch(/maps\?q=21\.42/);
+    expect(siti.bags.map((b) => b.bag_no)).toEqual([1, 2]);
+
+    const mariam = be.travelerDetail(state, BE, trav('2000000008').id); // not on the Hajj Mission list
+    expect(mariam.comparison.find((r) => r.key === 'name').values[2]).toMatchObject({ held: true, value: null });
+    expect(mariam.match).toMatchObject({ status: 'missing', missing_from: 'Hajj Mission' });
+    expect(be.travelerDetail(state, BE, trav('2000000014').id).booking).toBeNull(); // has not booked
+    expect(() => be.travelerDetail(state, BE, 'TRV-NOPE')).toThrowError(/not found/i);
+    expect(() => be.travelerDetail(state, CHK, siti.traveler.id)).toThrow(PermissionError);
+  });
+  it('match & verify: only matched travelers; bags get a QR label AND the airline tag and arrive at Tag Assigned', () => {
     const t = trav('2000000001');
     const r = be.matchAndVerify(state, t.id, ctx(BE));
-    expect(r.bagsVerified).toBe(2);
+    expect(r).toMatchObject({ bagsVerified: 2, tagged: 2, waiting: 0, tagMode: 'airline' });
     const bags = state.bags.filter((b) => b.traveler_id === t.id);
-    expect(bags.every((b) => b.status === 'Data Verified' && /^RBL-D-\d{6}$/.test(b.tag_no))).toBe(true);
+    expect(bags.every((b) => b.status === 'Tag Assigned' && /^RBL-D-\d{6}$/.test(b.tag_no) && /^065\d{7}$/.test(b.airline_tag_no))).toBe(true);
     expect(new Set(state.bags.map((b) => b.tag_no).filter(Boolean)).size).toBe(state.bags.filter((b) => b.tag_no).length);
     expect(() => be.matchAndVerify(state, trav('2000000005').id, ctx(BE))).toThrowError(/mismatch on name/);
     expect(() => be.matchAndVerify(state, trav('2000000013').id, ctx(BE))).toThrowError(/missing from airline/);
@@ -191,7 +261,7 @@ describe('Backend — data collection', () => {
   });
   it('dashboard tiles match the seed: 2 unverified boarding passes, 1 unmapped address', () => {
     const t = be.dashboardTiles(state);
-    expect(t).toMatchObject({ unmapped_addresses: 1, boarding_passes_unverified: 2, tags_to_release: 0, manifest_gaps: 0 });
+    expect(t).toMatchObject({ unmapped_addresses: 1, boarding_passes_unverified: 2, manifest_gaps: 0 });
     expect(t.data_rows_pending).toBe(10); // the cancelled flight's 4 travelers are already verified
   });
   it('boarding pass: mismatch flagged for the supervisor, fix with reason re-verifies', () => {
@@ -206,8 +276,20 @@ describe('Backend — data collection', () => {
 });
 
 describe('Backend — tags', () => {
+  /** Match & verify, which now tags the bags itself. */
   function verifyFlight(code) {
     for (const r of be.dataRows(state)) if (r.flight === code && r.match.status === 'matched') be.matchAndVerify(state, r.traveler.id, ctx(BE));
+  }
+  /** What Match & verify did before it tagged automatically: bags Data Verified with a QR label, no airline tag yet. */
+  function verifyWithoutTags(code) {
+    for (const r of be.dataRows(state)) {
+      if (r.flight !== code || r.match.status !== 'matched') continue;
+      r.traveler.data_verified = true;
+      for (const b of state.bags.filter((x) => x.traveler_id === r.traveler.id && x.status === 'Declared')) {
+        advanceBag(state, b.id, 'Data Verified', { user: BE, now: NOW });
+        tags.issueInternalLabel(state, b);
+      }
+    }
   }
   it('CSV import rejects the bad-format and duplicate rows, keeps the leading-zero LPN as text, saves a batch', () => {
     const sv = tags.importTagBatch(state, { csv: csv('sv'), fileName: 'SV1821_tags.csv' }, ctx(BE));
@@ -229,64 +311,96 @@ describe('Backend — tags', () => {
     expect(() => tags.importTagBatch(state, { csv: csv('sv') }, ctx(CHK))).toThrow(PermissionError);
     expect(() => tags.importTagBatch(state, { csv: csv('sv') }, ctx(OPS))).toThrow(PermissionError);
   });
-  it('assign + release: LPNs go to the right travelers, bags Data Verified → Tag Assigned, tags Released', () => {
+  it('Match & verify tags every bag by itself: a QR label plus the airline’s tag from the feed, released → Tag Assigned, nothing to import', () => {
     verifyFlight('SV 1821');
+    const svBags = state.bags.filter((b) => b.flight_id === 'FLT-SV-1821');
+    expect(svBags).toHaveLength(6);
+    expect(svBags.every((b) => b.status === 'Tag Assigned' && /^RBL-D-\d{6}$/.test(b.tag_no) && /^065\d{7}$/.test(b.airline_tag_no))).toBe(true);
+    expect(new Set(svBags.map((b) => b.airline_tag_no)).size).toBe(6);
+    // each tag is bound to its own traveler's bag and Released; the QR labels are Released too
+    const lpnTags = state.bagTags.filter((t) => t.tag_type === 'IATA_LPN' && t.flight_id === 'FLT-SV-1821');
+    expect(lpnTags).toHaveLength(6);
+    expect(lpnTags.every((t) => t.status === 'Released' && t.source === 'Airline DCS' && svBags.find((b) => b.id === t.bag_id)?.traveler_id === t.traveler_id)).toBe(true);
+    expect(state.bagTags.filter((t) => t.tag_type === 'INTERNAL' && svBags.some((b) => b.id === t.bag_id)).every((t) => t.status === 'Released')).toBe(true);
+    expect(state.tagImportBatches).toHaveLength(3); // one airline-feed request per traveler
+    // pressing it again changes nothing
+    expect(be.matchAndVerify(state, trav('2000000001').id, ctx(BE))).toMatchObject({ tagged: 0, tagMode: 'none' });
+    expect(state.bagTags.filter((t) => t.tag_type === 'IATA_LPN' && t.flight_id === 'FLT-SV-1821')).toHaveLength(6);
+  });
+  it('the airline feed issues unique 10-digit tags, continuing from the last serial, and has none for the flagged flight', () => {
+    const feed = integrations().airlineFeed;
+    const sv = state.flights.find((f) => f.id === 'FLT-SV-1821');
+    const first = feed.issueTags(state, sv, ['A', 'B']);
+    const next = feed.issueTags(state, sv, ['C']);
+    const all = [...first, ...next].map((r) => r.lpn);
+    expect(all.every((l) => /^065\d{7}$/.test(l))).toBe(true);
+    expect(new Set(all).size).toBe(3);
+    expect(Number(all[2].slice(3, 9))).toBe(Number(all[1].slice(3, 9)) + 1);
+    expect(feed.canIssueTags(state, sv)).toBe(true);
+    expect(feed.canIssueTags(state, state.flights.find((f) => f.id === 'FLT-GA-7005'))).toBe(false);
+  });
+  it('assign + release (manual CSV path): LPNs go to the right travelers, bags Data Verified → Tag Assigned, tags Released', () => {
+    verifyWithoutTags('SV 1821');
     tags.importTagBatch(state, { csv: csv('sv') }, ctx(BE));
     expect(tags.assignTags(state, 'SV 1821', ctx(BE))).toEqual({ assigned: 6, shortage: 0 });
     const t1 = trav('2000000001');
     expect(state.bags.filter((b) => b.traveler_id === t1.id).map((b) => b.airline_tag_no).sort()).toEqual(['0650012345', '0650012346']);
     expect(state.bagTags.filter((t) => t.status === 'Assigned' && t.tag_type === 'IATA_LPN')).toHaveLength(6);
-    expect(be.dashboardTiles(state).tags_to_release).toBe(6);
     expect(tags.releaseTags(state, 'SV 1821', ctx(BE))).toEqual({ released: 6 });
     expect(state.bags.filter((b) => b.flight_id === 'FLT-SV-1821' && b.airline_tag_no).every((b) => b.status === 'Tag Assigned')).toBe(true);
     expect(state.bagTags.filter((t) => t.status === 'Released' && t.tag_type === 'IATA_LPN')).toHaveLength(6);
-    expect(be.dashboardTiles(state).tags_to_release).toBe(0);
   });
-  it('shortage is reported when there are fewer tags than bags', () => {
-    verifyFlight('PK 760');
+  it('shortage is reported when there are fewer tags than bags (manual CSV path)', () => {
+    verifyWithoutTags('PK 760');
     tags.importTagBatch(state, { csv: 'booking_ref,flight,lpn\nPKT9S1,PK 760,2140030001' }, ctx(BE));
     expect(tags.assignTags(state, 'PK 760', ctx(BE))).toEqual({ assigned: 1, shortage: 1 }); // 2 verified PK bags (one booked traveler), 1 tag in the file
   });
-  it('a flight with no airline tag list runs on internal tags only, is flagged, and Ops is notified', () => {
-    for (const r of be.dataRows(state)) if (r.flight === 'GA 7005') { /* GA 7005 travelers have no booking yet */ }
-    const t = trav('2000000013');
-    const slot = tv.availableSlots(state, t.id, { now: NOW })[0];
-    tv.bookCollection(state, t.id, { bags: 2, slotId: slot.id }, { now: NOW });
-    // 2000000013 is missing from airline data → cannot be matched; use a Nusuk+airline traveler on the same flight
-    const t2 = trav('2000000014');
+  it('a flight the airline has no tags for runs on the QR label only: tagged that way, flagged, and Ops is told once', () => {
+    const t2 = trav('2000000014'); // GA 7005 — no airline tag list
     be.mapResidence(state, t2.id, 'AREA-AL-AWALI', ctx(BE));
     const slot2 = tv.availableSlots(state, t2.id, { now: NOW })[0];
     tv.bookCollection(state, t2.id, { bags: 2, slotId: slot2.id }, { now: NOW });
-    be.matchAndVerify(state, t2.id, ctx(BE));
-    const r = tags.issueInternalOnly(state, 'GA 7005', ctx(BE));
-    expect(r.issued).toBe(2);
+    expect(be.matchAndVerify(state, t2.id, ctx(BE))).toMatchObject({ tagMode: 'internal', tagged: 2, waiting: 0 });
     const bags = state.bags.filter((b) => b.traveler_id === t2.id);
     expect(bags.every((b) => b.status === 'Tag Assigned' && b.tag_no && !b.airline_tag_no)).toBe(true);
     expect(state.flights.find((f) => f.id === 'FLT-GA-7005').no_airline_tag).toBe(true);
-    expect(state.notifications.some((n) => /No airline tags/.test(n.title))).toBe(true);
-    // but not for a flight that has an airline list
+    expect(state.notifications.filter((n) => /No airline tags/.test(n.title))).toHaveLength(1);
+    expect(tags.issueInternalOnly(state, 'GA 7005', ctx(BE))).toEqual({ issued: 0 }); // nothing left to tag, and Ops is not told twice
+    expect(state.notifications.filter((n) => /No airline tags/.test(n.title))).toHaveLength(1);
+    // but a flight that has an airline list cannot be switched to internal-only
     tags.importTagBatch(state, { csv: csv('sv') }, ctx(BE));
     expect(() => tags.issueInternalOnly(state, 'SV 1821', ctx(BE))).toThrowError(/airline tag list/);
   });
-  it('damaged tag: void the LPN, assign a spare from the SAME batch, release it', () => {
+  it('damaged tag: void the airline tag; a replacement is requested from the airline and released to the same bag', () => {
     verifyFlight('SV 1821');
-    tags.importTagBatch(state, { csv: csv('sv') }, ctx(BE));
-    tags.assignTags(state, 'SV 1821', ctx(BE));
-    tags.releaseTags(state, 'SV 1821', ctx(BE));
-    const old = state.bagTags.find((t) => t.lpn === '0650012345');
+    const old = state.bagTags.find((t) => t.tag_type === 'IATA_LPN' && t.flight_id === 'FLT-SV-1821');
     const bagId = old.bag_id;
     expect(() => tags.voidAndReplace(state, old.id, '', ctx(BE))).toThrowError(/reason/);
     const { replacement } = tags.voidAndReplace(state, old.id, 'Torn at the handle', ctx(BE));
     expect(old).toMatchObject({ status: 'Void', void_reason: 'Torn at the handle' });
-    expect(replacement).toMatchObject({ status: 'Released', bag_id: bagId, batch_id: old.batch_id });
+    expect(replacement).toMatchObject({ status: 'Released', bag_id: bagId, source: 'Airline DCS' });
+    expect(replacement.batch_id).not.toBe(old.batch_id);
+    expect(replacement.lpn).toMatch(/^065\d{7}$/);
     expect(state.bags.find((b) => b.id === bagId).airline_tag_no).toBe(replacement.lpn);
+  });
+  it('damaged tag: a spare left in the same batch is used before the airline is asked again', () => {
+    verifyWithoutTags('SV 1821');
+    tags.importTagBatch(state, { csv: csv('sv') }, ctx(BE));
+    tags.assignTags(state, 'SV 1821', ctx(BE));
+    tags.releaseTags(state, 'SV 1821', ctx(BE));
+    const old = state.bagTags.find((t) => t.lpn === '0650012345');
+    const { replacement } = tags.voidAndReplace(state, old.id, 'Torn at the handle', ctx(BE));
+    expect(replacement).toMatchObject({ status: 'Released', bag_id: old.bag_id, batch_id: old.batch_id });
     expect(['0650012351', '0650012352']).toContain(replacement.lpn);
   });
-  it('label sheet lists internal labels per collection area', () => {
+  it('the Tags page list: one row per tagged bag with its QR label and airline tag, filterable by flight', () => {
     verifyFlight('SV 1821');
-    const rows = tags.labelSheet(state, { areaId: 'AREA-AZIZIYAH' }, ctx(BE));
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.every((r) => /^RBL-D-\d{6}$/.test(r.tag_no))).toBe(true);
+    const sv = tags.taggedBags(state, { flightId: 'FLT-SV-1821' });
+    expect(sv).toHaveLength(6);
+    expect(sv.every((r) => r.flight.code === 'SV 1821' && /^RBL-D-\d{6}$/.test(r.tag_no) && r.airline_tag_no && !r.qr_only)).toBe(true);
+    expect(sv.filter((r) => r.traveler.id === trav('2000000001').id).map((r) => r.bag_no)).toEqual([1, 2]);
+    expect(tags.taggedBags(state).length).toBeGreaterThan(sv.length); // plus the cancelled flight's 8 bags
+    expect(tags.taggedBags(state, { flightId: 'FLT-PK-760' })).toHaveLength(0);
   });
 });
 
@@ -306,12 +420,11 @@ describe('Backend — manifest', () => {
   }
   it('confirm loaded: manifest matches → Loaded on Aircraft; a gap blocks it and "Notify Ops" raises a Manifest Gap', async () => {
     for (const r of be.dataRows(state)) if (r.flight === 'SV 1821' && r.match.status === 'matched') be.matchAndVerify(state, r.traveler.id, ctx(BE));
-    tags.importTagBatch(state, { csv: csv('sv') }, ctx(BE));
-    tags.assignTags(state, 'SV 1821', ctx(BE));
     await toSgs('FLT-SV-1821');
     const s = be.manifestStatus(state, 'SV 1821');
     expect(s).toMatchObject({ feed: 'Connected', at_sgs: 6, gap: 0 });
-    state.simulated = { manifestDrops: { 'FLT-SV-1821': ['0650012345'] } };
+    const dropped = state.bags.find((b) => b.flight_id === 'FLT-SV-1821').airline_tag_no;
+    state.simulated = { manifestDrops: { 'FLT-SV-1821': [dropped] } };
     const gap = be.manifestStatus(state, 'SV 1821');
     expect(gap.gap).toBe(1);
     expect(be.dashboardTiles(state).manifest_gaps).toBe(1);

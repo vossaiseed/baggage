@@ -1,0 +1,40 @@
+/*
+ * Signed-in account block, pinned to the bottom of the sidebar (see account.js). Shared by every role
+ * console except the Traveler's. Load after the app's own CSS; it only uses the apps' common tokens.
+ */
+.sidebar-account{
+  margin-block-start:auto;flex:none;
+  display:flex;flex-direction:column;gap:var(--s3);
+  padding-block-start:var(--s3);border-block-start:1px solid var(--border);
+}
+.account-card{display:flex;align-items:center;gap:var(--s3);min-width:0}
+.account-avatar{
+  flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
+  background:var(--accent-soft);color:var(--accent);font-size:13px;font-weight:700;letter-spacing:.02em;
+}
+.account-text{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.account-name{font-size:var(--fs-sm);font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-meta{font-size:var(--fs-xs);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-id{letter-spacing:.02em}
+.account-signout{width:100%;justify-content:center}
+
+/* 72px icon-only sidebar: the avatar and a sign-out icon, no text. */
+@media (min-width:768px) and (max-width:1023px){
+  .account-card{justify-content:center}
+  .account-text,.account-signout-label{display:none}
+  .account-signout{padding-inline:0}
+}
+
+/* Phones: the sidebar becomes a strip under the top bar (brand + menu), so the account block wraps onto
+   its own full-width line below them: who you are on the left, Sign out on the right. */
+@media (max-width:767px){
+  .sidebar{flex-wrap:wrap}
+  .sidebar-account{
+    flex:1 0 100%;margin-block-start:0;
+    flex-direction:row;align-items:center;justify-content:space-between;gap:var(--s3);
+  }
+  .account-card{flex:1}
+  .account-signout{width:auto;flex:none}
+}
+
+@media print{.sidebar-account{display:none!important}}

@@ -7,6 +7,8 @@ import { isAuthed, getSession } from './session.js';
 import { logout, user, warehouse, myNotifications, markNotificationsRead, esc } from './data.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon } from './ui.js';
+import { accountFooterHtml } from '../../shared/ui/account.js';
+import { themeToggleHtml, mountThemeToggle } from '../../shared/ui/theme.js';
 
 import * as loginView from './views/login.js';
 import * as monitorView from './views/monitor.js';
@@ -68,22 +70,21 @@ function mountShell() {
       <nav class="sidebar" aria-label="Primary">
         <div class="brand"><span class="brand-name">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div>
         <div class="stack gap-1" id="nav-list">${navHtml()}</div>
+        ${accountFooterHtml({ name: s?.name, role: user()?.role, id: user()?.employee_id })}
       </nav>
       <header class="topbar">
         <div class="row gap-3 wrap">
           <span class="badge-env">DEMO</span>
           <span class="workstation-badge">${esc(warehouse()?.name || 'No warehouse assigned')}</span>
-          <span class="fs-sm fw-semibold">${esc(s?.name || '')}</span>
-          <span class="fs-sm muted">${esc(user()?.employee_id || '')}</span>
         </div>
         <div class="row gap-3">
           <span class="shift-timer" id="shift-timer">${fmtElapsed(s?.startedAt)}</span>
+          ${themeToggleHtml()}
           <div class="bell-wrap">
             <button type="button" class="btn btn-ghost btn-icon" id="bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
               ${icon('bell', 20)}<span class="bell-badge visually-hidden" id="bell-badge-count"></span>
             </button>
           </div>
-          <button type="button" class="btn btn-secondary" id="logout">${icon('log-out', 16)} Sign out</button>
         </div>
       </header>
       <main id="app" tabindex="-1"></main>
@@ -99,6 +100,7 @@ function mountShell() {
       if (field) { e.preventDefault(); /** @type {HTMLElement} */ (field).focus(); }
     }
   });
+  mountThemeToggle();
   renderIcons();
   wireNavLinks(document.getElementById('nav-list'));
   refreshBell();

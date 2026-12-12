@@ -58,10 +58,9 @@ function truckAtGate() {
   return s.trips.find((t) => t.id === trip.id);
 }
 
-/** Receives the truck fully: truck QR + every label + count match. */
+/** Receives the truck: the truck QR once, then the whole load. */
 function receive(trip) {
   wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(WM));
-  for (const id of [...trip.bag_ids]) wh.scanBagAtWarehouse(s, trip.id, label(bagById(id)), ctx(WM));
   return wh.completeReceiving(s, trip.id, ctx(WM));
 }
 
@@ -104,12 +103,13 @@ describe('upcoming trucks', () => {
   });
 });
 
-describe('receiving: truck QR once + every internal label once', () => {
-  it('refuses a QR that is not this truck, and refuses bag scans before the truck scan', () => {
+describe('receiving: the truck QR once, then every bag on the truck is listed', () => {
+  it('refuses a QR that is not this truck, and shows no bags and receives nothing before the truck scan', () => {
     const trip = truckAtGate();
     const bad = wh.startReceiving(s, trip.id, { value: 'TRK-999', method: 'HANDHELD', symbology: 'QR' }, ctx(WM));
     expect(bad).toMatchObject({ ok: false, result: 'UNKNOWN' });
-    expect(() => wh.scanBagAtWarehouse(s, trip.id, label(bagById(trip.bag_ids[0])), ctx(WM))).toThrow(/truck QR/i);
+    expect(() => wh.truckLoad(s, trip.id, WM)).toThrow(/truck QR/i);
+    expect(() => wh.completeReceiving(s, trip.id, ctx(WM))).toThrow(/truck QR/i);
     expect(s.scanEvents.some((e) => e.step === 'WAREHOUSE_TRUCK_QR' && e.result === 'UNKNOWN')).toBe(true);
   });
 
@@ -119,40 +119,33 @@ describe('receiving: truck QR once + every internal label once', () => {
     expect(r.ok).toBe(true);
   });
 
-  it('records every scan with its method and refuses a duplicate label', () => {
+  it('after the truck scan, lists every bag on the truck — and needs no per-bag scan', () => {
     const trip = truckAtGate();
     wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(WM));
-    const first = bagById(trip.bag_ids[0]);
-    expect(wh.scanBagAtWarehouse(s, trip.id, label(first), ctx(WM))).toMatchObject({ ok: true, scanned: 1, expected: 2 });
-    expect(wh.scanBagAtWarehouse(s, trip.id, label(first), ctx(WM))).toMatchObject({ ok: false, result: 'DUPLICATE' });
-    const events = s.scanEvents.filter((e) => e.step === 'WAREHOUSE_INTERNAL_LABEL');
-    expect(events).toHaveLength(2);
-    for (const e of events) expect(e.method).toBeTruthy();
+    const load = wh.truckLoad(s, trip.id, WM);
+    expect(load.bags.map((b) => b.id).sort()).toEqual([...trip.bag_ids].sort());
+    expect(load).toMatchObject({ ok: true, blocked: [] });
+    expect(load.ready).toHaveLength(2);
+    expect(s.scanEvents.filter((e) => e.step === 'WAREHOUSE_TRUCK_QR' && e.result === 'OK')).toHaveLength(1);
+    expect(s.scanEvents.some((e) => e.step === 'WAREHOUSE_INTERNAL_LABEL')).toBe(false);
   });
 
-  it('refuses an unknown label and a label from another truck (raising Count Mismatch for the latter)', () => {
+  it('blocks the receipt when a bag is no longer on the truck, naming it, and moves nothing', () => {
     const trip = truckAtGate();
     wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(WM));
-    expect(wh.scanBagAtWarehouse(s, trip.id, { value: 'RBL-D-999999', method: 'HANDHELD' }, ctx(WM))).toMatchObject({ ok: false, result: 'UNKNOWN' });
-    const other = s.bags.find((b) => !trip.bag_ids.includes(b.id) && b.tag_no);
-    const r = wh.scanBagAtWarehouse(s, trip.id, label(other), ctx(WM));
-    expect(r).toMatchObject({ ok: false, result: 'WRONG_STEP' });
-    expect(s.exceptions.some((e) => e.type === 'Count Mismatch' && e.bag_id === other.id)).toBe(true);
-  });
-
-  it('blocks the receipt on a short count, naming the missing label', () => {
-    const trip = truckAtGate();
-    wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(WM));
-    wh.scanBagAtWarehouse(s, trip.id, label(bagById(trip.bag_ids[0])), ctx(WM));
-    const missing = bagById(trip.bag_ids[1]);
+    const gone = bagById(trip.bag_ids[1]);
+    gone.status = 'Held – Cancelled Flight';
+    const load = wh.truckLoad(s, trip.id, WM);
+    expect(load).toMatchObject({ ok: false });
+    expect(load.blocked.map((b) => b.id)).toEqual([gone.id]);
     const r = wh.completeReceiving(s, trip.id, ctx(WM));
-    expect(r).toMatchObject({ ok: false, expected: 2, scanned: 1 });
-    expect(r.missing).toEqual([missing.tag_no]);
+    expect(r).toMatchObject({ ok: false, expected: 2 });
+    expect(r.blocked[0]).toContain(gone.tag_no);
     expect(s.exceptions.some((e) => e.type === 'Count Mismatch' && e.severity === 'High')).toBe(true);
     expect(bagById(trip.bag_ids[0]).status).toBe('Loaded to Collection Truck'); // nothing moved
   });
 
-  it('receives every bag on a matching count and stamps the warehouse clock', () => {
+  it('receives every bag on the truck and stamps the warehouse clock', () => {
     const trip = truckAtGate();
     const r = receive(trip);
     expect(r).toMatchObject({ ok: true, received: 2 });
@@ -398,7 +391,8 @@ describe('exceptions (read-only for the Warehouse Manager)', () => {
   it('lists open exceptions on my bags', () => {
     const trip = truckAtGate();
     wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(WM));
-    wh.completeReceiving(s, trip.id, ctx(WM)); // nothing scanned → Count Mismatch
+    bagById(trip.bag_ids[0]).status = 'Held – Cancelled Flight';
+    wh.completeReceiving(s, trip.id, ctx(WM)); // a bag is no longer on the truck → Count Mismatch
     const rows = wh.warehouseExceptions(s, WM);
     expect(rows.some((e) => e.type === 'Count Mismatch')).toBe(true);
     expect(rows.every((e) => e.status === 'Open')).toBe(true);

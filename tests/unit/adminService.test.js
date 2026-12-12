@@ -22,9 +22,10 @@ beforeEach(() => {
 describe('integrations', () => {
   it('reports the configured mode, the wired adapter and what each one has done', () => {
     const rows = adm.integrationStatus(s, ADM);
-    expect(rows.map((r) => r.id)).toEqual(['nusuk', 'airlineFeed', 'sgs', 'sms']);
+    expect(rows.map((r) => r.id)).toEqual(['nusuk', 'airlineFeed', 'hajjMission', 'sgs', 'sms']);
     expect(rows.every((r) => r.mode === 'simulated' && r.adapter === 'wired')).toBe(true);
     expect(rows.find((r) => r.id === 'nusuk').usage.n).toBeGreaterThan(0);
+    expect(rows.find((r) => r.id === 'hajjMission').usage).toEqual({ label: 'travelers on the mission list', n: 13 });
     expect(rows.find((r) => r.id === 'nusuk').lastCheck).toBeNull();
   });
 
@@ -37,6 +38,7 @@ describe('integrations', () => {
     expect(s.auditLog.some((a) => a.action === 'integration.test' && a.entity_id === 'nusuk')).toBe(true);
     expect(() => adm.testIntegration(s, 'nope', ctx(ADM))).toThrowError(expect.objectContaining({ code: 'NOT_FOUND' }));
     expect(() => adm.testIntegration(s, 'nusuk', ctx(OPS))).toThrow(PermissionError);
+    expect(adm.testIntegration(s, 'hajjMission', ctx(ADM))).toMatchObject({ ok: true, note: expect.stringMatching(/mission record/) });
   });
 });
 
