@@ -33,7 +33,7 @@ function renderData(data) {
   appEl.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Shift handover</h1></div></div>
 
-    ${data.blocked ? `<div class="result-card danger">${icon('triangle-alert', 20)} You have a check-in in progress. <a href="#/checkin">Complete it</a> before handing over.</div>` : ''}
+    ${data.blocked ? `<div class="result-card danger">${icon('alert-triangle', 20)} You have a check-in in progress. Finish it on <a href="#/">Assignments</a> before handing over.</div>` : ''}
 
     <div class="kpi-grid">
       ${kpiTile({ label: 'Pilgrims checked in', value: s.pilgrims })}
@@ -47,23 +47,27 @@ function renderData(data) {
     </div>
 
     <div class="card" style="max-width:640px">
-      <div class="field">
-        <label for="handover-notes">Handover notes <span class="req">*</span></label>
-        <textarea id="handover-notes" maxlength="1000" placeholder="Anything the next shift should know (10–1000 characters)"></textarea>
-        <div class="error" id="err-notes" hidden></div>
-      </div>
-      <div class="field">
-        <label for="handover-to">Hand over to <span class="req">*</span></label>
-        <select id="handover-to"><option value="">Select…</option>${HANDOVER_TARGETS.map((h) => `<option>${esc(h)}</option>`).join('')}</select>
-        <div class="error" id="err-to" hidden></div>
+      <div class="form-grid">
+        <div class="field field-wide">
+          <label for="handover-notes">Handover notes <span class="req">*</span></label>
+          <textarea id="handover-notes" maxlength="1000" placeholder="Anything the next shift should know (10–1000 characters)"></textarea>
+          <div class="error" id="err-notes" hidden></div>
+        </div>
+        <div class="field field-wide">
+          <label for="handover-to">Hand over to <span class="req">*</span></label>
+          <select id="handover-to"><option value="">Select…</option>${HANDOVER_TARGETS.map((h) => `<option>${esc(h)}</option>`).join('')}</select>
+          <div class="error" id="err-to" hidden></div>
+        </div>
       </div>
       ${s.awaitingTruck > 0 ? `
-        <label class="checkbox-row">
+        <label class="checkbox-row" style="margin-block-start:var(--s3)">
           <input type="checkbox" id="informed-tick" />
           I have informed the next shift about bags still awaiting the truck
         </label>
-        <div class="error" id="err-informed" hidden style="margin-block-end:var(--s3)"></div>` : ''}
-      <button type="button" class="btn btn-primary btn-lg btn-block" id="submit-handover" ${data.blocked ? 'disabled' : ''}>${icon('clipboard-check', 18)} Submit handover &amp; end shift</button>
+        <div class="error" id="err-informed" hidden></div>` : ''}
+      <div class="action-bar">
+        <button type="button" class="btn btn-primary btn-lg" id="submit-handover" ${data.blocked ? 'disabled' : ''}>${icon('clipboard-check', 18)} Submit handover &amp; end shift</button>
+      </div>
     </div>`;
 
   appEl.querySelector('#submit-handover').addEventListener('click', async () => {

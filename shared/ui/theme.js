@@ -1,74 +1,121 @@
 /**
- * Light / Dark mode for every console. The choice is one localStorage value shared by all the apps
- * (same origin), applied as `data-theme` on <html>; `shared/ui/theme.css` does the rest and
- * `shared/ui/theme-init.js` applies it before first paint. Light is the default.
+ * Theme preference — shared by every Check In role app.
  *
- * Use: put `themeToggleHtml()` in the top bar, then call `mountThemeToggle()` after the shell is rendered.
+ * Three modes: 'light', 'dark' and 'system' (the default, which follows the OS
+ * and keeps following it as it changes). The chosen mode is stamped on
+ * `<html data-theme="light|dark">`, which is what `shared/ui/theme.css` keys off.
+ *
+ * This is a per-device display preference, not demo data, so it lives in its own
+ * localStorage key rather than in `shared/store.js` — "Reset demo data" must not
+ * throw the operator back into a theme they did not pick, and the login screen
+ * needs the right theme before there is any session to read.
+ *
+ * Each app's `index.html` applies the stored mode in a tiny inline script before
+ * first paint; this module owns every change after that.
  */
-export const THEME_KEY = 'checkin_theme';
 
-/** @param {unknown} v @returns {'light'|'dark'|null} */
-export function normalizeTheme(v) { return v === 'dark' || v === 'light' ? v : null; }
+/** @typedef {'light'|'dark'|'system'} ThemeMode */
 
-/** @returns {'light'|'dark'|null} the saved choice, if any */
-export function storedTheme() {
-  try { return normalizeTheme(localStorage.getItem(THEME_KEY)); } catch { return null; }
+/** @type {readonly ThemeMode[]} */
+export const THEME_MODES = Object.freeze(['light', 'dark', 'system']);
+
+const STORAGE_KEY = 'rabel_theme';
+const DEFAULT_MODE = 'system';
+
+/** @type {Set<(mode: ThemeMode, resolved: 'light'|'dark') => void>} */
+const listeners = new Set();
+let mediaQuery = null;
+
+/** Private browsing and file:// can both throw on localStorage; the theme is never worth a crash. */
+function readStored() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return THEME_MODES.includes(/** @type {ThemeMode} */ (raw)) ? /** @type {ThemeMode} */ (raw) : null;
+  } catch { return null; }
 }
 
-/** @returns {'light'|'dark'} what is showing now */
-export function currentTheme() {
-  return normalizeTheme(document.documentElement.dataset.theme) || storedTheme() || 'light';
+function writeStored(mode) {
+  try { localStorage.setItem(STORAGE_KEY, mode); } catch { /* preference simply won't persist */ }
 }
 
-/** Paints a theme (no saving) and tints the browser UI to match. @param {'light'|'dark'} theme */
-export function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  const meta = /** @type {HTMLMetaElement|null} */ (document.querySelector('meta[name="theme-color"]'));
-  if (meta) {
-    if (!meta.dataset.light) meta.dataset.light = meta.content;
-    meta.content = theme === 'dark' ? '#0B1220' : meta.dataset.light;
-  }
+/** @returns {ThemeMode} the mode the user picked, or 'system' if they never did */
+export function getThemeMode() {
+  return readStored() || DEFAULT_MODE;
 }
 
-/** Saves and applies a theme. @param {'light'|'dark'} theme */
-export function setTheme(theme) {
-  const t = normalizeTheme(theme) || 'light';
-  try { localStorage.setItem(THEME_KEY, t); } catch { /* private mode: it still applies for this visit */ }
-  applyTheme(t);
+/** @returns {boolean} whether the OS currently asks for dark */
+export function prefersDark() {
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
 }
-
-const SVG = 'viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
-
-/** @returns {string} the toggle button: a moon in Light mode, a sun in Dark mode (CSS swaps them) */
-export function themeToggleHtml() {
-  return `<button type="button" class="btn btn-ghost btn-icon theme-toggle" id="theme-btn" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">
-    <svg class="theme-ico theme-ico-moon" ${SVG}><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-    <svg class="theme-ico theme-ico-sun" ${SVG}><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-  </button>`;
-}
-
-let teardown = null;
 
 /**
- * Wires the button from themeToggleHtml(). Safe to call again after the shell is rebuilt; another open
- * tab or console changing the theme is followed too.
+ * The theme actually on screen: 'system' resolved against the OS setting.
+ * @param {ThemeMode} [mode]
+ * @returns {'light'|'dark'}
  */
-export function mountThemeToggle() {
-  teardown?.();
-  const ac = new AbortController();
-  teardown = () => ac.abort();
-  const btn = document.getElementById('theme-btn');
-  if (!btn) return;
-  const paint = () => {
-    const dark = currentTheme() === 'dark';
-    btn.setAttribute('aria-pressed', String(dark));
-    btn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
-  };
-  btn.addEventListener('click', () => { setTheme(currentTheme() === 'dark' ? 'light' : 'dark'); paint(); }, { signal: ac.signal });
-  window.addEventListener('storage', (e) => {
-    if (e.key !== THEME_KEY) return;
-    applyTheme(normalizeTheme(e.newValue) || 'light');
-    paint();
-  }, { signal: ac.signal });
-  paint();
+export function resolvedTheme(mode = getThemeMode()) {
+  if (mode === 'dark') return 'dark';
+  if (mode === 'light') return 'light';
+  return prefersDark() ? 'dark' : 'light';
+}
+
+/** Stamps the resolved theme on <html> and keeps the browser chrome in step. @param {ThemeMode} mode */
+function apply(mode) {
+  const resolved = resolvedTheme(mode);
+  const root = document.documentElement;
+  root.setAttribute('data-theme', resolved);
+  root.style.colorScheme = resolved;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0B1120' : '#FFFFFF');
+  listeners.forEach((fn) => fn(mode, resolved));
+}
+
+/**
+ * Stores a mode and applies it immediately.
+ * @param {ThemeMode} mode
+ * @returns {'light'|'dark'} the theme now on screen
+ */
+export function setThemeMode(mode) {
+  const next = THEME_MODES.includes(mode) ? mode : DEFAULT_MODE;
+  writeStored(next);
+  apply(next);
+  return resolvedTheme(next);
+}
+
+/** Flips light ⇄ dark. An explicit flip always lands on an explicit mode, never back on 'system'. @returns {'light'|'dark'} */
+export function toggleTheme() {
+  return setThemeMode(resolvedTheme() === 'dark' ? 'light' : 'dark');
+}
+
+/**
+ * Applies the stored mode and starts following the OS while the mode is 'system'.
+ * Safe to call more than once (each app shell calls it on boot).
+ * @returns {'light'|'dark'}
+ */
+export function initTheme() {
+  const mode = getThemeMode();
+  apply(mode);
+  if (!mediaQuery && typeof window !== 'undefined' && window.matchMedia) {
+    mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const onOsChange = () => { if (getThemeMode() === 'system') apply('system'); };
+    // Safari < 14 only has the deprecated form.
+    if (mediaQuery.addEventListener) mediaQuery.addEventListener('change', onOsChange);
+    else mediaQuery.addListener?.(onOsChange);
+  }
+  return resolvedTheme(mode);
+}
+
+/**
+ * Subscribes to theme changes (so an open menu can restyle its own control).
+ * @param {(mode: ThemeMode, resolved: 'light'|'dark') => void} fn
+ * @returns {() => void} unsubscribe
+ */
+export function onThemeChange(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** @param {ThemeMode} mode @returns {string} the label shown in the menu */
+export function themeModeLabel(mode) {
+  return { light: 'Light', dark: 'Dark', system: 'System' }[mode] || 'System';
 }

@@ -29,7 +29,7 @@ function voucherCard(v) {
     ${v.missing_tags.length ? `<div class="fs-sm" style="color:var(--danger)">Not on the voucher: <span class="mono">${esc(v.missing_tags.join(', '))}</span>.
       Ops has been told — do not close the flight.</div>` : ''}
     ${v.status !== 'Accepted' ? `<div class="row gap-2 wrap">
-      <button type="button" class="btn btn-primary" data-accept="${esc(v.id)}">${v.status === 'Mismatch' ? 'Re-check and accept' : 'Accept the voucher'}</button>
+      <div class="action-bar"><button type="button" class="btn btn-secondary" data-accept="${esc(v.id)}">${v.status === 'Mismatch' ? 'Re-check and accept' : 'Accept the voucher'}</button></div>
       <span class="fs-xs muted">Clears ${waiting} bag(s) to “SGS Voucher Accepted”.</span></div>` : ''}
   </div>`;
 }

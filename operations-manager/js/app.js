@@ -8,8 +8,8 @@ import { isAuthed, getSession } from './session.js';
 import { logout, user, myNotifications, markNotificationsRead } from './data.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
-import { accountFooterHtml } from '../../shared/ui/account.js';
-import { themeToggleHtml, mountThemeToggle } from '../../shared/ui/theme.js';
+import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
+import { getPreset } from '../../shared/rbac.js';
 
 import * as loginView from './views/login.js';
 import * as flightsView from './views/flights.js';
@@ -41,7 +41,7 @@ function navHtml() {
   const p = path();
   return NAV.map((n) => {
     const current = n.match === '/' ? p === '/' || p.startsWith('/flights') : p.startsWith(n.match);
-    return `<a class="nav-item" href="${n.hash}" data-nav-hash="${n.hash}" ${current ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`;
+    return `<a class="nav-item" href="${n.hash}" title="${esc(n.label)}" data-nav-hash="${n.hash}" ${current ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`;
   }).join('');
 }
 
@@ -63,29 +63,34 @@ function mountShell() {
       <nav class="sidebar" aria-label="Primary">
         <div class="brand"><span class="brand-name">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div>
         <div class="stack gap-1" id="nav-list">${navHtml()}</div>
-        ${accountFooterHtml({ name: s?.name, role: user()?.role, id: user()?.employee_id })}
       </nav>
       <header class="topbar">
-        <div class="row gap-3 wrap">
+        <div class="topbar-identity">
           <span class="badge-env">DEMO</span>
+          <span class="fs-sm muted">Departure control</span>
         </div>
-        <div class="row gap-3">
-          ${themeToggleHtml()}
+        <div class="topbar-actions">
           <div class="bell-wrap">
             <button type="button" class="btn btn-ghost btn-icon" id="bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
               ${icon('bell', 20)}<span class="bell-badge visually-hidden" id="bell-badge-count"></span>
             </button>
           </div>
+          ${themeToggleHtml()}
+          ${userChipHtml({ name: s?.name, roleLabel: getPreset(user()?.role)?.label })}
         </div>
       </header>
       <main id="app" tabindex="-1"></main>
     </div>
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
-  document.getElementById('logout').addEventListener('click', () => { logout(); navigate('#/login'); });
+  mountAppbar({
+    name: s?.name,
+    roleLabel: getPreset(user()?.role)?.label,
+    employeeId: user()?.employee_id,
+    onLogout: () => { logout(); navigate('#/login'); },
+  });
   document.getElementById('bell-btn').addEventListener('click', (e) => { e.stopPropagation(); toggleBell(); });
   document.addEventListener('click', (e) => { if (!e.target.closest('.bell-dropdown, #bell-btn')) closeBell(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBell(); });
-  mountThemeToggle();
   renderIcons();
   wireNavLinks(document.getElementById('nav-list'));
   refreshBell();
@@ -138,8 +143,11 @@ const wrap = (view) => (params) => {
 
 route('/login', (params) => {
   shellMounted = false;
-  document.body.innerHTML = '<div id="bare-root"><main id="app" tabindex="-1"></main></div><div id="toast-root" aria-live="polite" aria-atomic="true"></div>';
-  return loginView.render(params, document.getElementById('app'));
+  document.body.innerHTML = `<div id="bare-root"><main id="app" tabindex="-1"></main></div>${bareThemeToggleHtml()}<div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
+  const r = loginView.render(params, document.getElementById('app'));
+  mountThemeToggle();
+  renderIcons();
+  return r;
 });
 route('/', wrap(flightsView));
 route('/flights/:id', wrap(flightsView));

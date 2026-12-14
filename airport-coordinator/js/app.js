@@ -6,8 +6,7 @@ import { isAuthed, getSession, isDemoMode, setDemoMode, getFocus, setFocus } fro
 import * as api from './api.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, toast, esc } from './ui.js';
-import { accountFooterHtml } from '../../shared/ui/account.js';
-import { themeToggleHtml, mountThemeToggle } from '../../shared/ui/theme.js';
+import { themeToggleHtml, avatarHtml, themeRowHtml, wireThemeRow, mountThemeToggle, bareThemeToggleHtml } from '../../shared/ui/appbar.js';
 
 import * as loginView from './views/login.js';
 import * as dashboardView from './views/dashboard.js';
@@ -95,8 +94,11 @@ function mountBare() {
   document.body.innerHTML = `
     <a href="#main" class="skip-link">Skip to main content</a>
     <div id="bare-root"><main id="app" tabindex="-1"></main></div>
+    ${bareThemeToggleHtml()}
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
   `;
+  mountThemeToggle();
+  renderIcons();
 }
 
 function navHtml() {
@@ -104,7 +106,7 @@ function navHtml() {
   const focus = getFocus();
   return NAV_GROUPS.filter((g) => !g.group || g.group === focus || focus === 'both').map((g) => g.items.map((item) => {
     const isCurrent = item.match === '/' ? path === '/' : path.startsWith(item.match);
-    return `<a class="nav-item" href="${item.hash}" ${isCurrent ? 'aria-current="page"' : ''}>
+    return `<a class="nav-item" href="${item.hash}" title="${esc(item.label)}" ${isCurrent ? 'aria-current="page"' : ''}>
       ${icon(item.iconName, 20)}<span class="nav-label-text">${esc(item.label)}</span>
     </a>`;
   }).join('')).join('');
@@ -144,10 +146,9 @@ function mountShell() {
           <span class="brand-ar">Hajj Baggage Logistics</span>
         </div>
         <div class="stack gap-1" id="nav-list">${navHtml()}</div>
-        ${accountFooterHtml({ name: session?.name, role: 'airport_coordinator', id: session?.employeeId })}
       </nav>
       <header class="topbar">
-        <div class="row gap-3 wrap">
+        <div class="topbar-identity">
           <span class="badge-env">DEMO</span>
           <span class="gate-badge">${esc(session?.airport || '')}</span>
           <div class="focus-switch-wrap">
@@ -159,17 +160,22 @@ function mountShell() {
           </div>
           <span class="row gap-1 fs-sm muted">${icon('clock', 14)} <span id="shift-timer" class="shift-timer">00:00</span></span>
         </div>
-        <div class="row gap-3">
-          <a class="btn btn-secondary" href="#/handover">${icon('log-out', 16)} End shift</a>
-          ${themeToggleHtml()}
+        <div class="topbar-actions">
+          <a class="btn btn-secondary" href="#/handover">${icon('clipboard-check', 16)} End shift</a>
           <div class="bell-wrap">
             <button type="button" class="btn btn-ghost btn-icon" id="bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
               ${icon('bell', 20)}<span class="bell-badge visually-hidden" id="bell-badge-count"></span>
             </button>
           </div>
+          ${themeToggleHtml()}
           <div class="bell-wrap">
-            <button type="button" class="btn btn-ghost btn-icon" id="profile-btn" aria-label="Menu" aria-haspopup="true" aria-expanded="false">
-              ${icon('more-vertical', 20)}
+            <button type="button" class="user-chip" id="profile-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Account menu">
+              ${avatarHtml(session?.name || '')}
+              <span class="user-chip-text">
+                <span class="user-chip-name">${esc(session?.name || 'Coordinator')}</span>
+                <span class="user-chip-role">Airport Coordinator</span>
+              </span>
+              <span class="user-chip-caret">${icon('chevron-down', 16)}</span>
             </button>
           </div>
         </div>
@@ -269,6 +275,8 @@ function openProfileDropdown() {
   dd.className = 'bell-dropdown';
   const demoOn = isDemoMode();
   dd.innerHTML = `
+    ${themeRowHtml()}
+    <div class="user-menu-sep"></div>
     <button type="button" class="bell-item" data-act="toggle-demo">${icon('flask-conical', 16)} <span style="flex:1">Demo mode</span> ${demoOn ? '<span class="chip chip-green">On</span>' : ''}</button>
     ${demoOn ? `
       <button type="button" class="bell-item" data-act="demo-send-truck">${icon('truck', 16)} Send a departure truck now</button>
@@ -281,12 +289,16 @@ function openProfileDropdown() {
       <button type="button" class="bell-item" data-act="demo-driver-ready">${icon('check-check', 16)} Simulate driver count + seal</button>
     ` : ''}
     <button type="button" class="bell-item" data-act="demo-reset">${icon('rotate-ccw', 16)} Reset demo data</button>
+    <div class="user-menu-sep"></div>
+    <button type="button" class="bell-item" style="color:var(--danger)" data-act="logout">${icon('log-out', 16)} Sign out</button>
   `;
   wrap.appendChild(dd);
   renderIcons();
+  wireThemeRow(dd);
   dd.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
+    if (act === 'logout') { closeAllDropdowns(); api.logout(); window.location.href = '../index.html'; return; }
     if (act === 'toggle-demo') {
       setDemoMode(!demoOn);
       toast(`Demo mode ${!demoOn ? 'on' : 'off'}.`, 'info');
@@ -322,7 +334,6 @@ function wireShellInteractions() {
   document.getElementById('bell-btn')?.addEventListener('click', (e) => { e.stopPropagation(); openBellDropdown(); });
   document.getElementById('profile-btn')?.addEventListener('click', (e) => { e.stopPropagation(); openProfileDropdown(); });
   document.querySelectorAll('[data-focus-btn]').forEach((btn) => btn.addEventListener('click', () => onFocusSwitch(btn.dataset.focusBtn)));
-  document.getElementById('logout')?.addEventListener('click', () => { closeAllDropdowns(); api.logout(); window.location.href = '../index.html'; });
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.bell-dropdown') && !e.target.closest('#bell-btn') && !e.target.closest('#profile-btn')) closeAllDropdowns();
   });

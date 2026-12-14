@@ -22,7 +22,7 @@ const STAGE = {
 function truckCard(r) {
   const [label, colour] = STAGE[r.trip.status] || [r.trip.status, 'grey'];
   const next = r.trip.status === 'Arrived'
-    ? (r.sealChecked ? '<a class="btn btn-primary" href="#/dep/offload">Offload</a>' : '<a class="btn btn-primary" href="#/dep/seal">Check the seal</a>')
+    ? (r.sealChecked ? '<a class="btn btn-secondary" href="#/dep/offload">Offload</a>' : '<a class="btn btn-secondary" href="#/dep/seal">Check the seal</a>')
     : '';
   return `<div class="card stack gap-2 ${r.alertLevel ? `alert-${r.alertLevel}` : ''}">
     <div class="row gap-2 wrap" style="align-items:center">

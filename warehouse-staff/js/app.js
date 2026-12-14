@@ -3,12 +3,13 @@
  * collection truck and the airport truck: Monitor · Upcoming · Receiving · Screening · Loading ·
  * Holding · Exceptions. Pre-v7 sorting/storage/outbound screens are hidden and unreachable.
  */
-import { isAuthed, getSession } from './session.js';
+import { isAuthed, getSession, setSession } from './session.js';
 import { logout, user, warehouse, myNotifications, markNotificationsRead, esc } from './data.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon } from './ui.js';
-import { accountFooterHtml } from '../../shared/ui/account.js';
-import { themeToggleHtml, mountThemeToggle } from '../../shared/ui/theme.js';
+import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
+import { getPreset } from '../../shared/rbac.js';
+import { fmtShift, currentShiftStart } from '../../shared/ui/shift.js';
 
 import * as loginView from './views/login.js';
 import * as monitorView from './views/monitor.js';
@@ -42,7 +43,7 @@ function navHtml() {
   const p = path();
   return NAV.map((n) => {
     const current = n.match === '/' ? p === '/' : p.startsWith(n.match);
-    return `<a class="nav-item" href="${n.hash}" data-nav-hash="${n.hash}" ${current ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`;
+    return `<a class="nav-item" href="${n.hash}" title="${esc(n.label)}" data-nav-hash="${n.hash}" ${current ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`;
   }).join('');
 }
 
@@ -54,10 +55,17 @@ function wireNavLinks(root) {
   }));
 }
 
-function fmtElapsed(startIso) {
-  if (!startIso) return '—';
-  const mins = Math.max(0, Math.round((Date.now() - new Date(startIso).getTime()) / 60000));
-  return mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+/**
+ * The stored session outlives the working day, so a shift older than MAX_SHIFT_MS is over:
+ * restamp it on boot rather than counting from a sign-in days ago.
+ * @returns {string|null} the live shift start, or null when nobody is signed in
+ */
+function liveShiftStart() {
+  const s = getSession();
+  if (!s) return null;
+  const start = currentShiftStart(s.startedAt);
+  if (start !== s.startedAt) setSession({ ...s, startedAt: start });
+  return start;
 }
 
 function mountShell() {
@@ -70,27 +78,33 @@ function mountShell() {
       <nav class="sidebar" aria-label="Primary">
         <div class="brand"><span class="brand-name">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div>
         <div class="stack gap-1" id="nav-list">${navHtml()}</div>
-        ${accountFooterHtml({ name: s?.name, role: user()?.role, id: user()?.employee_id })}
       </nav>
       <header class="topbar">
-        <div class="row gap-3 wrap">
+        <div class="topbar-identity">
           <span class="badge-env">DEMO</span>
           <span class="workstation-badge">${esc(warehouse()?.name || 'No warehouse assigned')}</span>
         </div>
-        <div class="row gap-3">
-          <span class="shift-timer" id="shift-timer">${fmtElapsed(s?.startedAt)}</span>
-          ${themeToggleHtml()}
+        <div class="topbar-actions">
+          <span class="shift-timer" id="shift-timer">${fmtShift(liveShiftStart())}</span>
           <div class="bell-wrap">
             <button type="button" class="btn btn-ghost btn-icon" id="bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
               ${icon('bell', 20)}<span class="bell-badge visually-hidden" id="bell-badge-count"></span>
             </button>
           </div>
+          ${themeToggleHtml()}
+          ${userChipHtml({ name: s?.name, roleLabel: getPreset(user()?.role)?.label })}
         </div>
       </header>
       <main id="app" tabindex="-1"></main>
     </div>
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
-  document.getElementById('logout').addEventListener('click', () => { logout(); navigate('#/login'); });
+  mountAppbar({
+    name: s?.name,
+    roleLabel: getPreset(user()?.role)?.label,
+    employeeId: user()?.employee_id,
+    meta: warehouse()?.name,
+    onLogout: () => { logout(); navigate('#/login'); },
+  });
   document.getElementById('bell-btn').addEventListener('click', (e) => { e.stopPropagation(); toggleBell(); });
   document.addEventListener('click', (e) => { if (!e.target.closest('.bell-dropdown, #bell-btn')) closeBell(); });
   document.addEventListener('keydown', (e) => {
@@ -100,7 +114,6 @@ function mountShell() {
       if (field) { e.preventDefault(); /** @type {HTMLElement} */ (field).focus(); }
     }
   });
-  mountThemeToggle();
   renderIcons();
   wireNavLinks(document.getElementById('nav-list'));
   refreshBell();
@@ -110,7 +123,7 @@ function updateNav() {
   const list = document.getElementById('nav-list');
   if (list) { list.innerHTML = navHtml(); renderIcons(); wireNavLinks(list); }
   const timer = document.getElementById('shift-timer');
-  if (timer) timer.textContent = fmtElapsed(getSession()?.startedAt);
+  if (timer) timer.textContent = fmtShift(liveShiftStart());
 }
 
 function refreshBell() {
@@ -153,7 +166,14 @@ const wrap = (view) => (params) => {
   return r || { destroy: view.destroy };
 };
 
-route('/login', (params) => { shellMounted = false; document.body.innerHTML = '<div id="bare-root"><main id="app" tabindex="-1"></main></div><div id="toast-root" aria-live="polite" aria-atomic="true"></div>'; return loginView.render(params, document.getElementById('app')); });
+route('/login', (params) => {
+  shellMounted = false;
+  document.body.innerHTML = `<div id="bare-root"><main id="app" tabindex="-1"></main></div>${bareThemeToggleHtml()}<div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
+  const r = loginView.render(params, document.getElementById('app'));
+  mountThemeToggle();
+  renderIcons();
+  return r;
+});
 route('/', wrap(monitorView));
 route('/upcoming', wrap(upcomingView));
 route('/receiving', wrap(receivingView));

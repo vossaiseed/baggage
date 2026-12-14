@@ -34,8 +34,11 @@ function row(r) {
       <form class="row gap-2 wrap" data-dispatch="${esc(r.area.id)}">
         <select name="driverId" aria-label="Driver">${S().drivers.filter((d) => d.status === 'Available').map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('') || '<option value="">No driver available</option>'}</select>
         <select name="truckId" aria-label="Truck">${S().trucks.filter((t) => t.status === 'Available').map((t) => `<option value="${esc(t.id)}">${esc(t.id)} (${t.capacity_bags} bags)</option>`).join('') || '<option value="">No truck available</option>'}</select>
-        <button type="submit" class="btn btn-primary">Dispatch</button>
+        <button type="submit" class="btn btn-secondary">Dispatch</button>
       </form>` : ''}
+    ${!r.pendingPickups && !r.openTrips.length
+    ? '<p class="fs-sm muted">Nothing to dispatch yet. Bags appear here once Check-in Staff hand them over at this area\u2019s pickup point.</p>'
+    : ''}
   </div>`;
 }
 
@@ -58,7 +61,7 @@ function airportRow(wh) {
         <select name="driverId" aria-label="Driver">${S().drivers.filter((d) => d.status === 'Available').map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('') || '<option value="">No driver available</option>'}</select>
         <select name="truckId" aria-label="Truck">${S().trucks.filter((t) => t.status === 'Available').map((t) => `<option value="${esc(t.id)}">${esc(t.id)} (${t.capacity_bags} bags)</option>`).join('') || '<option value="">No truck available</option>'}</select>
         <select name="staffId" aria-label="Transport Staff running the leg">${staff.map((u) => `<option value="${esc(u.id)}">${esc(u.name)} (${esc(u.employee_id)})</option>`).join('') || '<option value="">No transport staff</option>'}</select>
-        <button type="submit" class="btn btn-primary">Dispatch airport truck</button>
+        <button type="submit" class="btn btn-secondary">Dispatch airport truck</button>
       </form>` : ''}
   </div>`;
 }

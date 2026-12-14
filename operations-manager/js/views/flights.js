@@ -6,6 +6,7 @@
 import { S, run, read, chip, flightColor, levelColor, untilText } from '../data.js';
 import * as fl from '../../../shared/services/flightService.js';
 import { esc, fmtDateTime, openDrawer, closeDrawer, confirmDialog, emptyState } from '../ui.js';
+import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { navigate } from '../router.js';
 
 let el = null;
@@ -61,14 +62,39 @@ function row(r) {
     </div>
     ${alert ? `<div class="fs-sm level-${alert.level}">${esc(alert.message)}</div>` : ''}
     ${f.status === 'Cancelled' ? `<div class="fs-sm">${chip('Cancelled', 'red')} ${esc(f.cancel_reason || '')}</div>` : ''}
-    <div class="row gap-2 wrap">
-      <button type="button" class="btn btn-secondary" data-detail="${esc(f.id)}">Bags &amp; details</button>
-      ${!['Cancelled', 'Completed'].includes(f.status) ? `<button type="button" class="btn btn-ghost" data-edit="${esc(f.id)}">Edit cut-off</button>` : ''}
-      ${!['Cancelled', 'Completed'].includes(f.status) ? `<button type="button" class="btn btn-ghost" data-cancel="${esc(f.id)}">Cancel flight</button>` : ''}
-      ${r.counts.held ? `<button type="button" class="btn btn-primary" data-rebook="${esc(f.id)}">Rebook ${r.counts.held} held bag(s)</button>` : ''}
-      ${f.status === 'Cancelled' || (r.counts.total > 0 && r.counts.toMove === 0) ? `<a class="btn btn-ghost" href="#/closure/${esc(f.id)}">Closure</a>` : ''}
-    </div>
+    ${actionBar(r)}
   </article>`;
+}
+
+/**
+ * One visible action per flight card. Held bags outrank everything, so when there are any,
+ * rebooking them *is* the card's action and `Bags & details` steps aside.
+ *
+ * `Edit cut-off` and `Cancel flight` move into the ⋯. Five flight cards used to mean five
+ * `Cancel flight` buttons on screen, each one tap from a fan-out that notifies eight roles and
+ * every affected traveler.
+ */
+function actionBar(r) {
+  const f = r.flight;
+  const open = !['Cancelled', 'Completed'].includes(f.status);
+  const detail = `<button type="button" class="btn btn-secondary" data-detail="${esc(f.id)}">Bags &amp; details</button>`;
+  const rebook = r.counts.held
+    ? `<button type="button" class="btn btn-secondary" data-rebook="${esc(f.id)}">Rebook ${r.counts.held} held bag(s)</button>`
+    : '';
+  return `<div class="action-bar">
+    ${rebook || detail}
+    <span class="action-alt">
+      ${rebook ? detail.replace('btn-secondary', 'btn') : ''}
+      ${f.status === 'Cancelled' || (r.counts.total > 0 && r.counts.toMove === 0) ? `<a class="btn" href="#/closure/${esc(f.id)}">Closure</a>` : ''}
+      ${overflowHtml({
+        label: `More actions for ${f.code || f.id}`,
+        items: [
+          open && { label: 'Edit cut-off', data: { edit: f.id }, iconName: 'clock' },
+          open && { label: 'Cancel flight', data: { cancel: f.id }, iconName: 'ban', danger: true },
+        ],
+      })}
+    </span>
+  </div>`;
 }
 
 function draw() {
@@ -94,6 +120,7 @@ function draw() {
   el.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(b.dataset.edit)));
   el.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => openCancel(b.dataset.cancel)));
   el.querySelectorAll('[data-rebook]').forEach((b) => b.addEventListener('click', () => openRebook(b.dataset.rebook)));
+  mountOverflows(el);
 }
 
 /* ───────────────────────── new flight ───────────────────────── */

@@ -3,7 +3,6 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<script src="../shared/ui/theme-init.js"></script>
 <title>Check In — Traveler</title>
 <meta name="description" content="Check In Hajj Baggage companion app for pilgrims: book city check-in, track your bags, and get support." />
 <link rel="icon" type="image/svg+xml" href="../shared/brand/logo.svg" />
@@ -15,6 +14,10 @@
 <link rel="stylesheet" href="css/components.css" />
 <link rel="stylesheet" href="css/pilgrim.css" />
 <link rel="stylesheet" href="css/v7.css" />
+<link rel="stylesheet" href="../shared/ui/actions.css" />
+<!-- Theme before first paint: no flash of the wrong theme on load. Owned by shared/ui/theme.js from here on. -->
+<script>try{var m=localStorage.getItem('rabel_theme')||'system';var d=m==='dark'||(m==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}</script>
+<link rel="stylesheet" href="../shared/ui/appbar.css" />
 <link rel="stylesheet" href="../shared/brand/brand.css" />
 <link rel="stylesheet" href="../shared/ui/theme.css" />
 </head>
@@ -24,8 +27,9 @@
 </div>
 <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
 
-<script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<!-- Vendored so the static demo keeps its icons with no network. Pinned lucide 0.344.0. -->
+<script src="../shared/vendor/lucide.min.js"></script>
+<script src="../shared/vendor/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

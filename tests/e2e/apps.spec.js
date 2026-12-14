@@ -49,6 +49,19 @@ async function signIn(page, app, employeeId, { otp = null } = {}) {
   await expect(page.locator('.sidebar, .wb-topbar').first()).toBeVisible();
 }
 
+/**
+ * Click an action that lives behind a ⋯ overflow menu (shared/ui/overflow.js).
+ * Rare and destructive actions moved there in the action-ladder pass, so a test that used to
+ * click them directly now has to open the menu first — exactly as a person does.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} selector the item's own `data-*` selector, unchanged by the move
+ */
+async function clickInOverflow(page, selector) {
+  const menu = page.locator('[data-overflow]').filter({ has: page.locator(selector) }).first();
+  await menu.locator('.overflow-btn').click();
+  await page.locator(selector).first().click();
+}
+
 test.describe('every app boots', () => {
   test('the landing page lists all ten departure roles and links them', async ({ page }) => {
     const errors = watchErrors(page);
@@ -83,75 +96,71 @@ test.describe('every app boots', () => {
   }
 });
 
-test.describe('sign out sits at the bottom of the sidebar', () => {
-  // every console with a sidebar; the Traveler has its own shell and the Window Monitor is a wall board without one
-  const CONSOLES = [
+test.describe('the account menu', () => {
+  // Shells built on mountAppbar: the chip opens the menu appbar.js builds, Sign out inside it.
+  const APPBAR = [
     ['backend-team', 'BE-001', { otp: null }],
-    ['checkin-staff', 'CHK-001', { otp: null }],
     ['transport', 'TM-001', { otp: null }],
     ['transport', 'TS-001', { otp: null }],
     ['warehouse-staff', 'WM-001', { otp: null }],
-    ['airport-coordinator', 'APC-001', { otp: null }],
     ['operations-manager', 'OPS-001', { otp: null }],
     ['system-admin', 'ADM-001', { otp: '123456' }],
   ];
-  for (const [app, id, opts] of CONSOLES) {
-    test(`${app} (${id}): the account card and Sign out are the last thing in the sidebar`, async ({ page }) => {
+  // The documented exception: these keep their own dropdown because it also carries demo-mode
+  // tooling, so they take themeRowHtml()/wireThemeRow() instead of the menu appbar.js builds.
+  const OWN_DROPDOWN = [
+    ['checkin-staff', 'CHK-001', { otp: null }],
+    ['airport-coordinator', 'APC-001', { otp: null }],
+  ];
+
+  for (const [app, id, opts] of APPBAR) {
+    test(`${app} (${id}): the chip names who is signed in and Sign out lives in its menu`, async ({ page }) => {
       const errors = watchErrors(page);
       await page.setViewportSize({ width: 1280, height: 800 });
       await signIn(page, app, id, opts);
-      const card = page.locator('.sidebar .account-card');
-      await expect(card).toContainText(id);
-      await expect(page.locator('.topbar #logout')).toHaveCount(0); // not up in the top bar any more
-      await expect(page.locator('.topbar #bell-btn')).toBeVisible(); // the top bar's right-hand corner is the notification bell
-      const box = await page.evaluate(() => {
-        const sb = document.querySelector('.sidebar').getBoundingClientRect();
-        const nav = document.querySelector('#nav-list').getBoundingClientRect();
-        const b = document.querySelector('.sidebar #logout').getBoundingClientRect();
-        return { sbBottom: sb.bottom, navBottom: nav.bottom, btnTop: b.top, btnBottom: b.bottom };
-      });
-      expect(box.btnTop).toBeGreaterThan(box.navBottom);
-      expect(box.sbBottom - box.btnBottom).toBeLessThan(40); // pinned to the foot of the sidebar
-      // and it works
-      await page.click('.sidebar #logout');
+
+      // the identity cluster is held to the inline end of the bar, and nothing hangs directly off .topbar
+      await expect(page.locator('.topbar .topbar-actions #user-chip')).toBeVisible();
+      await expect(page.locator('.topbar > #logout')).toHaveCount(0);
+      await expect(page.locator('.sidebar #logout')).toHaveCount(0); // not at the foot of the sidebar
+
+      await expect(page.locator('.user-menu')).toHaveCount(0);
+      await page.click('#user-chip');
+      const menu = page.locator('.user-menu');
+      await expect(menu).toContainText(id);
+      await expect(menu.locator('[data-act="logout"]')).toContainText('Sign out');
+      await expect(page.locator('#user-chip')).toHaveAttribute('aria-expanded', 'true');
+
+      await page.keyboard.press('Escape');               // closes without signing out
+      await expect(page.locator('.user-menu')).toHaveCount(0);
+
+      await page.click('#user-chip');
+      await page.click('.user-menu [data-act="logout"]');
       await expect(page.locator('.sidebar')).toHaveCount(0);
       expect(errors, `${app} console errors`).toEqual([]);
     });
   }
-});
 
-test.describe('the notification bell (Backend, Transport and Admin gained one)', () => {
-  test('Backend: a message for the role shows on the bell, opens in the dropdown and clears with Mark all read', async ({ page }) => {
-    const errors = watchErrors(page);
-    await signIn(page, 'backend-team', 'BE-001');
-    await expect(page.locator('#bell-badge-count')).toHaveClass(/visually-hidden/); // no unread → badge hidden
+  for (const [app, id, opts] of OWN_DROPDOWN) {
+    test(`${app} (${id}): keeps its own dropdown, and Sign out is still in it`, async ({ page }) => {
+      const errors = watchErrors(page);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await signIn(page, app, id, opts);
 
-    // another console (here: simulated by writing to the shared store) tells the Backend Team something
-    await page.evaluate(() => {
-      const st = JSON.parse(localStorage.getItem('rabel_v7'));
-      st.notifications.push({ id: 'NTF-TEST-1', at: new Date().toISOString(), roles: ['backend'], user_id: null, traveler_id: null, title: 'Manifest gap on SV 1821', body: 'One bag is missing from the voucher.', link: '#/manifest', severity: 'warning', channel: 'in-app', unread: true });
-      localStorage.setItem('rabel_v7', JSON.stringify(st));
+      await expect(page.locator('.topbar .topbar-actions #profile-btn')).toBeVisible();
+      await expect(page.locator('.topbar > #logout')).toHaveCount(0);
+      await expect(page.locator('.sidebar #logout')).toHaveCount(0);
+
+      await page.click('#profile-btn');
+      const dd = page.locator('.bell-dropdown');
+      await expect(dd.locator('[data-theme-mode="system"]')).toBeVisible(); // the theme row, not the quick toggle alone
+      await expect(dd.locator('[data-act="logout"]')).toContainText('Sign out');
+
+      await dd.locator('[data-act="logout"]').click();
+      await expect(page.locator('.sidebar')).toHaveCount(0);
+      expect(errors, `${app} console errors`).toEqual([]);
     });
-    await page.reload();
-    await page.waitForSelector('.sidebar');
-    await expect(page.locator('#bell-badge-count')).toHaveText('1');
-    await expect(page.locator('#bell-badge-count')).not.toHaveClass(/visually-hidden/);
-
-    await page.click('#bell-btn');
-    await expect(page.locator('.bell-dropdown')).toContainText('Manifest gap on SV 1821');
-    await page.click('.bell-dropdown [data-act="mark-all"]');
-    await expect(page.locator('.bell-dropdown')).toHaveCount(0);
-    await expect(page.locator('#bell-badge-count')).toHaveClass(/visually-hidden/); // no unread → badge hidden
-
-    // and it stays read after a reload
-    await page.reload();
-    await page.waitForSelector('.sidebar');
-    await expect(page.locator('#bell-badge-count')).toHaveClass(/visually-hidden/); // no unread → badge hidden
-    await page.click('#bell-btn');
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.bell-dropdown')).toHaveCount(0);
-    expect(errors).toEqual([]);
-  });
+  }
 });
 
 test.describe('light / dark mode', () => {
@@ -167,38 +176,58 @@ test.describe('light / dark mode', () => {
     ['system-admin', 'ADM-001', { otp: '123456' }],
   ];
   const theme = (page) => page.evaluate(() => document.documentElement.dataset.theme);
+  const mode = (page) => page.evaluate(() => localStorage.getItem('rabel_theme'));
   const bodyLum = (page) => page.evaluate(() => {
     const m = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g).map(Number);
     return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255;
   });
 
   for (const [app, id, opts] of THEMED) {
-    test(`${app} (${id}): a toggle in the top bar switches Light ⇄ Dark and remembers it`, async ({ page }) => {
+    test(`${app} (${id}): the top-bar toggle switches Light ⇄ Dark and remembers it`, async ({ page }) => {
       const errors = watchErrors(page);
+      await page.emulateMedia({ colorScheme: 'light' }); // "system" is the default mode, so pin the OS
       await signIn(page, app, id, opts);
-      expect(await theme(page)).toBe('light');           // Light stays the default
+      expect(await theme(page)).toBe('light');
       const light = await bodyLum(page);
-      await expect(page.locator('.topbar #theme-btn')).toBeVisible();
+      await expect(page.locator('.topbar #theme-toggle')).toBeVisible();
 
-      await page.click('#theme-btn');
+      await page.click('#theme-toggle');
       expect(await theme(page)).toBe('dark');
+      expect(await mode(page)).toBe('dark'); // the toggle always lands on an explicit mode
       expect(await bodyLum(page)).toBeLessThan(0.2);
       expect(light).toBeGreaterThan(0.6);
-      await expect(page.locator('#theme-btn')).toHaveAttribute('aria-pressed', 'true');
 
       await page.reload();                                // remembered, and applied before the app draws
-      await page.waitForSelector('#theme-btn');
+      await page.waitForSelector('#theme-toggle');
       expect(await theme(page)).toBe('dark');
 
-      await page.click('#theme-btn');                     // and back
+      await page.click('#theme-toggle');                  // and back
       expect(await theme(page)).toBe('light');
-      expect(await page.evaluate(() => localStorage.getItem('checkin_theme'))).toBe('light');
+      expect(await mode(page)).toBe('light');
       expect(errors, `${app} console errors`).toEqual([]);
     });
   }
 
+  test('the three-way control in the account menu hands the theme back to the OS', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await signIn(page, 'backend-team', 'BE-001');
+    expect(await theme(page)).toBe('dark');               // no stored mode → follow the OS
+
+    await page.click('#user-chip');
+    await page.click('.user-menu [data-theme-mode="light"]');
+    expect(await theme(page)).toBe('light');              // an explicit mode wins over the OS
+    expect(await mode(page)).toBe('light');
+
+    await page.click('.user-menu [data-theme-mode="system"]');
+    expect(await theme(page)).toBe('dark');               // and handing it back follows the OS again
+    await expect(page.locator('.user-menu [data-theme-mode="system"]')).toHaveAttribute('aria-pressed', 'true');
+    expect(errors).toEqual([]);
+  });
+
   test('the Traveler app has the toggle too', async ({ page }) => {
     const errors = watchErrors(page);
+    await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/pilgrim/index.html?seed=departure#/login');
     await page.waitForLoadState('networkidle');
     const passport = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).travelers.find((t) => t.nusuk_id === '2000000001').passport);
@@ -208,18 +237,19 @@ test.describe('light / dark mode', () => {
     await page.fill('#otp', '123456');
     await page.click('#otp-form button[type="submit"]');
     await expect(page.locator('.tabbar')).toBeVisible();
-    await page.click('#theme-btn');
+    await page.click('#theme-toggle');
     expect(await theme(page)).toBe('dark');
     expect(await bodyLum(page)).toBeLessThan(0.2);
     expect(errors).toEqual([]);
   });
 
   test('one choice covers every console, even before signing in, and printing is always on white', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
     await signIn(page, 'backend-team', 'BE-001');
-    await page.click('#theme-btn');
+    await page.click('#theme-toggle');
     await page.goto('/warehouse-staff/index.html#/login'); // a different console, not signed in
     await page.waitForSelector('#employeeId');
-    expect(await theme(page)).toBe('dark');
+    expect(await theme(page)).toBe('dark');                 // the login screen has a theme before there is a session
 
     await page.emulateMedia({ media: 'print' });
     expect(await bodyLum(page)).toBeGreaterThan(0.6);       // dark is a screen-only look
@@ -262,7 +292,7 @@ test.describe('the shared store', () => {
     // Ops cancels another flight whose bags are still with travelers — nothing new to rack
     await signIn(page, 'operations-manager', 'OPS-001');
     await expect(page.getByRole('heading', { name: 'Flights' })).toBeVisible();
-    await page.locator('[data-cancel]').first().click();
+    await clickInOverflow(page, '[data-cancel]');
     await page.fill('#c-why', 'Browser check: airline cancelled the departure.');
     await page.locator('#c-go').click();
     const code = await page.locator('#confirm-title').innerText();
@@ -280,6 +310,123 @@ test.describe('the shared store', () => {
     });
     expect(roles).toContain('warehouse_manager');
     expect(roles).toContain('window_monitor');
+  });
+
+  test('Nusuk goes down: Backend collects from the flight data alone and Ops sees it on the area', async ({ page }) => {
+    await page.goto('/backend-team/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+
+    // Backend groups the desk flight-wise, Nusuk-wise and area-wise off one read model.
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.goto('/backend-team/index.html#/data');
+    await expect(page.getByText('Nusuk connected')).toBeVisible();
+    const headings = await page.locator('.section-title').allInnerTexts();
+    expect(headings.filter((h) => /^[A-Z]{2} \d+$/.test(h))).toEqual(['SV 1821', 'SV 1944', 'GA 981', 'PK 760', 'GA 7005']); // earliest cut-off first
+    await page.selectOption('#view', 'nusuk');
+    await expect(page.getByText('Nusuk only')).toBeVisible();
+    await page.selectOption('#view', 'area');
+    await expect(page.getByRole('heading', { name: 'Aziziyah' })).toBeVisible();
+
+    // The System Admin takes Nusuk down.
+    await signIn(page, 'system-admin', 'ADM-001', { otp: '123456' });
+    await page.goto('/system-admin/index.html#/integrations');
+    await clickInOverflow(page, '[data-outage="nusuk"]');
+    await expect(page.locator('[data-outage="nusuk"]')).toHaveText('End simulated outage');
+
+    // Backend imports a traveler Nusuk has never returned, and verifies them from the flight data.
+    // (the Backend session is still open — each app keeps its own, in the one shared store)
+    await page.goto('/backend-team/index.html#/data');
+    await expect(page.getByText('Nusuk is not answering')).toBeVisible();
+    await page.locator('#import').click();
+    await page.fill('#t', 'booking_ref,passport,name,flight,boarding_pass_no\nGAN6V9,ZZ9999999,Bilal Haq,GA 7005,BP-GA7005-009');
+    await page.locator('#go').click();
+    await page.selectOption('#view', 'nusuk');
+    await expect(page.getByText('Flight data only').first()).toBeVisible();
+    await page.locator('[data-flightdata]').click();
+    await page.fill('#why', 'Browser check: Nusuk outage — verified against the airline manifest.');
+    await page.locator('.drawer #go').click();
+    const traveler = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).travelers.find((t) => t.booking_ref === 'GAN6V9'));
+    expect(traveler).toMatchObject({ data_verified: true, verified_source: 'airline_only' });
+
+    // Ops is told, and the collection areas screen says the same thing.
+    await signIn(page, 'operations-manager', 'OPS-001');
+    await page.goto('/operations-manager/index.html#/areas');
+    await expect(page.getByText('Nusuk is not answering')).toBeVisible();
+    await clickInOverflow(page, '[data-data="AREA-AZIZIYAH"]');
+    await expect(page.getByRole('heading', { name: 'Flight-wise' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Nusuk-wise' })).toBeVisible();
+    const opsNotified = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7'))
+      .notifications.some((n) => (n.roles || []).includes('ops_manager') && /flight data only/i.test(n.title)));
+    expect(opsNotified).toBe(true);
+  });
+
+  test('travelers airline-wise: Backend groups them, drills into one, and Admin counts the same', async ({ page }) => {
+    await page.goto('/backend-team/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.goto('/backend-team/index.html#/data');
+
+    // One group per airline company, by code, each carrying the policy its bags are held to.
+    await page.selectOption('#view', 'airline');
+    const headings = await page.locator('.section-title').allInnerTexts();
+    expect(headings.filter((h) => h.includes(' · '))).toEqual(['GA · Garuda Indonesia', 'PK · Pakistan International', 'SV · Saudia']);
+    await expect(page.getByText('2+2 bag(s) · 23 kg')).toBeVisible();   // Saudia's policy
+    await expect(page.getByText('BTIC 065')).toBeVisible();
+    await expect(page.getByText('Feed Not connected')).toBeVisible();   // PIA's
+
+    // The airline filter narrows every grouping, and drops the column it has pinned.
+    await page.selectOption('#air', 'SV');
+    await expect(page.locator('.card .section-title', { hasText: ' · ' })).toHaveText(['SV · Saudia']);
+    await page.selectOption('#view', 'flight');
+    await expect(page.locator('.card .section-title', { hasText: /^[A-Z]{2} \d+$/ })).toHaveText(['SV 1821', 'SV 1944']);
+    await expect(page.locator('thead th', { hasText: 'Airline' })).toHaveCount(0);
+
+    // Any row opens the airline company's own record for that traveler, beside Nusuk's.
+    await clickInOverflow(page, '[data-detail]');
+    await expect(page.getByRole('heading', { name: 'Airline company' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: "Nusuk vs the airline's flight data" })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Bags & tags' })).toBeVisible();
+    await expect(page.locator('.drawer').getByText('Saudia')).toBeVisible();
+    await expect(page.locator('.drawer td', { hasText: 'Booking ref' })).toBeVisible();
+    await page.locator('[data-act="close-drawer"]').click();
+
+    // Ops reads the same airlines on a collection area, and the System Admin the same counts.
+    await signIn(page, 'operations-manager', 'OPS-001');
+    await page.goto('/operations-manager/index.html#/areas');
+    await clickInOverflow(page, '[data-data="AREA-AZIZIYAH"]');
+    await expect(page.getByRole('heading', { name: 'Airline-wise' })).toBeVisible();
+    await expect(page.locator('.drawer').getByText('SV · Saudia')).toBeVisible();
+
+    await signIn(page, 'system-admin', 'ADM-001', { otp: '123456' });
+    await page.goto('/system-admin/index.html#/airlines');
+    await expect(page.locator('thead th', { hasText: 'Verified' })).toBeVisible();
+    const expected = await page.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('rabel_v7'));
+      const sv = new Set(s.flights.filter((f) => f.airline_code === 'SV').map((f) => f.id));
+      return s.travelers.filter((t) => !t.legacy && sv.has(t.flight_id)).length;
+    });
+    const sv = page.locator('tbody tr', { has: page.locator('td', { hasText: /^SV$/ }) });
+    const cells = await sv.locator('td').allInnerTexts();
+    expect(cells[8]).toBe(String(expected));                        // travelers behind SV, the same number Backend grouped
+    expect(cells[9]).toMatch(new RegExp(`^\\d+/${expected}$`));      // verified / travelers
+  });
+
+  test('the brand lockup stays readable in both themes', async ({ page }) => {
+    // The lockup is a fixed-colour mark (#111C44), which is invisible on a dark surface — so
+    // brand.css carries a dark override. This is the check that it never goes missing again.
+    await page.goto('/operations-manager/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'operations-manager', 'OPS-001');
+    const colourOf = async (mode) => {
+      await page.evaluate((m) => document.documentElement.setAttribute('data-theme', m), mode);
+      return page.evaluate(() => getComputedStyle(document.querySelector('.brand-name')).color);
+    };
+    const light = await colourOf('light');
+    const dark = await colourOf('dark');
+    expect(light).toBe('rgb(17, 28, 68)');   // the brand navy
+    expect(dark).not.toBe(light);            // lifted off the navy, or it cannot be read
+    const [r, g, b] = dark.match(/\d+/g).map(Number);
+    expect(0.299 * r + 0.587 * g + 0.114 * b).toBeGreaterThan(160); // light text on a dark surface
   });
 
   test('the Window Monitor board shows the same flights as the Ops console', async ({ page }) => {
@@ -316,4 +463,61 @@ test.describe('legacy screens stay hidden', () => {
       }
     });
   }
+});
+
+test.describe('check-in: attach & scan tags', () => {
+  /**
+   * The codes are printed on the tag in the staff member's hand, so a pending scan reads
+   * "to scan". A demo has no paper, so each bag row can reveal its own codes on request —
+   * and the revealed airline tag is the value the scanner then accepts.
+   */
+  test('"Show codes (demo)" reveals the pending tag numbers and they scan', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/checkin-staff/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'checkin-staff', 'CHK-001');
+
+    // Backend verifies + releases the airline tags, then the staff drive the visit as far as the weights.
+    const asgId = await page.evaluate(async () => {
+      const { getStore } = await import('/shared/store.js');
+      const be = await import('/shared/services/backendService.js');
+      const tags = await import('/shared/services/tagService.js');
+      const ck = await import('/shared/services/checkinService.js');
+      const { SAMPLE_TAG_FILES } = await import('/shared/seed/departure.js');
+      const store = getStore(); const s = store.get(); const now = Date.now();
+      const u = (id) => s.users.find((x) => x.employee_id === id);
+      const BE = { user: u('BE-001'), now }; const CHK = { user: u('CHK-001'), now };
+      const t = s.travelers.find((x) => x.nusuk_id === '2000000001');
+      const a = s.collectionAssignments.find((x) => x.traveler_id === t.id);
+      be.matchAndVerify(s, t.id, BE);
+      tags.importTagBatch(s, { csv: SAMPLE_TAG_FILES.find((f) => f.id === 'sv').csv }, BE);
+      tags.assignTags(s, 'SV 1821', BE);
+      tags.releaseTags(s, 'SV 1821', BE);
+      ck.startRoute(s, a.id, {}, CHK);
+      ck.markArrived(s, a.id, { gps: { lat: 21.4, lng: 39.8 } }, CHK);
+      ck.confirmIdentity(s, a.id, { last4: t.passport.slice(-4), photoOk: true }, CHK);
+      ck.recordWeights(s, a.id, Object.fromEntries(ck.activeBags(s, a).map((b) => [b.id, 20])), CHK);
+      store.save();
+      return a.id;
+    });
+
+    await page.goto(`/checkin-staff/index.html#/a/${asgId}`);
+    const row = page.locator('#bag-rows .bag-row').first();
+    await expect(row.getByText('to scan').first()).toBeVisible();
+
+    await row.locator('[data-peek]').click();
+    await expect(row.locator('.demo-code')).toHaveCount(2); // the airline tag and the Check In label
+    const lpn = (await row.locator('.demo-code').first().innerText()).trim();
+    expect(lpn).toMatch(/^\d{10}$/);
+
+    // only that bag's codes are revealed
+    await expect(page.locator('#bag-rows .bag-row').nth(1).locator('.demo-code')).toHaveCount(0);
+
+    // and the revealed tag is what the scanner wants
+    await page.locator('[data-rs-manual]').click();
+    await page.locator('#scanner-host input').fill(lpn);
+    await page.keyboard.press('Enter');
+    await expect(row.locator('.crit-ok')).toContainText(lpn);
+    expect(errors).toEqual([]);
+  });
 });

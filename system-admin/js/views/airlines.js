@@ -2,6 +2,11 @@
  * Airline policy — bags allowed, extra bags, maximum weight, the BTIC issuer codes that make an
  * airline tag valid, and whether the airline's data feed is connected. These are the numbers the
  * traveler's booking, the residence weigh-in and the tag validator all read.
+ *
+ * Each row also carries that airline's travelers: how many there are, how many are data-verified
+ * and how many bags sit behind them. Those counts come from the same read model as the Backend
+ * desk's "By airline" grouping (collectionDataService), so the two can never disagree — and they
+ * are counts only: a System Admin holds no `traveler:read`, and this screen names no traveler.
  */
 import { run, read, chip } from '../data.js';
 import * as adm from '../../../shared/services/adminService.js';
@@ -24,23 +29,46 @@ function row(r) {
     <td>${chip(a.data_feed_status, a.data_feed_status === 'Connected' ? 'green' : 'grey')}</td>
     <td class="num">${r.flights}</td>
     <td class="num">${r.travelers}</td>
+    <td class="num">${r.travelers
+    ? `${r.verified}/${r.travelers}${r.airlineOnlyVerified ? ` ${chip(`${r.airlineOnlyVerified} flight data only`, 'amber')}` : ''}`
+    : '—'}</td>
+    <td class="num">${r.bags}</td>
     <td><button type="button" class="btn btn-ghost" data-edit="${esc(a.code)}">Edit</button></td>
   </tr>`;
+}
+
+/**
+ * Travelers whose airline code has no policy row (or no airline at all). Until it is added, every
+ * one of that airline's 10-digit tags fails `validateLpn` on its issuer code, so the flight falls
+ * back to internal labels only.
+ */
+function gapCard(gaps) {
+  if (!gaps.length) return '';
+  return `<div class="card" style="margin-block-end:var(--s4);border-inline-start:4px solid var(--danger)">
+    <strong>${gaps.reduce((n, g) => n + g.travelers, 0)} traveler(s) sit under an airline this table does not hold</strong>
+    <ul class="stack gap-1 fs-sm mt">${gaps.map((g) => `<li>
+      ${g.code ? `<span class="mono">${esc(g.code)}</span>` : '<em>no airline named</em>'} —
+      ${g.travelers} traveler(s), ${g.bags} bag(s) across ${g.flights.map((f) => esc(f.label)).join(', ') || 'no flight'}.
+      ${g.code ? 'Add it below so its tags can validate.' : 'Their flight names no airline — fix the flight under Operations.'}
+    </li>`).join('')}</ul></div>`;
 }
 
 function draw() {
   if (!el) return;
   const rows = read((s, u) => adm.listAirlines(s, u), []) || [];
+  const gaps = read((s, u) => adm.unknownAirlines(s, u), []) || [];
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Airline policy</h1>
         <p class="page-subtitle">What each airline allows, and which issuer codes its tags must start with</p></div>
       <button type="button" class="btn btn-primary" id="new">Add airline</button>
     </div>
+    ${gapCard(gaps)}
     <div class="table-wrap"><table><thead><tr>
         <th>Code</th><th>Airline</th><th class="num">Bags</th><th class="num">Extra</th><th class="num">Max weight</th>
-        <th>BTIC codes</th><th>Data feed</th><th class="num">Flights</th><th class="num">Travelers</th><th></th></tr></thead>
-      <tbody>${rows.map(row).join('') || `<tr><td colspan="10">${emptyState({ message: 'No airlines yet.' })}</td></tr>`}</tbody></table></div>
+        <th>BTIC codes</th><th>Data feed</th><th class="num">Flights</th><th class="num">Travelers</th>
+        <th class="num">Verified</th><th class="num">Bags declared</th><th></th></tr></thead>
+      <tbody>${rows.map(row).join('') || `<tr><td colspan="12">${emptyState({ message: 'No airlines yet.' })}</td></tr>`}</tbody></table></div>
     <p class="fs-sm muted mt">A change applies to what happens next — bookings and weigh-ins from now on. A bag already weighed at a
     residence keeps the verdict it was given there.</p>`;
 

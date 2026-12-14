@@ -19,8 +19,8 @@ function draw() {
         <div class="row" style="justify-content:space-between"><dt class="muted fs-sm">In airline manifest</dt><dd style="margin:0">${m.feed === 'Connected' ? m.manifest_count : '—'}</dd></div>
         <div class="row" style="justify-content:space-between"><dt class="muted fs-sm">Loaded on aircraft</dt><dd style="margin:0">${m.loaded} / ${m.total}</dd></div></dl>
         ${m.gap ? `<div class="banner-alert amber" role="alert"><strong>${m.gap} bag(s) missing from the airline manifest</strong></div>` : ''}
-        <div class="row gap-2 wrap"><button type="button" class="btn btn-primary" data-confirm="${esc(f.id)}" ${m.at_sgs ? '' : 'disabled'}>Confirm loaded</button>
-          ${m.gap ? `<button type="button" class="btn btn-secondary" data-notify="${esc(f.id)}">Notify Ops</button>` : ''}</div></div>`;
+        <div class="action-bar"><button type="button" class="btn btn-secondary" data-confirm="${esc(f.id)}" ${m.at_sgs ? '' : 'disabled'}>Confirm loaded</button>
+          ${m.gap ? `<span class="action-alt"><button type="button" class="btn is-danger" data-notify="${esc(f.id)}">Notify Ops</button></span>` : ''}</div></div>`;
     }).join('')}</div>`;
   el.querySelectorAll('[data-confirm]').forEach((b) => b.addEventListener('click', () => confirmLoaded(b.dataset.confirm)));
   el.querySelectorAll('[data-notify]').forEach((b) => b.addEventListener('click', () => run((s, c) => be.notifyOpsManifestGap(s, b.dataset.notify, c), 'Ops notified of the manifest gap.', draw)));

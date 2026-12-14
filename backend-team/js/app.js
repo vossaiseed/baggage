@@ -3,10 +3,8 @@ import { isAuthed, getSession } from './session.js';
 import { logout, user, S, save } from './data.js';
 import { route, setGuard, setNotFound, startRouter, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
-import { accountFooterHtml } from '../../shared/ui/account.js';
-import { bellHtml, mountBell } from '../../shared/ui/bell.js';
-import { themeToggleHtml, mountThemeToggle } from '../../shared/ui/theme.js';
-import { notificationsFor, markNotificationsRead } from '../../shared/services/notify.js';
+import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
+import { getPreset } from '../../shared/rbac.js';
 import * as loginView from './views/login.js';
 import * as dashboardView from './views/dashboard.js';
 import * as collectionView from './views/collection.js';
@@ -22,13 +20,12 @@ const NAV = [
   { hash: '#/manifest', match: '/manifest', label: 'Manifest', iconName: 'plane' },
 ];
 let shell = false;
-let bell = null;
 const path = () => (location.hash.replace(/^#/, '') || '/').split('?')[0];
 const renderIcons = () => window.lucide?.createIcons?.();
 
 function navHtml() {
   const p = path();
-  return NAV.map((n) => `<a class="nav-item" href="${n.hash}" ${(n.match === '/' ? p === '/' : p.startsWith(n.match)) ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`).join('');
+  return NAV.map((n) => `<a class="nav-item" href="${n.hash}" title="${esc(n.label)}" ${(n.match === '/' ? p === '/' : p.startsWith(n.match)) ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`).join('');
 }
 function mountShell() {
   if (shell) { document.getElementById('nav-list').innerHTML = navHtml(); renderIcons(); return; }
@@ -37,21 +34,26 @@ function mountShell() {
   document.body.innerHTML = `
     <a href="#main" class="skip-link">Skip to main content</a>
     <div id="app-shell">
-      <nav class="sidebar" aria-label="Primary"><div class="brand"><span class="brand-name">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div><div class="stack gap-1" id="nav-list">${navHtml()}</div>${accountFooterHtml({ name: s?.name, role: user()?.role, id: user()?.employee_id })}</nav>
-      <header class="topbar"><div class="row gap-3"><span class="badge-env">DEMO</span></div><div class="row gap-2">${themeToggleHtml()}${bellHtml()}</div></header>
+      <nav class="sidebar" aria-label="Primary"><div class="brand"><span class="brand-name">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div><div class="stack gap-1" id="nav-list">${navHtml()}</div></nav>
+      <header class="topbar">
+        <div class="topbar-identity"><span class="badge-env">DEMO</span></div>
+        <div class="topbar-actions">${themeToggleHtml()}${userChipHtml({ name: s?.name, roleLabel: getPreset(user()?.role)?.label })}</div>
+      </header>
       <main id="app" tabindex="-1"></main>
     </div><div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
-  document.getElementById('logout').addEventListener('click', () => { logout(); location.hash = '#/login'; });
-  mountThemeToggle();
-  bell = mountBell({
-    list: () => notificationsFor(S(), user()),
-    markRead: (id) => { markNotificationsRead(S(), user(), id); save(); },
+  mountAppbar({
+    name: s?.name,
+    roleLabel: getPreset(user()?.role)?.label,
+    employeeId: user()?.employee_id,
+    onLogout: () => { logout(); location.hash = '#/login'; },
   });
   renderIcons();
 }
 function mountBare() {
   shell = false;
-  document.body.innerHTML = '<div id="bare-root"><main id="app" tabindex="-1"></main></div><div id="toast-root" aria-live="polite" aria-atomic="true"></div>';
+  document.body.innerHTML = `<div id="bare-root"><main id="app" tabindex="-1"></main></div>${bareThemeToggleHtml()}<div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
+  mountThemeToggle();
+  renderIcons();
 }
 const wrap = (view) => (params) => { mountShell(); const r = view.render(params, document.getElementById('app')); renderIcons(); return r || { destroy: view.destroy }; };
 
@@ -69,4 +71,4 @@ setGuard((p) => {
   return true;
 });
 startRouter();
-setInterval(() => { bell?.refresh(); if (document.visibilityState === 'visible' && !document.querySelector('.overlay, .drawer-overlay') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) getCurrent()?.poll?.(); }, 15000);
+setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.overlay, .drawer-overlay') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) getCurrent()?.poll?.(); }, 15000);

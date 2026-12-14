@@ -36,9 +36,23 @@ td.num,th.num{text-align:end;font-variant-numeric:tabular-nums}
   font-size:var(--fs-xs);font-weight:var(--fw-semibold);text-transform:uppercase;letter-spacing:.04em;
   border-bottom:1px solid var(--border);white-space:nowrap;
 }
+
+/* Numeric headings must line up over their right-aligned values. This selector is
+   more specific than the `th.num` rule, so it has to restate the alignment. */
+.table-wrap > table thead th.num{text-align:end}
 .table-wrap > table td{padding:var(--s3);border-bottom:1px solid var(--border);vertical-align:middle}
 .table-wrap > table tbody tr:last-child td{border-bottom:none}
 .table-wrap > table tbody tr:hover{background:var(--surface-2)}
 
 /* selection checkboxes inside tables (the global input height is sized for text fields) */
 .table-wrap > table input[type="checkbox"]{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--accent)}
+
+/* Monitor: cancelled flights sit below a divider — their bags are parked, not late. */
+.divider-row td{
+  background:var(--surface-2);color:var(--muted);
+  font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.04em;
+  font-weight:var(--fw-semibold);padding:var(--s2) var(--s3);
+}
+.divider-row td a{color:inherit}
+tr.row-muted td{color:var(--muted)}
+tr.row-muted td strong{color:var(--text-2, var(--muted))}

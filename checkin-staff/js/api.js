@@ -7,6 +7,7 @@
 import { getStore, saveStore, resetStore, setSession, getSession } from './store.js';
 import { getStore as getV7Store } from '../../shared/store.js';
 import { authenticate } from '../../shared/services/staffService.js';
+import { isStaleShift, MAX_SHIFT_MS } from '../../shared/ui/shift.js';
 
 /** Shared departure v7 state (users, areas, assignments …). */
 function getV7() { return getV7Store().get(); }
@@ -102,6 +103,13 @@ export async function staffLogin(employeeId, pin) {
   const legacyStaff = store.staff.find((s) => s.employeeId === user.employee_id) || null; // legacy shift-handover notes only
   const areaName = v7.collectionAreas.find((a) => a.id === user.area_id)?.name || 'No area assigned';
   let shift = store.shifts.find((sh) => !sh.endedAt && sh.staffId === (legacyStaff?.id || user.id));
+  // A shift is a working day, not a session. An open shift older than MAX_SHIFT_MS was never
+  // closed (the console was simply left open), so close it off and start today's — otherwise
+  // the top-bar timer counts from a sign-in days ago.
+  if (shift && isStaleShift(shift.startedAt)) {
+    shift.endedAt = new Date(new Date(shift.startedAt).getTime() + MAX_SHIFT_MS).toISOString();
+    shift = null;
+  }
   if (!shift) {
     shift = { id: newId('SHIFT'), staffId: legacyStaff?.id || user.id, centreId: legacyStaff?.homeCentre ?? null, counterNo: null, startedAt: nowIso(), endedAt: null, coveringAnotherCentre: false };
     store.shifts.push(shift);

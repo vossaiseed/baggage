@@ -42,7 +42,7 @@ function checkedCard(r) {
       ${c.intact ? chip('Seal matches', 'green') : chip('Seal problem — Ops told', 'red')}</div>
     <div class="fs-sm">Expected <span class="mono">${esc(c.expected || '—')}</span> · read <span class="mono">${esc(c.seen)}</span>${c.note ? ` · ${esc(c.note)}` : ''}</div>
     <div class="fs-xs muted">Checked ${esc(fmtDateTime(c.at))}${c.exception_id ? ` · exception ${esc(c.exception_id)}` : ''}</div>
-    <div class="row gap-2"><a class="btn btn-primary" href="#/dep/offload/${esc(r.trip.id)}">Offload ${esc(r.trip.truck_id)}</a></div>
+    <div class="action-bar"><a class="btn btn-secondary" href="#/dep/offload/${esc(r.trip.id)}">Offload ${esc(r.trip.truck_id)}</a></div>
   </div>`;
 }
 

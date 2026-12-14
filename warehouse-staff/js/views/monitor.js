@@ -30,6 +30,20 @@ function draw() {
     el.innerHTML = `<div class="state-block error-state"><p>${esc(err.message)}</p></div>`;
     return;
   }
+  // Live flights first: a cancelled flight's bags are parked, not late, so they must never be
+  // the first thing the Monitor shows. They keep their own section under a divider.
+  const isCancelled = (r) => r.flight?.status === 'Cancelled';
+  const live = rows.filter((r) => !isCancelled(r));
+  const cancelled = rows.filter(isCancelled);
+  const rowHtml = (r) => `<tr${isCancelled(r) ? ' class="row-muted"' : ''}>
+        <td><strong>${esc(r.flight?.code || '—')}</strong> ${r.priority <= 3 && !isCancelled(r) ? chip(`P${r.priority}`, 'blue') : ''}
+          ${isCancelled(r) ? chip('Cancelled', 'red') : ''}</td>
+        <td class="mono fs-sm">${r.flight?.cut_off_at ? esc(fmtCountdown(r.flight.cut_off_at)) : '—'}</td>
+        <td class="num">${r.received}</td><td class="num">${r.screened}</td><td class="num">${r.loaded}</td><td class="num">${r.held}</td>
+        <td>${isCancelled(r) ? '<span class="muted">—</span>' : dwell(r)}</td>
+        <td class="fs-xs">${r.alerts.length ? r.alerts.map((a) => `<div class="level-${a.level}">${esc(a.message)}</div>`).join('') : '<span class="muted">—</span>'}</td>
+      </tr>`;
+
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Monitor</h1>
@@ -48,14 +62,11 @@ function draw() {
     </div>
     ${rows.length ? `<div class="table-wrap"><table>
       <thead><tr><th>Flight</th><th>Cut-off</th><th class="num">Received</th><th class="num">Screened</th><th class="num">On truck</th><th class="num">Held</th><th>Warehouse timer</th><th>Alerts</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr>
-        <td><strong>${esc(r.flight?.code || '—')}</strong> ${r.priority <= 3 ? chip(`P${r.priority}`, 'blue') : ''}
-          ${r.flight?.status === 'Cancelled' ? chip('Cancelled', 'red') : ''}</td>
-        <td class="mono fs-sm">${r.flight?.cut_off_at ? esc(fmtCountdown(r.flight.cut_off_at)) : '—'}</td>
-        <td class="num">${r.received}</td><td class="num">${r.screened}</td><td class="num">${r.loaded}</td><td class="num">${r.held}</td>
-        <td>${dwell(r)}</td>
-        <td class="fs-xs">${r.alerts.length ? r.alerts.map((a) => `<div class="level-${a.level}">${esc(a.message)}</div>`).join('') : '<span class="muted">—</span>'}</td>
-      </tr>`).join('')}</tbody></table></div>`
+      <tbody>${live.map(rowHtml).join('')}
+        ${cancelled.length ? `<tr class="divider-row"><td colspan="8">
+          Cancelled flights — these bags are not moving. Rack them under <a href="#/holding">Holding</a>.
+        </td></tr>${cancelled.map(rowHtml).join('')}` : ''}
+      </tbody></table></div>`
       : '<div class="state-block"><p>No bags in the warehouse. Collection trucks appear under <a href="#/upcoming">Upcoming</a> as Transport dispatches them.</p></div>'}`;
   el.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => navigate(/** @type {HTMLElement} */ (b).dataset.go)));
 }

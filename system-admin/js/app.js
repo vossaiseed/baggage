@@ -7,10 +7,8 @@ import { isAuthed, getSession } from './session.js';
 import { logout, user, S, save } from './data.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
-import { accountFooterHtml } from '../../shared/ui/account.js';
-import { bellHtml, mountBell } from '../../shared/ui/bell.js';
-import { themeToggleHtml, mountThemeToggle } from '../../shared/ui/theme.js';
-import { notificationsFor, markNotificationsRead } from '../../shared/services/notify.js';
+import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
+import { getPreset } from '../../shared/rbac.js';
 
 import * as loginView from './views/login.js';
 import * as accountsView from './views/accounts.js';
@@ -31,7 +29,6 @@ const NAV = [
 const LEGACY_PATHS = ['/config', '/health', '/errors', '/export', '/masterdata', '/reports', '/notifications', '/handover', '/profile', '/users'];
 
 let shellMounted = false;
-let bell = null;
 const path = () => (location.hash.replace(/^#/, '') || '/').split('?')[0];
 const renderIcons = () => window.lucide?.createIcons?.();
 
@@ -39,7 +36,7 @@ function navHtml() {
   const p = path();
   return NAV.map((n) => {
     const current = n.match === '/' ? p === '/' : p.startsWith(n.match);
-    return `<a class="nav-item" href="${n.hash}" data-nav-hash="${n.hash}" ${current ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`;
+    return `<a class="nav-item" href="${n.hash}" title="${esc(n.label)}" data-nav-hash="${n.hash}" ${current ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`;
   }).join('');
 }
 
@@ -60,22 +57,24 @@ function mountShell() {
       <nav class="sidebar" aria-label="Primary">
         <div class="brand"><span class="brand-name">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div>
         <div class="stack gap-1" id="nav-list">${navHtml()}</div>
-        ${accountFooterHtml({ name: s?.name, role: user()?.role, id: user()?.employee_id })}
       </nav>
       <header class="topbar">
-        <div class="row gap-3 wrap">
+        <div class="topbar-identity">
           <span class="badge-env">DEMO</span>
         </div>
-        <div class="row gap-2">${themeToggleHtml()}${bellHtml()}</div>
+        <div class="topbar-actions">
+          ${themeToggleHtml()}
+          ${userChipHtml({ name: s?.name, roleLabel: getPreset(user()?.role)?.label })}
+        </div>
       </header>
       <main id="app" tabindex="-1"></main>
     </div>
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
-  document.getElementById('logout').addEventListener('click', () => { logout(); navigate('#/login'); });
-  mountThemeToggle();
-  bell = mountBell({
-    list: () => notificationsFor(S(), user()),
-    markRead: (id) => { markNotificationsRead(S(), user(), id); save(); },
+  mountAppbar({
+    name: s?.name,
+    roleLabel: getPreset(user()?.role)?.label,
+    employeeId: user()?.employee_id,
+    onLogout: () => { logout(); navigate('#/login'); },
   });
   renderIcons();
   wireNavLinks(document.getElementById('nav-list'));
@@ -96,8 +95,11 @@ const wrap = (view) => (params) => {
 
 route('/login', (params) => {
   shellMounted = false;
-  document.body.innerHTML = '<div id="bare-root"><main id="app" tabindex="-1"></main></div><div id="toast-root" aria-live="polite" aria-atomic="true"></div>';
-  return loginView.render(params, document.getElementById('app'));
+  document.body.innerHTML = `<div id="bare-root"><main id="app" tabindex="-1"></main></div>${bareThemeToggleHtml()}<div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
+  const r = loginView.render(params, document.getElementById('app'));
+  mountThemeToggle();
+  renderIcons();
+  return r;
 });
 route('/', wrap(accountsView));
 route('/roles', wrap(rolesView));
@@ -120,7 +122,6 @@ setGuard((p) => {
 startRouter();
 
 setInterval(() => {
-  bell?.refresh();
   if (document.visibilityState !== 'visible') return;
   if (document.querySelector('.overlay, .drawer-overlay')) return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;

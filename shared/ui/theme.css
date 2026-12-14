@@ -1,92 +1,112 @@
-/*
- * Light / Dark mode (see theme.js). Load this LAST in every console, after the app's own CSS and brand.css.
- * Every console is already built on the same colour tokens, so Dark is mostly a second set of values for
- * them; the few places that hard-code a colour (solid buttons with white text, soft banners with dark
- * text, the brand name, paper-like previews) are listed below. Light mode is untouched by this file
- * except for the toggle button. Dark applies on screen only: printing always comes out as on white paper.
+/**
+ * Dark theme — one sheet for every Check In role app.
+ *
+ * Light is still the default and still lives in each app's `css/tokens.css`;
+ * this file only redefines what dark needs, so it is linked LAST (after the
+ * app's own stylesheets) and can correct the handful of hard-coded light-mode
+ * colours baked into the shared component library.
+ *
+ * The role accent is NOT set here: a 600-level accent that reads on white does
+ * not read on a dark surface, so each app brightens its own `--accent` in its
+ * `tokens.css`. Everything derived from it (`--accent-soft`, `--on-accent`) is
+ * computed below, so all ten roles stay correct from this one file.
  */
 
-/* ───────── the toggle button (both modes) ───────── */
-.theme-toggle .theme-ico{display:block}
-.theme-toggle .theme-ico-sun{display:none}
-html[data-theme="dark"] .theme-toggle .theme-ico-moon{display:none}
-html[data-theme="dark"] .theme-toggle .theme-ico-sun{display:block}
+:root[data-theme="dark"]{
+  color-scheme:dark;
 
-@media screen{
+  /* neutrals — the same slate ramp, inverted */
+  --bg:#0B1120; --surface:#141D2E; --surface-2:#1E293B; --border:#283548; --border-strong:#3C4C64;
+  --text:#F1F5F9; --text-2:#CBD5E1; --muted:#94A3B8; --disabled:#64748B;
 
-/* ───────── tokens ───────── */
-html[data-theme="dark"]{
-  color-scheme:dark;               /* native controls, scrollbars, date pickers follow */
-  background:#0A1020;
-  --bg:#0B1220; --surface:#121B2E; --surface-2:#192339; --border:#26324B; --border-strong:#38476A;
-  --text:#E7ECF6; --text-2:#BAC5DA; --muted:#94A1BB; --disabled:#5F6D88;
-  /* semantic colours: the 400 shades read on dark; the "soft" fills become tints of the surface */
-  --success:#4ADE80; --warning:#FBBF24; --danger:#F87171; --info:#60A5FA;
-  --success-soft:color-mix(in srgb,#22C55E 17%,var(--surface));
-  --warning-soft:color-mix(in srgb,#F59E0B 17%,var(--surface));
-  --danger-soft:color-mix(in srgb,#EF4444 19%,var(--surface));
-  --info-soft:color-mix(in srgb,#3B82F6 19%,var(--surface));
-  --shadow-1:0 1px 2px rgba(0,0,0,.4); --shadow-2:0 4px 16px rgba(0,0,0,.45); --shadow-3:0 12px 32px rgba(0,0,0,.55);
-  /* each console keeps its own accent hue, lightened for dark (computed from that console's accent) */
-  --accent-l:color-mix(in srgb,var(--accent) 62%,#fff);
-  --accent-hover-l:color-mix(in srgb,var(--accent) 46%,#fff);
-}
-/* …applied on <body> so --accent can be re-pointed without referring to itself */
-html[data-theme="dark"] body{
-  --accent:var(--accent-l); --accent-hover:var(--accent-hover-l);
-  --accent-soft:color-mix(in srgb,var(--accent-l) 20%,var(--surface));
-  --on-accent:#0B1220;
-  --focus:0 0 0 3px color-mix(in srgb,var(--accent-l) 45%,transparent);
+  /* derived from whatever accent the app set — works for every role */
+  --accent-soft:color-mix(in srgb, var(--accent) 20%, var(--surface));
+  --on-accent:#0B1120;
+
+  /* Semantic hues are bright, because their dominant use is TEXT on a dark tint
+     (chips, the DEMO badge, field errors). The five places that instead paint a
+     semantic FILL under white text are pinned back to a 600-level hue below. */
+  --success:#22C55E; --success-soft:#0F2A1B;
+  --warning:#F59E0B; --warning-soft:#33240A;
+  --danger:#F87171;  --danger-soft:#3A1416;
+  --info:#60A5FA;    --info-soft:#15254A;
+
+  /* depth: on a dark ground a tinted shadow reads as haze, so go black and deeper */
+  --shadow-1:0 1px 2px rgba(0,0,0,.40);
+  --shadow-2:0 4px 16px rgba(0,0,0,.45);
+  --shadow-3:0 12px 32px rgba(0,0,0,.55);
 }
 
-/* ───────── brand lockup (hard-coded navy in brand.css) ───────── */
-html[data-theme="dark"] .brand .brand-name{color:#F1F5FF}
-html[data-theme="dark"] .brand .brand-in{color:#7FA6FF}
+/* ===== Corrections for colours the component library hard-codes =====
+   Each of these is a light-mode assumption (dark ink, or white ink on a pale
+   tint) that inverts wrongly once the neutrals flip. */
 
-/* ───────── solid fills that carry white text keep a deep tone ───────── */
-html[data-theme="dark"] .btn-danger,
-html[data-theme="dark"] .bell-badge,
-html[data-theme="dark"] .wb-pill.red{background:#DC2626;color:#fff}
-html[data-theme="dark"] .btn-danger:hover{background:#B91C1C}
-html[data-theme="dark"] .sr-step.done .num,
-html[data-theme="dark"] .wb-pill.green{background:#16A34A;color:#fff}
-html[data-theme="dark"] .sop-step.done .sop-check{background:#16A34A;border-color:#16A34A;color:#fff}
-html[data-theme="dark"] .sr-step[aria-current="step"] .num{color:var(--on-accent)}
-html[data-theme="dark"] .step-log{background:#0A1020;border:1px solid var(--border);color:#E7ECF6}
-
-/* ───────── soft banners whose dark-on-light text must flip ───────── */
-html[data-theme="dark"] .scan-result-banner.ok,
-html[data-theme="dark"] .rs-result.ok,
-html[data-theme="dark"] .result-card.success,
-html[data-theme="dark"] .banner-alert.green,
-html[data-theme="dark"] .resource-pill.st-available{color:#86EFAC}
-html[data-theme="dark"] .scan-result-banner.fail,
-html[data-theme="dark"] .rs-result.fail,
-html[data-theme="dark"] .result-card.danger{color:#FCA5A5}
-html[data-theme="dark"] .result-card.warning,
-html[data-theme="dark"] .warn-note,
-html[data-theme="dark"] .banner-alert.amber,
-html[data-theme="dark"] .resource-pill.st-rerouting{color:#FCD34D}
-html[data-theme="dark"] .result-card.info,
-html[data-theme="dark"] .info-note,
-html[data-theme="dark"] .banner-alert.blue,
-html[data-theme="dark"] .resource-pill.st-busy{color:#93C5FD}
-
-/* ───────── small fixes ───────── */
-html[data-theme="dark"] .account-avatar{color:var(--text)}
-html[data-theme="dark"] .prio.p1{color:var(--on-accent)}      /* priority badge: white-on-accent becomes dark-on-light-accent */
-/* tab buttons without their own fill fall back to the browser's button face, which is a grey slab in dark */
-html[data-theme="dark"] :where(.tab){background:transparent;border-top-color:transparent;border-left-color:transparent;border-right-color:transparent} /* :where() keeps it weaker than any tab that styles its own fill */
-
-/* ───────── paper stays paper: receipts, manifests, QR codes and cut-out labels are white so they scan and
-   print as they will on the day, so their contents use the light tokens ───────── */
-html[data-theme="dark"] .receipt-preview,
-html[data-theme="dark"] .manifest-preview,
-html[data-theme="dark"] .qr-box,
-html[data-theme="dark"] .label,
-html[data-theme="dark"] .tag-preview{
-  --text:#0F172A; --text-2:#334155; --muted:#64748B; --border:#E2E8F0; --border-strong:#CBD5E1;
-  color:#0F172A;
+/* `.toast` paints itself `var(--text)` with white ink — white on near-white in dark. */
+:root[data-theme="dark"] .toast{
+  background:var(--surface-2);color:var(--text);border:1px solid var(--border-strong);
 }
+/* `.toast-success/.toast-error/.toast-info` are already dark fills with white ink — left alone. */
 
+/* Soft-tinted banners and pills carry hard-coded dark ink that vanishes on a dark tint.
+   Brightening the semantic hue keeps each one legible without touching the app sheets. */
+:root[data-theme="dark"] .scan-result-banner.ok,
+:root[data-theme="dark"] .result-card.success,
+:root[data-theme="dark"] .banner-alert.green,
+:root[data-theme="dark"] .resource-pill.st-available{color:color-mix(in srgb, var(--success) 75%, #fff)}
+
+:root[data-theme="dark"] .scan-result-banner.fail,
+:root[data-theme="dark"] .result-card.danger{color:color-mix(in srgb, var(--danger) 75%, #fff)}
+
+:root[data-theme="dark"] .result-card.warning,
+:root[data-theme="dark"] .banner-alert.amber,
+:root[data-theme="dark"] .warn-note,
+:root[data-theme="dark"] .resource-pill.st-rerouting{color:color-mix(in srgb, var(--warning) 75%, #fff)}
+
+:root[data-theme="dark"] .result-card.info,
+:root[data-theme="dark"] .banner-alert.blue,
+:root[data-theme="dark"] .info-note,
+:root[data-theme="dark"] .resource-pill.st-busy{color:color-mix(in srgb, var(--info) 78%, #fff)}
+
+/* Accent fills take dark ink in dark mode, the way `.btn-primary` already does via `--on-accent`. */
+:root[data-theme="dark"] .sr-step[aria-current="step"] .num,
+:root[data-theme="dark"] .prio{color:var(--on-accent)}
+
+/* The five semantic fills that carry white text. A hue bright enough to read AS
+   text on a dark tint is too bright to sit UNDER white text, so these go back to
+   the 600 level — the dots and progress bars that carry no text keep the bright one. */
+:root[data-theme="dark"] .btn-danger,
+:root[data-theme="dark"] .bell-badge,
+:root[data-theme="dark"] .wb-pill.red{background:#DC2626;color:#fff}
+:root[data-theme="dark"] .btn-danger:hover{background:#B91C1C}
+:root[data-theme="dark"] .sr-step.done .num,
+:root[data-theme="dark"] .wb-pill.green{background:#15803D;color:#fff}
+:root[data-theme="dark"] .sop-step.done .sop-check{background:#15803D;border-color:#15803D;color:#fff}
+
+/* Mono console output paints itself `var(--text)` with white ink — same inversion as the toast. */
+:root[data-theme="dark"] .step-log{background:#060B16;color:#E2E8F0}
+
+/* Paper. Tag, receipt, manifest and label previews, the QR card and the signature pad
+   stand for printed artefacts, so they stay white in dark mode — which means their ink,
+   their borders and their muted captions all have to be pinned dark again. */
+:root[data-theme="dark"] .tag-preview,
+:root[data-theme="dark"] .receipt-preview,
+:root[data-theme="dark"] .manifest-preview,
+:root[data-theme="dark"] .qr-box,
+:root[data-theme="dark"] .label{color:#0F172A;border-color:#94A3B8}
+:root[data-theme="dark"] .tag-preview .muted,  :root[data-theme="dark"] .tag-preview .text-2,
+:root[data-theme="dark"] .receipt-preview .muted, :root[data-theme="dark"] .receipt-preview .text-2,
+:root[data-theme="dark"] .manifest-preview .muted, :root[data-theme="dark"] .manifest-preview .text-2,
+:root[data-theme="dark"] .qr-box .muted, :root[data-theme="dark"] .qr-box .text-2,
+:root[data-theme="dark"] .label .muted, :root[data-theme="dark"] .label .text-2{color:#475569}
+
+/* Modal/drawer scrims need more weight to separate two dark planes. */
+:root[data-theme="dark"] .overlay{background:rgba(0,0,0,.66)}
+:root[data-theme="dark"] .drawer-overlay{background:rgba(0,0,0,.58)}
+
+/* Printing is always on white paper, whatever the screen is set to. */
+@media print{
+  :root[data-theme="dark"]{
+    --bg:#FFFFFF; --surface:#FFFFFF; --surface-2:#F1F5F9; --border:#E2E8F0; --border-strong:#CBD5E1;
+    --text:#0F172A; --text-2:#334155; --muted:#64748B; --disabled:#94A3B8;
+  }
 }

@@ -20,5 +20,8 @@
   "include": [
     "shared/**/*.js",
     "scripts/**/*.mjs"
+  ],
+  "exclude": [
+    "shared/vendor/**"
   ]
 }

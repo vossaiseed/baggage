@@ -23,6 +23,19 @@ h1,h2,.page-title{font-family:var(--font-brand);letter-spacing:-.01em}
   font-family:var(--font-brand);font-size:var(--fs-xl);font-weight:800;letter-spacing:-.02em;color:#111C44;
 }
 .brand .brand-in{color:#1D4ED8}
+
+/*
+ * Dark mode. The lockup is a fixed-colour mark, but #111C44 on a dark surface is invisible — so
+ * "Check" takes the dark theme's primary text colour while "In" keeps the brand blue, lifted to
+ * the 400 level so it clears the contrast floor. Same shape as every other dark override:
+ * `:root:not([data-theme="light"])` for the OS default, `[data-theme="dark"]` so the toggle wins.
+ */
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) .brand .brand-name{color:var(--text)}
+  :root:not([data-theme="light"]) .brand .brand-in{color:#60A5FA}
+}
+:root[data-theme="dark"] .brand .brand-name{color:var(--text)}
+:root[data-theme="dark"] .brand .brand-in{color:#60A5FA}
 .brand .brand-ar{grid-column:2;align-self:start;white-space:nowrap;font-size:11px;font-weight:500;color:var(--muted)}
 
 .brand.brand-center{justify-content:center}

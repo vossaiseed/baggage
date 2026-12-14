@@ -11,14 +11,15 @@ function draw() {
   const rows = S().travelers.filter((t) => !t.legacy);
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Boarding pass</h1><p class="page-subtitle">Verify each boarding-pass number against airline data</p></div></div>
-    <div class="toolbar"><button type="button" class="btn btn-secondary" id="verify-all">Verify all with airline data</button></div>
+    <div class="bulk-bar"><span class="bulk-label">Bulk actions</span>
+      <button type="button" class="btn btn-secondary" id="verify-all">Verify all with airline data</button></div>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Traveler</th><th>Flight</th><th>Boarding pass</th><th>Airline data</th><th>Status</th><th>Actions</th></tr></thead><tbody>
     ${rows.map((t) => {
       const f = S().flights.find((x) => x.id === t.flight_id);
       return `<tr><td><strong>${esc(t.name)}</strong></td><td>${esc(f?.code || '—')}</td><td class="mono">${esc(t.boarding_pass_no || '—')}</td><td class="mono">${esc(t.airline?.boarding_pass_no || 'no airline data')}</td>
         <td>${t.boarding_pass_verified ? chip('Verified', 'green') : t.boarding_pass_flag ? chip(t.boarding_pass_flag, 'amber') : chip('Not verified', 'grey')}</td>
         <td><div class="row gap-2 wrap"><button type="button" class="btn btn-secondary" data-verify="${esc(t.id)}" ${t.airline?.boarding_pass_no ? '' : 'disabled'}>Verify</button>
-        ${t.boarding_pass_flag ? `<button type="button" class="btn btn-primary" data-fix="${esc(t.id)}">Fix &amp; re-verify</button>` : ''}</div></td></tr>`;
+        ${t.boarding_pass_flag ? `<button type="button" class="btn btn-secondary" data-fix="${esc(t.id)}">Fix &amp; re-verify</button>` : ''}</div></td></tr>`;
     }).join('')}</tbody></table></div>`;
   el.querySelector('#verify-all').addEventListener('click', () => run((s, c) => {
     let ok = 0; let flagged = 0;

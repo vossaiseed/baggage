@@ -23,3 +23,7 @@
   --t-fast:120ms; --t:200ms;
 }
 @media (prefers-reduced-motion:reduce){ *{animation:none!important;transition:none!important} }
+
+/* Dark mode: the neutrals and everything derived from the accent live in
+   shared/ui/theme.css; only the accent itself is per-role. sky at the 400 level. */
+:root[data-theme="dark"]{ --accent:#38BDF8; --accent-hover:#7DD3FC; }

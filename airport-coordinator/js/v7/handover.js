@@ -42,8 +42,8 @@ function drawQueue() {
           ${g.handover ? chip('Manifest open', 'blue') : ''}</div>
         <div class="fs-sm"><strong>${g.bags.length}</strong> bag(s) standing at the airport · cut-off ${esc(fmtDateTime(g.flight?.cut_off_at))}</div>
         ${g.alerts.length ? `<div class="fs-xs" style="color:var(--danger)">${esc(g.alerts[0].message)}</div>` : ''}
-        <button type="button" class="btn btn-primary" data-flight="${esc(g.flight?.id || '')}" data-open="${esc(g.handover?.id || '')}">
-          ${g.handover ? 'Continue the manifest' : 'Start the handover'}</button>
+        <div class="action-bar"><button type="button" class="btn btn-secondary" data-flight="${esc(g.flight?.id || '')}" data-open="${esc(g.handover?.id || '')}">
+          ${g.handover ? 'Continue the manifest' : 'Start the handover'}</button></div>
       </div>`).join('')}</div>`
     : '<div class="state-block"><p>No bags are waiting to be handed over. Bags arrive here once a truck has been offloaded — see <a href="#/dep/offload">Offload</a>.</p></div>'}
     ${recent.length ? `<h2 class="section-title" style="margin-block-start:var(--s6)">Handed over</h2>

@@ -1,3 +1,16 @@
+/* ──────────────────────────────────────────────────────────────────────────────
+   Shared by the apps listed below. Moved here VERBATIM — same rules, same source
+   order — so the cascade is byte-for-byte what each app had before.
+
+   Apps on this file: backend-team · checkin-staff · transport · window-monitor
+
+   warehouse-staff, airport-coordinator, operations-manager, system-admin and
+   pilgrim still keep their own copies: their versions genuinely differ (39
+   selectors across the two files), and merging them means reordering rules,
+   which cannot be done safely without component-level visual coverage. See
+   docs/ui-simplification-plan.md §11.
+   ────────────────────────────────────────────────────────────────────────────── */
+
 /* ===== Button ===== */
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);

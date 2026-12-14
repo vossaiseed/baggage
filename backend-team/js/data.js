@@ -40,5 +40,10 @@ export function run(fn, okMsg, after) {
   }
 }
 
+/** Read a shared service query `fn(state, user)`; on failure toast the message. @returns the result or `fallback` */
+export function read(fn, fallback = null) {
+  try { return fn(S(), user()); } catch (err) { toast(err.message || String(err), 'error'); return fallback; }
+}
+
 export const chip = (text, color = 'grey') => `<span class="chip chip-${color}">${String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`;
 export const flightOptions = (sel = '') => S().flights.filter((f) => !f.legacy).map((f) => `<option value="${f.id}" ${sel === f.id ? 'selected' : ''}>${f.code} — ${f.status}</option>`).join('');

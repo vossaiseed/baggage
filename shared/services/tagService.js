@@ -253,6 +253,20 @@ export function voidAndReplace(state, tagId, reason, ctx) {
   return { voided: tag, replacement: spare };
 }
 
+/** Printable internal-label sheet rows for one collection area (and optionally one slot). */
+export function labelSheet(state, { areaId, slotId = null }, ctx) {
+  assertCan(ctx.user, 'tag:print_labels');
+  const assignments = state.collectionAssignments.filter((a) => a.collection_area_id === areaId && (!slotId || a.slot_id === slotId));
+  const rows = [];
+  for (const a of assignments) {
+    const traveler = state.travelers.find((t) => t.id === a.traveler_id);
+    for (const bag of state.bags.filter((b) => b.traveler_id === a.traveler_id && b.tag_no)) {
+      rows.push({ tag_no: bag.tag_no, airline_tag_no: bag.airline_tag_no, traveler: traveler?.name || '', flight: state.flights.find((f) => f.id === bag.flight_id)?.code || '', slot_id: a.slot_id });
+    }
+  }
+  return rows;
+}
+
 /**
  * One row per bag that has been tagged: the QR label (`tag_no`), the airline's tag when it has one, and where the
  * bag is now. What the Backend Tags page lists.
