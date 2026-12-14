@@ -5,7 +5,7 @@
  */
 import { assertCan } from '../rbac.js';
 import { getConfig } from '../config.js';
-import { BAG_STATUSES, ROLE, SIDE_STATUSES } from '../constants.js';
+import { BAG_STATUSES, ROLE, SIDE_STATUSES, TRAVELER_STAGES } from '../constants.js';
 import { collectionSlotWindows, slotInsideCollectionWindow } from '../time/window.js';
 import { integrations } from '../integrations/index.js';
 import { makeBag } from '../models.js';
@@ -47,7 +47,7 @@ export function upsertFromNusuk(state, rec, ctx = {}) {
       id, nusuk_id: rec.nusuk_id, booking_ref: null, name: rec.name, passport: rec.passport, airline_code: flight?.airline_code ?? null,
       flight_id: flight?.id ?? null, source: 'Nusuk', data_verified: false, data_rejected: false, boarding_pass_no: rec.boarding_pass_no ?? null,
       boarding_pass_verified: false, boarding_pass_flag: null, residence_id: null, collection_area_id: area?.id ?? null, nusuk_synced_at: null,
-      nusuk: null, airline: null, mismatch_resolved: null,
+      nusuk: null, airline: null, mission: null, mismatch_resolved: null,
     };
     state.travelers.push(t);
   }
@@ -87,7 +87,7 @@ export function upsertFromAirline(state, rec) {
     t = {
       id: `TRV-${rec.booking_ref}`, nusuk_id: null, booking_ref: rec.booking_ref, name: rec.name, passport: rec.passport, airline_code: flight?.airline_code ?? null,
       flight_id: flight?.id ?? null, source: 'Airline', data_verified: false, data_rejected: false, boarding_pass_no: null, boarding_pass_verified: false,
-      boarding_pass_flag: null, residence_id: null, collection_area_id: null, nusuk_synced_at: null, nusuk: null, airline: null, mismatch_resolved: null,
+      boarding_pass_flag: null, residence_id: null, collection_area_id: null, nusuk_synced_at: null, nusuk: null, airline: null, mission: null, mismatch_resolved: null,
     };
     state.travelers.push(t);
   }
@@ -95,6 +95,27 @@ export function upsertFromAirline(state, rec) {
   t.airline = { name: rec.name, passport: rec.passport, flight_code: rec.flight_code, booking_ref: rec.booking_ref, boarding_pass_no: rec.boarding_pass_no };
   if (!t.boarding_pass_no) t.boarding_pass_no = rec.boarding_pass_no;
   if (!t.flight_id && flight) { t.flight_id = flight.id; t.airline_code = flight.airline_code; }
+  return { traveler: t, created };
+}
+
+/**
+ * Attach a Hajj Mission record to the traveler it names. Matched by passport (the one on file, Nusuk's or the airline's);
+ * failing that, by the same name when exactly one traveler has no mission record yet — a passport that disagrees is a
+ * MISMATCH for Backend to review, not a new traveler. A mission record that names nobody here is NOT turned into a
+ * traveler: it has no flight and no residence.
+ * @returns {{ traveler: any|null, created: boolean }} `created` = this traveler had no mission record before
+ */
+export function upsertFromMission(state, rec) {
+  const live = state.travelers.filter((x) => !x.legacy);
+  const pass = norm(rec.passport);
+  let t = live.find((x) => norm(x.passport) === pass || norm(x.nusuk?.passport) === pass || norm(x.airline?.passport) === pass);
+  if (!t) {
+    const sameName = live.filter((x) => !x.mission && norm(x.nusuk?.name || x.name) === norm(rec.name));
+    if (sameName.length === 1) t = sameName[0];
+  }
+  if (!t) return { traveler: null, created: false };
+  const created = !t.mission;
+  t.mission = { name: rec.name, passport: rec.passport, group_no: rec.group_no ?? null };
   return { traveler: t, created };
 }
 
@@ -293,7 +314,10 @@ function fmtTime(iso) { return new Date(iso).toISOString().slice(11, 16); }
 
 /* ───────────────────────── tracking / receipt ───────────────────────── */
 
-/** The 13-status timeline for the traveler's bags (a step is done when ALL bags reached it). */
+/**
+ * The 13-status timeline for the traveler's bags (a step is done when ALL bags reached it),
+ * plus `stages`: the same progress folded into the 3 stages the Traveler screen shows.
+ */
 export function trackingFor(state, travelerId, ctx = {}) {
   const t = state.travelers.find((x) => x.id === travelerId);
   if (!t) throw new ServiceError('NOT_FOUND', 'Traveler not found.');
@@ -308,13 +332,18 @@ export function trackingFor(state, travelerId, ctx = {}) {
   const side = bags.find((b) => Object.values(SIDE_STATUSES).includes(b.status))?.status ?? null;
   const minIdx = bags.length && !side ? Math.min(...idx) : -1;
   const timeline = BAG_STATUSES.map((s, i) => ({ status: s, done: minIdx >= i, current: minIdx + 1 === i }));
+  // The Traveler sees 3 stages, not 13 steps: a stage is done when all its steps are, current when it holds the next step.
+  const stages = TRAVELER_STAGES.map((g) => {
+    const steps = timeline.slice(BAG_STATUSES.indexOf(g.from), BAG_STATUSES.indexOf(g.to) + 1);
+    return { key: g.key, label: g.label, done: steps.every((s) => s.done), current: steps.some((s) => s.current) };
+  });
   const banners = [];
   if (flight?.status === 'Cancelled') banners.push({ kind: 'cancelled', text: 'Flight cancelled — bags held safely in our warehouse' });
   if (rebookedTo) banners.push({ kind: 'rebooked', text: `Your flight was rebooked to ${rebookedTo.code}.` });
   if (assignment?.status === 'Traveler Absent') banners.push({ kind: 'absent', text: 'We missed you — choose a new slot' });
   const checkedIn = bags.length > 0 && bags.every((b) => BAG_STATUSES.indexOf(b.status) >= BAG_STATUSES.indexOf('Checked-in') || side);
   return {
-    traveler: t, flight, rebookedTo, assignment, slot, residence, bags, timeline, side, banners, airline: state.airlines.find((a) => a.code === flight?.airline_code) || null,
+    traveler: t, flight, rebookedTo, assignment, slot, residence, bags, timeline, stages, side, banners, airline: state.airlines.find((a) => a.code === flight?.airline_code) || null,
     collector: assignment && assignment.status === 'En Route'
       ? { name: state.users.find((u) => u.id === assignment.check_in_staff_id)?.name || 'Collector', eta: assignment.eta } : null,
     receipt: checkedIn && bags.length ? { no: `RCPT-${assignment?.id || t.id}`, bags: bags.map((b) => ({ tag_no: b.tag_no, airline_tag_no: b.airline_tag_no, weight_kg: b.weight_kg })) } : null,

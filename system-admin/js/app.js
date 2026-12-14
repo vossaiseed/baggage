@@ -4,7 +4,7 @@
  * profile) are guarded to #/ and their views kept on disk as `legacy-*.js`, unimported.
  */
 import { isAuthed, getSession } from './session.js';
-import { logout, user } from './data.js';
+import { logout, user, S, save } from './data.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';

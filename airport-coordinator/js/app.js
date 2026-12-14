@@ -184,8 +184,8 @@ function mountShell() {
     </div>
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
   `;
-  renderIcons();
   mountThemeToggle();
+  renderIcons();
   wireShellInteractions();
   startShiftTimer();
   refreshBellBadge();
@@ -289,7 +289,8 @@ function openProfileDropdown() {
       <button type="button" class="bell-item" data-act="demo-driver-ready">${icon('check-check', 16)} Simulate driver count + seal</button>
     ` : ''}
     <button type="button" class="bell-item" data-act="demo-reset">${icon('rotate-ccw', 16)} Reset demo data</button>
-    <button type="button" class="bell-item" style="color:var(--danger)" data-act="logout">${icon('log-out', 16)} Log out</button>
+    <div class="user-menu-sep"></div>
+    <button type="button" class="bell-item" style="color:var(--danger)" data-act="logout">${icon('log-out', 16)} Sign out</button>
   `;
   wrap.appendChild(dd);
   renderIcons();

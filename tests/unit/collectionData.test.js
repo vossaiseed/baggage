@@ -286,7 +286,10 @@ describe('verify from flight data (Nusuk unavailable)', () => {
     cd.verifyFromFlightData(s, t.id, 'Nusuk outage', ctx(BE));
     adm.setIntegrationOutage(s, 'nusuk', false, ctx(ADM));
     // Nusuk is back and returns a different name for this passport (what a sync would write).
+    // The Hajj Mission roster holds them too, so this is a disagreement about the name and not a
+    // traveler who is simply off the third list.
     t.nusuk = { name: 'Bilal Haque', passport: t.passport, flight_code: 'GA 7005' };
+    t.mission = { name: t.name, passport: t.passport, group_no: 'G-12' };
     expect(rowFor(BE, t.id)).toMatchObject({ stage: 'recheck', source: 'both' });
     // fixing the mismatch settles it
     be.fixMismatch(s, t.id, { name: 'nusuk' }, 'Nusuk is the system of record', ctx(BE));

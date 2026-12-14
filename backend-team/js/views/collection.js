@@ -160,7 +160,8 @@ function draw() {
     ${tiles(sum)}
     <div class="action-bar">
       <button type="button" class="btn btn-primary" id="sync">Sync Nusuk</button>
-      <span class="action-alt"><button type="button" class="btn" id="import">Import airline file</button></span>
+      <span class="action-alt"><button type="button" class="btn" id="sync-mission">Sync Hajj Mission</button>
+        <button type="button" class="btn" id="import">Import airline file</button></span>
     </div>
     ${sum.stages.to_verify || fallbackWaiting ? `<div class="bulk-bar">
       <span class="bulk-label">Bulk actions</span>
@@ -190,6 +191,8 @@ function draw() {
   });
   el.querySelector('#view').addEventListener('change', (e) => { view = e.target.value; draw(); });
   el.querySelector('#sync').addEventListener('click', () => run((s, c) => be.syncNusuk(s, c), (r) => `Nusuk: ${r.checked} checked, ${r.created} new, ${r.updated} updated.`, draw));
+  el.querySelector('#sync-mission').addEventListener('click', () => run((s, c) => be.syncHajjMission(s, c),
+    (r) => `Hajj Mission: ${r.checked} checked, ${r.created} new, ${r.updated} updated${r.unmatched ? `, ${r.unmatched} not on any traveler` : ''}.`, draw));
   el.querySelector('#verify-all')?.addEventListener('click', async () => {
     const n = sum.stages.to_verify;
     if (!(await confirmDialog({
@@ -264,6 +267,14 @@ function groupSub(g) {
   return '';
 }
 
+/** What Match & verify did: bags are tagged and ready for check-in, with no separate tag step. */
+function verifiedMessage(r) {
+  if (r.tagMode === 'none') return 'Verified — these bags already have their tags.';
+  if (r.tagMode === 'internal') return `Verified — ${r.tagged} bag(s) tagged with the QR label only (the airline has no tags for this flight; Ops told).`;
+  const base = `Verified — ${r.tagged} bag(s) tagged (QR label + airline tag) and ready for check-in. See them on Tags.`;
+  return r.waiting ? `${base} ${r.waiting} bag(s) are still waiting for an airline tag.` : base;
+}
+
 function openImport() {
   const d = openDrawer({ title: 'Import airline file', bodyHtml: `
     <p class="fs-sm muted">CSV columns: <span class="mono">booking_ref, passport, name, flight, boarding_pass_no</span>. Leave empty to use the simulated airline feed.</p>
@@ -276,12 +287,46 @@ function openImport() {
   d.el.querySelector('#go').addEventListener('click', () => { const v = d.el.querySelector('#t').value; if (!v.trim()) { toast('Choose a file, paste CSV or use the simulated feed.', 'error'); return; } go(v); });
 }
 
+const dash = '<span class="muted">—</span>';
+const val = (v, mono = false) => (v == null || v === '' ? dash : mono ? `<span class="mono">${esc(v)}</span>` : esc(v));
+const kv = (rows) => `<dl class="kv">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+const section = (title, body) => `<section class="detail-sec"><h3>${esc(title)}</h3>${body}</section>`;
+
+/** Full details of one traveler — passport and everything else Backend holds. */
+function openDetails(id) {
+  let d;
+  try { d = be.travelerDetail(S(), user(), id); } catch (err) { toast(err.message, 'error'); return; }
+  const { identity: i, flight: f, residence: r, booking: b, boardingPass: bp, verification: v } = d;
+  const cell = (x) => (!x.held ? '<span class="muted">n/a</span>' : x.value == null ? '<span class="miss">not received</span>' : `<span class="mono">${esc(x.value)}</span>`);
+  const comparison = `<table class="data-table cmp"><thead><tr><th>Field</th>${d.comparison[0].values.map((x) => `<th>${esc(x.source)}</th>`).join('')}</tr></thead><tbody>
+    ${d.comparison.map((row) => `<tr class="${row.differs ? (row.resolved ? 'fixed' : 'diff') : ''}"><td><strong>${esc(row.label)}</strong>${row.differs ? ` ${chip(row.resolved ? 'fixed' : 'differs', row.resolved ? 'blue' : 'amber')}` : ''}</td>${row.values.map((x) => `<td>${cell(x)}</td>`).join('')}</tr>`).join('')}
+    </tbody></table>`;
+  const detail = d.match.status === 'mismatch' ? ` · ${d.match.fields.join(', ')}` : d.match.status === 'missing' ? ` · not in ${d.match.missing_from}` : '';
+  const body = [
+    section('Identity', kv([['Name', `<strong>${esc(i.name)}</strong>`], ['Passport number', val(i.passport, true)], ['Nusuk ID', val(i.nusuk_id, true)], ['Booking reference', val(i.booking_ref, true)],
+      ['Hajj Mission group', val(d.mission_group, true)], ['Record came from', val(i.source)], ['Last Nusuk sync', i.nusuk_synced_at ? esc(fmtDateTime(i.nusuk_synced_at)) : dash]])),
+    section('Flight', f ? kv([['Flight', `<strong>${esc(f.code)}</strong> ${chip(f.status, f.status === 'Cancelled' ? 'red' : 'grey')}`], ['Route', val(f.route)], ['Airline', val(f.airline)], ['Cut-off', f.cut_off_at ? esc(fmtDateTime(f.cut_off_at)) : dash]]) : '<p class="muted fs-sm">No flight on file.</p>'),
+    section('Data check', `<p>${chip(d.match.status + detail, COLOR[d.match.status])} ${v.verified ? chip('Verified', 'green') : chip('Pending', 'amber')}${v.rejected ? ` ${chip('Rejected', 'red')}` : ''}</p>${comparison}
+      ${v.fixed ? `<p class="fs-sm muted">Fixed (${esc(v.fixed.fields.join(', '))}) by ${esc(v.fixed.by)}${v.fixed.at ? ` on ${esc(fmtDateTime(v.fixed.at))}` : ''} — “${esc(v.fixed.reason)}”</p>` : ''}`),
+    section('Boarding pass', kv([['Number on file', val(bp.number, true)], ['Number in the airline file', val(bp.airline_number, true)], ['Status', bp.verified ? chip('Verified', 'green') : bp.flag ? chip('Flagged', 'red') : chip('Not verified', 'grey')], ...(bp.flag ? [['Note', esc(bp.flag)]] : [])])),
+    section('Residence', r ? kv([['Building', val(r.building)], ['Flat no.', val(r.flat_no)], ['Street', val(r.street)], ['District', val(r.district)], ['Landmark', val(r.landmark)],
+      ['Phone', r.phone ? `<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : dash], ['Collection area', r.mapped ? val(r.area) : chip('Unmapped', 'red')],
+      ['Location', r.mapsUrl ? `<a href="${esc(r.mapsUrl)}" target="_blank" rel="noopener"><span class="mono">${esc(r.lat)}, ${esc(r.lng)}</span></a>` : dash]])
+      + (r.changes.length ? `<p class="fs-sm muted">Changed by the traveler: ${r.changes.map((c) => `${esc(c.field.replace(/_/g, ' '))} “${esc(c.from ?? '')}” → “${esc(c.to ?? '')}” (${esc(fmtDateTime(c.at))})`).join('; ')}</p>` : '') : '<p class="muted fs-sm">No residence on file.</p>'),
+    section('Collection booking', b ? kv([['Status', chip(b.status, 'blue')], ['Slot', b.slot ? `${esc(fmtDateTime(b.slot.start))} – ${esc(fmtDateTime(b.slot.end))}` : dash], ['Bags declared', esc(b.bags_declared)],
+      ['Extra bags', b.extra_bags ? `${esc(b.extra_bags)} — approval ${esc(String(b.extra_approval || '').toLowerCase())}` : '0'], ['Collector', val(b.collector)]]) : '<p class="muted fs-sm">Has not booked a collection yet.</p>'),
+    section('Bags', d.bags.length ? `<table class="data-table"><thead><tr><th>Bag</th><th>Status</th><th>QR label</th><th>Airline tag</th><th>Weight</th></tr></thead><tbody>
+      ${d.bags.map((x) => `<tr><td>Bag ${x.bag_no}${x.extra ? ` ${chip('Extra', 'amber')}` : ''}</td><td>${chip(x.status, 'blue')}</td><td>${val(x.tag_no, true)}</td><td>${val(x.airline_tag_no, true)}</td><td>${x.weight_kg != null ? `${esc(x.weight_kg)} kg` : dash}</td></tr>`).join('')}</tbody></table>` : '<p class="muted fs-sm">No bags yet — they appear when the traveler books a collection.</p>'),
+  ].join('');
+  openDrawer({ title: `${i.name} — details`, large: true, bodyHtml: `<div class="detail">${body}</div>` });
+}
+
 function openFix(id) {
   const t = S().travelers.find((x) => x.id === id);
   const m = be.matchStatus(t);
   const d = openDrawer({ title: `Fix mismatch — ${t.name}`, bodyHtml: `
     ${m.fields.map((f) => `<fieldset class="card" style="margin-block-end:var(--s3)"><legend class="fw-semibold">${esc(f)}</legend>
-      ${['nusuk', 'airline'].map((src) => `<label class="row gap-2" style="padding:6px 0"><input type="radio" name="c-${f}" value="${src}" /> <span><strong>${src === 'nusuk' ? 'Nusuk' : 'Airline'}:</strong> ${esc(f === 'flight' ? t[src].flight_code : t[src][f])}</span></label>`).join('')}</fieldset>`).join('')}
+      ${(f === 'flight' ? ['nusuk', 'airline'] : ['nusuk', 'airline', 'mission']).map((src) => `<label class="checkbox-row"><input type="radio" name="c-${f}" value="${src}" /> <span><strong>${SOURCE_LABEL[src]}:</strong> ${esc(f === 'flight' ? t[src].flight_code : t[src][f])}</span></label>`).join('')}</fieldset>`).join('')}
     <div class="field"><label for="why">Reason <span class="req">*</span></label><textarea id="why" rows="3"></textarea></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="save">Apply fix</button>' });
   d.el.querySelector('#save').addEventListener('click', () => {
@@ -333,10 +378,10 @@ function openDetail(id) {
     if (f.disputed) return chip('differs', 'amber');
     if (f.resolved) return chip('fixed', 'blue');
     if (f.agree === true) return chip('agree', 'green');
-    return `<span class="fs-xs muted">one side only</span>`;
+    return `<span class="fs-xs muted">one source only</span>`;
   };
   const fieldRows = d.fields.map((f) => `<tr>
-    <td>${esc(f.label)}</td><td>${cell(f.nusuk)}</td><td>${cell(f.airline)}</td><td>${verdict(f)}</td></tr>`).join('');
+    <td>${esc(f.label)}</td><td>${cell(f.nusuk)}</td><td>${cell(f.airline)}</td><td>${cell(f.mission)}</td><td>${verdict(f)}</td></tr>`).join('');
 
   const bagRows = d.bags.map((b) => `<tr>
     <td class="mono">${cell(b.tagNo)}</td>
@@ -367,12 +412,13 @@ function openDetail(id) {
         : `${chip('No airline', 'grey')} <span class="muted">Neither the flight nor the airline record names one.</span>`}</p>`}
       <p class="fs-sm muted">Flight <strong>${esc(d.flightCode || dash)}</strong>${d.flight ? ` · ${esc(d.flight.route || '')} · ${esc(d.flight.status)} · cut-off ${esc(fmtDateTime(d.flight.cut_off_at))}` : ' — Check In does not have this flight.'}</p>
 
-      <h3 class="section-title">Nusuk vs the airline's flight data</h3>
-      <div class="table-wrap"><table><thead><tr><th>Field</th><th>Nusuk</th><th>Airline record</th><th></th></tr></thead>
+      <h3 class="section-title">Nusuk vs the airline's flight data vs the Hajj Mission roster</h3>
+      <div class="table-wrap"><table><thead><tr><th>Field</th><th>Nusuk</th><th>Airline record</th><th>Hajj Mission</th><th></th></tr></thead>
         <tbody>${fieldRows}</tbody></table></div>
+      ${d.traveler.mission?.group_no ? `<p class="fs-xs muted">Hajj Mission group <strong>${esc(d.traveler.mission.group_no)}</strong>.</p>` : ''}
       <p class="fs-xs muted">${d.match.status === 'mismatch'
         ? `Unresolved: ${esc(d.match.fields.join(', '))} — fix it from the row's ⋯ menu.`
-        : d.match.status === 'missing' ? `Not in ${esc(d.match.missing_from)} data.` : 'Both sources agree on every compared field.'}</p>
+        : d.match.status === 'missing' ? `Not in ${esc(d.match.missing_from)} data.` : 'All three sources agree on every compared field.'}</p>
 
       <h3 class="section-title">Residence &amp; collection</h3>
       <ul class="fs-sm stack gap-1" style="margin-block-end:var(--s3)">
