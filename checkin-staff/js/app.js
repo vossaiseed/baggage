@@ -10,6 +10,7 @@ import { themeToggleHtml, avatarHtml, themeRowHtml, wireThemeRow, mountThemeTogg
 
 import * as loginView from './views/login.js';
 import * as dashboardView from './views/dashboard.js';
+import * as flightView from './views/flight.js';
 import * as assignmentView from './views/assignment.js';
 import * as exceptionsView from './views/exceptions.js';
 import * as handoverView from './views/handover.js';
@@ -71,7 +72,7 @@ function mountBare() {
 function navHtml() {
   const path = currentPath();
   return NAV_ITEMS.map((item) => {
-    const isCurrent = item.match === '/' ? path === '/' : path.startsWith(item.match);
+    const isCurrent = item.match === '/' ? (path === '/' || path.startsWith('/f/') || path.startsWith('/a/')) : path.startsWith(item.match);
     return `<a class="nav-item" href="${item.hash}" title="${esc(item.label)}" data-nav-hash="${item.hash}" ${isCurrent ? 'aria-current="page"' : ''}>
       ${icon(item.iconName, 20)}<span class="nav-label-text">${esc(item.label)}</span>
     </a>`;
@@ -138,8 +139,8 @@ function mountShell() {
     </div>
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
   `;
-  renderIcons();
   mountThemeToggle();
+  renderIcons();
   wireShellInteractions();
   wireNavLinks(document.getElementById('nav-list'));
   refreshBellBadge();
@@ -240,7 +241,8 @@ function openProfileDropdown() {
       <button type="button" class="bell-item" data-act="demo-overweight">${icon('scale', 16)} Force next scale reading overweight</button>
       <button type="button" class="bell-item" data-act="demo-reset">${icon('rotate-ccw', 16)} Reset demo data</button>
     ` : ''}
-    <button type="button" class="bell-item" style="color:var(--danger)" data-act="logout">${icon('log-out', 16)} Log out</button>
+    <div class="user-menu-sep"></div>
+    <button type="button" class="bell-item" style="color:var(--danger)" data-act="logout">${icon('log-out', 16)} Sign out</button>
   `;
   wrap.appendChild(dd);
   renderIcons();
@@ -302,6 +304,7 @@ function registerRoutes() {
     return loginView.render(params, document.getElementById('app')) || { destroy: loginView.destroy };
   });
   route('/', wrapView(dashboardView));
+  route('/f/:id', wrapView(flightView));
   route('/a/:id', wrapView(assignmentView));
   route('/exceptions', wrapView(exceptionsView));
   route('/exceptions/:id', wrapView(exceptionsView));

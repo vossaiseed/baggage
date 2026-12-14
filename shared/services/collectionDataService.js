@@ -92,7 +92,10 @@ function sourceOf(t) {
 /** The single stage a row is in. `nusukOffline` decides whether an airline-only row is actionable. */
 function stageOf(t, source, match, nusukOffline) {
   if (t.data_verified) {
-    return (t.verified_source === 'airline_only' && t.nusuk && match.status === 'mismatch') ? 'recheck' : 'verified';
+    // Verified from flight data alone, and Nusuk has since answered: re-check unless all three
+    // sources now agree. `missing` counts too — a traveler still off the Hajj Mission roster has
+    // not been confirmed against it, and the point of this stage is that nothing is quietly verified.
+    return (t.verified_source === 'airline_only' && t.nusuk && match.status !== 'matched') ? 'recheck' : 'verified';
   }
   if (t.data_rejected) return 'rejected';
   if (source === 'both') return match.status === 'mismatch' ? 'mismatch' : 'to_verify';
@@ -315,13 +318,17 @@ export function airlineBreakdown(state) {
   return groupByAirline(rows).map(({ rows: _rows, ...g }) => g);
 }
 
-/** The fields the two sources hold. The first three are what `matchStatus` compares. */
+/**
+ * The fields the three sources hold. The first three are what `matchStatus` compares.
+ * The Hajj Mission roster carries no flight, so `mission` is null on that row: a source that
+ * does not hold a field never counts as disagreeing about it.
+ */
 const COMPARE_FIELDS = Object.freeze([
-  { field: 'name', label: 'Name', nusuk: (t) => t.nusuk?.name, airline: (t) => t.airline?.name },
-  { field: 'passport', label: 'Passport', nusuk: (t) => t.nusuk?.passport, airline: (t) => t.airline?.passport },
-  { field: 'flight', label: 'Flight', nusuk: (t) => t.nusuk?.flight_code, airline: (t) => t.airline?.flight_code },
-  { field: 'booking_ref', label: 'Booking ref', airlineOnly: true, nusuk: () => null, airline: (t) => t.airline?.booking_ref ?? t.booking_ref },
-  { field: 'boarding_pass_no', label: 'Boarding pass', airlineOnly: true, nusuk: () => null, airline: (t) => t.airline?.boarding_pass_no ?? t.boarding_pass_no },
+  { field: 'name', label: 'Name', nusuk: (t) => t.nusuk?.name, airline: (t) => t.airline?.name, mission: (t) => t.mission?.name },
+  { field: 'passport', label: 'Passport', nusuk: (t) => t.nusuk?.passport, airline: (t) => t.airline?.passport, mission: (t) => t.mission?.passport },
+  { field: 'flight', label: 'Flight', nusuk: (t) => t.nusuk?.flight_code, airline: (t) => t.airline?.flight_code, mission: () => null },
+  { field: 'booking_ref', label: 'Booking ref', airlineOnly: true, nusuk: () => null, airline: (t) => t.airline?.booking_ref ?? t.booking_ref, mission: () => null },
+  { field: 'boarding_pass_no', label: 'Boarding pass', airlineOnly: true, nusuk: () => null, airline: (t) => t.airline?.boarding_pass_no ?? t.boarding_pass_no, mission: () => null },
 ]);
 
 const same = (a, b) => String(a ?? '').replace(/\s+/g, ' ').trim().toUpperCase() === String(b ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -346,13 +353,16 @@ export function travelerDetail(state, user, travelerId) {
   const fields = COMPARE_FIELDS.map((f) => {
     const a = f.nusuk(t) ?? null;
     const b = f.airline(t) ?? null;
+    const c = f.mission(t) ?? null;
+    const held = [a, b, c].filter((v) => v != null);
     return {
       field: f.field,
       label: f.label,
       nusuk: a,
       airline: b,
+      mission: c,
       airlineOnly: !!f.airlineOnly,
-      agree: f.airlineOnly || a == null || b == null ? null : same(a, b),
+      agree: f.airlineOnly || held.length < 2 ? null : held.every((v) => same(v, held[0])),
       disputed: disputed.includes(f.field),
       resolved: settled.includes(f.field),
     };

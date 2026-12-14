@@ -155,82 +155,54 @@ export function startReceiving(state, tripId, scan, ctx) {
     return { ok: false, result: 'UNKNOWN', message: `That is not ${truck?.id || 'this truck'}'s QR code. Scan the truck parked at this bay.` };
   }
   recordScan(state, { ...base, result: 'OK' }, ctx);
-  trip.receiving = trip.receiving || { started_at: nowIso(ctx), truck_scan_at: null, scanned_bag_ids: [], completed_at: null };
+  trip.receiving = trip.receiving || { started_at: nowIso(ctx), truck_scan_at: null, completed_at: null };
   trip.receiving.truck_scan_at = nowIso(ctx);
   audit(state, ctx, { action: 'warehouse.receiving_start', entity: 'Trip', entityId: trip.id, after: { truck_id: trip.truck_id, expected: trip.bag_ids.length } });
-  return { ok: true, result: 'OK', message: `${truck.id} confirmed — scan each Check In label as it comes off.`, trip };
+  return { ok: true, result: 'OK', message: `${truck.id} confirmed — ${trip.bag_ids.length} bag(s) on board.`, trip };
 }
 
 /**
- * One internal-label scan per bag as it comes off the truck. Builds the received list; nothing moves
- * status until the count matches (see completeReceiving).
- * @returns {{ ok: boolean, result: string, message: string, bag?: object, scanned: number, expected: number }}
+ * Everything on the truck, shown once its QR has been scanned. Bags are not scanned one by one at the
+ * warehouse: the truck's load was already count-matched when Transport loaded it, so the QR scan opens
+ * the list and the receipt takes all of it. `blocked` are bags that are no longer
+ * "Loaded to Collection Truck" (held, moved on…) and stop the receipt until they are sorted out.
+ * @returns {{ bags: object[], ready: object[], blocked: object[], ok: boolean }}
  */
-export function scanBagAtWarehouse(state, tripId, scan, ctx) {
-  const trip = receivableTrip(state, tripId, ctx.user);
-  if (!trip.receiving?.truck_scan_at) throw new ServiceError('SCAN_TRUCK_FIRST', 'Scan the truck QR code before the bags.');
-  const expected = trip.bag_ids.length;
-  const value = norm(scan.value);
-  const bag = state.bags.find((b) => norm(b.tag_no) === value);
-  const base = {
-    step: 'WAREHOUSE_INTERNAL_LABEL', method: scan.method, symbology: scan.symbology || 'CODE128', device_id: scan.device_id,
-    raw_value: scan.value, bag_id: bag?.id ?? null, flight_id: bag?.flight_id ?? null, traveler_id: bag?.traveler_id ?? null,
-  };
-  const fail = (result, message, exception) => {
-    recordScan(state, { ...base, result, note: message }, ctx);
-    if (exception) {
-      raiseException(state, { type: exception, severity: 'Medium', bag_id: bag?.id ?? null, flight_id: bag?.flight_id ?? null, traveler_id: bag?.traveler_id ?? null, value: String(scan.value), notes: message }, ctx);
-    }
-    return { ok: false, result, message, bag, scanned: trip.receiving.scanned_bag_ids.length, expected };
-  };
-
-  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not a Check In label.`, null);
-  if (!trip.bag_ids.includes(bag.id)) {
-    return fail('WRONG_STEP', `${bag.tag_no} was not loaded onto ${trip.truck_id} — it belongs to another truck.`, 'Count Mismatch');
-  }
-  if (trip.receiving.scanned_bag_ids.includes(bag.id)) return fail('DUPLICATE', `${bag.tag_no} has already been scanned off this truck.`, null);
-  if (bag.status !== 'Loaded to Collection Truck') return fail('WRONG_STEP', `${bag.tag_no} is "${bag.status}" — it cannot be received here.`, null);
-
-  trip.receiving.scanned_bag_ids.push(bag.id);
-  recordScan(state, { ...base, result: 'OK' }, ctx);
-  const scanned = trip.receiving.scanned_bag_ids.length;
-  return { ok: true, result: 'OK', message: `${bag.tag_no} received (${scanned}/${expected}).`, bag, scanned, expected };
-}
-
-/** Expected vs scanned for the open receiving session. @returns {{ expected: object[], scanned: object[], missing: object[], ok: boolean }} */
-export function receivingProgress(state, tripId, user) {
+export function truckLoad(state, tripId, user) {
   const trip = findTrip(state, tripId, user);
-  const scannedIds = trip.receiving?.scanned_bag_ids || [];
-  const expected = state.bags.filter((b) => trip.bag_ids.includes(b.id));
-  const scanned = expected.filter((b) => scannedIds.includes(b.id));
-  const missing = expected.filter((b) => !scannedIds.includes(b.id));
-  return { expected, scanned, missing, ok: expected.length > 0 && missing.length === 0 };
+  if (!trip.receiving?.truck_scan_at) throw new ServiceError('SCAN_TRUCK_FIRST', 'Scan the truck QR code to see what is on board.');
+  const bags = state.bags.filter((b) => trip.bag_ids.includes(b.id));
+  const ready = bags.filter((b) => b.status === 'Loaded to Collection Truck');
+  const blocked = bags.filter((b) => b.status !== 'Loaded to Collection Truck');
+  return { bags, ready, blocked, ok: bags.length > 0 && blocked.length === 0 };
 }
 
 /**
- * Count match against the truck's load, then receive every bag in one step
- * (Loaded to Collection Truck → Received at Warehouse). A mismatch raises a Count Mismatch
- * exception naming the missing labels and blocks the receipt.
- * @returns {{ ok: boolean, expected: number, scanned: number, received?: number, missing?: string[], message?: string }}
+ * Receive every bag on the truck in one step (Loaded to Collection Truck → Received at Warehouse).
+ * An empty truck, or a bag that is no longer on board, raises a Count Mismatch exception naming the
+ * labels and blocks the receipt.
+ * @returns {{ ok: boolean, expected: number, received?: number, blocked?: string[], message?: string }}
  */
 export function completeReceiving(state, tripId, ctx) {
   const trip = receivableTrip(state, tripId, ctx.user);
   if (!trip.receiving?.truck_scan_at) throw new ServiceError('SCAN_TRUCK_FIRST', 'Scan the truck QR code before receiving.');
-  const { expected, scanned, missing } = receivingProgress(state, tripId, ctx.user);
-  if (missing.length || !expected.length) {
-    const labels = missing.map((b) => b.tag_no || b.id);
+  const { bags, ready, blocked } = truckLoad(state, tripId, ctx.user);
+  if (blocked.length || !bags.length) {
+    const labels = blocked.map((b) => `${b.tag_no || b.id} (${b.status})`);
     raiseException(state, {
-      type: 'Count Mismatch', severity: 'High', flight_id: missing[0]?.flight_id ?? null, bag_id: missing[0]?.id ?? null,
-      notes: `Warehouse receiving ${trip.truck_id}: ${expected.length} bag(s) loaded, ${scanned.length} scanned off. Missing: ${labels.join(', ') || 'none — nothing was loaded'}.`,
+      type: 'Count Mismatch', severity: 'High', flight_id: blocked[0]?.flight_id ?? null, bag_id: blocked[0]?.id ?? null,
+      notes: `Warehouse receiving ${trip.truck_id}: ${bags.length} bag(s) on the load, ${ready.length} can be received. Not receivable: ${labels.join(', ') || 'none — nothing was loaded'}.`,
     }, ctx);
     return {
-      ok: false, expected: expected.length, scanned: scanned.length, missing: labels,
-      message: `${expected.length} bag(s) came on ${trip.truck_id} but ${scanned.length} were scanned off. Find ${labels.join(', ')} before receiving.`,
+      ok: false, expected: bags.length, blocked: labels,
+      message: bags.length
+        ? `${blocked.length} of the ${bags.length} bag(s) on ${trip.truck_id} cannot be received: ${labels.join(', ')}. Sort them out before receiving.`
+        : `Nothing was loaded onto ${trip.truck_id}.`,
     };
   }
   const at = nowIso(ctx);
   const warehouseId = myWarehouseId(ctx.user) || trip.warehouse_id;
-  for (const b of scanned) {
+  for (const b of ready) {
     advanceBag(state, b.id, 'Received at Warehouse', { user: ctx.user, now: ctx.now, countMatch: true, note: `Off ${trip.truck_id}` });
     b.warehouse_id = warehouseId;
     b.received_at_warehouse_at = at;
@@ -238,12 +210,12 @@ export function completeReceiving(state, tripId, ctx) {
   }
   trip.receiving.completed_at = at;
   trip.received_at = at;
-  const cancelled = scanned.filter((b) => isCancelled(state, b)).length;
+  const cancelled = ready.filter((b) => isCancelled(state, b)).length;
   if (cancelled) {
     notify(state, { role: 'warehouse_manager', title: `${cancelled} bag(s) belong to a cancelled flight`, body: 'Move them to the holding area instead of screening.', severity: 'warning', link: '#/holding' }, ctx);
   }
-  audit(state, ctx, { action: 'warehouse.receiving_complete', entity: 'Trip', entityId: trip.id, after: { received: scanned.length, cancelled } });
-  return { ok: true, expected: expected.length, scanned: scanned.length, received: scanned.length };
+  audit(state, ctx, { action: 'warehouse.receiving_complete', entity: 'Trip', entityId: trip.id, after: { received: ready.length, cancelled } });
+  return { ok: true, expected: bags.length, received: ready.length };
 }
 
 /* ───────────────────────── Monitor (the 2 h warehouse stage) ───────────────────────── */

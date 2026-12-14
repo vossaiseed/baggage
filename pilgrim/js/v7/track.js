@@ -5,7 +5,8 @@ import { slotLabel, bannersHtml } from './format.js';
 import { statusChip } from '../components/status-chip.js';
 
 let appEl = null;
-export function render(params, app) { appEl = app; draw(); return { destroy, refresh: draw, poll: draw, activeBagId: () => null }; }
+let lastStages = null; // progress signature of the last draw: the entrance animation replays only when it changes
+export function render(params, app) { appEl = app; lastStages = null; draw(); return { destroy, refresh: draw, poll: draw, activeBagId: () => null }; }
 export function destroy() { appEl = null; }
 
 function draw() {
@@ -13,6 +14,11 @@ function draw() {
   const tr = v7.tracking();
   const a = tr.assignment;
   const absent = a?.status === 'Traveler Absent';
+  // A held / rebooked / returned bag is not "on its way": show the stages at rest, nothing pulsing.
+  const stages = tr.stages.map((s) => ({ ...s, current: s.current && !tr.side }));
+  const sig = stages.map((s) => (s.done ? 'd' : s.current ? 'c' : 'p')).join('');
+  const entering = sig !== lastStages;
+  lastStages = sig;
   appEl.innerHTML = `
     <h1 class="page-title" style="margin-block-end:var(--s4)">Track my bags</h1>
     ${bannersHtml(tr.banners)}
@@ -23,7 +29,7 @@ function draw() {
     <div class="card stack gap-3" style="margin-block-end:var(--s4)">
       <h2 class="section-title" style="margin:0">Progress</h2>
       ${tr.side ? `<p class="fs-sm">${statusChip(tr.side)}</p>` : ''}
-      <ol class="v7-timeline">${tr.timeline.map((s) => `<li class="${s.done ? 'done' : ''} ${s.current ? 'current' : ''}"><span class="dot"></span><span>${esc(s.status)}</span></li>`).join('')}</ol>
+      <ol class="v7-timeline${entering ? ' is-entering' : ''}">${stages.map((s) => `<li class="${s.done ? 'done' : ''} ${s.current ? 'current' : ''}"${s.current ? ' aria-current="step"' : ''}><span class="dot"></span><span>${esc(s.label)}</span></li>`).join('')}</ol>
     </div>
     <div class="card stack gap-2">
       <h2 class="section-title" style="margin:0">Your bags</h2>

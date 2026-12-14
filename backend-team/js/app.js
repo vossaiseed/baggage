@@ -1,6 +1,6 @@
 /** Backend Team app shell: sidebar + routes. All data goes through ../../shared services. */
 import { isAuthed, getSession } from './session.js';
-import { logout, user } from './data.js';
+import { logout, user, S, save } from './data.js';
 import { route, setGuard, setNotFound, startRouter, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
@@ -10,7 +10,6 @@ import * as dashboardView from './views/dashboard.js';
 import * as collectionView from './views/collection.js';
 import * as tagsView from './views/tags.js';
 import * as boardingView from './views/boarding.js';
-import * as verificationView from './views/verification.js';
 import * as manifestView from './views/manifest.js';
 
 const NAV = [
@@ -18,7 +17,6 @@ const NAV = [
   { hash: '#/data', match: '/data', label: 'Data collection', iconName: 'database' },
   { hash: '#/tags', match: '/tags', label: 'Tags', iconName: 'tag' },
   { hash: '#/boarding', match: '/boarding', label: 'Boarding pass', iconName: 'ticket' },
-  { hash: '#/verification', match: '/verification', label: 'Tag verification', iconName: 'scan-barcode' },
   { hash: '#/manifest', match: '/manifest', label: 'Manifest', iconName: 'plane' },
 ];
 let shell = false;
@@ -64,12 +62,12 @@ route('/', wrap(dashboardView));
 route('/data', wrap(collectionView));
 route('/tags', wrap(tagsView));
 route('/boarding', wrap(boardingView));
-route('/verification', wrap(verificationView));
 route('/manifest', wrap(manifestView));
 setNotFound((app) => { mountShell(); app.innerHTML = '<div class="state-block"><h1 class="fs-xl">404</h1><a class="btn btn-primary" href="#/">Back to dashboard</a></div>'; });
 setGuard((p) => {
   if (p !== '/login' && (!isAuthed() || !user())) return '#/login';
   if (p === '/login' && isAuthed() && user()) return '#/';
+  if (p === '/verification') return '#/tags'; // the Tag verification page moved into Tags (Problem scans)
   return true;
 });
 startRouter();

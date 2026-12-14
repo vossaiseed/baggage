@@ -91,6 +91,38 @@
 .prio{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:26px;padding-inline:8px;border-radius:var(--r-pill);font-weight:var(--fw-bold);font-size:var(--fs-xs);background:var(--accent);color:#fff}
 .prio.p2{background:#0EA5E9}.prio.p3{background:#64748B}.prio.p99{background:var(--disabled)}
 .asg-meta{font-size:var(--fs-sm);color:var(--text-2)}
+.asg-card.is-done{opacity:.72}
+/* Flights (Assignments home): one card per flight, most urgent first */
+.flt-card{display:flex;flex-direction:column;gap:var(--s2);text-align:start;width:100%;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:var(--s4);box-shadow:var(--shadow-1);cursor:pointer}
+.flt-card:hover{border-color:var(--accent)}
+.flt-card .go{margin-inline-start:auto;color:var(--muted);display:inline-flex}
+.flt-bar{height:6px;border-radius:var(--r-pill);background:var(--surface-2);overflow:hidden}
+.flt-bar>span{display:block;height:100%;background:var(--accent);border-radius:var(--r-pill)}
+.flt-head{margin-block-end:var(--s4)}
+.flt-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:var(--s2);margin-block-start:var(--s3)}
+.flt-stats>div{display:flex;flex-direction:column;align-items:center;padding:var(--s2) var(--s1);background:var(--surface-2);border-radius:var(--r);text-align:center}
+.flt-stats b{font-size:1.35rem;line-height:1.2}
+.flt-stats span{font-size:var(--fs-xs);color:var(--muted)}
+.flt-stats .warn b{color:var(--warning)}.flt-stats .ok b{color:var(--success)}.flt-stats .bad b{color:var(--danger)}
+/* Customers inside a flight: one plain list with a coloured edge per status — not cards, so it never reads as the flight cards */
+.cust-list{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--shadow-1);overflow:hidden}
+.cust{display:flex;align-items:flex-start;gap:var(--s3);padding:var(--s3) var(--s3) var(--s3) var(--s3);border-bottom:1px solid var(--border);border-inline-start:4px solid var(--border-strong);cursor:pointer}
+.cust-list>li:last-child .cust{border-bottom:0}
+.cust:hover{background:var(--surface-2)}
+.cust.tone-blue{border-inline-start-color:var(--info)}.cust.tone-amber{border-inline-start-color:#F59E0B}
+.cust.tone-green{border-inline-start-color:var(--success)}.cust.tone-red{border-inline-start-color:var(--danger)}
+.cust.is-done .cust-main,.cust.is-done .cust-stop{opacity:.7}
+.cust-stop{flex:none;width:30px;height:30px;border-radius:50%;background:var(--surface-2);color:var(--text-2);display:inline-flex;align-items:center;justify-content:center;font-weight:var(--fw-bold);font-size:var(--fs-sm)}
+.cust.is-done .cust-stop{background:var(--success-soft);color:var(--success)}
+.cust-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cust-name{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s2)}
+.cust-status{font-size:var(--fs-xs);font-weight:var(--fw-semibold);white-space:nowrap;color:var(--muted)}
+.tone-blue .cust-status{color:var(--info)}.tone-amber .cust-status{color:var(--warning)}.tone-green .cust-status{color:var(--success)}.tone-red .cust-status{color:var(--danger)}
+.cust-addr{font-size:var(--fs-sm);color:var(--text-2)}
+.cust-meta{display:flex;flex-wrap:wrap;gap:2px var(--s3);font-size:var(--fs-xs);color:var(--muted);margin-block-start:2px}
+.cust-meta>span{display:inline-flex;align-items:center;gap:4px}
+.cust-meta .ok{color:var(--success)}.cust-meta .bad{color:var(--danger)}.cust-meta .warn{color:var(--warning)}
+.cust-actions{display:flex;flex-direction:column;gap:var(--s2);flex:none}
 .chips{display:flex;flex-wrap:wrap;gap:var(--s2)}
 .step-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:var(--s4);margin-block-end:var(--s4)}
 .step-card h2{font-size:var(--fs-md);margin-block-end:var(--s3);display:flex;align-items:center;gap:var(--s2)}

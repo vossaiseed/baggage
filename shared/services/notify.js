@@ -16,4 +16,26 @@ export function notify(state, n, ctx = {}) {
   return row;
 }
 
+/**
+ * In-app notifications addressed to this user: sent to their role, or to them by name. Newest first.
+ * (SMS rows go to travelers, never to staff, so they never match.)
+ * @param {object} state @param {{ id?: string, role?: string }|null|undefined} user
+ * @returns {object[]}
+ */
+export function notificationsFor(state, user) {
+  if (!user) return [];
+  return state.notifications
+    .filter((n) => n.channel !== 'sms' && (n.user_id === user.id || (user.role && n.roles?.includes(user.role))))
+    .slice().reverse();
+}
+
+/** Marks one notification (or `'all'`) of this user's as read. @returns {number} how many changed */
+export function markNotificationsRead(state, user, id = 'all') {
+  let changed = 0;
+  for (const n of notificationsFor(state, user)) {
+    if ((id === 'all' || n.id === id) && n.unread) { n.unread = false; changed += 1; }
+  }
+  return changed;
+}
+
 export { audit };

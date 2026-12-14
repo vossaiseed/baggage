@@ -96,6 +96,168 @@ test.describe('every app boots', () => {
   }
 });
 
+test.describe('the account menu', () => {
+  // Shells built on mountAppbar: the chip opens the menu appbar.js builds, Sign out inside it.
+  const APPBAR = [
+    ['backend-team', 'BE-001', { otp: null }],
+    ['transport', 'TM-001', { otp: null }],
+    ['transport', 'TS-001', { otp: null }],
+    ['warehouse-staff', 'WM-001', { otp: null }],
+    ['operations-manager', 'OPS-001', { otp: null }],
+    ['system-admin', 'ADM-001', { otp: '123456' }],
+  ];
+  // The documented exception: these keep their own dropdown because it also carries demo-mode
+  // tooling, so they take themeRowHtml()/wireThemeRow() instead of the menu appbar.js builds.
+  const OWN_DROPDOWN = [
+    ['checkin-staff', 'CHK-001', { otp: null }],
+    ['airport-coordinator', 'APC-001', { otp: null }],
+  ];
+
+  for (const [app, id, opts] of APPBAR) {
+    test(`${app} (${id}): the chip names who is signed in and Sign out lives in its menu`, async ({ page }) => {
+      const errors = watchErrors(page);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await signIn(page, app, id, opts);
+
+      // the identity cluster is held to the inline end of the bar, and nothing hangs directly off .topbar
+      await expect(page.locator('.topbar .topbar-actions #user-chip')).toBeVisible();
+      await expect(page.locator('.topbar > #logout')).toHaveCount(0);
+      await expect(page.locator('.sidebar #logout')).toHaveCount(0); // not at the foot of the sidebar
+
+      await expect(page.locator('.user-menu')).toHaveCount(0);
+      await page.click('#user-chip');
+      const menu = page.locator('.user-menu');
+      await expect(menu).toContainText(id);
+      await expect(menu.locator('[data-act="logout"]')).toContainText('Sign out');
+      await expect(page.locator('#user-chip')).toHaveAttribute('aria-expanded', 'true');
+
+      await page.keyboard.press('Escape');               // closes without signing out
+      await expect(page.locator('.user-menu')).toHaveCount(0);
+
+      await page.click('#user-chip');
+      await page.click('.user-menu [data-act="logout"]');
+      await expect(page.locator('.sidebar')).toHaveCount(0);
+      expect(errors, `${app} console errors`).toEqual([]);
+    });
+  }
+
+  for (const [app, id, opts] of OWN_DROPDOWN) {
+    test(`${app} (${id}): keeps its own dropdown, and Sign out is still in it`, async ({ page }) => {
+      const errors = watchErrors(page);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await signIn(page, app, id, opts);
+
+      await expect(page.locator('.topbar .topbar-actions #profile-btn')).toBeVisible();
+      await expect(page.locator('.topbar > #logout')).toHaveCount(0);
+      await expect(page.locator('.sidebar #logout')).toHaveCount(0);
+
+      await page.click('#profile-btn');
+      const dd = page.locator('.bell-dropdown');
+      await expect(dd.locator('[data-theme-mode="system"]')).toBeVisible(); // the theme row, not the quick toggle alone
+      await expect(dd.locator('[data-act="logout"]')).toContainText('Sign out');
+
+      await dd.locator('[data-act="logout"]').click();
+      await expect(page.locator('.sidebar')).toHaveCount(0);
+      expect(errors, `${app} console errors`).toEqual([]);
+    });
+  }
+});
+
+test.describe('light / dark mode', () => {
+  const THEMED = [
+    ['backend-team', 'BE-001', { otp: null }],
+    ['checkin-staff', 'CHK-001', { otp: null }],
+    ['transport', 'TM-001', { otp: null }],
+    ['transport', 'TS-001', { otp: null }],
+    ['warehouse-staff', 'WM-001', { otp: null }],
+    ['airport-coordinator', 'APC-001', { otp: null }],
+    ['window-monitor', 'MON-001', { otp: null }],
+    ['operations-manager', 'OPS-001', { otp: null }],
+    ['system-admin', 'ADM-001', { otp: '123456' }],
+  ];
+  const theme = (page) => page.evaluate(() => document.documentElement.dataset.theme);
+  const mode = (page) => page.evaluate(() => localStorage.getItem('rabel_theme'));
+  const bodyLum = (page) => page.evaluate(() => {
+    const m = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g).map(Number);
+    return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255;
+  });
+
+  for (const [app, id, opts] of THEMED) {
+    test(`${app} (${id}): the top-bar toggle switches Light ⇄ Dark and remembers it`, async ({ page }) => {
+      const errors = watchErrors(page);
+      await page.emulateMedia({ colorScheme: 'light' }); // "system" is the default mode, so pin the OS
+      await signIn(page, app, id, opts);
+      expect(await theme(page)).toBe('light');
+      const light = await bodyLum(page);
+      await expect(page.locator('.topbar #theme-toggle')).toBeVisible();
+
+      await page.click('#theme-toggle');
+      expect(await theme(page)).toBe('dark');
+      expect(await mode(page)).toBe('dark'); // the toggle always lands on an explicit mode
+      expect(await bodyLum(page)).toBeLessThan(0.2);
+      expect(light).toBeGreaterThan(0.6);
+
+      await page.reload();                                // remembered, and applied before the app draws
+      await page.waitForSelector('#theme-toggle');
+      expect(await theme(page)).toBe('dark');
+
+      await page.click('#theme-toggle');                  // and back
+      expect(await theme(page)).toBe('light');
+      expect(await mode(page)).toBe('light');
+      expect(errors, `${app} console errors`).toEqual([]);
+    });
+  }
+
+  test('the three-way control in the account menu hands the theme back to the OS', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await signIn(page, 'backend-team', 'BE-001');
+    expect(await theme(page)).toBe('dark');               // no stored mode → follow the OS
+
+    await page.click('#user-chip');
+    await page.click('.user-menu [data-theme-mode="light"]');
+    expect(await theme(page)).toBe('light');              // an explicit mode wins over the OS
+    expect(await mode(page)).toBe('light');
+
+    await page.click('.user-menu [data-theme-mode="system"]');
+    expect(await theme(page)).toBe('dark');               // and handing it back follows the OS again
+    await expect(page.locator('.user-menu [data-theme-mode="system"]')).toHaveAttribute('aria-pressed', 'true');
+    expect(errors).toEqual([]);
+  });
+
+  test('the Traveler app has the toggle too', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/pilgrim/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    const passport = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).travelers.find((t) => t.nusuk_id === '2000000001').passport);
+    await page.fill('#idOrRef', '2000000001');
+    await page.fill('#passport', passport);
+    await page.click('#login-submit');
+    await page.fill('#otp', '123456');
+    await page.click('#otp-form button[type="submit"]');
+    await expect(page.locator('.tabbar')).toBeVisible();
+    await page.click('#theme-toggle');
+    expect(await theme(page)).toBe('dark');
+    expect(await bodyLum(page)).toBeLessThan(0.2);
+    expect(errors).toEqual([]);
+  });
+
+  test('one choice covers every console, even before signing in, and printing is always on white', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.click('#theme-toggle');
+    await page.goto('/warehouse-staff/index.html#/login'); // a different console, not signed in
+    await page.waitForSelector('#employeeId');
+    expect(await theme(page)).toBe('dark');                 // the login screen has a theme before there is a session
+
+    await page.emulateMedia({ media: 'print' });
+    expect(await bodyLum(page)).toBeGreaterThan(0.6);       // dark is a screen-only look
+    await page.emulateMedia({ media: 'screen' });
+    expect(await bodyLum(page)).toBeLessThan(0.2);
+  });
+});
+
 test.describe('the shared store', () => {
   test('?seed=departure rebuilds the demo and strips the parameter', async ({ page }) => {
     await page.goto('/operations-manager/index.html?seed=departure#/login');

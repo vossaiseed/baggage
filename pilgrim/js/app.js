@@ -134,8 +134,8 @@ function mountShell() {
     </div>
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
   `;
-  renderIcons();
   mountThemeToggle();
+  renderIcons();
   wireShellInteractions();
   refreshBellBadge();
 }

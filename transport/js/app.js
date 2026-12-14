@@ -1,6 +1,6 @@
 /** Transport app shell: Manager (home "/") and Staff (home "/trips") share one console. */
 import { isAuthed, getSession } from './session.js';
-import { logout, user, isManager } from './data.js';
+import { logout, user, isManager, S, save } from './data.js';
 import { route, setGuard, setNotFound, startRouter, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
