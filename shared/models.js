@@ -75,9 +75,10 @@ export function makeTruck(p = {}) {
 }
 
 /**
- * A truck run. Collection: area_from -> warehouse_id (run by the area's Transport Staff).
- * Airport: warehouse_id -> airport_id, run by the named `staff_id`, sealed at the warehouse
- * (`seal_no`), seal-checked and offloaded at the airport (`seal_check`, `offload`).
+ * A truck run, dispatched and driven by the Transport Manager. Collection: area_from ->
+ * warehouse_id. Airport: warehouse_id -> airport_id, sealed at the warehouse (`seal_no`),
+ * seal-checked and offloaded at the airport (`seal_check`, `offload`).
+ * `staff_id` is legacy: airport runs named one Transport Staff member before the role was retired.
  * @param {{id?:string,type?:string,status?:string,area_from?:string|null,area_to?:string|null,warehouse_id?:string|null,airport_id?:string|null,driver_id?:string|null,truck_id?:string|null,staff_id?:string|null,bag_ids?:string[],expected_count?:number|null,dispatched_at?:string,loaded_at?:string|null,departed_at?:string|null,arrived_at?:string|null,seal_no?:string|null,note?:string|null}} [p]
  */
 export function makeTrip(p = {}) {

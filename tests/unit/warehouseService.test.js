@@ -165,7 +165,7 @@ describe('receiving: truck QR once + every internal label once', () => {
     expect(() => wh.completeReceiving(s, trip.id, ctx(WM))).toThrow(/already been received/);
   });
 
-  it('RBAC: Transport Staff and the Airport Coordinator cannot receive at the warehouse', () => {
+  it('RBAC: Transport and the Airport Coordinator cannot receive at the warehouse', () => {
     const trip = truckAtGate();
     expect(() => wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD' }, ctx(TM))).toThrow(PermissionError);
     expect(() => wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD' }, ctx(APC))).toThrow(PermissionError);
@@ -385,7 +385,7 @@ describe('holding area (cancelled flights only)', () => {
     expect(() => wh.releaseRebooked(s, bag.id, ctx(WM))).toThrow(/normal steps/);
   });
 
-  it('RBAC: Transport Staff cannot hold, return or release bags', () => {
+  it('RBAC: Transport cannot hold, return or release bags', () => {
     const ids = wh.holdingQueue(s, WM).toHold.map((b) => b.id);
     expect(() => wh.holdBags(s, ids, { rack: 'R-04' }, ctx(TM))).toThrow(PermissionError);
     wh.holdBags(s, ids, { rack: 'R-04' }, ctx(WM));
