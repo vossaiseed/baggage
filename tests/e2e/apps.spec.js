@@ -6,6 +6,7 @@
  * Run with `npm run test:browser` (uses the Chrome already installed; no download).
  */
 import { test, expect } from '@playwright/test';
+import { fakeSupabase as fakeDb } from '../helpers/fakeSupabase.js';
 
 const DEPARTURE_APPS = [
   ['pilgrim', 'Traveler'],
@@ -35,6 +36,10 @@ function watchErrors(page) {
   page.on('pageerror', (e) => errors.push(String(e)));
   return errors;
 }
+
+/** The apps start empty; most checks here need the sample pilgrims, flights and bags, so switch them on. */
+const withSampleData = (context) => context.addInitScript(() => { window.CHECKIN_CONFIG = { demoData: true, ...window.CHECKIN_CONFIG }; });
+test.beforeEach(async ({ context }) => { await withSampleData(context); });
 
 /** Sign a staff account in through its own login form. */
 async function signIn(page, app, employeeId, { otp = null } = {}) {
@@ -101,7 +106,6 @@ test.describe('the account menu', () => {
   const APPBAR = [
     ['backend-team', 'BE-001', { otp: null }],
     ['transport', 'TM-001', { otp: null }],
-    ['transport', 'TS-001', { otp: null }],
     ['warehouse-staff', 'WM-001', { otp: null }],
     ['operations-manager', 'OPS-001', { otp: null }],
     ['system-admin', 'ADM-001', { otp: '123456' }],
@@ -168,7 +172,6 @@ test.describe('light / dark mode', () => {
     ['backend-team', 'BE-001', { otp: null }],
     ['checkin-staff', 'CHK-001', { otp: null }],
     ['transport', 'TM-001', { otp: null }],
-    ['transport', 'TS-001', { otp: null }],
     ['warehouse-staff', 'WM-001', { otp: null }],
     ['airport-coordinator', 'APC-001', { otp: null }],
     ['window-monitor', 'MON-001', { otp: null }],
@@ -256,6 +259,88 @@ test.describe('light / dark mode', () => {
     await page.emulateMedia({ media: 'screen' });
     expect(await bodyLum(page)).toBeLessThan(0.2);
   });
+});
+
+test.describe('Supabase sync between devices', () => {
+  /** The two database functions, answered in memory and shared by every "device". */
+  async function connect(db, context) {
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    await context.addInitScript(() => { window.CHECKIN_CONFIG = { supabase: { url: 'https://fake-supabase.test', publishableKey: 'sb_publishable_test' } }; });
+    await withSampleData(context);
+    await context.route('https://fake-supabase.test/**', async (route) => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const r = db.handle(new URL(req.url()).pathname.split('/rpc/')[1], req.postDataJSON());
+      return route.fulfill({ status: r.status, headers: cors, contentType: 'application/json', body: JSON.stringify(r.body) });
+    });
+  }
+
+  test('what one device does shows up on another without a reload', async ({ browser }) => {
+    const db = fakeDb();
+    const [one, two] = [await browser.newContext(), await browser.newContext()];
+    await connect(db, one);
+    await connect(db, two);
+    const [a, b] = [await one.newPage(), await two.newPage()];
+    const errors = [...[a, b].map(watchErrors)];
+
+    await signIn(a, 'backend-team', 'BE-001');
+    await expect.poll(() => db.table('travelers').length).toBeGreaterThan(0); // the first device filled the database
+    await signIn(b, 'backend-team', 'BE-001');
+    await a.goto('/backend-team/index.html#/data');
+    await b.goto('/backend-team/index.html#/data');
+    const pending = (page) => page.getByRole('button', { name: 'Match & verify' }).count();
+    await expect.poll(() => pending(b)).toBeGreaterThan(0);
+    const before = await pending(b);
+
+    await a.getByRole('button', { name: /^Verify all \d+ matched/ }).click();
+    await a.getByRole('button', { name: /^Verify all \d+$/ }).click(); // it asks first
+    await expect.poll(() => db.table('travelers').filter((t) => t.data_verified).length).toBeGreaterThan(0);
+    await expect.poll(() => pending(b), { timeout: 15000 }).toBeLessThan(before); // B redrew itself
+    expect(errors.flat()).toEqual([]);
+    await one.close();
+    await two.close();
+  });
+
+  test('an automated browser never reaches the real database, even with the key set', async ({ page }) => {
+    const sent = [];
+    page.on('request', (r) => { if (/supabase/.test(r.url()) && r.url().includes('/rest/')) sent.push(r.url()); });
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.waitForTimeout(1500);
+    expect(sent).toEqual([]);
+  });
+});
+
+test.describe('starting with no sample data', () => {
+  const CONSOLES = [
+    ['backend-team', 'BE-001', { otp: null }],
+    ['checkin-staff', 'CHK-001', { otp: null }],
+    ['transport', 'TM-001', { otp: null }],
+    ['warehouse-staff', 'WM-001', { otp: null }],
+    ['airport-coordinator', 'APC-001', { otp: null }],
+    ['window-monitor', 'MON-001', { otp: null }],
+    ['operations-manager', 'OPS-001', { otp: null }],
+    ['system-admin', 'ADM-001', { otp: '123456' }],
+  ];
+  for (const [app, id, opts] of CONSOLES) {
+    test(`${app} (${id}): every screen opens on an empty database`, async ({ browser }) => {
+      const context = await browser.newContext(); // a clean browser with the real default: no sample data
+      const page = await context.newPage();
+      const errors = watchErrors(page);
+      await signIn(page, app, id, opts);
+      const screens = await page.$$eval('.nav-item', (links) => links.map((l) => l.getAttribute('href')));
+      for (const hash of screens.length ? screens : ['#/']) {
+        await page.goto(`/${app}/index.html${hash}`);
+        await expect(page.locator('#app')).not.toBeEmpty();
+      }
+      const counts = await page.evaluate(() => {
+        const s = JSON.parse(localStorage.getItem('rabel_v7'));
+        return [s.travelers.length, s.flights.length, s.bags.length, s.users.length > 10];
+      });
+      expect(counts).toEqual([0, 0, 0, true]);
+      expect(errors, `${app} console errors`).toEqual([]);
+      await context.close();
+    });
+  }
 });
 
 test.describe('the shared store', () => {
