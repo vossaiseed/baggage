@@ -436,6 +436,54 @@ test.describe('nothing made up', () => {
   });
 });
 
+// The owner asked for these two screens by name. A merge once swapped them for other versions without anyone
+// noticing, so they are pinned here: change them only when the owner asks.
+test.describe('the Tags page and the flight-first Check-in home', () => {
+  test('Backend → Tags: every tagged bag with its Print button and a flight filter; no import list, no label sheet', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.addInitScript(() => { window.print = () => { window.__printed = document.querySelectorAll('#label-print .label').length; }; });
+    await page.goto('/backend-team/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.goto('/backend-team/index.html#/data');
+    await page.getByRole('button', { name: /^Verify all \d+ matched/ }).click();
+    await page.getByRole('button', { name: /^Verify all \d+$/ }).click();
+    await page.goto('/backend-team/index.html#/tags');
+
+    const rows = page.locator('tbody tr:has([data-print])');
+    await expect(rows.first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Import tag list|Release to check-in|Generate sheet/ })).toHaveCount(0);
+    await expect(page.locator('#app')).not.toContainText('Internal label sheet');
+
+    const all = await rows.count();
+    await page.selectOption('#flt', { label: await page.locator('#flt option', { hasText: 'SV 1821' }).innerText() });
+    await expect.poll(() => rows.count()).toBeLessThan(all);
+    for (const text of await rows.allInnerTexts()) expect(text).toContain('SV 1821');
+
+    await rows.first().getByRole('button', { name: /Print/ }).click(); // one bag → one label
+    await expect.poll(() => page.evaluate(() => window.__printed)).toBe(1);
+    expect(errors).toEqual([]);
+  });
+
+  test('Check-in home: flights first, then that flight’s customers, then the stop — and back to the flight', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/checkin-staff/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'checkin-staff', 'CHK-001');
+    await page.goto('/checkin-staff/index.html#/');
+    await expect(page.locator('.flt-card').first()).toBeVisible();
+    await expect(page.locator('.flt-card').first()).toContainText('P1'); // most urgent flight first
+    await expect(page.locator('.asg-card [data-step]')).toHaveCount(0); // not a list of stops
+    await page.locator('.flt-card').first().click();
+    await expect(page).toHaveURL(/#\/f\//);
+    await page.locator('.cust').first().click();
+    await expect(page).toHaveURL(/#\/a\//);
+    await page.locator('#app a[href^="#/f/"]').first().click();
+    await expect(page.locator('.cust').first()).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('the shared store', () => {
   test('?seed=departure rebuilds the demo and strips the parameter', async ({ page }) => {
     await page.goto('/operations-manager/index.html?seed=departure#/login');
