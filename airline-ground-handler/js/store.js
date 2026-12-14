@@ -1,4 +1,8 @@
 import { createSeed } from './seed.js';
+import { appSeed, holdsSample } from '../../shared/sample.js';
+
+/** What starts empty without sample data: everything about pilgrims, bags and trips. */
+const EMPTIED = ['flights', 'pilgrims', 'bags', 'bsms', 'batches', 'exceptions', 'dcsLog', 'notifications', 'handoverNotes'];
 
 const KEY = 'rabel_ui_airline-ground-handler';
 
@@ -27,10 +31,10 @@ function writeRaw() {
 export function loadStore() {
   if (state) return state;
   const existing = readRaw();
-  if (existing && existing.__v === 1) {
+  if (existing && existing.__v === 1 && !holdsSample(existing)) {
     state = existing;
   } else {
-    state = { __v: 1, ...createSeed() };
+    state = { __v: 1, ...appSeed(createSeed(), EMPTIED) };
     writeRaw();
   }
   return state;
@@ -48,7 +52,7 @@ export function saveStore() {
 
 /** Reset all demo data back to the original seed. @returns {object} */
 export function resetStore() {
-  state = { __v: 1, ...createSeed() };
+  state = { __v: 1, ...appSeed(createSeed(), EMPTIED) };
   writeRaw();
   return state;
 }

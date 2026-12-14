@@ -27,6 +27,7 @@
  *   3. Nusuk is back  → a traveler verified from flight data whose Nusuk record now disagrees
  *                       comes back as stage "recheck" instead of quietly staying verified.
  */
+import { sampleRecordsOn } from '../sample.js';
 import { assertCan, scopeFilter } from '../rbac.js';
 import { ROLE } from '../constants.js';
 import { integrations } from '../integrations/index.js';
@@ -51,7 +52,7 @@ export const STAGES = Object.freeze({
   to_verify: { label: 'To verify', color: 'blue', action: 'Match & verify' },
   mismatch: { label: 'Mismatch', color: 'amber', action: 'Fix' },
   awaiting_airline: { label: 'Awaiting flight data', color: 'grey', action: 'Import airline file' },
-  awaiting_nusuk: { label: 'Awaiting Nusuk', color: 'grey', action: 'Sync Nusuk' },
+  awaiting_nusuk: { label: 'Awaiting Nusuk', color: 'grey', get action() { return sampleRecordsOn() ? 'Sync Nusuk' : 'Import Nusuk file'; } },
   flight_data_only: { label: 'Verify from flight data', color: 'amber', action: 'Verify from flight data' },
   recheck: { label: 'Re-check against Nusuk', color: 'amber', action: 'Fix' },
   rejected: { label: 'Rejected', color: 'red', action: 'Fix' },

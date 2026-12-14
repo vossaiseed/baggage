@@ -78,6 +78,66 @@ export function syncHajjMission(state, ctx) {
   return { checked: records.length, created, updated: records.length - created - unmatched, unmatched };
 }
 
+/* ───────────────────────── uploaded files (used when there are no sample records) ───────────────────────── */
+
+/** An uploaded CSV: the named columns must be there and filled on every row. Nothing is saved otherwise. */
+function uploadRows(csv, required, what) {
+  const { header, rows } = parseCsv(csv ?? '');
+  const missing = required.filter((c) => !header.includes(c));
+  if (missing.length) throw new ServiceError('BAD_HEADER', `The ${what} file must have the columns: ${required.join(', ')} (missing ${missing.join(', ')}).`);
+  if (!rows.length) throw new ServiceError('EMPTY_FILE', `The ${what} file has a header line but no rows.`);
+  for (const { line, cells } of rows) {
+    const empty = required.find((c) => !cells[c]);
+    if (empty) throw new ServiceError('BAD_ROW', `${what} file, line ${line}: "${empty}" is empty.`);
+  }
+  return rows;
+}
+
+/**
+ * "Import Nusuk file" (CSV: nusuk_id, name, passport, flight; optional building, flat_no, street,
+ * district, phone, landmark, boarding_pass_no). The district links the address to a collection area.
+ * @returns {{rows:number, created:number, updated:number, no_flight:number}} `no_flight` = rows naming a flight that does not exist yet
+ */
+export function importNusukFile(state, csv, ctx) {
+  assertCan(ctx.user, 'nusuk:sync');
+  const rows = uploadRows(csv, ['nusuk_id', 'name', 'passport', 'flight'], 'Nusuk');
+  const bad = rows.find((r) => !/^\d{10}$/.test(r.cells.nusuk_id));
+  if (bad) throw new ServiceError('BAD_ROW', `Nusuk file, line ${bad.line}: a Nusuk ID is exactly 10 digits ("${bad.cells.nusuk_id}").`);
+  let created = 0;
+  let noFlight = 0;
+  for (const { cells: c } of rows) {
+    const area = areaForDistrict(state, c.district);
+    const residence = c.building || c.district ? {
+      building: c.building || '', flat_no: c.flat_no || '', street: c.street || '', district: c.district || '',
+      lat: area?.lat ?? null, lng: area?.lng ?? null, contact_phone: c.phone || '', landmark: c.landmark || '',
+    } : null;
+    const r = upsertFromNusuk(state, { nusuk_id: c.nusuk_id, name: c.name, passport: c.passport.toUpperCase(), flight_code: c.flight, boarding_pass_no: c.boarding_pass_no || null, residence }, ctx);
+    if (r.created) created++;
+    const flight = state.flights.find((f) => norm(f.code) === norm(c.flight));
+    if (!flight) noFlight++;
+    else if (!r.traveler.flight_id) Object.assign(r.traveler, { flight_id: flight.id, airline_code: flight.airline_code }); // the flight was added after the first upload
+  }
+  audit(state, ctx, { action: 'data.nusuk_import', entity: 'Traveler', entityId: '*', after: { rows: rows.length, created } });
+  return { rows: rows.length, created, updated: rows.length - created, no_flight: noFlight };
+}
+
+/**
+ * "Import Hajj Mission file" (CSV: passport, name; optional group_no).
+ * @returns {{rows:number, created:number, updated:number, unmatched:number}} `unmatched` = rows naming nobody in Check In
+ */
+export function importHajjMissionFile(state, csv, ctx) {
+  assertCan(ctx.user, 'hajj_mission:sync');
+  const rows = uploadRows(csv, ['passport', 'name'], 'Hajj Mission');
+  let created = 0;
+  let unmatched = 0;
+  for (const { cells: c } of rows) {
+    const r = upsertFromMission(state, { passport: c.passport.toUpperCase(), name: c.name, group_no: c.group_no || null });
+    if (!r.traveler) unmatched++; else if (r.created) created++;
+  }
+  audit(state, ctx, { action: 'data.hajj_mission_import', entity: 'Traveler', entityId: '*', after: { rows: rows.length, created, unmatched } });
+  return { rows: rows.length, created, updated: rows.length - created - unmatched, unmatched };
+}
+
 /**
  * A traveler is verified only when Nusuk, the airline file AND the Hajj Mission list all hold a record and agree:
  * name and passport across all three, flight between Nusuk and the airline (the mission carries no flight).

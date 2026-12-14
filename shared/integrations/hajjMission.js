@@ -5,11 +5,12 @@
  * (CHECKIN_HAJJ_MISSION_MODE=live) would call the mission's API here; screens never change.
  */
 import { HAJJ_MISSION_RECORDS } from './simulatedData.js';
+import { sampleRecordsOn } from '../sample.js';
 
 /** @typedef {typeof HAJJ_MISSION_RECORDS[number]} HajjMissionRecord */
 
 export const simulatedHajjMission = {
   mode: 'simulated',
   /** @returns {HajjMissionRecord[]} */
-  fetchAll() { return structuredClone([...HAJJ_MISSION_RECORDS]); },
+  fetchAll() { return sampleRecordsOn() ? structuredClone([...HAJJ_MISSION_RECORDS]) : []; },
 };

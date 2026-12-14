@@ -10,6 +10,7 @@
  * Any row opens a detail drawer: what Nusuk returned beside what the airline company's flight
  * data holds, field by field, against that airline's policy and the traveler's bags and tags.
  */
+import { sampleRecordsOn } from '../../../shared/sample.js';
 import { S, run, read, chip, flightOptions } from '../data.js';
 import * as be from '../../../shared/services/backendService.js';
 import * as cd from '../../../shared/services/collectionDataService.js';
@@ -159,8 +160,8 @@ function draw() {
     ${banner(sum.nusuk)}
     ${tiles(sum)}
     <div class="action-bar">
-      <button type="button" class="btn btn-primary" id="sync">Sync Nusuk</button>
-      <span class="action-alt"><button type="button" class="btn" id="sync-mission">Sync Hajj Mission</button>
+      <button type="button" class="btn btn-primary" id="sync">${sampleRecordsOn() ? 'Sync Nusuk' : 'Import Nusuk file'}</button>
+      <span class="action-alt"><button type="button" class="btn" id="sync-mission">${sampleRecordsOn() ? 'Sync Hajj Mission' : 'Import Hajj Mission file'}</button>
         <button type="button" class="btn" id="import">Import airline file</button></span>
     </div>
     ${sum.stages.to_verify || fallbackWaiting ? `<div class="bulk-bar">
@@ -190,9 +191,15 @@ function draw() {
     draw();
   });
   el.querySelector('#view').addEventListener('change', (e) => { view = e.target.value; draw(); });
-  el.querySelector('#sync').addEventListener('click', () => run((s, c) => be.syncNusuk(s, c), (r) => `Nusuk: ${r.checked} checked, ${r.created} new, ${r.updated} updated.`, draw));
-  el.querySelector('#sync-mission').addEventListener('click', () => run((s, c) => be.syncHajjMission(s, c),
-    (r) => `Hajj Mission: ${r.checked} checked, ${r.created} new, ${r.updated} updated${r.unmatched ? `, ${r.unmatched} not on any traveler` : ''}.`, draw));
+  el.querySelector('#sync').addEventListener('click', () => {
+    if (!sampleRecordsOn()) { openUpload('nusuk'); return; }
+    run((s, c) => be.syncNusuk(s, c), (r) => `Nusuk: ${r.checked} checked, ${r.created} new, ${r.updated} updated.`, draw);
+  });
+  el.querySelector('#sync-mission').addEventListener('click', () => {
+    if (!sampleRecordsOn()) { openUpload('mission'); return; }
+    run((s, c) => be.syncHajjMission(s, c),
+      (r) => `Hajj Mission: ${r.checked} checked, ${r.created} new, ${r.updated} updated${r.unmatched ? `, ${r.unmatched} not on any traveler` : ''}.`, draw);
+  });
   el.querySelector('#verify-all')?.addEventListener('click', async () => {
     const n = sum.stages.to_verify;
     if (!(await confirmDialog({
@@ -275,16 +282,44 @@ function verifiedMessage(r) {
   return r.waiting ? `${base} ${r.waiting} bag(s) are still waiting for an airline tag.` : base;
 }
 
-function openImport() {
-  const d = openDrawer({ title: 'Import airline file', bodyHtml: `
-    <p class="fs-sm muted">CSV columns: <span class="mono">booking_ref, passport, name, flight, boarding_pass_no</span>. Leave empty to use the simulated airline feed.</p>
+/** The three files a traveler is checked against. */
+const UPLOADS = {
+  nusuk: {
+    title: 'Import Nusuk file', columns: ['nusuk_id', 'name', 'passport', 'flight', 'building', 'flat_no', 'street', 'district', 'phone', 'landmark'],
+    note: 'The first four are required. The district links the address to a collection area.',
+    send: (s, csv, c) => be.importNusukFile(s, csv, c),
+    done: (r) => `Nusuk: ${r.rows} rows (${r.created} new)${r.no_flight ? `. ${r.no_flight} name a flight that does not exist yet` : ''}.`,
+  },
+  airline: {
+    title: 'Import airline file', columns: ['booking_ref', 'passport', 'name', 'flight', 'boarding_pass_no'],
+    note: '',
+    send: (s, csv, c) => be.importAirlineFile(s, csv, c),
+    done: (r) => `Airline data: ${r.rows} rows (${r.created} new).`,
+  },
+  mission: {
+    title: 'Import Hajj Mission file', columns: ['passport', 'name', 'group_no'],
+    note: 'Passport and name are required.',
+    send: (s, csv, c) => be.importHajjMissionFile(s, csv, c),
+    done: (r) => `Hajj Mission: ${r.rows} rows, ${r.created} new${r.unmatched ? `, ${r.unmatched} not on any traveler` : ''}.`,
+  },
+};
+
+function openImport() { openUpload('airline'); }
+
+function openUpload(kind) {
+  const u = UPLOADS[kind];
+  const feed = kind === 'airline' && sampleRecordsOn();
+  const blank = `data:text/csv;charset=utf-8,${encodeURIComponent(`${u.columns.join(',')}\r\n`)}`;
+  const d = openDrawer({ title: u.title, bodyHtml: `
+    <p class="fs-sm muted">CSV columns: <span class="mono">${u.columns.join(', ')}</span>. ${u.note}${feed ? ' Leave empty to use the simulated airline feed.' : ''}</p>
+    <p class="fs-sm"><a href="${blank}" download="${kind}.csv">Download a blank file</a>, fill it in (Excel can save it as CSV) and choose it below.</p>
     <div class="field"><label for="f">File</label><input id="f" type="file" accept=".csv,text/csv" /></div>
     <div class="field"><label for="t">…or paste CSV</label><textarea id="t" class="mono-area"></textarea></div>`,
-    footerHtml: '<button type="button" class="btn btn-secondary" id="feed">Use simulated airline feed</button><button type="button" class="btn btn-primary" id="go">Import</button>' });
+    footerHtml: `${feed ? '<button type="button" class="btn btn-secondary" id="feed">Use simulated airline feed</button>' : ''}<button type="button" class="btn btn-primary" id="go">Import</button>` });
   d.el.querySelector('#f').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) d.el.querySelector('#t').value = await f.text(); });
-  const go = (csv) => run((s, c) => be.importAirlineFile(s, csv, c), (r) => `Airline data: ${r.rows} rows (${r.created} new).`, () => { closeDrawer(); draw(); });
-  d.el.querySelector('#feed').addEventListener('click', () => go(''));
-  d.el.querySelector('#go').addEventListener('click', () => { const v = d.el.querySelector('#t').value; if (!v.trim()) { toast('Choose a file, paste CSV or use the simulated feed.', 'error'); return; } go(v); });
+  const go = (csv) => run((s, c) => u.send(s, csv, c), u.done, () => { closeDrawer(); draw(); });
+  d.el.querySelector('#feed')?.addEventListener('click', () => go(''));
+  d.el.querySelector('#go').addEventListener('click', () => { const v = d.el.querySelector('#t').value; if (!v.trim()) { toast('Choose a file or paste CSV.', 'error'); return; } go(v); });
 }
 
 const dash = '<span class="muted">—</span>';

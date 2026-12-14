@@ -14,11 +14,8 @@ export function render(params, app) {
         <div class="field"><label for="pin">PIN <span class="req">*</span></label><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password" required /></div>
         <button type="submit" class="btn btn-primary btn-lg btn-block">Sign in</button>
       </form>
-      <p class="fs-sm muted" style="margin-block-start:var(--s5)">Demo account</p>
-      <div class="demo-chip-list"><button type="button" class="demo-chip" id="demo">Khalid · BE-001</button></div>
     </div></div>`;
   const form = app.querySelector('#login-form');
-  app.querySelector('#demo').addEventListener('click', () => { form.employeeId.value = 'BE-001'; form.pin.value = '1234'; });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     try { login(form.employeeId.value.trim(), form.pin.value.trim()); toast('Signed in.', 'success'); navigate('#/'); }

@@ -2,9 +2,6 @@ import { login } from '../data.js';
 import { esc, toast } from '../ui.js';
 import { navigate } from '../router.js';
 
-const DEMO_ACCOUNTS = [
-  { label: 'Rashid', employeeId: 'TM-001', pin: '1234', hint: 'Transport Manager' },
-];
 
 export function render(params, app) {
   app.innerHTML = `
@@ -18,14 +15,8 @@ export function render(params, app) {
         <div class="field"><label for="pin">PIN <span class="req">*</span></label><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password" required /></div>
         <button type="submit" class="btn btn-primary btn-lg btn-block">Sign in</button>
       </form>
-      <p class="fs-sm muted" style="margin-block-start:var(--s5)">Demo accounts</p>
-      <div class="demo-chip-list">${DEMO_ACCOUNTS.map((d, i) => `<button type="button" class="demo-chip" data-demo="${i}">${esc(d.label)} <span class="muted">· ${esc(d.hint)}</span></button>`).join('')}</div>
     </div></div>`;
   const form = app.querySelector('#login-form');
-  app.querySelectorAll('[data-demo]').forEach((btn) => btn.addEventListener('click', () => {
-    const d = DEMO_ACCOUNTS[Number(btn.dataset.demo)];
-    form.employeeId.value = d.employeeId; form.pin.value = d.pin;
-  }));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     try {
