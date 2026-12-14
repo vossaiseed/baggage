@@ -20,6 +20,7 @@ import { integrations } from '../integrations/index.js';
 import { audit, nowIso } from './audit.js';
 import { airlineBreakdown } from './collectionDataService.js';
 import { ServiceError } from './errors.js';
+import { parseCsv } from '../tags/csv.js';
 
 /** The integrations this build knows about, in the order the Admin screen lists them. */
 export const INTEGRATIONS = Object.freeze([
@@ -222,6 +223,43 @@ export function createAirline(state, input, ctx) {
   state.airlines.push(airline);
   audit(state, ctx, { action: 'airline.create', entity: 'Airline', entityId: code, after: { ...airline } });
   return airline;
+}
+
+/** The columns of an airline policy file; the first three are required. */
+export const AIRLINE_FILE_COLUMNS = Object.freeze(['code', 'name', 'btic_codes', 'bags_allowed', 'extra_bags_max', 'max_bag_weight_kg', 'data_feed_status']);
+
+/**
+ * "Import policy file" (CSV, columns above). A code already in the table is updated, a new one added; a
+ * blank optional cell keeps the current value (or the default for a new airline). Several BTIC codes in
+ * one cell are separated by spaces. Every row is checked before anything is saved.
+ * @returns {{ rows: number, added: number, updated: number }}
+ */
+export function importAirlinePolicyFile(state, csv, ctx) {
+  assertCan(ctx.user, 'airline_policy:manage');
+  const { header, rows } = parseCsv(csv ?? '');
+  const required = AIRLINE_FILE_COLUMNS.slice(0, 3);
+  const missing = required.filter((c) => !header.includes(c));
+  if (missing.length) throw new ServiceError('BAD_HEADER', `The airline policy file must have the columns: ${required.join(', ')} (missing ${missing.join(', ')}).`);
+  if (!rows.length) throw new ServiceError('EMPTY_FILE', 'The airline policy file has a header line but no rows.');
+  const seen = new Set();
+  const plan = rows.map(({ line, cells }) => {
+    const bad = (why) => new ServiceError('BAD_ROW', `Airline policy file, line ${line}: ${why}`);
+    const empty = required.find((c) => !cells[c]);
+    if (empty) throw bad(`"${empty}" is empty.`);
+    const code = cells.code.toUpperCase();
+    if (!/^[A-Z0-9]{2}$/.test(code)) throw bad('an airline code is 2 letters or digits, e.g. SV.');
+    if (seen.has(code)) throw bad(`${code} is listed twice.`);
+    seen.add(code);
+    const patch = Object.fromEntries(AIRLINE_FILE_COLUMNS.slice(1).filter((c) => cells[c]).map((c) => [c, cells[c]]));
+    try { validatePolicy(patch); } catch (e) { throw bad(e.message); }
+    return { code, patch };
+  });
+  let added = 0;
+  for (const { code, patch } of plan) {
+    if ((state.airlines || []).some((a) => a.code === code)) updateAirlinePolicy(state, code, patch, ctx);
+    else { createAirline(state, { code, ...patch }, ctx); added += 1; }
+  }
+  return { rows: plan.length, added, updated: plan.length - added };
 }
 
 /**

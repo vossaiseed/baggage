@@ -484,6 +484,21 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
   });
 });
 
+test('System Admin imports the airline policy from a CSV file', async ({ browser }) => {
+  const context = await browser.newContext(); // the real default: no sample data
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  await signIn(page, 'system-admin', 'ADM-001', { otp: '123456' });
+  await page.goto('/system-admin/index.html#/airlines');
+  await page.getByRole('button', { name: 'Import policy file' }).click();
+  await page.fill('#p-csv', 'code,name,btic_codes,bags_allowed\nSV,Saudia,065,2\nGA,Garuda Indonesia,126,2');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(2);
+  await expect(page.locator('tbody')).toContainText('065');
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
 test.describe('the shared store', () => {
   test('?seed=departure rebuilds the demo and strips the parameter', async ({ page }) => {
     await page.goto('/operations-manager/index.html?seed=departure#/login');
