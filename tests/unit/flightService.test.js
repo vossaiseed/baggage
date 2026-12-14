@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { createStore as emptyStore } from '../../shared/store.js';
+import { importAirlinePolicyFile } from '../../shared/services/adminService.js';
+import { importAirlineFile, importNusukFile, matchStatus } from '../../shared/services/backendService.js';
 import { createStore } from '../../shared/store.js';
 import { seedDeparture, SAMPLE_TAG_FILES } from '../../shared/seed/departure.js';
 import * as be from '../../shared/services/backendService.js';
@@ -288,5 +291,36 @@ describe('closure', () => {
   it('only Ops may close a flight', () => {
     expect(() => fl.closeFlight(s, SV, {}, ctx(WM))).toThrow(PermissionError);
     expect(ServiceError).toBeTruthy();
+  });
+});
+
+describe('flights made from imported files', () => {
+  const at = new Date('2026-06-01T06:00:00Z').getTime();
+  const fresh = () => emptyStore({ storage: null, baseAccounts: true, demoData: false }).get();
+  const as = (state, id) => ({ user: state.users.find((u) => u.id === id), now: at });
+  const nusuk = 'nusuk_id,name,passport,flight,district\n3000000001,One,PA1,sv1821,Aziziyah\n3000000002,Two,PA2,SV 1821,Shisha\n3000000003,Three,PA3,EK 100,Shisha';
+  const airlineFile = 'booking_ref,passport,name,flight\nSVD1,PA1,One,SV 1821\nSVD2,PA2,Two,SV1821';
+  const policy = 'code,name,btic_codes\nSV,Saudia,065';
+
+  it('an upload creates the flight it names, with slots and a provisional cut-off, and links the pilgrims', () => {
+    const s = fresh();
+    importAirlinePolicyFile(s, policy, as(s, 'ADM-001'));
+    const r = importNusukFile(s, nusuk, as(s, 'BE-001'));
+    expect(r).toMatchObject({ rows: 3, flights_created: ['SV 1821'], unknown_airlines: ['EK'], no_flight: 1 });
+    expect(s.flights.map((f) => [f.id, f.code, f.status, f.cut_off_at])).toEqual([['FLT-SV-1821', 'SV 1821', 'New', new Date(at + 24 * 3600e3).toISOString()]]);
+    expect(s.collectionSlots.length).toBeGreaterThan(0);
+    expect(s.travelers.map((t) => t.flight_id)).toEqual(['FLT-SV-1821', 'FLT-SV-1821', null]);
+    expect(s.notifications.some((n) => /provisional/.test(n.body) && n.roles.includes('ops_manager'))).toBe(true);
+    const again = importAirlineFile(s, airlineFile, as(s, 'BE-001'));
+    expect(again).toMatchObject({ flights_created: [] });
+    expect([s.flights.length, matchStatus(s.travelers[1]).fields]).toEqual([1, []]); // same flight, however it was typed
+  });
+
+  it('files uploaded before their airline was listed get their flight when the policy is imported', () => {
+    const s = fresh();
+    expect(importNusukFile(s, nusuk, as(s, 'BE-001')).unknown_airlines).toEqual(['SV', 'EK']);
+    expect(s.flights).toEqual([]);
+    expect(importAirlinePolicyFile(s, policy, as(s, 'ADM-001')).flights_created).toEqual(['SV 1821']);
+    expect(s.travelers.map((t) => t.flight_id)).toEqual(['FLT-SV-1821', 'FLT-SV-1821', null]);
   });
 });

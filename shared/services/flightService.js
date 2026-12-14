@@ -168,19 +168,62 @@ export function createFlight(state, input, ctx) {
 
   const id = `FLT-${airline.code}-${code.replace(/\D/g, '')}`;
   if ((state.flights || []).some((f) => f.id === id)) throw new ServiceError('DUPLICATE', `Flight ${id} already exists.`);
-  const flight = makeFlight({
-    id, code, airline_code: airline.code, route: String(input?.route || '').trim() || null,
-    status: 'New', cut_off_at: new Date(cut).toISOString(),
-  });
+  return addFlight(state, { id, code, airline_code: airline.code, route: String(input?.route || '').trim() || null, cut_off_at: new Date(cut).toISOString() },
+    (flight) => `Cut-off ${flight.cut_off_at}. Import the airline tag list before check-in starts.`, ctx);
+}
+
+/** The one writer of a new Flight row: the flight, its booking slots, the audit entry and the notice. */
+function addFlight(state, fields, noticeBody, ctx) {
+  const flight = makeFlight({ ...fields, status: 'New' });
   state.flights.push(flight);
   const slots = (state.collectionAreas || []).flatMap((area) => ensureSlots(state, area.id, flight));
   audit(state, ctx, { action: 'flight.create', entity: 'Flight', entityId: flight.id, after: { code: flight.code, cut_off_at: flight.cut_off_at } });
-  notify(state, {
-    role_list: [ROLE.BACKEND, ROLE.OPS_MANAGER, ROLE.WINDOW_MONITOR],
-    title: `New flight ${flight.code}`,
-    body: `Cut-off ${flight.cut_off_at}. Import the airline tag list before check-in starts.`,
-  }, ctx);
+  notify(state, { role_list: [ROLE.BACKEND, ROLE.OPS_MANAGER, ROLE.WINDOW_MONITOR], title: `New flight ${flight.code}`, body: noticeBody(flight) }, ctx);
   return { flight, slotsCreated: slots.length };
+}
+
+/** A flight made from an imported file gets this cut-off until Ops enters the real one. */
+export const PROVISIONAL_CUTOFF_HOURS = 24;
+
+/** "sv1821" / "SV  1821" → "SV 1821"; anything that is not a flight code → ''. */
+export function canonicalFlightCode(raw) {
+  const m = String(raw ?? '').toUpperCase().replace(/\s+/g, '').match(/^([A-Z0-9]{2})(\d{1,4})$/);
+  return m ? `${m[1]} ${m[2]}` : '';
+}
+
+/**
+ * Creates the flights that imported pilgrim records name and Check In does not have yet, then links those
+ * pilgrims to them. The airline is the first two characters of the code and must be in the airline policy;
+ * the cut-off is provisional (24 h ahead, for Ops to correct). A system step of an import — the caller has
+ * checked its own permission — so it does not need Ops' `flight:create`.
+ * @param {string[]} codes flight codes of the file being imported (pilgrims already held are looked at too)
+ * @returns {{ created: string[], unknownAirlines: string[] }}
+ */
+export function createFlightsNamedByImport(state, codes, ctx) {
+  const named = (t) => [t.nusuk?.flight_code, t.airline?.flight_code];
+  const pilgrims = (state.travelers || []).filter((t) => !t.legacy);
+  const byCode = () => new Map((state.flights || []).filter((f) => !f.legacy).map((f) => [canonicalFlightCode(f.code), f]));
+  const have = byCode();
+  const wanted = new Set([...(codes || []), ...pilgrims.filter((t) => !t.flight_id).flatMap(named)].map(canonicalFlightCode).filter(Boolean));
+  const created = [];
+  const unknownAirlines = new Set();
+  for (const code of wanted) {
+    if (have.has(code)) continue;
+    const airline = code.slice(0, 2);
+    const id = `FLT-${airline}-${code.slice(3)}`;
+    if (!(state.airlines || []).some((a) => a.code === airline)) { unknownAirlines.add(airline); continue; }
+    if ((state.flights || []).some((f) => f.id === id)) continue;
+    addFlight(state, { id, code, airline_code: airline, route: null, cut_off_at: new Date(ms(nowIso(ctx)) + PROVISIONAL_CUTOFF_HOURS * 3600e3).toISOString() },
+      (flight) => `Created from an imported file. The cut-off (${flight.cut_off_at}) is provisional — set the real one.`, ctx);
+    created.push(code);
+  }
+  const flights = byCode();
+  for (const t of pilgrims) {
+    if (t.flight_id) continue;
+    const flight = named(t).map(canonicalFlightCode).map((c) => flights.get(c)).find(Boolean);
+    if (flight) Object.assign(t, { flight_id: flight.id, airline_code: flight.airline_code });
+  }
+  return { created, unknownAirlines: [...unknownAirlines] };
 }
 
 /**

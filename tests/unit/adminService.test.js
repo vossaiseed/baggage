@@ -171,10 +171,10 @@ describe('airline policy from a CSV file', () => {
   it('adds new airlines and updates listed ones, keeping what a blank cell does not name', () => {
     const state = fresh();
     const first = adm.importAirlinePolicyFile(state, 'code,name,btic_codes,bags_allowed,max_bag_weight_kg\nsv,Saudia,065,2,23\nGA,Garuda,126 127,,', as(state, 'ADM-001'));
-    expect(first).toEqual({ rows: 2, added: 2, updated: 0 });
+    expect(first).toEqual({ rows: 2, added: 2, updated: 0, flights_created: [] });
     expect(state.airlines.map((a) => [a.code, a.btic_codes])).toEqual([['SV', ['065']], ['GA', ['126', '127']]]);
     const second = adm.importAirlinePolicyFile(state, 'code,name,btic_codes,bags_allowed\nSV,Saudia,065,1', as(state, 'ADM-001'));
-    expect(second).toEqual({ rows: 1, added: 0, updated: 1 });
+    expect(second).toEqual({ rows: 1, added: 0, updated: 1, flights_created: [] });
     expect([state.airlines[0].bags_allowed, state.airlines[0].max_bag_weight_kg]).toEqual([1, 23]);
   });
 

@@ -21,6 +21,7 @@ import { audit, nowIso } from './audit.js';
 import { airlineBreakdown } from './collectionDataService.js';
 import { ServiceError } from './errors.js';
 import { parseCsv } from '../tags/csv.js';
+import { createFlightsNamedByImport } from './flightService.js';
 
 /** The integrations this build knows about, in the order the Admin screen lists them. */
 export const INTEGRATIONS = Object.freeze([
@@ -232,7 +233,7 @@ export const AIRLINE_FILE_COLUMNS = Object.freeze(['code', 'name', 'btic_codes',
  * "Import policy file" (CSV, columns above). A code already in the table is updated, a new one added; a
  * blank optional cell keeps the current value (or the default for a new airline). Several BTIC codes in
  * one cell are separated by spaces. Every row is checked before anything is saved.
- * @returns {{ rows: number, added: number, updated: number }}
+ * @returns {{ rows: number, added: number, updated: number, flights_created: string[] }}
  */
 export function importAirlinePolicyFile(state, csv, ctx) {
   assertCan(ctx.user, 'airline_policy:manage');
@@ -259,7 +260,9 @@ export function importAirlinePolicyFile(state, csv, ctx) {
     if ((state.airlines || []).some((a) => a.code === code)) updateAirlinePolicy(state, code, patch, ctx);
     else { createAirline(state, { code, ...patch }, ctx); added += 1; }
   }
-  return { rows: plan.length, added, updated: plan.length - added };
+  // pilgrim files uploaded before their airline was listed: their flights can be made now
+  const flights = createFlightsNamedByImport(state, [], ctx);
+  return { rows: plan.length, added, updated: plan.length - added, flights_created: flights.created };
 }
 
 /**
