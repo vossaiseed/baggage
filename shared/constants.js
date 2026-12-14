@@ -42,7 +42,6 @@ export const ROLE = Object.freeze({
   BACKEND: 'backend',
   CHECKIN: 'checkin',
   TRANSPORT_MANAGER: 'transport_manager',
-  TRANSPORT_STAFF: 'transport_staff',
   WAREHOUSE_MANAGER: 'warehouse_manager',
   AIRPORT_COORDINATOR: 'airport_coordinator',
   WINDOW_MONITOR: 'window_monitor',

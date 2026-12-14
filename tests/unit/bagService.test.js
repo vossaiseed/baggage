@@ -6,8 +6,8 @@ import { stateWithBag, users } from './helpers.js';
 
 const actorFor = {
   'Data Verified': users.backend, 'Tag Assigned': users.backend, 'Checked-in': users.checkin,
-  'Loaded to Collection Truck': users.tstaff, 'Received at Warehouse': users.wm, 'Screened': users.wm,
-  'Loaded to Airport Truck': users.wm, 'In Transit to Airport': users.tstaff, 'Received at Airport': users.apc,
+  'Loaded to Collection Truck': users.tm, 'Received at Warehouse': users.wm, 'Screened': users.wm,
+  'Loaded to Airport Truck': users.wm, 'In Transit to Airport': users.tm, 'Received at Airport': users.apc,
   'Handed to Airport Authority': users.apc, 'SGS Voucher Accepted': users.apc, 'Loaded on Aircraft': users.backend,
 };
 const ctxFull = (user) => ({ user, countMatch: true, voucherCountMatch: true });
@@ -39,7 +39,7 @@ describe('advanceBag — forward only, one step at a time', () => {
     const s = stateWithBag({ status: 'Screened' });
     expect(() => advanceBag(s, 'B1', 'Screened', ctxFull(users.wm))).toThrowError(expect.objectContaining({ code: 'NOT_FORWARD' }));
     const t = stateWithBag({ status: 'In Transit to Airport' });
-    const r = advanceBag(t, 'B1', 'In Transit to Airport', ctxFull(users.tstaff));
+    const r = advanceBag(t, 'B1', 'In Transit to Airport', ctxFull(users.tm));
     expect(r.changed).toBe(false);
     expect(t.bags[0].status_history).toHaveLength(0);
   });
@@ -92,7 +92,7 @@ describe('advanceBag — forward only, one step at a time', () => {
       expect(() => advanceBag(t, 'B1', 'SGS Voucher Accepted', { user: users.apc })).toThrowError(expect.objectContaining({ code: 'GUARD_FAILED' }));
     });
     it('Received at Warehouse / Airport and Loaded to Collection Truck need a count match', () => {
-      for (const [from, to, u] of [['Checked-in', 'Loaded to Collection Truck', users.tstaff], ['Loaded to Collection Truck', 'Received at Warehouse', users.wm], ['In Transit to Airport', 'Received at Airport', users.apc]]) {
+      for (const [from, to, u] of [['Checked-in', 'Loaded to Collection Truck', users.tm], ['Loaded to Collection Truck', 'Received at Warehouse', users.wm], ['In Transit to Airport', 'Received at Airport', users.apc]]) {
         const s = stateWithBag({ status: from });
         expect(() => advanceBag(s, 'B1', to, { user: u })).toThrowError(expect.objectContaining({ code: 'GUARD_FAILED' }));
         expect(() => advanceBag(s, 'B1', to, { user: u, countMatch: true })).not.toThrow();

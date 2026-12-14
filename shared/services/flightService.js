@@ -29,7 +29,7 @@ import { ServiceError } from './errors.js';
 const ms = (d) => new Date(d).getTime();
 /** Every role that works a bag — the audience for a cancellation or a closure. */
 const OPERATIONAL_ROLES = /** @type {string[]} */ ([
-  ROLE.BACKEND, ROLE.CHECKIN, ROLE.TRANSPORT_MANAGER, ROLE.TRANSPORT_STAFF,
+  ROLE.BACKEND, ROLE.CHECKIN, ROLE.TRANSPORT_MANAGER,
   ROLE.WAREHOUSE_MANAGER, ROLE.AIRPORT_COORDINATOR, ROLE.WINDOW_MONITOR, ROLE.OPS_MANAGER,
 ]);
 

@@ -32,7 +32,10 @@ describe('collection areas', () => {
     const az = rows.find((r) => r.area.id === AZIZIYAH);
     expect(az.warehouse.id).toBe('WH-MAKKAH');
     expect(az.checkinStaff).toBe(1);
-    expect(az.transportStaff).toBe(1);
+    // Transport Staff was retired, so an area no longer counts any: `staff` is the live accounts
+    // posted there, which is the check-in staff member alone.
+    expect(az.transportStaff).toBeUndefined();
+    expect(az.staff.map((u) => u.id)).toEqual(['CHK-001']);
     expect(az.residences).toBeGreaterThan(0);
     expect(az.slots.total).toBeGreaterThan(0);
     expect(az.slots.capacity).toBeGreaterThanOrEqual(az.slots.booked);

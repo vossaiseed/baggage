@@ -175,7 +175,7 @@ export function offloadQueue(state, user, opts = {}) {
 }
 
 function offloadableTrip(state, tripId, user) {
-  // `trip:update` alone is not enough — Transport Staff hold it for their own run. Offloading is
+  // `trip:update` alone is not enough — the Transport Manager holds it for the run. Offloading is
   // the Coordinator's step, so require the status only they may set.
   assertCan(user, 'bag:advance:Received at Airport');
   const trip = findTrip(state, tripId, user, 'trip:update');

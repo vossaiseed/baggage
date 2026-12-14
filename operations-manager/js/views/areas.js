@@ -34,7 +34,7 @@ function areaCard(r) {
       </div>
     </div>
     <div class="fs-sm muted">
-      ${r.checkinStaff} check-in · ${r.transportStaff} transport · ${r.residences} residence(s) ·
+      ${r.checkinStaff} check-in · ${r.residences} residence(s) ·
       ${r.assignmentsOpen} collection(s) to do · ${r.pendingPickups} bag(s) waiting for pickup · ${r.activeTrips} active trip(s)
     </div>
     <div class="fs-sm">Slots: ${r.slots.booked}/${r.slots.capacity} booked across ${r.slots.total} slot(s)</div>

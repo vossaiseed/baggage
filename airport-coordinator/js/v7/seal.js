@@ -1,6 +1,6 @@
 /**
  * Departure — Seal check: the one thing that happens before a truck's doors open. The seal the
- * Transport Staff member fitted at the warehouse must be the seal on the door. A wrong or broken
+ * Transport Manager fitted at the warehouse must be the seal on the door. A wrong or broken
  * seal raises a High "Seal Broken" exception and tells Ops — it does not block the offload, because
  * leaving bags on a truck past the cut-off is worse than unloading them under an open exception.
  */

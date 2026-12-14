@@ -44,7 +44,7 @@ the fastest way to run this guide — you switch tabs instead of signing in and 
 | Traveler | `pilgrim/index.html` | Nusuk ID + passport + OTP |
 | Backend Team | `backend-team/index.html` | `BE-001` Khalid |
 | Check-in Staff | `checkin-staff/index.html` | `CHK-001` Omar (Aziziyah) |
-| Transport | `transport/index.html` | `TM-001` Rashid, then `TS-001` Hamza |
+| Transport | `transport/index.html` | `TM-001` Rashid |
 | Warehouse Manager | `warehouse-staff/index.html` | `WM-001` Faisal (WH-MAKKAH) |
 | Airport Coordinator | `airport-coordinator/index.html` | `APC-001` Salman (JED) |
 | Window Monitor | `window-monitor/index.html` | `MON-001` Noor |
@@ -59,8 +59,8 @@ the fastest way to run this guide — you switch tabs instead of signing in and 
 **The one rule that prevents all confusion:** there is **no live refresh between tabs**. After you act
 in one role's tab, press **F5** in the next role's tab before judging what you see.
 
-The Transport tab is the exception to one-tab-per-role: Manager (`TM-001`) and Staff (`TS-001`) share
-one app and one session key, so you sign out and back in when the guide says so.
+One tab per role, with no exceptions: Transport Staff used to share the Transport tab, but the role
+was retired — `TM-001` now dispatches a trip **and** runs it, so you never sign out of this tab.
 
 ### A4 · How to scan without a scanner
 
@@ -94,13 +94,13 @@ JSON.parse(localStorage.rabel_v7).bags
 | **Flight** | SV 1821 (`FLT-SV-1821`) JED → CGK · cut-off ≈ 6 h after you seeded |
 | **Residence** | Al-Safwa Hotel, flat 412, Aziziyah → area Aziziyah, warehouse WH-MAKKAH, airport JED |
 | **Bags** | 2, already pre-booked by the seed |
-| **Her chain of custody** | `CHK-001` → `TS-001` → `WM-001` → `TS-001` → `APC-001` → `BE-001` |
+| **Her chain of custody** | `CHK-001` → `TM-001` → `WM-001` → `TM-001` → `APC-001` → `BE-001` |
 
 ### A7 · The 14 stops at a glance
 
-Four roles appear twice — that is the real workflow, not a mistake in the guide. A truck has to be
-dispatched before it can be loaded, so the Transport Manager comes back; a warehouse receives before
-it loads, so the Warehouse Manager comes back.
+Several roles appear more than once — that is the real workflow, not a mistake in the guide. The
+Transport Manager dispatches a truck, drives it, dispatches the next one and drives that one too
+(four stops); a warehouse receives before it loads, so the Warehouse Manager comes back.
 
 | Stop | Role | Account | What happens | Bag status after |
 | --- | --- | --- | --- | --- |
@@ -110,11 +110,11 @@ it loads, so the Warehouse Manager comes back.
 | 4 | Backend Team | `BE-001` | Verify data, import + release tags | **Data Verified** → **Tag Assigned** |
 | 5 | Check-in Staff | `CHK-001` | Check in and tag at the residence | **Checked-in** |
 | 6 | Transport Manager | `TM-001` | Dispatch the collection truck | — |
-| 7 | Transport Staff | `TS-001` | Load and drive to the warehouse | **Loaded to Collection Truck** |
+| 7 | Transport Manager | `TM-001` | Load and drive to the warehouse | **Loaded to Collection Truck** |
 | 8 | Warehouse Manager | `WM-001` | Receive and screen | **Received at Warehouse** → **Screened** |
 | 9 | Transport Manager | `TM-001` | Dispatch the airport truck | — |
 | 10 | Warehouse Manager | `WM-001` | Load the airport truck and close it | **Loaded to Airport Truck** |
-| 11 | Transport Staff | `TS-001` | Seal, drive, arrive | **In Transit to Airport** |
+| 11 | Transport Manager | `TM-001` | Seal, drive, arrive | **In Transit to Airport** |
 | 12 | Airport Coordinator | `APC-001` | Seal check, offload, SGS handover, voucher | **Received at Airport** → **Handed to Airport Authority** → **SGS Voucher Accepted** |
 | 13 | Backend Team | `BE-001` | Reconcile the manifest, confirm loaded | **Loaded on Aircraft** |
 | 14 | Monitor · Ops · Admin · Traveler | — | Verify the trail and close the flight | — |
@@ -211,19 +211,19 @@ in there, and hands them to Transport at the pickup point.
 ### Stop 6 · Transport Manager — dispatch the collection truck
 
 **Tab:** `transport/index.html` · **Sign in:** `TM-001` / `1234`
-**Menu:** Dispatch · Staff · Drivers · Trucks · Window board · Reports
+**Menu:** Dispatch · Collection trips · Airport trips · Drivers · Trucks · Window board · Reports
 
 | # | Do | Expect |
 | --- | --- | --- |
 | 6.1 | **Dispatch** | The Aziziyah row shows 2 pending pickups, the flight priority and the alert level. |
-| 6.2 | Driver **Hamza Qureshi** + truck **TRK-001** → **Dispatch** | A Collection trip is created, driver and truck go **Busy**, `TS-001` is notified. A second dispatch for the same area is refused while this one is open. |
+| 6.2 | Driver **Hamza Qureshi** + truck **TRK-001** → **Dispatch** | A Collection trip is created, driver and truck go **Busy**, and the trip appears under **Collection trips**. A second dispatch for the same area is refused while this one is open. |
 | 6.3 | **Drivers** / **Trucks** | DRV-001 and TRK-001 read Busy. Try **Off duty** — refused until the trip is rerouted off them. |
 | 6.4 | **Window board** | Read-only per-area rows carrying exactly the numbers the Dispatch screen showed. |
 
-### Stop 7 · Transport Staff — run the collection trip
+### Stop 7 · Transport Manager — run the collection trip
 
-**Same tab.** Sign out, sign in `TS-001` / `1234`. You land on **Trips**; the manager's screens are
-guarded away from this role. Open the **Collection trips** tab.
+**Same tab, same sign-in.** Dispatching and driving are both yours now. Open **Collection trips**
+(or press **Open** on the trip row you just created on Dispatch).
 
 | # | Do | Expect |
 | --- | --- | --- |
@@ -249,9 +249,9 @@ guarded away from this role. Open the **Collection trips** tab.
 
 ### Stop 9 · Transport Manager — dispatch the airport run
 
-Back to the Transport tab: sign out of `TS-001`, sign in `TM-001` / `1234`, press **F5**.
+Back to the Transport tab, **F5**.
 
-**Dispatch** → **Airport runs** → driver **Idris Mwangi**, truck **TRK-002**, staff **Hamza (TS-001)**
+**Dispatch** → **Airport runs** → driver **Idris Mwangi**, truck **TRK-002**
 → **Dispatch airport truck**.
 
 Expect one open airport truck per warehouse — a second request for WH-MAKKAH is refused while this
@@ -266,9 +266,9 @@ Back to the Warehouse tab, **F5**.
 | 10.1 | **Loading** → scan each `RBL-D-…` label onto the airport truck | Bags **Screened → Loaded to Airport Truck** and appear on the board. An un-screened or duplicate label is refused. |
 | 10.2 | **Close the load (2)** | Trip **Loaded**. Transport **and** the Airport Coordinator are both told what is coming. |
 
-### Stop 11 · Transport Staff — drive to the airport
+### Stop 11 · Transport Manager — drive to the airport
 
-Transport tab: sign out, sign in `TS-001` / `1234`, open **Trips → Airport trips**, open the trip.
+Transport tab, **F5**. Open **Airport trips** and open the trip.
 
 | # | Do | Expect |
 | --- | --- | --- |
@@ -310,7 +310,7 @@ Backend tab, **F5**.
 | 14.5 | Ops | **Closure** → SV 1821 → **Checklist** → **Close flight** | Every bag accounted for and no High or Critical exception open → the flight closes. Lower severities appear as warnings only. |
 | 14.6 | Admin | **Audit** | The whole run, in order: `traveler.verify`, `tag.release`, `checkin.complete`, `bag.advance` ×13, `manifest.confirm`. |
 
-**That is the A-to-Z pass.** One traveler, 13 statuses, 10 roles, every hand-off scanned once.
+**That is the A-to-Z pass.** One traveler, 13 statuses, 9 roles, every hand-off scanned once.
 
 ---
 
@@ -357,7 +357,7 @@ fresh reset — the seed deliberately leaves one traveler set up for each case.
 
 | # | Case | Steps | Expect |
 | --- | --- | --- | --- |
-| C20 | Count mismatch on load | `TS-001` → trip → presented count ≠ the hand-off log | **Count Mismatch** raised and the load blocked. |
+| C20 | Count mismatch on load | `TM-001` → **Collection trips** → trip → presented count ≠ the hand-off log | **Count Mismatch** raised and the load blocked. |
 | C21 | Reroute | `TM-001` → **Dispatch** → **Reroute** an active trip with a new driver/truck + reason | Swapped; the replaced resource goes Off duty; logged in the reroute log and in Reports. |
 
 ### Warehouse Manager
@@ -380,9 +380,9 @@ fresh reset — the seed deliberately leaves one traveler set up for each case.
 | # | Case | Steps | Expect |
 | --- | --- | --- | --- |
 | C27 | Exception lifecycle | **Exceptions** → **Assign an owner** → **Add a note** → **Escalate** → **Resolve** → **Close** → **Reopen** | Severity climbs to a Critical ceiling. **Only Ops** can work an exception off; every other role can raise and read. |
-| C28 | Cancel fan-out *(do this last — it changes a live flight)* | **Flights** → **Cancel flight** on a live flight | No bag moves. Future collections go **Cancelled** and their slots are freed; all eight operational roles and every affected traveler are notified in-app and by SMS; bags already in the line appear in the warehouse or airport holding queue. |
+| C28 | Cancel fan-out *(do this last — it changes a live flight)* | **Flights** → **Cancel flight** on a live flight | No bag moves. Future collections go **Cancelled** and their slots are freed; all seven operational roles and every affected traveler are notified in-app and by SMS; bags already in the line appear in the warehouse or airport holding queue. |
 | C29 | Move a cut-off | **Flights** → edit a cut-off → **Save** | The 12 h window is re-derived and any collection now outside it is reported. |
-| C30 | Permissions | Sign in as `MON-001` and hunt for a button; open `#/receiving` as `TS-001`; open `#/flights` as `WM-001` | The Monitor can only **Raise to Ops**. Every out-of-role route redirects to that role's own home. |
+| C30 | Permissions | Sign in as `MON-001` and hunt for a button; open `#/receiving` as `TM-001`; open `#/flights` as `WM-001`; try to sign in as `TS-001` | The Monitor can only **Raise to Ops**. Every out-of-role route redirects to that role's own home, and `TS-001` is refused with *Moved to Transport Manager*. |
 | C31 | Legacy routes | Visit `#/appointments` (check-in), `#/storage` (warehouse), `#/cutoffs` (ops), `#/users` (admin) | All redirect to `#/`. Old data stays visible only where it is labelled **Legacy**. |
 | C32 | Theme | Top-bar toggle, then the account menu's light / dark / system control | Persists per device, survives **Reset demo data**, and the login screen is already themed. Tag, receipt and manifest previews stay white in dark mode — they stand for printed paper. |
 
@@ -421,8 +421,7 @@ the permission rules allow, and that every scan carries its method.
 | 3 | Traveler | login · profile edit · booking · slots · limits · tracking |
 | 4 | Backend Team | Nusuk + airline sync · verify · tag import / assign / release · label sheet · boarding pass |
 | 5 | Check-in Staff | route · identity · count · weights · two scans per bag · receipt · hand-off |
-| 6, 9 | Transport Manager | dispatch · fleet · window board · airport run |
-| 7, 11 | Transport Staff | load · depart · arrive · seal · drive |
+| 6, 7, 9, 11 | Transport Manager | dispatch · fleet · window board · load · depart · arrive · airport run · seal · drive · reroute |
 | 8, 10 | Warehouse Manager | receive · screen · request · load · close |
 | 12 | Airport Coordinator | seal · offload · SGS handover · voucher |
 | 13 | Backend Team | manifest reconciliation · confirm loaded |

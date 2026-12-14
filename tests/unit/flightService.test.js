@@ -178,7 +178,7 @@ describe('cancelFlight', () => {
     const added = s.notifications.slice(before);
     const roleFanout = added.find((n) => (n.roles || []).includes('warehouse_manager'));
     expect(roleFanout.severity).toBe('critical');
-    expect(roleFanout.roles).toEqual(expect.arrayContaining(['backend', 'checkin', 'transport_manager', 'transport_staff', 'warehouse_manager', 'airport_coordinator', 'window_monitor', 'ops_manager']));
+    expect(roleFanout.roles).toEqual(expect.arrayContaining(['backend', 'checkin', 'transport_manager', 'warehouse_manager', 'airport_coordinator', 'window_monitor', 'ops_manager']));
     expect(res.travelersNotified).toBeGreaterThan(0);
     const t = s.travelers.find((x) => x.flight_id === SV);
     expect(added.some((n) => n.traveler_id === t.id && n.channel === 'in-app')).toBe(true);

@@ -39,8 +39,11 @@ export const BASE_USERS = Object.freeze([
   U('CHK-002', 'Yusuf', ROLE.CHECKIN, { area_id: 'AREA-AL-AWALI' }),
   U('CHK-003', 'Bilal', ROLE.CHECKIN, { area_id: 'AREA-SHISHA' }),
   U('TM-001', 'Rashid', ROLE.TRANSPORT_MANAGER),
-  U('TS-001', 'Hamza', ROLE.TRANSPORT_STAFF, { area_id: 'AREA-AZIZIYAH' }),
-  U('TS-002', 'Idris', ROLE.TRANSPORT_STAFF, { area_id: 'AREA-AL-AWALI' }),
+  // Transport Staff was retired (shared/migrations/004): the Manager dispatches a trip and runs
+  // it. The two accounts stay as Disabled rows so old trips and scans keep a named actor — the
+  // role literal is deliberate, `ROLE.TRANSPORT_STAFF` is gone.
+  U('TS-001', 'Hamza', 'transport_staff_legacy', { area_id: 'AREA-AZIZIYAH', status: 'Disabled', disabled_reason: 'Moved to Transport Manager' }),
+  U('TS-002', 'Idris', 'transport_staff_legacy', { area_id: 'AREA-AL-AWALI', status: 'Disabled', disabled_reason: 'Moved to Transport Manager' }),
   U('WM-001', 'Faisal', ROLE.WAREHOUSE_MANAGER, { warehouse_id: 'WH-MAKKAH', legacy_id: 'WH-001' }),
   U('WM-002', 'Imran', ROLE.WAREHOUSE_MANAGER, { warehouse_id: 'WH-MAKKAH', legacy_id: 'WH-002' }),
   U('BE-001', 'Khalid', ROLE.BACKEND),

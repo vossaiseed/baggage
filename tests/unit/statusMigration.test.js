@@ -139,6 +139,32 @@ describe('legacy import (existing data)', () => {
     expect(state.legacy.adminUsers.map((u) => u.employeeId)).toEqual(['DLV-001']);
   });
 
+  it('Transport Staff users are Disabled ("Moved to Transport Manager") and keep their identity', () => {
+    const state = {
+      __v: 0,
+      users: [
+        { id: 'TS-001', employee_id: 'TS-001', name: 'Hamza', role: 'transport_staff', area_id: 'AREA-AZIZIYAH', pin: '1234' },
+        { id: 'CHK-001', employee_id: 'CHK-001', name: 'Omar', role: 'checkin', area_id: 'AREA-AZIZIYAH', pin: '1234' },
+      ],
+      bags: [{ id: 'B1', status: 'Declared', airport_trip_staff_id: 'TS-001' }],
+    };
+    runMigrations(state, {});
+
+    const ts = state.users.find((u) => u.id === 'TS-001');
+    expect(ts.role).toBe('transport_staff_legacy');
+    expect(ts.legacy_role).toBe('transport_staff');
+    expect(ts.status).toBe('Disabled');
+    expect(ts.disabled_reason).toBe('Moved to Transport Manager');
+    expect(ts.name).toBe('Hamza'); // the row survives so old trips and scans keep their actor
+    expect(state.users.find((u) => u.id === 'CHK-001').status).toBeUndefined();
+    // the field that only ever scoped an airport run to one staff member is gone
+    expect('airport_trip_staff_id' in state.bags.find((b) => b.id === 'B1')).toBe(false);
+
+    MIGRATIONS.find((m) => m.v === 4).up(state); // idempotent: a second pass changes nothing
+    expect(state.users.find((u) => u.id === 'TS-001').legacy_role).toBe('transport_staff');
+    expect(state.users.find((u) => u.id === 'CHK-001').role).toBe('checkin');
+  });
+
   it('is persisted once and reload does not re-import or duplicate', () => {
     const storage = memStorage(before);
     const a = createStore({ storage }).get();

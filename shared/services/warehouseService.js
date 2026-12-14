@@ -129,7 +129,7 @@ export function receivingQueue(state, user, opts = {}) {
 }
 
 function receivableTrip(state, tripId, user) {
-  // `trip:update` alone is not enough — Transport Staff have it for their own area's trips. Receiving
+  // `trip:update` alone is not enough — the Transport Manager holds it for every trip. Receiving
   // is the Warehouse Manager's step, so require the status they alone may set.
   assertCan(user, 'bag:advance:Received at Warehouse');
   const trip = findTrip(state, tripId, user, 'trip:update');
@@ -371,9 +371,8 @@ export function scanBagToAirportTruck(state, tripId, scan, ctx) {
 
   advanceBag(state, bag.id, 'Loaded to Airport Truck', { user: ctx.user, now: ctx.now, note: `Airport truck ${trip.truck_id}` });
   bag.airport_trip_id = trip.id;
-  // The run leaves the warehouse, so the bag has no collection area to scope it by: record whose
-  // truck it is on (the assigned Transport Staff) and where it is going (rbac `area` / `airport`).
-  bag.airport_trip_staff_id = trip.staff_id ?? null;
+  // The run leaves the warehouse, so the bag has no collection area to scope it by: record where
+  // it is going, which is what the Coordinator's `airport` scope matches on.
   if (trip.airport_id) bag.airport_id = trip.airport_id;
   trip.bag_ids.push(bag.id);
   recordScan(state, { ...base, result: 'OK' }, ctx);
@@ -381,7 +380,7 @@ export function scanBagToAirportTruck(state, tripId, scan, ctx) {
 }
 
 /**
- * Close the airport truck's load. Transport Staff drive it (Phase 6: "In Transit to Airport") and the
+ * Close the airport truck's load. The Transport Manager drives it ("In Transit to Airport") and the
  * Airport Coordinator is told what is coming.
  */
 export function closeAirportLoad(state, tripId, ctx) {

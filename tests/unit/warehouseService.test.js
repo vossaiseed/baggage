@@ -15,7 +15,7 @@ const NOW = new Date('2026-06-01T06:00:00Z').getTime();
 const AZIZIYAH = 'AREA-AZIZIYAH';
 const WH = 'WH-MAKKAH';
 
-let s; let BE; let CHK1; let TM; let TS1; let WM; let APC; let OPS;
+let s; let BE; let CHK1; let TM; let WM; let APC; let OPS;
 const ctx = (user, now = NOW) => ({ user, now });
 const trav = (nid) => s.travelers.find((t) => t.nusuk_id === nid);
 const asg = (nid) => s.collectionAssignments.find((a) => a.traveler_id === trav(nid).id);
@@ -52,9 +52,9 @@ function fullCheckin(nid, user) {
 function truckAtGate() {
   fullCheckin('2000000001', CHK1);
   const trip = tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM));
-  tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TS1));
-  tr.departTrip(s, trip.id, ctx(TS1));
-  tr.arriveAtWarehouse(s, trip.id, ctx(TS1));
+  tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TM));
+  tr.departTrip(s, trip.id, ctx(TM));
+  tr.arriveAtWarehouse(s, trip.id, ctx(TM));
   return s.trips.find((t) => t.id === trip.id);
 }
 
@@ -71,7 +71,6 @@ beforeEach(() => {
   BE = s.users.find((u) => u.id === 'BE-001');
   CHK1 = s.users.find((u) => u.id === 'CHK-001');
   TM = s.users.find((u) => u.id === 'TM-001');
-  TS1 = s.users.find((u) => u.id === 'TS-001');
   WM = s.users.find((u) => u.id === 'WM-001');
   APC = s.users.find((u) => u.id === 'APC-001');
   OPS = s.users.find((u) => u.id === 'OPS-001');
@@ -82,7 +81,7 @@ describe('upcoming trucks', () => {
   it('shows a dispatched collection truck heading to my warehouse, with its flight priority', () => {
     fullCheckin('2000000001', CHK1);
     const trip = tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM));
-    tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TS1));
+    tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TM));
     const rows = wh.upcomingTrucks(s, WM, { now: NOW });
     const row = rows.find((r) => r.trip.id === trip.id);
     expect(row).toBeTruthy();
@@ -94,10 +93,10 @@ describe('upcoming trucks', () => {
   it('a truck only reaches the receiving queue once it has arrived, and leaves it once received', () => {
     fullCheckin('2000000001', CHK1);
     const trip = tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM));
-    tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TS1));
+    tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TM));
     expect(wh.receivingQueue(s, WM, { now: NOW })).toHaveLength(0);
-    tr.departTrip(s, trip.id, ctx(TS1));
-    tr.arriveAtWarehouse(s, trip.id, ctx(TS1));
+    tr.departTrip(s, trip.id, ctx(TM));
+    tr.arriveAtWarehouse(s, trip.id, ctx(TM));
     expect(wh.receivingQueue(s, WM, { now: NOW }).map((r) => r.trip.id)).toEqual([trip.id]);
     receive(s.trips.find((t) => t.id === trip.id));
     expect(wh.receivingQueue(s, WM, { now: NOW })).toHaveLength(0);
@@ -168,7 +167,7 @@ describe('receiving: truck QR once + every internal label once', () => {
 
   it('RBAC: Transport Staff and the Airport Coordinator cannot receive at the warehouse', () => {
     const trip = truckAtGate();
-    expect(() => wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD' }, ctx(TS1))).toThrow(PermissionError);
+    expect(() => wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD' }, ctx(TM))).toThrow(PermissionError);
     expect(() => wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD' }, ctx(APC))).toThrow(PermissionError);
   });
 });
@@ -241,7 +240,7 @@ describe('screening', () => {
   it('RBAC: only the Warehouse Manager screens', () => {
     const trip = truckAtGate();
     receive(trip);
-    expect(() => wh.screenBags(s, trip.bag_ids, ctx(TS1))).toThrow(PermissionError);
+    expect(() => wh.screenBags(s, trip.bag_ids, ctx(TM))).toThrow(PermissionError);
   });
 });
 
@@ -262,20 +261,20 @@ describe('loading onto the airport truck', () => {
 
   it('the Transport Manager dispatches an airport truck, and only one per warehouse at a time', () => {
     screened();
-    const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002', staffId: 'TS-001' }, ctx(TM));
+    const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
     expect(trip).toMatchObject({ type: 'Airport', status: 'Dispatched', warehouse_id: WH, airport_id: 'JED', expected_count: 2 });
     expect(s.drivers.find((d) => d.id === 'DRV-002').status).toBe('Busy');
-    expect(() => tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-003', truckId: 'TRK-003', staffId: 'TS-001' }, ctx(TM))).toThrow(/already open/);
-    expect(() => tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-003', truckId: 'TRK-003', staffId: 'TS-001' }, ctx(WM))).toThrow(PermissionError);
+    expect(() => tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-003', truckId: 'TRK-003' }, ctx(TM))).toThrow(/already open/);
+    expect(() => tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-003', truckId: 'TRK-003' }, ctx(WM))).toThrow(PermissionError);
   });
 
   it('refuses to dispatch an airport truck with nothing screened', () => {
-    expect(() => tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002', staffId: 'TS-001' }, ctx(TM))).toThrow(/No screened bags/);
+    expect(() => tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM))).toThrow(/No screened bags/);
   });
 
   it('loads a screened bag per label scan and refuses duplicates, unscreened and cancelled bags', () => {
     const collection = screened();
-    const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002', staffId: 'TS-001' }, ctx(TM));
+    const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
     const first = bagById(collection.bag_ids[0]);
     const ok = wh.scanBagToAirportTruck(s, trip.id, label(first), ctx(WM));
     expect(ok).toMatchObject({ ok: true, loaded: 1 });
@@ -289,7 +288,7 @@ describe('loading onto the airport truck', () => {
 
   it('closes the load, telling Transport and the Airport Coordinator what is coming', () => {
     const collection = screened();
-    const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002', staffId: 'TS-001' }, ctx(TM));
+    const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
     expect(() => wh.closeAirportLoad(s, trip.id, ctx(WM))).toThrow(/at least one bag/);
     for (const id of collection.bag_ids) wh.scanBagToAirportTruck(s, trip.id, label(bagById(id)), ctx(WM));
     const closed = wh.closeAirportLoad(s, trip.id, ctx(WM));
@@ -304,7 +303,7 @@ describe('loading onto the airport truck', () => {
     let q = wh.loadingQueue(s, WM, { now: NOW });
     expect(q.waiting).toBe(2);
     expect(q.trips).toHaveLength(0);
-    const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002', staffId: 'TS-001' }, ctx(TM));
+    const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
     wh.scanBagToAirportTruck(s, trip.id, label(bagById(collection.bag_ids[0])), ctx(WM));
     q = wh.loadingQueue(s, WM, { now: NOW });
     expect(q.waiting).toBe(1);
@@ -388,9 +387,9 @@ describe('holding area (cancelled flights only)', () => {
 
   it('RBAC: Transport Staff cannot hold, return or release bags', () => {
     const ids = wh.holdingQueue(s, WM).toHold.map((b) => b.id);
-    expect(() => wh.holdBags(s, ids, { rack: 'R-04' }, ctx(TS1))).toThrow(PermissionError);
+    expect(() => wh.holdBags(s, ids, { rack: 'R-04' }, ctx(TM))).toThrow(PermissionError);
     wh.holdBags(s, ids, { rack: 'R-04' }, ctx(WM));
-    expect(() => wh.returnBag(s, ids[0], { idChecked: true, signature: 'x' }, ctx(TS1))).toThrow(PermissionError);
+    expect(() => wh.returnBag(s, ids[0], { idChecked: true, signature: 'x' }, ctx(TM))).toThrow(PermissionError);
   });
 });
 

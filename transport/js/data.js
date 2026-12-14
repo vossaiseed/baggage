@@ -1,6 +1,7 @@
 /**
- * Transport Manager + Transport Staff share this console. Views call `run()` so every action:
- * executes a shared service (RBAC + audit inside), persists the store, shows a toast, re-renders.
+ * The Transport Manager's console — dispatching a trip and running it are both theirs. Views call
+ * `run()` so every action: executes a shared service (RBAC + audit inside), persists the store,
+ * shows a toast, re-renders.
  */
 import { getStore } from '../../shared/store.js';
 import { authenticate } from '../../shared/services/staffService.js';
@@ -17,13 +18,10 @@ export function user() {
   return u && u.status !== 'Disabled' ? u : null;
 }
 
-/** @returns {boolean} is the signed-in user the Transport Manager (vs. Transport Staff)? */
-export function isManager() { return user()?.role === 'transport_manager'; }
-
 export function login(employeeId, pin) {
   const u = authenticate(S(), employeeId, pin);
   if (!u) throw new Error('Invalid employee ID or PIN.');
-  if (!['transport_manager', 'transport_staff'].includes(u.role)) throw new Error('This console is for Transport accounts (TM-xxx / TS-xxx).');
+  if (u.role !== 'transport_manager') throw new Error('This console is for Transport Manager accounts (TM-xxx).');
   setSession({ id: u.id, name: u.name, role: u.role });
   return u;
 }

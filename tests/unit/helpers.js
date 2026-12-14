@@ -9,7 +9,6 @@ export const users = {
   backend: makeUser({ id: 'BE-001', employee_id: 'BE-001', name: 'Backend', role: ROLE.BACKEND }),
   checkin: makeUser({ id: 'CHK-001', employee_id: 'CHK-001', name: 'Omar', role: ROLE.CHECKIN, area_id: 'AREA-A' }),
   checkinB: makeUser({ id: 'CHK-002', employee_id: 'CHK-002', name: 'Yusuf', role: ROLE.CHECKIN, area_id: 'AREA-B' }),
-  tstaff: makeUser({ id: 'TS-001', employee_id: 'TS-001', name: 'T', role: ROLE.TRANSPORT_STAFF, area_id: 'AREA-A' }),
   wm: makeUser({ id: 'WM-001', employee_id: 'WM-001', name: 'W', role: ROLE.WAREHOUSE_MANAGER, warehouse_id: 'WH-1' }),
   apc: makeUser({ id: 'APC-001', employee_id: 'APC-001', name: 'A', role: ROLE.AIRPORT_COORDINATOR, airport_id: 'JED' }),
   ops: makeUser({ id: 'OPS-001', employee_id: 'OPS-001', name: 'Layla', role: ROLE.OPS_MANAGER }),
