@@ -1,5 +1,5 @@
 /**
- * Phase 6 — the airport run (Transport Staff) and the Airport Coordinator:
+ * Phase 6 — the airport run (Transport Manager) and the Airport Coordinator:
  * seal → offload (count match) → SGS handover → voucher.
  */
 import { describe, it, expect, beforeEach } from 'vitest';

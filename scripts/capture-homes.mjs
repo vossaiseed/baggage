@@ -26,7 +26,6 @@ const ROLES = [
   { app: 'backend-team', id: 'BE-001', name: 'Backend Team' },
   { app: 'checkin-staff', id: 'CHK-001', name: 'Check-in Staff' },
   { app: 'transport', id: 'TM-001', name: 'Transport Manager' },
-  { app: 'transport', id: 'TS-001', name: 'Transport Staff', suffix: 'staff' },
   { app: 'warehouse-staff', id: 'WM-001', name: 'Warehouse Manager' },
   { app: 'airport-coordinator', id: 'APC-001', name: 'Airport Coordinator' },
   { app: 'operations-manager', id: 'OPS-001', name: 'Operations Manager' },
