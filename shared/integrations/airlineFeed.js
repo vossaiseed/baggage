@@ -11,10 +11,11 @@
  */
 import { AIRLINE_RECORDS } from './simulatedData.js';
 import { BAG_STATUSES } from '../constants.js';
+import { sampleRecordsOn } from '../sample.js';
 
 export const simulatedAirlineFeed = {
   mode: 'simulated',
-  fetchReservations() { return structuredClone([...AIRLINE_RECORDS]); },
+  fetchReservations() { return sampleRecordsOn() ? structuredClone([...AIRLINE_RECORDS]) : []; },
   /**
    * The simulated airline has tags for every flight except one flagged `no_airline_tag`
    * (the demo's "airline has not sent a tag list" flight), as long as it has an issuer (BTIC) code.

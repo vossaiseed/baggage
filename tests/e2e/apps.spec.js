@@ -6,6 +6,7 @@
  * Run with `npm run test:browser` (uses the Chrome already installed; no download).
  */
 import { test, expect } from '@playwright/test';
+import { fakeSupabase as fakeDb } from '../helpers/fakeSupabase.js';
 
 const DEPARTURE_APPS = [
   ['pilgrim', 'Traveler'],
@@ -35,6 +36,10 @@ function watchErrors(page) {
   page.on('pageerror', (e) => errors.push(String(e)));
   return errors;
 }
+
+/** The apps start empty; most checks here need the sample pilgrims, flights and bags, so switch them on. */
+const withSampleData = (context) => context.addInitScript(() => { window.CHECKIN_CONFIG = { demoData: true, ...window.CHECKIN_CONFIG }; });
+test.beforeEach(async ({ context }) => { await withSampleData(context); });
 
 /** Sign a staff account in through its own login form. */
 async function signIn(page, app, employeeId, { otp = null } = {}) {
@@ -253,6 +258,181 @@ test.describe('light / dark mode', () => {
     expect(await bodyLum(page)).toBeGreaterThan(0.6);       // dark is a screen-only look
     await page.emulateMedia({ media: 'screen' });
     expect(await bodyLum(page)).toBeLessThan(0.2);
+  });
+});
+
+test.describe('Supabase sync between devices', () => {
+  /** The two database functions, answered in memory and shared by every "device". */
+  async function connect(db, context) {
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    await context.addInitScript(() => { window.CHECKIN_CONFIG = { supabase: { url: 'https://fake-supabase.test', publishableKey: 'sb_publishable_test' } }; });
+    await withSampleData(context);
+    await context.route('https://fake-supabase.test/**', async (route) => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const r = db.handle(new URL(req.url()).pathname.split('/rpc/')[1], req.postDataJSON());
+      return route.fulfill({ status: r.status, headers: cors, contentType: 'application/json', body: JSON.stringify(r.body) });
+    });
+  }
+
+  test('what one device does shows up on another without a reload', async ({ browser }) => {
+    const db = fakeDb();
+    const [one, two] = [await browser.newContext(), await browser.newContext()];
+    await connect(db, one);
+    await connect(db, two);
+    const [a, b] = [await one.newPage(), await two.newPage()];
+    const errors = [...[a, b].map(watchErrors)];
+
+    await signIn(a, 'backend-team', 'BE-001');
+    await expect.poll(() => db.table('travelers').length).toBeGreaterThan(0); // the first device filled the database
+    await signIn(b, 'backend-team', 'BE-001');
+    await a.goto('/backend-team/index.html#/data');
+    await b.goto('/backend-team/index.html#/data');
+    const pending = (page) => page.getByRole('button', { name: 'Match & verify' }).count();
+    await expect.poll(() => pending(b)).toBeGreaterThan(0);
+    const before = await pending(b);
+
+    await a.getByRole('button', { name: /^Verify all \d+ matched/ }).click();
+    await a.getByRole('button', { name: /^Verify all \d+$/ }).click(); // it asks first
+    await expect.poll(() => db.table('travelers').filter((t) => t.data_verified).length).toBeGreaterThan(0);
+    await expect.poll(() => pending(b), { timeout: 15000 }).toBeLessThan(before); // B redrew itself
+    expect(errors.flat()).toEqual([]);
+    await one.close();
+    await two.close();
+  });
+
+  test('an automated browser never reaches the real database, even with the key set', async ({ page }) => {
+    const sent = [];
+    page.on('request', (r) => { if (/supabase/.test(r.url()) && r.url().includes('/rest/')) sent.push(r.url()); });
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.waitForTimeout(1500);
+    expect(sent).toEqual([]);
+  });
+});
+
+test.describe('starting with no sample data', () => {
+  const CONSOLES = [
+    ['backend-team', 'BE-001', { otp: null }],
+    ['checkin-staff', 'CHK-001', { otp: null }],
+    ['transport', 'TM-001', { otp: null }],
+    ['warehouse-staff', 'WM-001', { otp: null }],
+    ['airport-coordinator', 'APC-001', { otp: null }],
+    ['window-monitor', 'MON-001', { otp: null }],
+    ['operations-manager', 'OPS-001', { otp: null }],
+    ['system-admin', 'ADM-001', { otp: '123456' }],
+  ];
+  for (const [app, id, opts] of CONSOLES) {
+    test(`${app} (${id}): every screen opens on an empty database`, async ({ browser }) => {
+      const context = await browser.newContext(); // a clean browser with the real default: no sample data
+      const page = await context.newPage();
+      const errors = watchErrors(page);
+      await signIn(page, app, id, opts);
+      const screens = await page.$$eval('.nav-item', (links) => links.map((l) => l.getAttribute('href')));
+      for (const hash of screens.length ? screens : ['#/']) {
+        await page.goto(`/${app}/index.html${hash}`);
+        await expect(page.locator('#app')).not.toBeEmpty();
+      }
+      const counts = await page.evaluate(() => {
+        const s = JSON.parse(localStorage.getItem('rabel_v7'));
+        return [s.travelers.length, s.flights.length, s.bags.length, s.users.length > 10];
+      });
+      expect(counts).toEqual([0, 0, 0, true]);
+      expect(errors, `${app} console errors`).toEqual([]);
+      await context.close();
+    });
+  }
+});
+
+test.describe('nothing made up', () => {
+  const ALL_APPS = [...DEPARTURE_APPS.map(([app]) => app), ...ARRIVAL_APPS];
+
+  test('no sign-in page offers demo accounts or demo travelers', async ({ browser }) => {
+    test.setTimeout(90000);
+    const context = await browser.newContext(); // the real default: no sample data
+    const page = await context.newPage();
+    for (const app of ALL_APPS) {
+      await page.goto(`/${app}/index.html#/login`);
+      await expect(page.locator('#app form').first()).toBeVisible();
+      await expect(page.locator('.demo-chip'), app).toHaveCount(0);
+      await expect(page.locator('#app'), app).not.toContainText(/demo (accounts?|travelers)/i);
+    }
+    await context.close();
+  });
+
+  // the apps with their own stores: [app, sign-in, store key, lists that must be empty]
+  const OLD_STORES = [
+    ['accommodation-receiving-staff', 'ACC-001', 'rabel_ui_accommodation-receiving-staff', ['pilgrims', 'bags', 'trips']],
+    ['airline-ground-handler', 'AL-GA-01', 'rabel_ui_airline-ground-handler', ['pilgrims', 'bags', 'flights']],
+    ['airport-coordinator', 'APC-001', 'rabel_ui_airport-coordinator', ['depPilgrims', 'depBags', 'depTrips', 'arrFlights']],
+    ['delivery-staff', 'DLV-001', 'rabel_ui_delivery-staff', ['pilgrims', 'bags', 'runs']],
+    ['driver', 'DRV-001', 'rabel_ui_driver', ['bags', 'trips']],
+  ];
+  for (const [app, id, key, lists] of OLD_STORES) {
+    test(`${app}: the staff account still works and every screen opens empty`, async ({ browser }) => {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      const errors = watchErrors(page);
+      // a browser that still holds the old sample set must lose it
+      await page.goto(`/${app}/index.html#/login`);
+      await page.evaluate(([k, ls]) => localStorage.setItem(k, JSON.stringify({ __v: 1, session: null, staff: [], ...Object.fromEntries(ls.map((l) => [l, [{ id: 'OLD' }]])) })), [key, lists]);
+      await page.reload();
+      await page.fill('#employeeId', id);
+      await page.fill('#pin', '1234');
+      await page.click('button[type="submit"]');
+      await page.waitForSelector('.nav-item', { timeout: 10000 });
+      const screens = await page.$$eval('.nav-item', (links) => [...new Set(links.map((l) => l.getAttribute('href')))].filter((h) => h?.startsWith('#')));
+      for (const hash of screens) {
+        await page.goto(`/${app}/index.html${hash}`);
+        await page.waitForTimeout(500);
+      }
+      const sizes = await page.evaluate(([k, ls]) => { const s = JSON.parse(localStorage.getItem(k)); return ls.map((l) => (s[l] || []).length); }, [key, lists]);
+      expect(sizes).toEqual(lists.map(() => 0));
+      expect(errors, `${app} console errors`).toEqual([]);
+      await context.close();
+    });
+  }
+
+  test('your own Nusuk, airline and Hajj Mission files take a pilgrim from upload to sign-in', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await signIn(page, 'backend-team', 'BE-001');
+    // the airline and the flight, as Admin and Ops would add them
+    await page.evaluate(async () => {
+      const { getStore } = await import('/shared/store.js');
+      const adm = await import('/shared/services/adminService.js');
+      const fl = await import('/shared/services/flightService.js');
+      const store = getStore();
+      const s = store.get();
+      const ctx = (id) => ({ user: s.users.find((u) => u.id === id), now: Date.now() });
+      adm.createAirline(s, { code: 'SV', name: 'Saudia', btic_codes: '065' }, ctx('ADM-001'));
+      fl.createFlight(s, { code: 'SV 1821', airline_code: 'SV', cut_off_at: new Date(Date.now() + 10 * 3600e3).toISOString() }, ctx('OPS-001'));
+      store.save();
+    });
+    await page.goto('/backend-team/index.html#/data');
+    const upload = async (button, csv) => {
+      await page.getByRole('button', { name: button }).first().click();
+      await expect(page.locator('#feed')).toHaveCount(0); // no made-up airline feed
+      await page.fill('#t', csv);
+      await page.click('#go');
+      await expect(page.locator('#go')).toHaveCount(0);
+    };
+    await upload('Import Nusuk file', 'nusuk_id,name,passport,flight,building,district\n3000000001,My Pilgrim,ZZ1234567,SV 1821,My Hotel,Aziziyah');
+    await upload('Import airline file', 'booking_ref,passport,name,flight\nSVTEST,ZZ1234567,My Pilgrim,SV 1821');
+    await upload('Import Hajj Mission file', 'passport,name,group_no\nZZ1234567,My Pilgrim,G1');
+    await page.getByRole('button', { name: 'Match & verify' }).first().click();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).travelers.map((t) => [t.name, t.data_verified, t.flight_id, t.collection_area_id])))
+      .toEqual([['My Pilgrim', true, 'FLT-SV-1821', 'AREA-AZIZIYAH']]);
+
+    await page.goto('/pilgrim/index.html#/login');
+    await page.fill('#idOrRef', '3000000001');
+    await page.fill('#passport', 'ZZ1234567');
+    await page.click('#login-submit');
+    await page.fill('#otp', '123456');
+    await page.click('#otp-form button[type="submit"]');
+    await expect(page.locator('.tabbar')).toBeVisible();
+    expect(errors).toEqual([]);
+    await context.close();
   });
 });
 

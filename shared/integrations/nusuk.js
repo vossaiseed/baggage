@@ -12,6 +12,10 @@
  * `state.simulated.*` demo switch shape the SGS adapter uses for a voucher mismatch.
  */
 import { NUSUK_RECORDS, BOARDING_PASS_OVERRIDES } from './simulatedData.js';
+import { sampleRecordsOn } from '../sample.js';
+
+/** The made-up records; none when sample data is off (Nusuk data is then uploaded as a file). */
+const records = () => (sampleRecordsOn() ? NUSUK_RECORDS : []);
 
 /** Nusuk carries the boarding-pass number the traveler holds; two demo travelers hold a wrong one. */
 const withBp = (r) => ({ ...structuredClone(r), boarding_pass_no: BOARDING_PASS_OVERRIDES[r.nusuk_id] ?? null });
@@ -32,18 +36,19 @@ export const simulatedNusuk = {
   /** Read-only health check — never throws. @param {object} [state] @returns {{ok:boolean, note:string}} */
   probe(state) {
     if (isOffline(state)) return { ok: false, note: 'Nusuk did not answer (simulated outage).' };
-    return { ok: NUSUK_RECORDS.length > 0, note: `${NUSUK_RECORDS.length} traveler record(s) available.` };
+    if (!sampleRecordsOn()) return { ok: true, note: 'No sample records: Nusuk data is uploaded as a file.' };
+    return { ok: records().length > 0, note: `${records().length} traveler record(s) available.` };
   },
   /** @param {{nusukId?:string, passport?:string}} q @param {object} [state] @returns {NusukRecord|null} */
   fetchTraveler(q, state) {
     if (isOffline(state)) throw unavailable();
-    const r = NUSUK_RECORDS.find((x) => x.nusuk_id === String(q.nusukId || '').trim()
+    const r = records().find((x) => x.nusuk_id === String(q.nusukId || '').trim()
       && (!q.passport || x.passport.toUpperCase() === String(q.passport).trim().toUpperCase()));
     return r ? withBp(r) : null;
   },
   /** @param {object} [state] @returns {NusukRecord[]} */
   fetchAll(state) {
     if (isOffline(state)) throw unavailable();
-    return NUSUK_RECORDS.map(withBp);
+    return records().map(withBp);
   },
 };

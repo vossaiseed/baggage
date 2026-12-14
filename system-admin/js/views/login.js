@@ -3,7 +3,6 @@ import { startLogin, completeLogin } from '../data.js';
 import { toast, announce, esc } from '../ui.js';
 import { navigate } from '../router.js';
 
-const DEMO_ACCOUNTS = [{ label: 'Zaid Al-Harbi', employeeId: 'ADM-001', pin: '1234' }];
 
 /** @param {object} params @param {HTMLElement} app */
 export function render(params, app) {
@@ -32,10 +31,7 @@ export function render(params, app) {
               </div>
               <button type="submit" class="btn btn-primary btn-lg btn-block">Continue</button>
             </form>
-            <p class="fs-sm muted" style="margin-block-start:var(--s5)">Demo account</p>
-            <div class="demo-chip-list">
-              ${DEMO_ACCOUNTS.map((d, i) => `<button type="button" class="demo-chip" data-demo="${i}">${esc(d.label)}</button>`).join('')}
-            </div>`
+            `
     : `
             <form id="otp-form" novalidate>
               <div class="field">
@@ -56,12 +52,6 @@ export function render(params, app) {
 
     if (step === 1) {
       const form = /** @type {HTMLFormElement} */ (app.querySelector('#login-form'));
-      app.querySelectorAll('[data-demo]').forEach((btn) => btn.addEventListener('click', () => {
-        const d = DEMO_ACCOUNTS[Number(/** @type {HTMLElement} */ (btn).dataset.demo)];
-        form.employeeId.value = d.employeeId;
-        form.pin.value = d.pin;
-        form.employeeId.focus();
-      }));
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         if (!form.employeeId.value.trim() || !/^\d{4}$/.test(form.pin.value.trim())) { fail('Employee ID and a 4-digit PIN are required.'); return; }

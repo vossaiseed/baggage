@@ -2,11 +2,6 @@ import * as api from '../api.js';
 import { toast, announce } from '../ui.js';
 import { navigate } from '../router.js';
 
-const DEMO_ACCOUNTS = [
-  { label: 'Sameer — Delivery A', employeeId: 'DLV-001', pin: '1234', hint: 'Al-Safwa Hotel, Building A' },
-  { label: 'Abdul Rahman — Delivery B', employeeId: 'DLV-002', pin: '1234', hint: 'Al-Safwa Hotel, Building B' },
-  { label: 'Idris — Eiman', employeeId: 'DLV-003', pin: '1234', hint: 'Dar Al-Eiman' },
-];
 
 /** @param {object} params @param {HTMLElement} app */
 export function render(params, app) {
@@ -35,20 +30,10 @@ export function render(params, app) {
             <span class="label">Sign in</span>
           </button>
         </form>
-        <p class="fs-sm muted" style="margin-block-start:var(--s5)">Demo accounts</p>
-        <div class="demo-chip-list">
-          ${DEMO_ACCOUNTS.map((d, i) => `<button type="button" class="demo-chip" data-demo="${i}">${d.label} <span class="muted">· ${d.hint}</span></button>`).join('')}
-        </div>
       </div>
     </div>`;
 
   const form = app.querySelector('#login-form');
-  app.querySelectorAll('[data-demo]').forEach((btn) => btn.addEventListener('click', () => {
-    const d = DEMO_ACCOUNTS[Number(btn.dataset.demo)];
-    form.employeeId.value = d.employeeId;
-    form.pin.value = d.pin;
-    form.employeeId.focus();
-  }));
 
   function validate() {
     let valid = true;

@@ -6,32 +6,42 @@
 import { runMigrations } from './migrations/index.js';
 import { ensureBaseAccounts } from './seed/baseAccounts.js';
 import { seedDeparture, SEED_VERSION } from './seed/departure.js';
+import { startBrowserSync } from './sync/browser.js';
+import { getConfig } from './config.js';
 
 export const STORE_KEY = 'rabel_v7';
 
 /** @returns {object} an empty, unmigrated state (version 0) */
 export function createEmptyState() { return { __v: 0 }; }
 
-/** @param {object|null} existing @param {{storage?:any, baseAccounts?:boolean}} ctx */
+/** @param {object|null} existing @param {{storage?:any, baseAccounts?:boolean, demoData?:boolean}} ctx */
 function boot(existing, ctx) {
   const state = existing && typeof existing === 'object' ? existing : createEmptyState();
-  runMigrations(state, ctx);
+  // without demo data, the old per-app stores (which only ever held demo data) are not imported either
+  runMigrations(state, ctx.demoData ? ctx : { ...ctx, storage: null });
   if (!ctx.baseAccounts) return state;
   ensureBaseAccounts(state);
-  if ((state.seed_version || 0) < SEED_VERSION) seedDeparture(state);
+  if (ctx.demoData && (state.seed_version || 0) < SEED_VERSION) seedDeparture(state);
   return state;
 }
 
 /**
- * @param {{ storage?: {getItem:Function,setItem:Function}|null, key?: string, baseAccounts?: boolean }} [opts]
+ * @param {{ storage?: {getItem:Function,setItem:Function}|null, key?: string, baseAccounts?: boolean, demoData?: boolean }} [opts]
  * Storage is injectable so tests (and node) can use an in-memory one.
- * `baseAccounts: true` also upserts the demo accounts/areas (browser default).
+ * `baseAccounts: true` also upserts the staff logins, areas, drivers and trucks (browser default).
+ * `demoData` (default true here; the browser takes it from `getConfig()`) adds the sample pilgrims,
+ * flights and bags on top.
  */
 export function createStore(opts = {}) {
   const storage = opts.storage ?? null;
   const key = opts.key || STORE_KEY;
   const baseAccounts = !!opts.baseAccounts;
+  const demoData = opts.demoData !== false;
   let state = null;
+  /** @type {Set<(kind: 'save'|'reset'|'replace') => void>} */
+  const listeners = new Set();
+  /** @param {'save'|'reset'|'replace'} kind */
+  const changed = (kind) => listeners.forEach((fn) => fn(kind));
 
   function readRaw() {
     try {
@@ -46,14 +56,34 @@ export function createStore(opts = {}) {
   return {
     /** @returns {object} the live state (loaded + migrated on first call) */
     get() {
-      if (!state) { state = boot(readRaw(), { storage, baseAccounts }); writeRaw(); }
+      if (!state) {
+        let saved = readRaw();
+        if (!demoData && saved?.seed_version) saved = null; // this browser still holds the old demo set: start clean
+        state = boot(saved, { storage, baseAccounts, demoData });
+        writeRaw();
+      }
       return state;
     },
-    save() { if (state) writeRaw(); },
+    save() { if (state) { writeRaw(); changed('save'); } },
     /** Drops v7 data and rebuilds from scratch (old per-app keys are re-imported, never deleted). */
-    reset() { state = boot(null, { storage, baseAccounts }); writeRaw(); return state; },
+    reset() { state = boot(null, { storage, baseAccounts, demoData }); writeRaw(); changed('reset'); return state; },
     /** Replace state wholesale (used by the seed). */
-    replace(next) { state = next; writeRaw(); return state; },
+    replace(next) { state = next; writeRaw(); changed('replace'); return state; },
+    /**
+     * Take a copy that came from somewhere else (the sync). It is upgraded like a loaded one and written
+     * locally, but is not reported as a change. The state object keeps its identity, so callers holding
+     * it see the new data.
+     */
+    adopt(next) {
+      const target = state || createEmptyState();
+      for (const k of Object.keys(target)) delete target[k];
+      Object.assign(target, next);
+      state = boot(target, { storage, baseAccounts, demoData });
+      writeRaw();
+      return state;
+    },
+    /** @param {(kind: 'save'|'reset'|'replace') => void} fn @returns {() => void} unsubscribe */
+    onChange(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
   };
 }
 
@@ -85,8 +115,10 @@ export function getStore() {
     let storage = null;
     try { storage = typeof window !== 'undefined' ? window.localStorage : null; } catch { storage = null; }
     const fresh = hasSeedParam();
-    defaultStore = createStore({ storage, baseAccounts: true });
-    if (fresh) { defaultStore.reset(); stripSeedParam(); } else defaultStore.get();
+    defaultStore = createStore({ storage, baseAccounts: true, demoData: !!getConfig().demoData });
+    defaultStore.get();
+    startBrowserSync(defaultStore); // no-op until Supabase is configured; attached before a reset so that is shared too
+    if (fresh) { defaultStore.reset(); stripSeedParam(); }
   }
   return defaultStore;
 }
