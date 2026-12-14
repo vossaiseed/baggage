@@ -489,17 +489,20 @@ export function completeCheckin(state, id, ctx) {
   return a;
 }
 
-/** Hand the checked-in bags to Transport at the residence pickup point (area pending_pickups +n). */
+/** Hand the checked-in bags to Transport at the door — the building becomes a "Ready" pickup stop. */
 export function handToTransport(state, id, ctx) {
   const a = getAssignment(state, id, ctx.user);
   if (a.status !== 'Collected') throw new ServiceError('INVALID_STATE', 'Complete check-in before handing bags to Transport.');
   const n = activeBags(state, a).filter((b) => b.status === 'Checked-in').length;
   const area = state.collectionAreas.find((x) => x.id === a.collection_area_id);
-  if (area) area.pending_pickups = (area.pending_pickups || 0) + n;
+  const residence = state.residences.find((r) => r.id === a.residence_id);
   a.status = 'Handed to Transport';
   a.handed_at = nowIso(ctx);
+  // The hand-off log: what the driver should find at this door. Still the source of truth for the
+  // pickup count match — `transportService.pickupStops` derives everything else from it, so there
+  // is no stored `area.pending_pickups` to keep in step any more.
   a.handed_bag_ids = activeBags(state, a).map((b) => b.id);
-  notify(state, { role: 'transport_manager', title: `${n} bag(s) ready for pickup in ${area?.name || 'area'}`, body: `Residence pickup point: ${state.residences.find((r) => r.id === a.residence_id)?.building || ''}.` }, ctx);
-  audit(state, ctx, { action: 'assignment.handed_to_transport', entity: 'CollectionAssignment', entityId: a.id, after: { bags: n, area_pending: area?.pending_pickups } });
+  notify(state, { role: 'transport_manager', title: `${n} bag(s) ready at ${residence?.building || 'a residence'}`, body: `${residence?.building || 'Residence'}, ${residence?.district || area?.name || ''} — ready for the truck.`, link: '#/' }, ctx);
+  audit(state, ctx, { action: 'assignment.handed_to_transport', entity: 'CollectionAssignment', entityId: a.id, after: { bags: n, residence_id: a.residence_id } });
   return { assignment: a, bags: n };
 }

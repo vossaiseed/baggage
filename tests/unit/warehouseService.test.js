@@ -48,11 +48,24 @@ function fullCheckin(nid, user) {
   return a;
 }
 
+/**
+ * Send a truck to every building in an area that is ready for one, then load each of its stops.
+ * The old one-call-per-area dispatch became one call naming the buildings.
+ */
+function collectArea(areaId, driverId, truckId) {
+  const residenceIds = tr.dispatchableStops(s, TM, { areaId }).map((r) => r.residence.id);
+  const trip = tr.dispatchCollectionTrip(s, { residenceIds, driverId, truckId }, ctx(TM));
+  for (const stop of trip.stops) {
+    const waiting = tr.pickupStops(s, TM).find((r) => r.residence.id === stop.residence_id)?.bags.checkedIn ?? 0;
+    tr.loadStop(s, trip.id, stop.residence_id, { presented: waiting }, ctx(TM));
+  }
+  return trip;
+}
+
 /** A collection truck parked at the warehouse gate, with its bags on board. */
 function truckAtGate() {
   fullCheckin('2000000001', CHK1);
-  const trip = tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM));
-  tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TM));
+  const trip = collectArea(AZIZIYAH, 'DRV-001', 'TRK-001');
   tr.departTrip(s, trip.id, ctx(TM));
   tr.arriveAtWarehouse(s, trip.id, ctx(TM));
   return s.trips.find((t) => t.id === trip.id);
@@ -79,8 +92,7 @@ beforeEach(() => {
 describe('upcoming trucks', () => {
   it('shows a dispatched collection truck heading to my warehouse, with its flight priority', () => {
     fullCheckin('2000000001', CHK1);
-    const trip = tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM));
-    tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TM));
+    const trip = collectArea(AZIZIYAH, 'DRV-001', 'TRK-001');
     const rows = wh.upcomingTrucks(s, WM, { now: NOW });
     const row = rows.find((r) => r.trip.id === trip.id);
     expect(row).toBeTruthy();
@@ -91,8 +103,7 @@ describe('upcoming trucks', () => {
 
   it('a truck only reaches the receiving queue once it has arrived, and leaves it once received', () => {
     fullCheckin('2000000001', CHK1);
-    const trip = tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM));
-    tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TM));
+    const trip = collectArea(AZIZIYAH, 'DRV-001', 'TRK-001');
     expect(wh.receivingQueue(s, WM, { now: NOW })).toHaveLength(0);
     tr.departTrip(s, trip.id, ctx(TM));
     tr.arriveAtWarehouse(s, trip.id, ctx(TM));

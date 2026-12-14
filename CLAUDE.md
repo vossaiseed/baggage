@@ -64,8 +64,8 @@ Who sets what is derived from the presets (`bag:advance:<status>`): Backend (Dat
 * **`shared/services/transportService.js`** — the only place driver/truck/trip state changes:
   * Fleet: `listDrivers`/`createDriver`/`setDriverStatus`, `listTrucks`/`createTruck`/`setTruckStatus` (a `Busy` resource must be rerouted off its trip before it can be set `Off duty`).
   * `windowBoard` — read-only per-area rows (pending pickups, flight priority via `forecast()`, worst `computeAlerts()` level amber/red) for both the Manager's Window board and the Dispatch screen.
-  * `dispatchCollectionTrip(state, areaId, {driverId, truckId}, ctx)` — one active trip per area at a time; creates a `Trip` (`type: 'Collection'`), marks the driver/truck `Busy`, notifies the Transport Manager.
-  * Collection trip lifecycle (Transport Manager, `scope: 'all'` — every area's trips): `loadCollectionTrip` (count match against check-in's `handed_bag_ids` log — **not** just any "Checked-in" bag — a mismatch raises a `Count Mismatch` exception and blocks the load; a match advances every bag `Checked-in → Loaded to Collection Truck` via `bagService.advanceBag` and clears `area.pending_pickups`) → `departTrip` (→ En Route, notifies the Warehouse Manager) → `arriveAtWarehouse` (→ Arrived, frees the driver/truck back to `Available`).
+  * **A truck is sent to BUILDINGS, not a district** (see "Address stops" below): `pickupStops` / `dispatchableStops` are the read model, `dispatchCollectionTrip(state, {residenceIds, driverId, truckId}, ctx)` creates the `Trip` with a stop per residence, marks the driver/truck `Busy`, notifies the Transport Manager. One active trip per **stop** — two trucks may work one district at once.
+  * Collection trip lifecycle (Transport Manager, `scope: 'all'` — every area's trips): `loadStop(tripId, residenceId, {presented})` per building (count match against check-in's `handed_bag_ids` log — **not** just any "Checked-in" bag — a mismatch raises a `Count Mismatch` and blocks **that stop only**; nothing handed over yet returns `NOT_READY` and raises nothing) · `skipStop` (reason required → `Pickup Skipped` to Ops) → `departTrip` (needs one loaded stop; stops still pending become `Skipped` + `Pickup Skipped`; → En Route, notifies the Warehouse Manager) → `arriveAtWarehouse` (→ Arrived, frees the driver/truck back to `Available`).
   * `rerouteTrip` — swaps the driver and/or truck on an active trip (reason required; the replaced resource goes `Off duty`); logged to `rerouteLogs`.
   * `reportSummary` — trips dispatched/completed, bags moved, average pickup-to-warehouse time, reroutes.
 * **Data model**: `Driver` (`DRV-xxx`), `Truck` (`TRK-xxx`), `Trip` (`shared/models.js` `makeDriver`/`makeTruck`/`makeTrip`; `TRIP_STATUSES` in `shared/constants.js`). Demo fleet seeded in `shared/seed/baseAccounts.js` (`BASE_DRIVERS`/`BASE_TRUCKS`), 3 of each, alongside `TM-001` (and the two retired `TS-` rows).
@@ -143,6 +143,31 @@ See `docs/data-collection-workflow.md`.
   `adminService.setIntegrationOutage` writes it from Admin → Integrations ("Simulate outage", only for adapters
   with a `probe()`), `shared/integrations/nusuk.js` honours it — `probe` reports it and `fetchAll`/`fetchTraveler`
   throw `NUSUK_UNAVAILABLE`, which is what `backendService.syncNusuk` surfaces. "Reset demo data" clears it.
+
+## Address stops: a truck is sent to a building (`docs/truck-workflow-plan.md` Phase A)
+
+**Backend verifying a traveler is what makes their BUILDING dispatchable.** `matchAndVerify` already
+takes bags `Declared → Data Verified → Tag Assigned` (it auto-tags); it now also notifies the
+Transport Manager, so the truck can be on its way before the Check-in Staff have finished at the
+door. The truck and check-in meet at the address.
+
+* **A stop is one `Residence`**, and it is a **read model, not an entity** — `transportService.pickupStops`
+  groups `collectionAssignments` by `residence_id` (the shape `collectionDataService.collectionRows`
+  uses), so the Dispatch screen and the trip screen can never disagree. `dispatchableStops` is the
+  same list minus the ones already on a truck, collected, or blocked.
+* **`readiness`** (`STOP_READINESS`) is the one new word, derived, never stored:
+  `Verified` (dispatchable, check-in has not arrived) · `Checking in` (assignment `En Route`/`Arrived`/`Collected`)
+  · `Ready` (`Handed to Transport` — load it) · `Collected` (on a truck) · `Blocked`
+  (`Traveler Absent`/`Rescheduled`/`Cancelled` — **never** dispatch).
+* **`Trip.residence_ids` + `Trip.stops`** carry the run; `area_from` stays, because it routes the trip
+  to a warehouse and `rbac`'s `area` scope matches on it. **Every stop on one truck must be in the
+  same collection area** — that one constraint is why nothing else had to change.
+* **`area.pending_pickups` is gone.** It was a stored counter mutated in three places; the number is
+  derived now from the `handed_bag_ids` log (`windowBoard`, `areaService.listAreas`). Migration
+  `005-address-stops` rebuilds `residence_ids`/`stops` on existing trips and deletes the field.
+* **New exception type `Pickup Skipped`** (a truck leaving a building behind). A new status word owes
+  a stage and a tone — `tests/unit/status.test.js` counts the vocabulary so it cannot ship unnoticed.
+* Phase B (warehouse zones, the second truck assigned before screening) is **not built yet**.
 
 ## Shell chrome: theme + account menu (`shared/ui/`)
 * **One top bar across all 10 departure roles.** `shared/ui/appbar.js` owns the identity cluster: `themeToggleHtml()` (quick light⇄dark button) · `userChipHtml({name, roleLabel})` (initials avatar + name + role) · `mountAppbar({name, roleLabel, employeeId, meta, onLogout, extraItemsHtml, onItem})`, which builds the menu (who you are, the three-way theme control, Sign out in danger red). Bare screens (login) use `bareThemeToggleHtml()` + `mountThemeToggle()`. Shells that keep their own dropdown (demo-mode tooling: `checkin-staff`, `airport-coordinator`, `pilgrim`) drop `themeRowHtml()` + `wireThemeRow(dd)` into it instead.

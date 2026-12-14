@@ -12,7 +12,13 @@ function card(t) {
   const area = S().collectionAreas.find((a) => a.id === t.area_from);
   const truck = S().trucks.find((x) => x.id === t.truck_id);
   const driver = S().drivers.find((d) => d.id === t.driver_id);
-  return tripCard(area?.name || '', `${truck?.id || ''} / ${driver?.name || ''} · ${t.expected_count} bag(s) expected · dispatched ${fmtRelative(t.dispatched_at)}`, t);
+  const stops = t.stops || [];
+  const done = stops.filter((x) => x.status === 'Collected').length;
+  // The buildings are the run; the area is just where they are.
+  const where = stops.map((x) => S().residences.find((r) => r.id === x.residence_id)?.building).filter(Boolean);
+  const title = where.length ? where.join(' · ') : (area?.name || '');
+  const progress = stops.length ? `${done}/${stops.length} building(s) loaded` : `${t.expected_count} bag(s) expected`;
+  return tripCard(title, `${area?.name || ''} · ${truck?.id || ''} / ${driver?.name || ''} · ${progress} · dispatched ${fmtRelative(t.dispatched_at)}`, t);
 }
 
 function draw() {

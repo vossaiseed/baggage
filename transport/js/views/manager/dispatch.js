@@ -1,7 +1,14 @@
-/** Transport Manager home: pending pickups per area, dispatch a driver + truck, reroute an active trip. */
+/**
+ * Transport Manager home: the buildings waiting for a truck, grouped by collection area.
+ *
+ * A stop is ONE BUILDING. Tick the buildings one truck should visit, pick a driver and a truck, and
+ * dispatch — a building becomes dispatchable the moment Backend verifies it, so the truck can be on
+ * its way before the Check-in Staff have finished at the door. Every stop on one truck must be in
+ * the same area, which is why the tick boxes live inside an area's own form.
+ */
 import { S, user, run, chip } from '../../data.js';
 import * as tr from '../../../../shared/services/transportService.js';
-import { esc, openDrawer, closeDrawer } from '../../ui.js';
+import { esc, openDrawer, closeDrawer, toast } from '../../ui.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw, poll: draw }; }
@@ -21,26 +28,62 @@ function tripLine(t) {
   </li>`;
 }
 
+const READINESS_TONE = { Verified: 'blue', 'Checking in': 'amber', Ready: 'green', Collected: 'grey', Blocked: 'red' };
+const READINESS_HINT = {
+  Verified: 'Verified by Backend — check-in has not arrived yet',
+  'Checking in': 'Check-in Staff are at the door',
+  Ready: 'Bags handed over — load them',
+  Collected: 'Already on a truck',
+  Blocked: 'Cancelled or rescheduled — do not send a truck',
+};
+
+/** One building: who lives there, what it owes the flight, and how ready it is. */
+function stopRow(stop) {
+  const who = stop.travelers
+    .map((x) => `${esc(x.traveler?.name || '—')}${x.assignment.flat_no || stop.residence.flat_no ? ` · flat ${esc(x.assignment.flat_no || stop.residence.flat_no)}` : ''}`)
+    .join(' · ');
+  const ready = stop.bags.checkedIn;
+  return `<label class="stop-row">
+    <input type="checkbox" name="stop" value="${esc(stop.residence.id)}" />
+    <span class="stop-main">
+      <span class="stop-top">
+        <strong>${esc(stop.residence.building)}</strong>
+        ${chip(stop.readiness, READINESS_TONE[stop.readiness] || 'grey')}
+        ${stop.flight ? `<span class="fs-xs muted mono">${esc(stop.flight.code || '')}</span>` : ''}
+      </span>
+      <span class="fs-xs muted">${esc(stop.residence.street || stop.residence.district || '')}${who ? ` — ${who}` : ''}</span>
+      <span class="fs-xs muted">${ready} of ${stop.bags.total} bag(s) handed over · ${esc(READINESS_HINT[stop.readiness] || '')}</span>
+    </span>
+  </label>`;
+}
+
 function row(r) {
   const alertClass = r.alertLevel ? `alert-${r.alertLevel}` : '';
+  const stops = r.stops;
+  const waiting = stops.reduce((n, x) => n + x.bags.checkedIn, 0);
+  const drivers = S().drivers.filter((d) => d.status === 'Available');
+  const trucks = S().trucks.filter((t) => t.status === 'Available');
   return `<div class="board-row ${alertClass}">
     <div class="board-top">
       <strong>${esc(r.area.name)}</strong>
       <span class="row gap-2 wrap">
         ${r.priorityRank < 99 ? chip(`P${r.priorityRank}`, 'blue') : ''}
         ${r.alertLevel ? chip(ALERT_LABEL[r.alertLevel], r.alertLevel) : ''}
-        <span class="fs-sm muted">${r.pendingPickups} bag(s) waiting</span>
+        <span class="fs-sm muted">${stops.length} building(s) · ${waiting} bag(s) handed over</span>
       </span>
     </div>
     ${r.openTrips.length ? `<ul class="stack gap-2">${r.openTrips.map(tripLine).join('')}</ul>` : ''}
-    ${r.pendingPickups > 0 && !r.openTrips.length ? `
-      <form class="row gap-2 wrap" data-dispatch="${esc(r.area.id)}">
-        <select name="driverId" aria-label="Driver">${S().drivers.filter((d) => d.status === 'Available').map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('') || '<option value="">No driver available</option>'}</select>
-        <select name="truckId" aria-label="Truck">${S().trucks.filter((t) => t.status === 'Available').map((t) => `<option value="${esc(t.id)}">${esc(t.id)} (${t.capacity_bags} bags)</option>`).join('') || '<option value="">No truck available</option>'}</select>
-        <button type="submit" class="btn btn-secondary">Dispatch</button>
+    ${stops.length ? `
+      <form class="stack gap-3" data-dispatch="${esc(r.area.id)}">
+        <div class="stop-list">${stops.map(stopRow).join('')}</div>
+        <div class="row gap-2 wrap">
+          <select name="driverId" aria-label="Driver">${drivers.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('') || '<option value="">No driver available</option>'}</select>
+          <select name="truckId" aria-label="Truck">${trucks.map((t) => `<option value="${esc(t.id)}">${esc(t.id)} (${t.capacity_bags} bags)</option>`).join('') || '<option value="">No truck available</option>'}</select>
+          <button type="submit" class="btn btn-secondary" ${drivers.length && trucks.length ? '' : 'disabled'}>Send truck to selected</button>
+        </div>
       </form>` : ''}
-    ${!r.pendingPickups && !r.openTrips.length
-    ? '<p class="fs-sm muted">Nothing to dispatch yet. Bags appear here once Check-in Staff hand them over at this area\u2019s pickup point.</p>'
+    ${!stops.length && !r.openTrips.length
+    ? '<p class="fs-sm muted">Nothing to dispatch yet. A building appears here once Backend verifies a traveler living in it.</p>'
     : ''}
   </div>`;
 }
@@ -69,20 +112,34 @@ function airportRow(wh) {
 
 function draw() {
   if (!el) return;
-  let board;
-  try { board = tr.windowBoard(S(), user(), { now: Date.now() }); }
-  catch (err) { el.innerHTML = `<div class="state-block error-state"><p>${esc(err.message)}</p></div>`; return; }
+  let board; let stops;
+  try {
+    board = tr.windowBoard(S(), user(), { now: Date.now() });
+    stops = tr.dispatchableStops(S(), user(), { now: Date.now() });
+  } catch (err) { el.innerHTML = `<div class="state-block error-state"><p>${esc(err.message)}</p></div>`; return; }
+  // Each area row carries its own buildings; a truck may only be sent to buildings in one area.
+  const byArea = new Map(board.map((r) => [r.area.id, { ...r, stops: [] }]));
+  for (const stop of stops) byArea.get(stop.area?.id)?.stops.push(stop);
+  const rows = [...byArea.values()]
+    .filter((r) => r.stops.length || r.openTrips.length)
+    // windowBoard ranks an area by the bags already HANDED OVER, which is 99 for every area until
+    // check-in starts. Rank it by its most urgent building instead, or the board would be in an
+    // arbitrary order exactly when the Manager needs to see the earliest cut-off first.
+    .map((r) => ({ ...r, priorityRank: Math.min(r.priorityRank, ...r.stops.map((x) => x.priorityRank)) }))
+    .sort((a, b) => a.priorityRank - b.priorityRank || String(a.area.name).localeCompare(String(b.area.name)));
+
   // Collection *and* airport runs (reportSummary only covers collection trips).
   const activeTrips = S().trips.filter((t) => ['Dispatched', 'Loaded', 'En Route'].includes(t.status)).length;
   el.innerHTML = `
-    <div class="page-header"><div><h1 class="page-title">Dispatch</h1><p class="page-subtitle">Pending pickups by collection area — assign a driver and truck</p></div></div>
+    <div class="page-header"><div><h1 class="page-title">Dispatch</h1><p class="page-subtitle">Buildings waiting for a truck — tick the stops one truck should visit, then send it</p></div></div>
     <div class="kpi-grid">
-      <div class="tile"><span class="n">${board.reduce((n, r) => n + r.pendingPickups, 0)}</span><span class="l">Bags waiting for pickup</span></div>
+      <div class="tile"><span class="n">${stops.length}</span><span class="l">Buildings waiting</span></div>
       <div class="tile ${activeTrips ? 'warn' : 'ok'}"><span class="n">${activeTrips}</span><span class="l">Active trips</span></div>
       <div class="tile"><span class="n">${S().drivers.filter((d) => d.status === 'Available').length}</span><span class="l">Drivers available</span></div>
       <div class="tile"><span class="n">${S().trucks.filter((t) => t.status === 'Available').length}</span><span class="l">Trucks available</span></div>
     </div>
-    <div class="stack gap-3">${board.map(row).join('')}</div>
+    ${rows.length ? `<div class="stack gap-3">${rows.map(row).join('')}</div>`
+    : '<div class="placeholder-card"><p>No building is waiting for a truck. One appears here as soon as Backend verifies a traveler living in it.</p></div>'}
     ${S().warehouses.map(airportRow).join('').trim() ? `<h2 class="section-title" style="margin-block-start:var(--s6)">Airport runs</h2>
       <div class="stack gap-3">${S().warehouses.map(airportRow).join('')}</div>` : ''}`;
 
@@ -90,8 +147,14 @@ function draw() {
     e.preventDefault();
     const fd = new FormData(form);
     const driverId = fd.get('driverId'); const truckId = fd.get('truckId');
+    const residenceIds = fd.getAll('stop').map(String);
     if (!driverId || !truckId) return;
-    run((s, c) => tr.dispatchCollectionTrip(s, form.dataset.dispatch, { driverId, truckId }, c), 'Trip dispatched.', draw);
+    if (!residenceIds.length) { toast('Tick at least one building for this truck.', 'error'); return; }
+    run(
+      (s, c) => tr.dispatchCollectionTrip(s, { residenceIds, driverId, truckId }, c),
+      (t) => `Truck on its way to ${t.residence_ids.length} building(s).`,
+      draw,
+    );
   }));
   el.querySelectorAll('[data-airport]').forEach((form) => form.addEventListener('submit', (e) => {
     e.preventDefault();

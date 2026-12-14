@@ -58,7 +58,7 @@ export const BASE_USERS = Object.freeze([
 export function ensureBaseAccounts(state) {
   for (const a of BASE_AREAS) {
     const cur = state.collectionAreas.find((x) => x.id === a.id);
-    if (!cur) state.collectionAreas.push({ ...a, warehouse_id: 'WH-MAKKAH', pending_pickups: 0, priority_score: 0 });
+    if (!cur) state.collectionAreas.push({ ...a, warehouse_id: 'WH-MAKKAH', priority_score: 0 });
     else for (const [k, v] of Object.entries({ ...a, warehouse_id: 'WH-MAKKAH' })) if (cur[k] == null) cur[k] = v;
   }
   if (!state.warehouses.some((w) => w.id === 'WH-MAKKAH')) state.warehouses.push({ id: 'WH-MAKKAH', name: 'Check In Central Warehouse — Makkah' });

@@ -124,7 +124,10 @@ export function vibrate(ms = 30) {
 let toastRoot = null;
 
 function ensureToastRoot() {
-  if (!toastRoot) toastRoot = document.getElementById('toast-root');
+  // Every shell replaces document.body when it swaps between a bare screen (login) and the app
+  // shell, which detaches the previous #toast-root. A cached detached node swallows every toast
+  // from then on, silently — so re-look-up whenever the cached one is no longer in the document.
+  if (!toastRoot || !toastRoot.isConnected) toastRoot = document.getElementById('toast-root');
   return toastRoot;
 }
 

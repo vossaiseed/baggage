@@ -79,7 +79,7 @@ export const SCAN_RESULTS = Object.freeze(['OK', 'DUPLICATE', 'UNKNOWN', 'WRONG_
 
 /** Exception types added in v7 (existing types are kept as-is by each app). */
 export const EXCEPTION_TYPES_V7 = Object.freeze([
-  'Traveler Absent', 'Data Mismatch', 'Over Airline Limit', 'Count Mismatch',
+  'Traveler Absent', 'Data Mismatch', 'Over Airline Limit', 'Count Mismatch', 'Pickup Skipped',
   'Invalid Tag Format', 'Duplicate Tag', 'Tag Not Released', 'Wrong Flight Tag', 'Damaged Tag',
   'Seal Broken', 'SGS Voucher Mismatch', 'Manifest Gap',
 ]);

@@ -165,6 +165,54 @@ describe('legacy import (existing data)', () => {
     expect(state.users.find((u) => u.id === 'CHK-001').role).toBe('checkin');
   });
 
+  it('005 rebuilds a pre-stops collection trip into buildings and drops the stale counter', () => {
+    const state = {
+      __v: 0,
+      collectionAreas: [{ id: 'AREA-AZIZIYAH', name: 'Aziziyah', pending_pickups: 7 }],
+      residences: [{ id: 'RES-1', building: 'Al-Safwa Hotel' }, { id: 'RES-2', building: 'Aziziyah Towers' }],
+      collectionAssignments: [
+        { id: 'ASG-1', residence_id: 'RES-1', collection_area_id: 'AREA-AZIZIYAH', status: 'Handed to Transport', handed_bag_ids: ['B1', 'B2'] },
+        { id: 'ASG-2', residence_id: 'RES-2', collection_area_id: 'AREA-AZIZIYAH', status: 'Handed to Transport', handed_bag_ids: ['B3'] },
+      ],
+      bags: [
+        { id: 'B1', status: 'Loaded to Collection Truck', collection_trip_id: 'TRIP-1' },
+        { id: 'B2', status: 'Loaded to Collection Truck', collection_trip_id: 'TRIP-1' },
+        { id: 'B3', status: 'Checked-in' },
+      ],
+      trips: [{ id: 'TRIP-1', type: 'Collection', status: 'Loaded', area_from: 'AREA-AZIZIYAH', bag_ids: ['B1', 'B2'] }],
+    };
+    runMigrations(state, {});
+
+    const trip = state.trips[0];
+    // Only the building whose bags are actually on board becomes a stop.
+    expect(trip.residence_ids).toEqual(['RES-1']);
+    expect(trip.stops).toEqual([expect.objectContaining({ residence_id: 'RES-1', status: 'Collected', loaded_count: 2 })]);
+    // The stored counter is gone — it is derived from the hand-off log now.
+    expect('pending_pickups' in state.collectionAreas[0]).toBe(false);
+
+    const before = JSON.stringify(state.trips);
+    MIGRATIONS.find((m) => m.v === 5).up(state); // idempotent
+    expect(JSON.stringify(state.trips)).toBe(before);
+  });
+
+  it('005 gives an active, not-yet-loaded trip every door its area handed over', () => {
+    const state = {
+      __v: 0,
+      collectionAreas: [{ id: 'AREA-A', pending_pickups: 2 }],
+      residences: [{ id: 'RES-1', building: 'One' }, { id: 'RES-2', building: 'Two' }],
+      collectionAssignments: [
+        { id: 'ASG-1', residence_id: 'RES-1', collection_area_id: 'AREA-A', status: 'Handed to Transport', handed_bag_ids: ['B1'] },
+        { id: 'ASG-2', residence_id: 'RES-2', collection_area_id: 'AREA-A', status: 'Assigned', handed_bag_ids: [] },
+      ],
+      bags: [{ id: 'B1', status: 'Checked-in' }],
+      trips: [{ id: 'TRIP-1', type: 'Collection', status: 'Dispatched', area_from: 'AREA-A', bag_ids: [] }],
+    };
+    runMigrations(state, {});
+    // RES-2 has not handed anything over, so it is not a stop on a truck already rolling.
+    expect(state.trips[0].residence_ids).toEqual(['RES-1']);
+    expect(state.trips[0].stops[0]).toMatchObject({ residence_id: 'RES-1', status: 'Pending' });
+  });
+
   it('is persisted once and reload does not re-import or duplicate', () => {
     const storage = memStorage(before);
     const a = createStore({ storage }).get();

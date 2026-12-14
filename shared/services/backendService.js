@@ -194,6 +194,17 @@ export function matchAndVerify(state, travelerId, ctx) {
     advanced++;
   }
   const tagging = tagVerifiedTraveler(state, t.id, ctx);
+  // Verifying is what makes a building dispatchable: the Transport Manager can send a truck to the
+  // address from here, and it meets the Check-in Staff at the door.
+  const res = state.residences.find((r) => r.id === t.residence_id) || null;
+  if (res && advanced) {
+    const flight = state.flights.find((f) => f.id === t.flight_id);
+    notify(state, {
+      role: 'transport_manager', title: `Pickup verified — ${res.building}`,
+      body: `${advanced} bag(s) for ${t.name} at ${res.building}, ${res.district}.${flight?.code ? ` Flight ${flight.code}.` : ''}`,
+      link: '#/',
+    }, ctx);
+  }
   audit(state, ctx, { action: 'traveler.verify', entity: 'Traveler', entityId: t.id, after: { bags: advanced, tagged: tagging.tagged, tag_mode: tagging.mode } });
   return { traveler: t, bagsVerified: advanced, tagged: tagging.tagged, waiting: tagging.waiting, tagMode: tagging.mode };
 }

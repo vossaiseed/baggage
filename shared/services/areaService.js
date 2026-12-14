@@ -41,6 +41,9 @@ function areaId(name) {
 export function listAreas(state, user, { now = Date.now() } = {}) {
   assertCan(user, 'collectionArea:read');
   const ranks = new Map(forecast(state.flights, state.bags, now).map((f) => [f.id, f.priority_rank]));
+  const handed = new Set((state.collectionAssignments || [])
+    .filter((a) => a.status === 'Handed to Transport').flatMap((a) => a.handed_bag_ids || []));
+  const handedWaiting = (state.bags || []).filter((b) => handed.has(b.id) && b.status === 'Checked-in' && !b.collection_trip_id);
   return scopeFilter(user, 'collectionAreas', state.collectionAreas).map((area) => {
     const assignments = (state.collectionAssignments || []).filter((a) => a.collection_area_id === area.id);
     const open = assignments.filter((a) => PRE_COLLECTION_ASSIGNMENT_STATUSES.includes(a.status));
@@ -56,7 +59,9 @@ export function listAreas(state, user, { now = Date.now() } = {}) {
       residences: (state.residences || []).filter((r) => r.collection_area_id === area.id).length,
       assignmentsOpen: open.length,
       assignmentsTotal: assignments.length,
-      pendingPickups: area.pending_pickups || 0,
+      // Derived, not stored: the bags handed to Transport at this area's doors and not yet on a
+      // truck. One source of truth with transportService.pickupStops.
+      pendingPickups: handedWaiting.filter((b) => b.collection_area_id === area.id).length,
       bags: bags.length,
       activeTrips: (state.trips || []).filter((t) => [t.area_from, t.area_to].includes(area.id) && ACTIVE_TRIP_STATUSES.includes(t.status)).length,
       priorityRank: Math.min(99, ...flightIds.map((fid) => ranks.get(fid) ?? 99)),
@@ -103,7 +108,7 @@ export function createArea(state, input, ctx) {
   const area = {
     id, name, district: String(input?.district || name).trim(), warehouse_id: warehouseId,
     lat: input?.lat != null ? Number(input.lat) : null, lng: input?.lng != null ? Number(input.lng) : null,
-    pending_pickups: 0, priority_score: 0,
+    priority_score: 0,
   };
   state.collectionAreas.push(area);
   // A new area needs the slots of every flight that is still collecting.

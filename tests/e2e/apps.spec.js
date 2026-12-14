@@ -486,16 +486,19 @@ test.describe('transport: one console does the whole leg', () => {
 
     await signIn(page, 'transport', 'TM-001');
     await expect(page.getByRole('heading', { name: 'Dispatch' })).toBeVisible();
-    await page.locator('[data-dispatch] button[type="submit"]').first().click();
+    // A stop is one BUILDING: tick the one whose bags this test checked in, then send the truck.
+    const form = page.locator('.board-row').filter({ hasText: 'Aziziyah' }).first().locator('[data-dispatch]');
+    await form.locator('.stop-row').filter({ hasText: 'Al-Safwa Hotel' }).locator('input[name="stop"]').check();
+    await form.locator('button[type="submit"]').click();
     await expect(page.locator('[data-reroute]').first()).toBeVisible();
 
     // …and the same session runs it, straight off the Dispatch row
     await page.locator('a:has-text("Open")').first().click();
-    await expect(page.getByText('Pickup count')).toBeVisible();
-    await page.locator('#count-form button[type="submit"]').click();
+    await expect(page.locator('[data-load]').first()).toBeVisible();
+    await page.locator('[data-load] button[type="submit"]').first().click();
     await page.locator('#depart').click();
     await page.locator('#arrive').click();
-    await expect(page.getByText('Trip complete')).toBeVisible();
+    await expect(page.locator('h2.section-title', { hasText: 'Trip complete' })).toBeVisible();
 
     const out = await page.evaluate(() => {
       const s = JSON.parse(localStorage.getItem('rabel_v7'));
@@ -512,6 +515,82 @@ test.describe('transport: one console does the whole leg', () => {
     expect(out.bags).toEqual(['Loaded to Collection Truck', 'Loaded to Collection Truck']);
     expect(out.setBy).toEqual(['TM-001']); // the Manager set the status, not a staff account
     expect(out.driver).toBe('Available');
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('transport: a truck is sent to a building', () => {
+  /**
+   * The headline of Phase A: Backend verifying a traveler is what makes their BUILDING
+   * dispatchable — the truck rolls before the Check-in Staff have finished at the door.
+   */
+  test('a verified building is dispatchable before check-in, and loading waits for the hand-off', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/transport/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'transport', 'TM-001');
+
+    // The seed verifies its pre-booked travelers, so buildings are already waiting.
+    const first = page.locator('[data-dispatch] .stop-row').first();
+    await expect(first).toContainText('Verified');
+    await expect(first).toContainText('0 of 2 bag(s) handed over');
+
+    const building = (await first.locator('.stop-top strong').first().innerText()).trim();
+    await first.locator('input[name="stop"]').check();
+    await page.locator('[data-dispatch] button[type="submit"]').first().click();
+
+    // The trip names the building, and arriving early is "nothing handed over yet" — not a mismatch.
+    await page.locator('a:has-text("Open")').first().click();
+    await expect(page.locator('h1.page-title')).toHaveText(building);
+    await page.locator('[data-load] button[type="submit"]').first().click();
+    await expect(page.locator('.toast-error')).toContainText('Nothing has been handed over');
+    await expect(page.locator('#depart')).toBeDisabled();
+
+    const state = await page.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('rabel_v7'));
+      const trip = s.trips.find((t) => t.type === 'Collection');
+      return {
+        stops: trip.stops.length,
+        residences: trip.residence_ids.length,
+        status: trip.stops[0].status,
+        mismatches: s.exceptions.filter((e) => e.type === 'Count Mismatch').length,
+        counters: s.collectionAreas.map((a) => a.pending_pickups),
+      };
+    });
+    expect(state.stops).toBe(1);
+    expect(state.residences).toBe(1);
+    expect(state.status).toBe('Pending');          // still waiting, not failed
+    expect(state.mismatches).toBe(0);              // an early truck is not a missing bag
+    expect(state.counters).toEqual([undefined, undefined, undefined]); // the stored counter is gone
+    expect(errors).toEqual([]);
+  });
+
+  test('two trucks work two buildings in one district at the same time', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/transport/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'transport', 'TM-001');
+
+    // Aziziyah is the district the seed books two buildings in.
+    const area = page.locator('.board-row').filter({ hasText: 'Aziziyah' }).first().locator('[data-dispatch]');
+    const stops = area.locator('.stop-row');
+    expect(await stops.count()).toBeGreaterThan(1);
+
+    await stops.nth(0).locator('input[name="stop"]').check();
+    await area.locator('button[type="submit"]').click();
+    // The dispatched building drops off the board; the other is still offered, to a second truck.
+    const again = page.locator('.board-row').filter({ hasText: 'Aziziyah' }).first().locator('[data-dispatch]');
+    await again.locator('.stop-row').first().locator('input[name="stop"]').check();
+    await again.locator('select[name="truckId"]').selectOption('TRK-002');
+    await again.locator('button[type="submit"]').click();
+
+    const trips = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7'))
+      .trips.filter((t) => t.type === 'Collection')
+      .map((t) => ({ area: t.area_from, truck: t.truck_id, stops: t.residence_ids })));
+    expect(trips).toHaveLength(2);
+    expect(trips[0].area).toBe(trips[1].area);                   // same district…
+    expect(trips[0].truck).not.toBe(trips[1].truck);             // …two trucks
+    expect(trips[0].stops[0]).not.toBe(trips[1].stops[0]);       // …different buildings
     expect(errors).toEqual([]);
   });
 });
