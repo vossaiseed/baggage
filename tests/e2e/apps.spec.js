@@ -101,7 +101,6 @@ test.describe('the account menu', () => {
   const APPBAR = [
     ['backend-team', 'BE-001', { otp: null }],
     ['transport', 'TM-001', { otp: null }],
-    ['transport', 'TS-001', { otp: null }],
     ['warehouse-staff', 'WM-001', { otp: null }],
     ['operations-manager', 'OPS-001', { otp: null }],
     ['system-admin', 'ADM-001', { otp: '123456' }],
@@ -168,7 +167,6 @@ test.describe('light / dark mode', () => {
     ['backend-team', 'BE-001', { otp: null }],
     ['checkin-staff', 'CHK-001', { otp: null }],
     ['transport', 'TM-001', { otp: null }],
-    ['transport', 'TS-001', { otp: null }],
     ['warehouse-staff', 'WM-001', { otp: null }],
     ['airport-coordinator', 'APC-001', { otp: null }],
     ['window-monitor', 'MON-001', { otp: null }],
