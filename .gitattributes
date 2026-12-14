@@ -1,0 +1,3 @@
+# Third-party files are checked against a fingerprint by the pages that load them, so Git must not
+# convert their line endings on Windows.
+shared/vendor/** -text
