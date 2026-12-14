@@ -258,11 +258,19 @@
       <li><span class="swatch sw-keep"></span> Unchanged</li>
     </ul>
     <div class="meta">
-      <span><b>Two phases</b> · each ships alone</span>
+      <span><b>Phase A</b> · built</span>
+      <span><b>Phase B</b> · not started</span>
       <span><b>Gate</b> · <code>npm run check</code> green at both</span>
       <span><b>Est.</b> <span class="num">3.5</span> days</span>
     </div>
   </header>
+
+  <div class="note is-new">
+    <p class="eyebrow">Status</p>
+    <p><strong>Phase A is built</strong> — see <code>CLAUDE.md</code> → “Address stops”.
+    <strong>Phase B is not.</strong> What shipped differs from this plan in three places, each
+    marked <strong>⌁ as built</strong> below.</p>
+  </div>
 
   <div class="headline">
     <p class="eyebrow">The claim that keeps this small</p>
@@ -458,6 +466,16 @@ Declared                  Tag Assigned                    Checked-in            
         exception — arriving early is a <strong>scheduling miss, not a missing bag</strong>.</p>
       </div>
 
+      <div class="note is-new">
+        <p class="eyebrow">⌁ As built</p>
+        <p>Two additions this plan did not have. <code>skipStop(tripId, residenceId, reason)</code>
+        lets a driver deliberately leave a building behind rather than only having it happen
+        implicitly at departure. And <code>Pickup Skipped</code> had to be registered in
+        <code>EXCEPTION_TYPES_V7</code>, which failed <code>status.test.js</code>’s vocabulary count
+        at 68&nbsp;→&nbsp;69 — exactly the guard doing its job, since a new status word owes a stage
+        and a tone.</p>
+      </div>
+
       <h3>2.5 · <code>area.pending_pickups</code> becomes derived</h3>
       <p>It is a stored counter mutated in three places and read by four screens. With stops it would
       have to be per-residence, and a per-residence stored counter is worse. Derive it instead —
@@ -470,6 +488,15 @@ pendingPickups: <b>pickupStops</b>(state, user, { now })
       field.</p>
     </div>
   </section>
+
+  <div class="note is-new">
+    <p class="eyebrow">⌁ As built</p>
+    <p>The Dispatch board also had to be re-ordered. It ranked areas by
+    <code>windowBoard</code>’s <code>priorityRank</code>, which counts only bags already
+    <em>handed over</em> — so before check-in starts every area ranked 99 and the board came out in
+    an arbitrary order, exactly when the Manager needs the earliest cut-off first. Each area row now
+    takes the rank of its most urgent building.</p>
+  </div>
 
   <!-- ─────────────────────────────────────────────────────────────────────── -->
   <section>
@@ -689,7 +716,8 @@ scanBagToAirportTruck  <u>← refuses a bag whose warehouse_zone ≠ trip.zone</
   <footer>
     <p>Plan of record: <code>docs/truck-workflow-plan.md</code>. Current contract:
     <code>CLAUDE.md</code>. Phase history: <code>docs/v7-departure-plan.md</code>.</p>
-    <p>Nothing here is implemented yet — this is the plan, not the change.</p>
+    <p>Phase A shipped as <code>feat(transport): send the truck to a building, not a district</code>.
+    Phase B is still a plan.</p>
   </footer>
 
 </div>
