@@ -25,7 +25,9 @@ describe('staffService', () => {
     expect(() => createStaff(s, { role: 'checkin', name: 'Z', area_id: 'AREA-A' }, { user: users.tm })).toThrow(PermissionError);
     expect(() => createStaff(s, { role: 'ops_manager', name: 'Z' }, { user: users.ops })).toThrow(PermissionError);
     expect(createStaff(s, { role: 'ops_manager', name: 'Z' }, { user: users.admin }).employee_id).toBe('OPS-001');
-    expect(createStaff(s, { role: 'transport_staff', name: 'T' }, { user: users.tm }).employee_id).toBe('TS-001');
+    // Transport Staff was retired: nobody, the Transport Manager included, can create one.
+    expect(() => createStaff(s, { role: 'transport_staff', name: 'T' }, { user: users.tm })).toThrowError(/Unknown role/);
+    expect(() => createStaff(s, { role: 'transport_manager', name: 'T' }, { user: users.tm })).toThrow(PermissionError);
   });
 
   it('disable needs a reason; enable, reset PIN, move area are audited; PIN is never logged', () => {
@@ -68,7 +70,13 @@ describe('base accounts', () => {
     const s = store.get();
     const roles = new Set(s.users.map((u) => u.role));
     for (const r of Object.keys(ROLE_PRESETS).filter((x) => x !== 'traveler')) expect(roles.has(r)).toBe(true);
-    expect(s.users.every((u) => u.pin === '1234' && roleFromEmployeeId(u.employee_id) === u.role)).toBe(true);
+    const live = s.users.filter((u) => ROLE_PRESETS[u.role]);
+    expect(live.every((u) => u.pin === '1234' && roleFromEmployeeId(u.employee_id) === u.role)).toBe(true);
+    // The retired Transport Staff accounts stay as Disabled rows, so TS- no longer maps to a role.
+    const retired = s.users.filter((u) => !ROLE_PRESETS[u.role]);
+    expect(retired.map((u) => u.id)).toEqual(['TS-001', 'TS-002']);
+    expect(retired.every((u) => u.status === 'Disabled' && u.disabled_reason === 'Moved to Transport Manager')).toBe(true);
+    expect(roleFromEmployeeId('TS-001')).toBe(null);
     expect(s.collectionAreas.map((a) => a.name)).toEqual(['Aziziyah', 'Al-Awali', 'Shisha']);
     s.users.find((u) => u.id === 'CHK-001').name = 'Edited';
     store.save();

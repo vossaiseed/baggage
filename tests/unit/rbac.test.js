@@ -6,26 +6,28 @@ import { BAG_STATUSES, ROLE } from '../../shared/constants.js';
 import { users } from './helpers.js';
 
 describe('rbac presets', () => {
-  it('has exactly the 10 departure roles with the specified homes and prefixes', () => {
+  it('has exactly the 9 departure roles with the specified homes and prefixes', () => {
     expect([...ROLE_IDS].sort()).toEqual(Object.values(ROLE).sort());
     const homes = Object.fromEntries(Object.values(ROLE_PRESETS).map((p) => [p.id, p.home]));
     expect(homes).toEqual({
-      traveler: '/', backend: '/backend', checkin: '/staff', transport_manager: '/transport', transport_staff: '/transport/trips',
+      traveler: '/', backend: '/backend', checkin: '/staff', transport_manager: '/transport',
       warehouse_manager: '/warehouse', airport_coordinator: '/airport', window_monitor: '/monitor', ops_manager: '/ops', system_admin: '/admin',
     });
-    expect(EMPLOYEE_PREFIXES).toEqual({ BE: 'backend', CHK: 'checkin', TM: 'transport_manager', TS: 'transport_staff', WM: 'warehouse_manager', APC: 'airport_coordinator', MON: 'window_monitor', OPS: 'ops_manager', ADM: 'system_admin' });
+    expect(EMPLOYEE_PREFIXES).toEqual({ BE: 'backend', CHK: 'checkin', TM: 'transport_manager', WM: 'warehouse_manager', APC: 'airport_coordinator', MON: 'window_monitor', OPS: 'ops_manager', ADM: 'system_admin' });
   });
 
-  it('there is no Driver login role and no Group Ameer role', () => {
+  it('there is no Driver login role, no Group Ameer role and no Transport Staff role', () => {
     expect(ROLE_IDS.some((r) => /driver|ameer/i.test(r))).toBe(false);
+    expect(ROLE_IDS).not.toContain('transport_staff');
+    expect(EMPLOYEE_PREFIXES.TS).toBeUndefined();
   });
 
   it('every main-line status after Declared has at least one owning role, and the owner matches the spec', () => {
     const owners = Object.fromEntries(BAG_STATUSES.slice(1).map((s) => [s, rolesThatCanAdvanceTo(s)]));
     expect(owners).toEqual({
       'Data Verified': ['backend'], 'Tag Assigned': ['backend'], 'Checked-in': ['checkin'],
-      'Loaded to Collection Truck': ['transport_staff'], 'Received at Warehouse': ['warehouse_manager'], 'Screened': ['warehouse_manager'],
-      'Loaded to Airport Truck': ['warehouse_manager'], 'In Transit to Airport': ['transport_staff'], 'Received at Airport': ['airport_coordinator'],
+      'Loaded to Collection Truck': ['transport_manager'], 'Received at Warehouse': ['warehouse_manager'], 'Screened': ['warehouse_manager'],
+      'Loaded to Airport Truck': ['warehouse_manager'], 'In Transit to Airport': ['transport_manager'], 'Received at Airport': ['airport_coordinator'],
       'Handed to Airport Authority': ['airport_coordinator'], 'SGS Voucher Accepted': ['airport_coordinator'], 'Loaded on Aircraft': ['backend'],
     });
   });
@@ -75,11 +77,12 @@ describe('can / assertCan', () => {
     expect(() => assertCan(users.ops, 'flight:cancel')).not.toThrow();
   });
 
-  it('staff management matrix: Ops, Transport Manager and Admin manage the right roles', () => {
+  it('staff management matrix: Ops and Admin manage the right roles; the Transport Manager manages nobody', () => {
     expect(canManageRole(users.ops, 'checkin')).toBe(true);
     expect(canManageRole(users.ops, 'window_monitor')).toBe(true);
     expect(canManageRole(users.ops, 'ops_manager')).toBe(false);
-    expect(canManageRole(users.tm, 'transport_staff')).toBe(true);
+    // Transport Staff was retired, so the Manager has no accounts of their own to manage.
+    expect(ROLE_PRESETS.transport_manager.manages).toEqual([]);
     expect(canManageRole(users.tm, 'checkin')).toBe(false);
     expect(canManageRole(users.admin, 'ops_manager')).toBe(true);
     expect(canManageRole(users.admin, 'transport_manager')).toBe(true);

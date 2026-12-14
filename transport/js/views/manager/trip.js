@@ -1,5 +1,5 @@
 /**
- * Run one trip.
+ * Transport Manager: run one trip.
  *   Collection: count match at the pickup point → load → depart → arrive at the warehouse.
  *   Airport:    the warehouse loads and closes the truck → seal it and drive → arrive at the
  *               airport gate, where the Coordinator checks the seal and offloads.
@@ -17,7 +17,7 @@ export function destroy() { el = null; tripId = null; }
 function draw() {
   if (!el) return;
   const trip = S().trips.find((t) => t.id === tripId);
-  if (!trip) { el.innerHTML = '<div class="state-block"><p>Trip not found.</p><a class="btn btn-primary" href="#/trips">Back to trips</a></div>'; return; }
+  if (!trip) { el.innerHTML = '<div class="state-block"><p>Trip not found.</p><a class="btn btn-primary" href="#/collection-trips">Back to trips</a></div>'; return; }
   const airport = trip.type === 'Airport';
   const truck = S().trucks.find((t) => t.id === trip.truck_id);
   const driver = S().drivers.find((d) => d.id === trip.driver_id);
@@ -29,7 +29,7 @@ function draw() {
       <p class="page-subtitle">${esc(trip.id)} · ${esc(truck?.id || '')} / ${esc(driver?.name || '')} · ${chip(trip.status, trip.status === 'Arrived' ? 'green' : 'blue')}</p></div></div>
     ${airport ? airportBody(trip) : collectionBody(trip)}
     <p class="fs-xs muted mt">Dispatched ${esc(fmtDateTime(trip.dispatched_at))}${trip.seal_no ? ` · sealed ${esc(trip.seal_no)}` : ''}</p>
-    <a class="btn btn-ghost mt" href="#/trips${airport ? '?tab=airport' : ''}">&larr; Back to trips</a>`;
+    <a class="btn btn-ghost mt" href="#/${airport ? 'airport-trips' : 'collection-trips'}">&larr; Back to ${airport ? 'airport' : 'collection'} trips</a>`;
   if (airport) wireAirport(trip); else wireCollection(trip);
 }
 
@@ -73,7 +73,7 @@ function wireCollection(trip) {
     draw();
   });
   el.querySelector('#depart')?.addEventListener('click', () => run((s, c) => tr.departTrip(s, trip.id, c), 'Departed for the warehouse.', draw));
-  el.querySelector('#arrive')?.addEventListener('click', () => run((s, c) => tr.arriveAtWarehouse(s, trip.id, c), 'Arrived — trip complete.', () => { draw(); setTimeout(() => navigate('#/trips'), 1200); }));
+  el.querySelector('#arrive')?.addEventListener('click', () => run((s, c) => tr.arriveAtWarehouse(s, trip.id, c), 'Arrived — trip complete.', () => { draw(); setTimeout(() => navigate('#/collection-trips'), 1200); }));
 }
 
 /* ───────── Airport run ───────── */
@@ -107,7 +107,7 @@ function airportBody(trip) {
     <h2 class="section-title">${offloaded ? 'Run complete' : 'At the airport gate'}</h2>
     <p class="fs-sm muted">${offloaded
       ? `${trip.bag_ids.length} bag(s) were received at the airport. The truck and driver are free again.`
-      : `${trip.bag_ids.length} bag(s) are waiting for the Airport Coordinator to check seal ${esc(trip.seal_no || '—')} and offload. The truck stays assigned to you until it is empty.`}</p>
+      : `${trip.bag_ids.length} bag(s) are waiting for the Airport Coordinator to check seal ${esc(trip.seal_no || '—')} and offload. The truck stays on this run until it is empty.`}</p>
   </div>`;
 }
 

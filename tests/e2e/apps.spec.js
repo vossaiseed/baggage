@@ -63,7 +63,7 @@ async function clickInOverflow(page, selector) {
 }
 
 test.describe('every app boots', () => {
-  test('the landing page lists all ten departure roles and links them', async ({ page }) => {
+  test('the landing page lists all nine departure roles and links them', async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto('/index.html');
     for (const [, label] of DEPARTURE_APPS) {
@@ -445,11 +445,86 @@ test.describe('the shared store', () => {
   });
 });
 
+test.describe('transport: one console does the whole leg', () => {
+  /**
+   * The point of retiring Transport Staff: the account that dispatches a trip is the account that
+   * runs it. Drives it through the UI — dispatch, count, load, depart, arrive — in one session.
+   */
+  test('TM-001 dispatches a collection trip and then runs it, without signing out', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/transport/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+
+    // get one Aziziyah traveler as far as "handed to Transport" through the services
+    await page.evaluate(async () => {
+      const { getStore } = await import('/shared/store.js');
+      const be = await import('/shared/services/backendService.js');
+      const tags = await import('/shared/services/tagService.js');
+      const ck = await import('/shared/services/checkinService.js');
+      const { SAMPLE_TAG_FILES } = await import('/shared/seed/departure.js');
+      const store = getStore(); const s = store.get();
+      const ctx = (id) => ({ user: s.users.find((x) => x.id === id), now: Date.now() });
+      const BE = ctx('BE-001'); const CHK = ctx('CHK-001');
+      be.syncNusuk(s, BE);
+      for (const r of be.dataRows(s)) if (r.flight === 'SV 1821' && r.match.status === 'matched' && !r.traveler.data_verified) be.matchAndVerify(s, r.traveler.id, BE);
+      tags.importTagBatch(s, { csv: SAMPLE_TAG_FILES.find((f) => f.id === 'sv').csv }, BE);
+      tags.assignTags(s, 'SV 1821', BE);
+      tags.releaseTags(s, 'SV 1821', BE);
+      const t = s.travelers.find((x) => x.nusuk_id === '2000000001');
+      const a = s.collectionAssignments.find((x) => x.traveler_id === t.id);
+      ck.startRoute(s, a.id, {}, CHK);
+      ck.markArrived(s, a.id, { gps: { lat: 21.4, lng: 39.8 } }, CHK);
+      ck.confirmIdentity(s, a.id, { last4: t.passport.slice(-4), photoOk: true }, CHK);
+      const bags = ck.activeBags(s, a);
+      ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, 20])), CHK);
+      for (const b of bags) {
+        if (b.airline_tag_no) ck.scanTag(s, a.id, b.id, 'AIRLINE', { value: b.airline_tag_no, method: 'MANUAL', symbology: 'ITF' }, CHK);
+        ck.scanTag(s, a.id, b.id, 'INTERNAL', { value: b.tag_no, method: 'MANUAL', symbology: 'CODE128' }, CHK);
+      }
+      ck.completeCheckin(s, a.id, CHK);
+      ck.handToTransport(s, a.id, CHK);
+      store.save();
+    });
+
+    await signIn(page, 'transport', 'TM-001');
+    await expect(page.getByRole('heading', { name: 'Dispatch' })).toBeVisible();
+    await page.locator('[data-dispatch] button[type="submit"]').first().click();
+    await expect(page.locator('[data-reroute]').first()).toBeVisible();
+
+    // …and the same session runs it, straight off the Dispatch row
+    await page.locator('a:has-text("Open")').first().click();
+    await expect(page.getByText('Pickup count')).toBeVisible();
+    await page.locator('#count-form button[type="submit"]').click();
+    await page.locator('#depart').click();
+    await page.locator('#arrive').click();
+    await expect(page.getByText('Trip complete')).toBeVisible();
+
+    const out = await page.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('rabel_v7'));
+      const trip = s.trips.find((t) => t.type === 'Collection');
+      const bag = (id) => s.bags.find((b) => b.id === id);
+      return {
+        status: trip.status,
+        bags: trip.bag_ids.map((id) => bag(id).status),
+        setBy: [...new Set(trip.bag_ids.map((id) => bag(id).status_history.at(-1).by))],
+        driver: s.drivers.find((d) => d.id === trip.driver_id).status,
+      };
+    });
+    expect(out.status).toBe('Arrived');
+    expect(out.bags).toEqual(['Loaded to Collection Truck', 'Loaded to Collection Truck']);
+    expect(out.setBy).toEqual(['TM-001']); // the Manager set the status, not a staff account
+    expect(out.driver).toBe('Available');
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('legacy screens stay hidden', () => {
   const GUARDED = [
     ['operations-manager', 'OPS-001', ['/cutoffs', '/reconciliation', '/trucks', '/stakeholders', '/bags']],
     ['warehouse-staff', 'WM-001', ['/storage', '/inventory', '/incoming', '/gate']],
     ['system-admin', 'ADM-001', ['/config', '/masterdata', '/health', '/users']],
+    // Transport Staff was retired, so the Manager's old Staff screen is gone too.
+    ['transport', 'TM-001', ['/staff']],
   ];
 
   for (const [app, id, paths] of GUARDED) {
@@ -463,6 +538,26 @@ test.describe('legacy screens stay hidden', () => {
       }
     });
   }
+
+  test('transport: the retired Transport Staff home lands on Collection trips', async ({ page }) => {
+    await page.goto('/transport/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'transport', 'TM-001');
+    await page.goto('/transport/index.html#/trips');
+    await expect(page).toHaveURL(/#\/collection-trips$/);
+    await expect(page.getByRole('heading', { name: 'Collection trips' })).toBeVisible();
+    await page.goto('/transport/index.html#/airport-trips');
+    await expect(page.getByRole('heading', { name: 'Airport trips' })).toBeVisible();
+  });
+
+  test('transport: a TS- account cannot sign in any more', async ({ page }) => {
+    await page.goto('/transport/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await page.fill('#employeeId', 'TS-001');
+    await page.fill('#pin', '1234');
+    await page.click('button[type="submit"]');
+    await expect(page.locator('#login-alert')).toContainText('Moved to Transport Manager');
+  });
 });
 
 test.describe('check-in: attach & scan tags', () => {

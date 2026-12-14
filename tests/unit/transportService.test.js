@@ -9,7 +9,7 @@ import { PermissionError } from '../../shared/rbac.js';
 import { ServiceError } from '../../shared/services/errors.js';
 
 const NOW = new Date('2026-06-01T06:00:00Z').getTime();
-let s; let BE; let CHK1; let CHK2; let TM; let TS1; let TS2; let OPS;
+let s; let BE; let CHK1; let CHK2; let TM; let OPS;
 const ctx = (user) => ({ user, now: NOW });
 const trav = (nid) => s.travelers.find((t) => t.nusuk_id === nid);
 const asg = (nid) => s.collectionAssignments.find((a) => a.traveler_id === trav(nid).id);
@@ -48,8 +48,6 @@ beforeEach(() => {
   CHK1 = s.users.find((u) => u.id === 'CHK-001'); // Aziziyah
   CHK2 = s.users.find((u) => u.id === 'CHK-002'); // Al-Awali
   TM = s.users.find((u) => u.id === 'TM-001');
-  TS1 = s.users.find((u) => u.id === 'TS-001'); // Aziziyah
-  TS2 = s.users.find((u) => u.id === 'TS-002'); // Al-Awali
   OPS = s.users.find((u) => u.id === 'OPS-001');
   prepare('SV 1821', 'sv'); // flight of traveler 2000000001 (Aziziyah, P1)
 });
@@ -59,14 +57,14 @@ describe('fleet management', () => {
     expect(tr.listDrivers(s, TM).map((d) => d.id)).toEqual(['DRV-001', 'DRV-002', 'DRV-003']);
     expect(tr.listTrucks(s, TM).map((t) => t.id)).toEqual(['TRK-001', 'TRK-002', 'TRK-003']);
   });
-  it('Transport Manager creates drivers and trucks; Transport Staff cannot', () => {
+  it('Transport Manager creates drivers and trucks; nobody else can', () => {
     const d = tr.createDriver(s, { name: 'New Driver', phone: '+966500000199' }, ctx(TM));
     expect(d.id).toBe('DRV-004');
     expect(d.status).toBe('Available');
     const t = tr.createTruck(s, { plate_no: 'RBL 1099' }, ctx(TM));
     expect(t.id).toBe('TRK-004');
-    expect(() => tr.createDriver(s, { name: 'Nope' }, ctx(TS1))).toThrow(PermissionError);
-    expect(() => tr.createTruck(s, { plate_no: 'X' }, ctx(TS1))).toThrow(PermissionError);
+    expect(() => tr.createDriver(s, { name: 'Nope' }, ctx(OPS))).toThrow(PermissionError);
+    expect(() => tr.createTruck(s, { plate_no: 'X' }, ctx(CHK1))).toThrow(PermissionError);
   });
   it('rejects a busy driver/truck status change until rerouted off their trip', () => {
     fullCheckin('2000000001', CHK1);
@@ -112,26 +110,29 @@ describe('dispatch', () => {
   });
   it('RBAC: only the Transport Manager may dispatch', () => {
     fullCheckin('2000000001', CHK1);
-    expect(() => tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TS1))).toThrow(PermissionError);
     expect(() => tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(CHK1))).toThrow(PermissionError);
+    expect(() => tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(OPS))).toThrow(PermissionError);
   });
 });
 
-describe('Collection trip flow (Transport Staff)', () => {
+describe('Collection trip flow (Transport Manager)', () => {
   function dispatched() {
     fullCheckin('2000000001', CHK1);
     return tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM));
   }
 
-  it('scopes trips by area: TS1 (Aziziyah) sees it, TS2 (Al-Awali) does not', () => {
-    const trip = dispatched();
-    expect(tr.listMyTrips(s, TS1).map((t) => t.id)).toContain(trip.id);
-    expect(tr.listMyTrips(s, TS2).map((t) => t.id)).not.toContain(trip.id);
+  it('the Manager sees every area’s trips, not just one', () => {
+    const azTrip = dispatched();
+    fullCheckin('2000000002', CHK2); // Al-Awali
+    const awTrip = tr.dispatchCollectionTrip(s, 'AREA-AL-AWALI', { driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
+    const ids = tr.listCollectionTrips(s, TM).map((t) => t.id);
+    expect(ids).toContain(azTrip.id);
+    expect(ids).toContain(awTrip.id);
   });
 
   it('blocks loading on a count mismatch and raises an exception', () => {
     const trip = dispatched();
-    const r = tr.loadCollectionTrip(s, trip.id, { presented: 1 }, ctx(TS1));
+    const r = tr.loadCollectionTrip(s, trip.id, { presented: 1 }, ctx(TM));
     expect(r).toMatchObject({ ok: false, expected: 2, presented: 1 });
     expect(s.exceptions.some((e) => e.type === 'Count Mismatch' && e.area_id === AZIZIYAH)).toBe(true);
     expect(s.trips.find((t) => t.id === trip.id).status).toBe('Dispatched');
@@ -141,7 +142,7 @@ describe('Collection trip flow (Transport Staff)', () => {
     const trip = dispatched();
     const area = s.collectionAreas.find((a) => a.id === AZIZIYAH);
     expect(area.pending_pickups).toBe(2);
-    const r = tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TS1));
+    const r = tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TM));
     expect(r).toMatchObject({ ok: true, bagsLoaded: 2 });
     expect(area.pending_pickups).toBe(0);
     const loaded = s.trips.find((t) => t.id === trip.id);
@@ -152,12 +153,12 @@ describe('Collection trip flow (Transport Staff)', () => {
 
   it('depart then arrive: bag flow completes and the driver/truck free up', () => {
     const trip = dispatched();
-    tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TS1));
-    expect(() => tr.arriveAtWarehouse(s, trip.id, ctx(TS1))).toThrow(ServiceError); // not departed yet
-    const departed = tr.departTrip(s, trip.id, ctx(TS1));
+    tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TM));
+    expect(() => tr.arriveAtWarehouse(s, trip.id, ctx(TM))).toThrow(ServiceError); // not departed yet
+    const departed = tr.departTrip(s, trip.id, ctx(TM));
     expect(departed.status).toBe('En Route');
     expect(s.notifications.some((n) => n.roles.includes('warehouse_manager'))).toBe(true);
-    const arrived = tr.arriveAtWarehouse(s, trip.id, ctx(TS1));
+    const arrived = tr.arriveAtWarehouse(s, trip.id, ctx(TM));
     expect(arrived.status).toBe('Arrived');
     expect(s.drivers.find((d) => d.id === 'DRV-001').status).toBe('Available');
     expect(s.trucks.find((t) => t.id === 'TRK-001').status).toBe('Available');
@@ -191,15 +192,15 @@ describe('reroute', () => {
   it('cannot reroute a trip that has already arrived', () => {
     fullCheckin('2000000001', CHK1);
     const trip = tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM));
-    tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TS1));
-    tr.departTrip(s, trip.id, ctx(TS1));
-    tr.arriveAtWarehouse(s, trip.id, ctx(TS1));
+    tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TM));
+    tr.departTrip(s, trip.id, ctx(TM));
+    tr.arriveAtWarehouse(s, trip.id, ctx(TM));
     expect(() => tr.rerouteTrip(s, trip.id, { reason: 'late', newTruckId: 'TRK-002' }, ctx(TM))).toThrow(ServiceError);
   });
-  it('RBAC: Transport Staff cannot reroute', () => {
+  it('RBAC: only the Transport Manager may reroute', () => {
     fullCheckin('2000000001', CHK1);
     const trip = tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM));
-    expect(() => tr.rerouteTrip(s, trip.id, { reason: 'x', newTruckId: 'TRK-002' }, ctx(TS1))).toThrow(PermissionError);
+    expect(() => tr.rerouteTrip(s, trip.id, { reason: 'x', newTruckId: 'TRK-002' }, ctx(OPS))).toThrow(PermissionError);
   });
 });
 
@@ -207,9 +208,9 @@ describe('reports', () => {
   it('summarizes dispatched/arrived trips and bags moved', () => {
     fullCheckin('2000000001', CHK1);
     const trip = tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM));
-    tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TS1));
-    tr.departTrip(s, trip.id, ctx(TS1));
-    tr.arriveAtWarehouse(s, trip.id, ctx(TS1));
+    tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TM));
+    tr.departTrip(s, trip.id, ctx(TM));
+    tr.arriveAtWarehouse(s, trip.id, ctx(TM));
     const r = tr.reportSummary(s, {});
     expect(r).toMatchObject({ tripsDispatched: 1, tripsArrived: 1, tripsActive: 0, bagsMoved: 2 });
     expect(r.avgMinutes).not.toBeNull();

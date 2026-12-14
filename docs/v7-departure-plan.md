@@ -259,7 +259,7 @@ Exact contents of `system-admin` roles/users screens, `operations-manager/api.js
   * `shared/seed/validate.js` + `scripts/seed-departure.mjs` (`npm run seed:departure`, the fifth gate in `npm run check`).
   * Apps: `operations-manager/` rebuilt (Flights · Forecast · Exceptions · Areas & slots · Staff · Reports · Closure), new `window-monitor/`, `system-admin/` rebuilt (Accounts · Roles · Integrations · Airline policy · Audit).
   * 62 new tests (279 total) plus 20 Playwright browser checks.
-* **Cancelling a flight moves no bag.** The plan implied a fan-out; driving it out showed the fan-out must *not* include holding the bags — the rack is recorded by the Warehouse Manager (`holdBags`) or the Coordinator, and a bag at a residence is not ours to move. `cancelFlight` therefore sets the status, calls off every collection that has not happened yet (new assignment status **`Cancelled`**, their slots freed), and notifies all eight operational roles plus every affected traveler by app and SMS. The warehouse's existing "to hold" queue picks the bags up from there.
+* **Cancelling a flight moves no bag.** The plan implied a fan-out; driving it out showed the fan-out must *not* include holding the bags — the rack is recorded by the Warehouse Manager (`holdBags`) or the Coordinator, and a bag at a residence is not ours to move. `cancelFlight` therefore sets the status, calls off every collection that has not happened yet (new assignment status **`Cancelled`**, their slots freed), and notifies all seven operational roles plus every affected traveler by app and SMS. The warehouse's existing "to hold" queue picks the bags up from there.
 * **Legacy bags are excluded from every Ops count.** Pre-v7 rows imported from the old per-app stores (`legacy: true`) can never move through the v7 line, so counting them inflated every flight and would have made a closure impossible. Found by running the new console against a browser carrying real imported data.
 * **Closure blocks on High/Critical exceptions only.** Every bag must be accounted for (`ACCOUNTED_STATUSES`); lower-severity exceptions are listed as warnings rather than blockers, so a cosmetic Data Mismatch cannot strand a finished flight.
 * **Roles screen is generated, not written.** The Admin "Roles" page (a fifth item beyond §4's four) renders `ROLE_PRESETS` directly — scope, which bag statuses the role may set, who it manages, its permissions — so it cannot drift from what is enforced. It replaces the Phase 1 role list in the legacy admin app.
@@ -267,3 +267,34 @@ Exact contents of `system-admin` roles/users screens, `operations-manager/api.js
 * **No `departure.seed.json`.** A4 proposed writing the built seed to a file for the browser to load. Every cut-off is relative to "now" — a demo has to open with its flights still ahead of their window — so a frozen snapshot would ship stale cut-offs and show every flight red. `npm run seed:departure` instead builds the same seed in Node and *validates* it (referential integrity, window and slot arithmetic, tag formats and uniqueness, no held bag on a live flight); `--json=<path>` dumps one for inspection.
 * **Playwright drives the installed Chrome** (`channel: 'chrome'`) rather than downloading browsers, which keeps the repo's install small; `npm run test:browser` is deliberately not part of `npm run check`, which must keep running where no browser exists.
 * **Not done:** the airline/ground-handler module is still outside the departure flow (A8, unchanged); there is no pull-for-inspection exception type for screening (flagged in Phase 5 — it needs an Ops-defined type, and inventing a 13th was out of scope); extra-bag approval is still a flag on the assignment with no airline workflow behind it.
+
+## 18. After Phase 7 — Transport Staff retired (implemented)
+
+§4's role map gave `transport/` two roles sharing one app: the Transport Manager dispatched a trip and a
+Transport Staff member ran it. The role is gone — the Manager now does both.
+
+* **Why the sections above still say "Transport Staff".** §§1–17 are the record of what was planned and
+  built at each phase, not the current contract. They are left as written; this section is the change.
+* **`transport_staff` is no longer a role id.** It is out of `ROLE.*` and `ROLE_PRESETS`, so the `TS-`
+  employee prefix maps to nothing and `authenticate` refuses those accounts. The Transport Manager
+  preset absorbed the two bag statuses that were the staff member's alone (`bag:advance:Loaded to
+  Collection Truck`, `…In Transit to Airport`) and `scan:record`; it lost `staff:manage` and now
+  `manages: []`, because there is nobody left for it to manage.
+* **Accounts are Disabled, not deleted** — the same treatment Driver got in migration 002.
+  `shared/migrations/004-retire-transport-staff.js` moves every `transport_staff` user to
+  `transport_staff_legacy`, Disabled with the reason *Moved to Transport Manager*, keeping
+  `legacy_role`. The rows survive so the trips, scans and audit entries that name a `TS-` id keep a
+  named actor. `shared/seed/validate.js` now accepts a role with no preset **only** on a Disabled row.
+* **One console, two trip lists.** `transport/` is Dispatch · Collection trips · Airport trips · Drivers ·
+  Trucks · Window board · Reports. The retired Staff home `#/trips` redirects to `#/collection-trips`
+  and the old `#/staff` screen to `#/`; `#/trips/:id` is still the one detail screen both lists open.
+  `listMyTrips`/`listMyAirportTrips` became `listCollectionTrips`/`listAirportTrips` — the Manager's
+  scope is `all`, so "my" was no longer true.
+* **An airport run no longer names a driver of record.** `dispatchAirportTrip` dropped its `staffId`
+  argument, and `bag.airport_trip_staff_id` — which existed only to scope that run to one area-scoped
+  user — is deleted by the migration. The two multi-route `area` scope rules it needed went with it.
+* **A collection area has no transport staff count.** `areaService.listAreas` dropped `transportStaff`;
+  Ops → Areas & slots shows check-in staff and residences.
+* **Gates:** `npm run check` green (344 unit/e2e tests) and 35 Playwright browser checks, including a
+  new trio: `#/trips` lands on Collection trips, `TS-001` is refused at sign-in, and `TM-001` dispatches a
+  collection trip and then drives it to the warehouse through the UI without signing out.

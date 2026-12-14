@@ -1,6 +1,6 @@
-/** Transport app shell: Manager (home "/") and Staff (home "/trips") share one console. */
+/** Transport app shell: one console for the Transport Manager (home "/"). */
 import { isAuthed, getSession } from './session.js';
-import { logout, user, isManager, S, save } from './data.js';
+import { logout, user } from './data.js';
 import { route, setGuard, setNotFound, startRouter, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
@@ -8,24 +8,24 @@ import { getPreset } from '../../shared/rbac.js';
 import * as loginView from './views/login.js';
 import * as dispatchView from './views/manager/dispatch.js';
 import * as windowBoardView from './views/manager/windowBoard.js';
-import * as staffView from './views/manager/staff.js';
 import * as driversView from './views/manager/drivers.js';
 import * as trucksView from './views/manager/trucks.js';
 import * as reportsView from './views/manager/reports.js';
-import * as tripsView from './views/staff/trips.js';
-import * as tripView from './views/staff/trip.js';
+import * as collectionTripsView from './views/manager/collectionTrips.js';
+import * as airportTripsView from './views/manager/airportTrips.js';
+import * as tripView from './views/manager/trip.js';
 
-const MANAGER_NAV = [
+const NAV = [
   { hash: '#/', match: '/', label: 'Dispatch', iconName: 'send' },
-  { hash: '#/staff', match: '/staff', label: 'Staff', iconName: 'users' },
+  { hash: '#/collection-trips', match: '/collection-trips', label: 'Collection trips', iconName: 'route' },
+  { hash: '#/airport-trips', match: '/airport-trips', label: 'Airport trips', iconName: 'plane' },
   { hash: '#/drivers', match: '/drivers', label: 'Drivers', iconName: 'contact' },
   { hash: '#/trucks', match: '/trucks', label: 'Trucks', iconName: 'truck' },
   { hash: '#/window', match: '/window', label: 'Window board', iconName: 'layout-dashboard' },
   { hash: '#/reports', match: '/reports', label: 'Reports', iconName: 'bar-chart-3' },
 ];
-const STAFF_NAV = [{ hash: '#/trips', match: '/trips', label: 'Trips', iconName: 'route' }];
-const MANAGER_PATHS = ['/', '/staff', '/drivers', '/trucks', '/window', '/reports'];
-const STAFF_PATHS = ['/trips'];
+// `/trips/:id` is the detail screen both lists open; `/trips` itself is not a screen.
+const PATHS = ['/', '/collection-trips', '/airport-trips', '/trips', '/drivers', '/trucks', '/window', '/reports'];
 
 let shell = false;
 const path = () => (location.hash.replace(/^#/, '') || '/').split('?')[0];
@@ -33,8 +33,7 @@ const renderIcons = () => window.lucide?.createIcons?.();
 
 function navHtml() {
   const p = path();
-  const nav = isManager() ? MANAGER_NAV : STAFF_NAV;
-  return nav.map((n) => `<a class="nav-item" href="${n.hash}" title="${esc(n.label)}" ${(n.match === '/' ? p === '/' : p.startsWith(n.match)) ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`).join('');
+  return NAV.map((n) => `<a class="nav-item" href="${n.hash}" title="${esc(n.label)}" ${(n.match === '/' ? p === '/' : p.startsWith(n.match)) ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`).join('');
 }
 
 function mountShell() {
@@ -69,22 +68,23 @@ const wrap = (view) => (params) => { mountShell(); const r = view.render(params,
 
 route('/login', () => { mountBare(); return loginView.render({}, document.getElementById('app')); });
 route('/', wrap(dispatchView));
-route('/staff', wrap(staffView));
+route('/collection-trips', wrap(collectionTripsView));
+route('/airport-trips', wrap(airportTripsView));
+route('/trips/:id', wrap(tripView));
 route('/drivers', wrap(driversView));
 route('/trucks', wrap(trucksView));
 route('/window', wrap(windowBoardView));
 route('/reports', wrap(reportsView));
-route('/trips', wrap(tripsView));
-route('/trips/:id', wrap(tripView));
 
-setNotFound((app) => { mountShell(); app.innerHTML = `<div class="state-block"><h1 class="fs-xl">404</h1><a class="btn btn-primary" href="${isManager() ? '#/' : '#/trips'}">Back</a></div>`; });
+setNotFound((app) => { mountShell(); app.innerHTML = '<div class="state-block"><h1 class="fs-xl">404</h1><a class="btn btn-primary" href="#/">Back</a></div>'; });
 
 setGuard((p) => {
   if (p !== '/login' && (!isAuthed() || !user())) return '#/login';
-  if (p === '/login' && isAuthed() && user()) return isManager() ? '#/' : '#/trips';
+  if (p === '/login' && isAuthed() && user()) return '#/';
   if (p === '/login') return true;
-  const allowed = isManager() ? MANAGER_PATHS : STAFF_PATHS;
-  if (!allowed.some((a) => p === a || (a !== '/' && p.startsWith(`${a}/`)))) return isManager() ? '#/' : '#/trips';
+  // Pre-"one console" paths (the retired Transport Staff home "/trips", its "/staff" screen).
+  if (!PATHS.some((a) => p === a || (a !== '/' && p.startsWith(`${a}/`)))) return '#/';
+  if (p === '/trips') return '#/collection-trips';
   return true;
 });
 

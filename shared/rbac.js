@@ -68,15 +68,10 @@ export const ROLE_PRESETS = Object.freeze({
   [ROLE.TRANSPORT_MANAGER]: {
     id: ROLE.TRANSPORT_MANAGER, label: 'Transport Manager', prefix: 'TM', home: '/transport', folder: 'transport', scope: 'all',
     permissions: [
-      'trip:*', 'driver:*', 'truck:*', 'dispatch:assign', 'reroute:create', 'report:read', 'staff:manage',
+      'trip:*', 'driver:*', 'truck:*', 'dispatch:assign', 'reroute:create', 'report:read',
       'flight:read', 'bag:read', 'assignment:read', 'exception:read', 'exception:create', 'collectionArea:read',
-    ],
-    manages: [ROLE.TRANSPORT_STAFF],
-  },
-  [ROLE.TRANSPORT_STAFF]: {
-    id: ROLE.TRANSPORT_STAFF, label: 'Transport Staff', prefix: 'TS', home: '/transport/trips', folder: 'transport', scope: 'area',
-    permissions: [
-      'trip:read', 'trip:update', 'bag:read', 'flight:read', 'scan:record', 'exception:create', 'collectionArea:read',
+      'scan:record',
+      // Transport Staff was retired: the Manager dispatches a trip AND runs it (shared/migrations/004).
       ...adv('Loaded to Collection Truck', 'In Transit to Airport'),
     ],
     manages: [],
@@ -151,7 +146,7 @@ const GLOBAL_READ = Object.freeze(['airlines', 'flights']);
  * `fields`: row fields (any match); `userKey`: user field it must equal;
  * `array`: row field holds an array of ids.
  * A list of rules means "any of these matches" — used where a row can belong to a user by more
- * than one route (an area's Transport Staff also run the airport trip assigned to them by name).
+ * than one route.
  */
 const SCOPE_RULES = Object.freeze({
   own: {
@@ -166,19 +161,11 @@ const SCOPE_RULES = Object.freeze({
     collectionAssignments: { fields: ['collection_area_id'], userKey: 'area_id' },
     collectionSlots: { fields: ['collection_area_id'], userKey: 'area_id' },
     residences: { fields: ['collection_area_id'], userKey: 'area_id' },
-    bags: [
-      { fields: ['collection_area_id'], userKey: 'area_id' },
-      // Bags loaded onto the airport truck this staff member is driving: the run starts at the
-      // warehouse, so it has no collection area of its own.
-      { fields: ['airport_trip_staff_id'], userKey: 'id' },
-    ],
+    bags: { fields: ['collection_area_id'], userKey: 'area_id' },
     bagTags: { fields: ['collection_area_id'], userKey: 'area_id' },
     travelers: { fields: ['collection_area_id'], userKey: 'area_id' },
     collectionAreas: { fields: ['id'], userKey: 'area_id' },
-    trips: [
-      { fields: ['area_from', 'area_to'], userKey: 'area_id' },
-      { fields: ['staff_id'], userKey: 'id' },
-    ],
+    trips: { fields: ['area_from', 'area_to'], userKey: 'area_id' },
     exceptions: { fields: ['area_id'], userKey: 'area_id' },
   },
   warehouse: {

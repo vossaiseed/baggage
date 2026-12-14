@@ -1,15 +1,15 @@
 /**
- * transportService — Transport Manager (drivers, trucks, dispatch, reroute, window board) and
- * Transport Staff (run a Collection trip: pickup count match -> load -> depart -> arrive).
+ * transportService — the Transport Manager's whole console: drivers, trucks, dispatch, reroute,
+ * the window board, AND running each trip (pickup count match -> load -> depart -> arrive). There
+ * is no separate Transport Staff role; the Manager both assigns a trip and works it through.
  *
  * Collection trips move checked-in bags from a residence pickup point (CollectionArea) to the
  * warehouse. There is no per-bag scan at the pickup point (checkinService.handToTransport already
  * counted the bags) — only a count match against that log, enforced before any bag status moves.
  *
- * Airport trips (warehouse -> airport) are dispatched to ONE named Transport Staff member (the run
- * starts at the warehouse, so it has no collection area to scope it by): the warehouse loads and
- * closes the truck, that staff member seals it, drives it ("In Transit to Airport") and hands it to
- * the Airport Coordinator, who offloads it (shared/services/airportService.js).
+ * Airport trips (warehouse -> airport) are dispatched to a driver + truck: the warehouse loads and
+ * closes the truck, the Manager seals it, drives it ("In Transit to Airport") and hands it to the
+ * Airport Coordinator, who offloads it (shared/services/airportService.js).
  */
 import { assertCan, scopeFilter } from '../rbac.js';
 import { makeDriver, makeTruck, makeTrip } from '../models.js';
@@ -177,25 +177,22 @@ export function dispatchCollectionTrip(state, areaId, input, ctx) {
   state.trips.push(trip);
   driver.status = 'Busy'; driver.truck_id = truck.id;
   truck.status = 'Busy'; truck.driver_id = driver.id;
-  const staff = state.users.find((u) => u.role === 'transport_staff' && u.area_id === areaId && u.status !== 'Disabled');
-  notify(state, { user_id: staff?.id, role: staff ? undefined : 'transport_staff', title: `Pickup dispatched — ${area.name}`, body: `${truck.id} / ${driver.name} is on the way for ${n} bag(s).`, link: `#/trips/${trip.id}` }, ctx);
+  notify(state, { role: 'transport_manager', title: `Pickup dispatched — ${area.name}`, body: `${truck.id} / ${driver.name} is on the way for ${n} bag(s).`, link: `#/trips/${trip.id}` }, ctx);
   audit(state, ctx, { action: 'trip.dispatch', entity: 'Trip', entityId: trip.id, after: { area_from: areaId, driver_id: driver.id, truck_id: truck.id, expected_count: n } });
   return trip;
 }
 
 /**
- * Assign a driver + truck + the Transport Staff member who runs the warehouse → airport leg. The
- * Warehouse Manager asks for a truck (`warehouseService.requestAirportTruck`); the Manager
- * dispatches it here, the warehouse loads screened bags onto it ("Loaded to Airport Truck"), then
- * the assigned staff member seals and drives it (`departForAirport`).
- * @param {object} state @param {{warehouseId:string, driverId:string, truckId:string, staffId:string, airportId?:string}} input @param {object} ctx
+ * Assign a driver + truck to the warehouse → airport leg. The Warehouse Manager asks for a truck
+ * (`warehouseService.requestAirportTruck`); the Manager dispatches it here, the warehouse loads
+ * screened bags onto it ("Loaded to Airport Truck"), then the Manager seals and drives it
+ * (`departForAirport`).
+ * @param {object} state @param {{warehouseId:string, driverId:string, truckId:string, airportId?:string}} input @param {object} ctx
  */
 export function dispatchAirportTrip(state, input, ctx) {
   assertCan(ctx.user, 'dispatch:assign');
   const warehouseId = input?.warehouseId;
   if (!state.warehouses.some((w) => w.id === warehouseId)) throw new ServiceError('NOT_FOUND', `Warehouse ${warehouseId} not found.`);
-  const staff = state.users.find((u) => u.id === input?.staffId && u.role === 'transport_staff' && u.status !== 'Disabled');
-  if (!staff) throw new ServiceError('INVALID', 'Choose the Transport Staff member who will run the airport leg.');
   const waiting = state.bags.filter((b) => b.warehouse_id === warehouseId && b.status === 'Screened').length;
   if (waiting === 0) throw new ServiceError('NOTHING_TO_LOAD', 'No screened bags are waiting at this warehouse.');
   if (state.trips.some((t) => t.type === 'Airport' && t.warehouse_id === warehouseId && ACTIVE_TRIP_STATUSES.includes(t.status))) {
@@ -210,20 +207,21 @@ export function dispatchAirportTrip(state, input, ctx) {
   const trip = makeTrip({
     id: `TRIP-${String(nextCounter(state, 'trip')).padStart(6, '0')}`, type: 'Airport', status: 'Dispatched',
     warehouse_id: warehouseId, airport_id: input.airportId || state.airports[0]?.id || null,
-    driver_id: driver.id, truck_id: truck.id, staff_id: staff.id, expected_count: waiting, dispatched_at: at,
+    driver_id: driver.id, truck_id: truck.id, expected_count: waiting, dispatched_at: at,
   });
   state.trips.push(trip);
   driver.status = 'Busy'; driver.truck_id = truck.id;
   truck.status = 'Busy'; truck.driver_id = driver.id;
   notify(state, { role: 'warehouse_manager', title: `Airport truck ${truck.id} is at the dock`, body: `${driver.name} is ready to load for the airport run.`, link: '#/loading' }, ctx);
-  notify(state, { user_id: staff.id, title: `Airport run — ${truck.id}`, body: `${driver.name} is loading at the warehouse. Seal and drive it once the load is closed.`, link: `#/trips/${trip.id}` }, ctx);
-  audit(state, ctx, { action: 'trip.dispatch_airport', entity: 'Trip', entityId: trip.id, after: { warehouse_id: warehouseId, driver_id: driver.id, truck_id: truck.id, staff_id: staff.id, expected_count: waiting } });
+  notify(state, { role: 'transport_manager', title: `Airport run — ${truck.id}`, body: `${driver.name} is loading at the warehouse. Seal and drive it once the load is closed.`, link: `#/airport-trips` }, ctx);
+  audit(state, ctx, { action: 'trip.dispatch_airport', entity: 'Trip', entityId: trip.id, after: { warehouse_id: warehouseId, driver_id: driver.id, truck_id: truck.id, expected_count: waiting } });
   return trip;
 }
 
-/* ───────────────────────── Collection trip flow (Transport Staff) ───────────────────────── */
+/* ───────────────────────── Collection trip flow (Manager) ───────────────────────── */
 
-export function listMyTrips(state, user, { includeDone = false } = {}) {
+/** Collection trips, newest first. Scoped — the Manager's scope is `all`, so that is every area. */
+export function listCollectionTrips(state, user, { includeDone = false } = {}) {
   const mine = scopeFilter(user, 'trips', state.trips).filter((t) => t.type === 'Collection');
   return mine.filter((t) => includeDone || ACTIVE_TRIP_STATUSES.includes(t.status))
     .sort((a, b) => b.dispatched_at.localeCompare(a.dispatched_at));
@@ -285,10 +283,10 @@ export function arriveAtWarehouse(state, tripId, ctx) {
   return trip;
 }
 
-/* ───────────────────────── Airport trip flow (Transport Staff) ───────────────────────── */
+/* ───────────────────────── Airport trip flow (Manager) ───────────────────────── */
 
-/** Airport runs assigned to me (scope: the trip's `staff_id`). */
-export function listMyAirportTrips(state, user, { includeDone = false } = {}) {
+/** Airport runs, newest first. */
+export function listAirportTrips(state, user, { includeDone = false } = {}) {
   const mine = scopeFilter(user, 'trips', state.trips).filter((t) => t.type === 'Airport');
   return mine.filter((t) => includeDone || ACTIVE_TRIP_STATUSES.includes(t.status))
     .sort((a, b) => b.dispatched_at.localeCompare(a.dispatched_at));

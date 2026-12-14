@@ -24,7 +24,9 @@ export function validateState(state) {
 
   // ── users
   for (const u of state.users) {
-    if (!ROLE_PRESETS[u.role]) p.push(`user ${u.id}: unknown role "${u.role}"`);
+    // A role with no preset is only legitimate for a retired login (Driver, Transport Staff):
+    // the row survives so old trips and scans keep a named actor, but it must be Disabled.
+    if (!ROLE_PRESETS[u.role] && u.status !== 'Disabled') p.push(`user ${u.id}: unknown role "${u.role}"`);
     const prefix = ROLE_PRESETS[u.role]?.prefix;
     if (prefix && !String(u.employee_id || '').startsWith(`${prefix}-`)) p.push(`user ${u.id}: employee id does not use the ${prefix}- prefix`);
     if (u.area_id && !has(state.collectionAreas, u.area_id)) p.push(`user ${u.id}: unknown area ${u.area_id}`);

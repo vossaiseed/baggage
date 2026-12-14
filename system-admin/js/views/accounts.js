@@ -1,8 +1,7 @@
 /**
  * Accounts — the roles System Admin owns (other admins, Operations Managers, Transport
- * Managers). Check-in, Warehouse, Backend and Monitor accounts belong to Ops; Transport Staff
- * to the Transport Manager. Who may manage whom comes from ROLE_PRESETS.manages, never a list
- * written here.
+ * Managers). Check-in, Warehouse, Backend and Monitor accounts belong to Ops. Who may manage
+ * whom comes from ROLE_PRESETS.manages, never a list written here.
  */
 import { S, run, chip, user } from '../data.js';
 import * as staff from '../../../shared/services/staffService.js';

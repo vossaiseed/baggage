@@ -40,7 +40,7 @@ const label = (bag) => ({ value: bag.tag_no, method: 'HANDHELD', symbology: 'COD
 beforeEach(() => {
   s = createStore({ storage: null, baseAccounts: false }).get();
   seedDeparture(s, { now: NOW });
-  for (const id of ['BE-001', 'CHK-001', 'TM-001', 'TS-001', 'WM-001', 'APC-001', 'OPS-001', 'MON-001']) {
+  for (const id of ['BE-001', 'CHK-001', 'TM-001', 'WM-001', 'APC-001', 'OPS-001', 'MON-001']) {
     U[id] = s.users.find((u) => u.id === id);
   }
 });
@@ -70,9 +70,9 @@ function runTheLine() {
 
   // 4 · Transport: pickup point → warehouse → Loaded to Collection Truck
   const trip = tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(U['TM-001']));
-  tr.loadCollectionTrip(s, trip.id, { presented: bags.length }, ctx(U['TS-001']));
-  tr.departTrip(s, trip.id, ctx(U['TS-001']));
-  tr.arriveAtWarehouse(s, trip.id, ctx(U['TS-001']));
+  tr.loadCollectionTrip(s, trip.id, { presented: bags.length }, ctx(U['TM-001']));
+  tr.departTrip(s, trip.id, ctx(U['TM-001']));
+  tr.arriveAtWarehouse(s, trip.id, ctx(U['TM-001']));
   const bagIds = [...trip.bag_ids];
 
   // 5 · Warehouse: receive → screen → load the airport truck
@@ -80,13 +80,13 @@ function runTheLine() {
   wh.completeReceiving(s, trip.id, ctx(U['WM-001']));
   wh.screenBags(s, bagIds, ctx(U['WM-001']));
   wh.requestAirportTruck(s, { warehouseId: WH }, ctx(U['WM-001']));
-  const run = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002', staffId: 'TS-001' }, ctx(U['TM-001']));
+  const run = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(U['TM-001']));
   for (const id of bagIds) wh.scanBagToAirportTruck(s, run.id, label(bagById(id)), ctx(U['WM-001']));
   wh.closeAirportLoad(s, run.id, ctx(U['WM-001']));
 
-  // 6 · Transport Staff drive it → In Transit to Airport
-  tr.departForAirport(s, run.id, { sealNo: SEAL }, ctx(U['TS-001']));
-  tr.arriveAtAirport(s, run.id, ctx(U['TS-001']));
+  // 6 · Transport drives it → In Transit to Airport
+  tr.departForAirport(s, run.id, { sealNo: SEAL }, ctx(U['TM-001']));
+  tr.arriveAtAirport(s, run.id, ctx(U['TM-001']));
 
   // 7 · Airport Coordinator: seal → offload → hand over → voucher
   ap.checkSeal(s, run.id, { sealNo: SEAL, intact: true }, ctx(U['APC-001']));
@@ -161,9 +161,9 @@ describe('one bag, all 13 statuses', () => {
     const { bagIds } = runTheLine();
     const other = s.bags.find((b) => !bagIds.includes(b.id) && b.status === 'Declared');
     // Check-in cannot verify data, Backend cannot check a bag in at the residence,
-    // Transport cannot receive at the warehouse.
+    // Transport cannot screen at the warehouse.
     expect(() => be.matchAndVerify(s, other.traveler_id, ctx(U['CHK-001']))).toThrow(PermissionError);
     expect(() => ck.completeCheckin(s, asg('2000000002').id, ctx(U['BE-001']))).toThrow(PermissionError);
-    expect(() => wh.screenBags(s, [other.id], ctx(U['TS-001']))).toThrow(PermissionError);
+    expect(() => wh.screenBags(s, [other.id], ctx(U['TM-001']))).toThrow(PermissionError);
   });
 });

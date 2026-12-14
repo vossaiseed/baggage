@@ -53,11 +53,11 @@ calls in its `runTheLine()` — i.e. things a human has to do, excluding reads:
 | 1 | Backend (`backend-team`) | 4 | match & verify · import tag CSV · assign tags · release tags |
 | 2 | Check-in (`checkin-staff`) | 9 | start route · arrived · identity · bag count · weights · 2 scans/bag · complete · hand over |
 | 3 | Transport Manager (`transport`) | 1 | dispatch collection trip |
-| 4 | Transport Staff (`transport`) | 3 | load (count match) · depart · arrive at warehouse |
+| 4 | Transport Manager (`transport`) | 3 | load (count match) · depart · arrive at warehouse |
 | 5 | Warehouse Manager (`warehouse-staff`) | 5 | truck QR · scan each bag · complete receiving · screen · request airport truck |
 | 6 | Transport Manager (`transport`) | 1 | dispatch airport trip |
 | 7 | Warehouse Manager (`warehouse-staff`) | 2 | scan each bag onto airport truck · close load |
-| 8 | Transport Staff (`transport`) | 2 | depart for airport (seal) · arrive at airport |
+| 8 | Transport Manager (`transport`) | 2 | depart for airport (seal) · arrive at airport |
 | 9 | Airport Coordinator (`airport-coordinator`) | 6 | seal check · scan each bag · complete offload · start handover · complete handover · accept voucher |
 | 10 | Backend (`backend-team`) | 1 | confirm manifest → Loaded on Aircraft |
 | | **Total** | **34 distinct actions** | |
@@ -148,7 +148,7 @@ Then Phase 3 (the "Do this next" dashboard) and Phase 4 (calm the dense screens)
 | | Change | Cost | Service change? |
 | --- | --- | ---: | --- |
 | **B1** | **"Switch role" in the account menu.** Add `shared/ui/roleSwitcher.js`: the 10 departure roles with their demo accounts (the table already exists in `index.html`), opened from `mountAppbar`'s menu; it signs out and deep-links `…/<app>/#/login?as=WM-001` with the demo credentials pre-filled. Make `onLogout` land on `../index.html#roles`. **Turns 6 logins into 6 clicks.** | 0.5 d | none |
-| **B2** | **Every completing action names the next actor.** One extra clause in the existing toast: not "5 bag(s) handed to Transport" but "5 bags handed over — **Transport Staff** picks them up at the Aziziyah pickup point." The data is already in the notification each service sends; this just surfaces it to the person who acted. | 0.5 d | none |
+| **B2** | **Every completing action names the next actor.** One extra clause in the existing toast: not "5 bag(s) handed to Transport" but "5 bags handed over — the **Transport Manager** picks them up at the Aziziyah pickup point." The data is already in the notification each service sends; this just surfaces it to the person who acted. | 0.5 d | none |
 | **B3** | **One button for the three tag actions.** Backend → Tags gets **"Release tags for SV 1821"**, which calls `importTagBatch` + `assignTags` + `releaseTags` in order and reports each ("imported 40 · assigned 14 · released 14"). The three services, the three lifecycle states and the audit trail are untouched; only the number of decisions drops from 3 to 1. Keep the individual actions available behind "Advanced". | 0.5 d | none |
 | **B4** | **"Step 4 of 7" headers** on the three long flows, driven by the state the service already returns (`countMatch().blockers` is literally the step list for check-in). Collapse completed cards to a one-line ✓ summary; dim future ones. This is UI-plan Phase 5 — pull it forward, it is the step that makes §4.4 tractable. | 1 d | none |
 | **B5** | **A "follow one bag" walkthrough** in `docs/`: the six stages, and for each one the role, the app, the screen and the button. UI-plan Phase 6 promises this last; it should be **first**, because it is the only artefact that explains §3 to a human at all. | 0.5 d | none |
