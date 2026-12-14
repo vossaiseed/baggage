@@ -3,6 +3,7 @@ import { esc, toast, fmtDateTime } from '../ui.js';
 import { navigate } from '../router.js';
 import { residenceHtml, maskPassport, slotLabel, bannersHtml } from './format.js';
 import { statusChip } from '../components/status-chip.js';
+import { sampleRecordsOn } from '../../../shared/sample.js';
 
 let appEl = null;
 
@@ -29,7 +30,7 @@ function draw() {
       <div class="card stack gap-3" id="nusuk-card">
         <div class="row" style="justify-content:space-between;gap:var(--s2)">
           <h2 class="section-title" style="margin:0">Synced from Nusuk</h2>
-          ${t.nusuk_id ? `<button type="button" class="btn btn-secondary" id="sync-btn">Sync again</button>` : '<span class="chip chip-amber">Airline booking</span>'}
+          ${!t.nusuk_id ? '<span class="chip chip-amber">Airline booking</span>' : sampleRecordsOn() ? '<button type="button" class="btn btn-secondary" id="sync-btn">Sync again</button>' : ''}
         </div>
         <p class="fs-xs muted">${t.nusuk_synced_at ? `Last synced ${esc(fmtDateTime(t.nusuk_synced_at))}` : 'Not synced yet'}</p>
         <dl class="kv">

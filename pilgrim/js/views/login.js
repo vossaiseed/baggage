@@ -2,15 +2,6 @@ import * as api from '../api.js';
 import { toast, announce } from '../ui.js';
 import { navigate } from '../router.js';
 
-const DEMO_PILGRIMS = [
-  { label: 'Siti — new booking', nusukId: '1000000001', passport: 'C1234567' },
-  { label: 'Asif — bags in transit', nusukId: '1000000002', passport: 'AB7654321' },
-  { label: 'Karim — bag issue', nusukId: '1000000003', passport: 'BX0987654' },
-  { label: 'Fatima — on board', nusukId: '1000000004', passport: 'A09876543' },
-  { label: 'Aisyah — delivery today', nusukId: '1000000005', passport: 'C7654321' },
-  { label: 'Ahmed — arriving', nusukId: '1000000006', passport: 'AB1234567' },
-  { label: 'Hassan — missing bag', nusukId: '1000000007', passport: 'A01234567' },
-];
 
 function delay(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 
@@ -29,32 +20,22 @@ export function render(params, app) {
         <form id="login-form" novalidate>
           <div class="field">
             <label for="nusukId">Nusuk ID <span class="req">*</span></label>
-            <input id="nusukId" name="nusukId" type="text" inputmode="numeric" autocomplete="username" placeholder="1000000001" maxlength="10" required />
+            <input id="nusukId" name="nusukId" type="text" inputmode="numeric" autocomplete="username" placeholder="10-digit Nusuk ID" maxlength="10" required />
             <div class="error" id="err-nusukId" hidden></div>
           </div>
           <div class="field">
             <label for="passport">Passport number <span class="req">*</span></label>
-            <input id="passport" name="passport" type="text" autocomplete="off" placeholder="C1234567" required style="text-transform:uppercase" />
+            <input id="passport" name="passport" type="text" autocomplete="off" required style="text-transform:uppercase" />
             <div class="error" id="err-passport" hidden></div>
           </div>
           <button type="submit" class="btn btn-primary btn-lg btn-block" id="login-submit">
             <span class="label">Login with Nusuk</span>
           </button>
         </form>
-        <p class="fs-sm muted" style="margin-block-start:var(--s5);text-align:center">Demo travelers</p>
-        <div class="demo-chip-list" style="justify-content:center">
-          ${DEMO_PILGRIMS.map((d, i) => `<button type="button" class="demo-chip" data-demo="${i}">${d.label}</button>`).join('')}
-        </div>
       </div>
     </div>`;
 
   const form = app.querySelector('#login-form');
-  app.querySelectorAll('[data-demo]').forEach((btn) => btn.addEventListener('click', () => {
-    const d = DEMO_PILGRIMS[Number(btn.dataset.demo)];
-    form.nusukId.value = d.nusukId;
-    form.passport.value = d.passport;
-    form.nusukId.focus();
-  }));
 
   function validate() {
     let valid = true;

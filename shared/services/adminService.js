@@ -12,6 +12,7 @@
  * Secrets never live here: an adapter's mode comes from shared/config.js (window.CHECKIN_CONFIG),
  * and the keys a real deployment would need are documented in .env.example.
  */
+import { sampleRecordsOn } from '../sample.js';
 import { assertCan } from '../rbac.js';
 import { makeAirline } from '../models.js';
 import { getConfig } from '../config.js';
@@ -91,8 +92,8 @@ export function testIntegration(state, id, ctx) {
   try {
     const api = integrations()[id];
     if (id === 'nusuk') { const probe = api.probe(state); ok = probe.ok; note = probe.note; }
-    else if (id === 'airlineFeed') { const n = api.fetchReservations().length; ok = n > 0; note = `${n} reservation(s) available.`; }
-    else if (id === 'hajjMission') { const n = api.fetchAll().length; ok = n > 0; note = `${n} mission record(s) available.`; }
+    else if (id === 'airlineFeed') { const n = api.fetchReservations().length; ok = n > 0 || !sampleRecordsOn(); note = sampleRecordsOn() ? `${n} reservation(s) available.` : 'No sample records: reservations are uploaded as a file.'; }
+    else if (id === 'hajjMission') { const n = api.fetchAll().length; ok = n > 0 || !sampleRecordsOn(); note = sampleRecordsOn() ? `${n} mission record(s) available.` : 'No sample records: the roster is uploaded as a file.'; }
     else if (id === 'sgs') { ok = typeof api.submitHandover === 'function'; note = ok ? 'Handover endpoint answers.' : 'Adapter has no handover endpoint.'; }
     else { ok = typeof api.send === 'function'; note = ok ? 'Message endpoint answers.' : 'Adapter has no send endpoint.'; }
   } catch (err) {

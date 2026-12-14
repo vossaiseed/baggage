@@ -343,6 +343,99 @@ test.describe('starting with no sample data', () => {
   }
 });
 
+test.describe('nothing made up', () => {
+  const ALL_APPS = [...DEPARTURE_APPS.map(([app]) => app), ...ARRIVAL_APPS];
+
+  test('no sign-in page offers demo accounts or demo travelers', async ({ browser }) => {
+    test.setTimeout(90000);
+    const context = await browser.newContext(); // the real default: no sample data
+    const page = await context.newPage();
+    for (const app of ALL_APPS) {
+      await page.goto(`/${app}/index.html#/login`);
+      await expect(page.locator('#app form').first()).toBeVisible();
+      await expect(page.locator('.demo-chip'), app).toHaveCount(0);
+      await expect(page.locator('#app'), app).not.toContainText(/demo (accounts?|travelers)/i);
+    }
+    await context.close();
+  });
+
+  // the apps with their own stores: [app, sign-in, store key, lists that must be empty]
+  const OLD_STORES = [
+    ['accommodation-receiving-staff', 'ACC-001', 'rabel_ui_accommodation-receiving-staff', ['pilgrims', 'bags', 'trips']],
+    ['airline-ground-handler', 'AL-GA-01', 'rabel_ui_airline-ground-handler', ['pilgrims', 'bags', 'flights']],
+    ['airport-coordinator', 'APC-001', 'rabel_ui_airport-coordinator', ['depPilgrims', 'depBags', 'depTrips', 'arrFlights']],
+    ['delivery-staff', 'DLV-001', 'rabel_ui_delivery-staff', ['pilgrims', 'bags', 'runs']],
+    ['driver', 'DRV-001', 'rabel_ui_driver', ['bags', 'trips']],
+  ];
+  for (const [app, id, key, lists] of OLD_STORES) {
+    test(`${app}: the staff account still works and every screen opens empty`, async ({ browser }) => {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      const errors = watchErrors(page);
+      // a browser that still holds the old sample set must lose it
+      await page.goto(`/${app}/index.html#/login`);
+      await page.evaluate(([k, ls]) => localStorage.setItem(k, JSON.stringify({ __v: 1, session: null, staff: [], ...Object.fromEntries(ls.map((l) => [l, [{ id: 'OLD' }]])) })), [key, lists]);
+      await page.reload();
+      await page.fill('#employeeId', id);
+      await page.fill('#pin', '1234');
+      await page.click('button[type="submit"]');
+      await page.waitForSelector('.nav-item', { timeout: 10000 });
+      const screens = await page.$$eval('.nav-item', (links) => [...new Set(links.map((l) => l.getAttribute('href')))].filter((h) => h?.startsWith('#')));
+      for (const hash of screens) {
+        await page.goto(`/${app}/index.html${hash}`);
+        await page.waitForTimeout(500);
+      }
+      const sizes = await page.evaluate(([k, ls]) => { const s = JSON.parse(localStorage.getItem(k)); return ls.map((l) => (s[l] || []).length); }, [key, lists]);
+      expect(sizes).toEqual(lists.map(() => 0));
+      expect(errors, `${app} console errors`).toEqual([]);
+      await context.close();
+    });
+  }
+
+  test('your own Nusuk, airline and Hajj Mission files take a pilgrim from upload to sign-in', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await signIn(page, 'backend-team', 'BE-001');
+    // the airline and the flight, as Admin and Ops would add them
+    await page.evaluate(async () => {
+      const { getStore } = await import('/shared/store.js');
+      const adm = await import('/shared/services/adminService.js');
+      const fl = await import('/shared/services/flightService.js');
+      const store = getStore();
+      const s = store.get();
+      const ctx = (id) => ({ user: s.users.find((u) => u.id === id), now: Date.now() });
+      adm.createAirline(s, { code: 'SV', name: 'Saudia', btic_codes: '065' }, ctx('ADM-001'));
+      fl.createFlight(s, { code: 'SV 1821', airline_code: 'SV', cut_off_at: new Date(Date.now() + 10 * 3600e3).toISOString() }, ctx('OPS-001'));
+      store.save();
+    });
+    await page.goto('/backend-team/index.html#/data');
+    const upload = async (button, csv) => {
+      await page.getByRole('button', { name: button }).first().click();
+      await expect(page.locator('#feed')).toHaveCount(0); // no made-up airline feed
+      await page.fill('#t', csv);
+      await page.click('#go');
+      await expect(page.locator('#go')).toHaveCount(0);
+    };
+    await upload('Import Nusuk file', 'nusuk_id,name,passport,flight,building,district\n3000000001,My Pilgrim,ZZ1234567,SV 1821,My Hotel,Aziziyah');
+    await upload('Import airline file', 'booking_ref,passport,name,flight\nSVTEST,ZZ1234567,My Pilgrim,SV 1821');
+    await upload('Import Hajj Mission file', 'passport,name,group_no\nZZ1234567,My Pilgrim,G1');
+    await page.getByRole('button', { name: 'Match & verify' }).first().click();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).travelers.map((t) => [t.name, t.data_verified, t.flight_id, t.collection_area_id])))
+      .toEqual([['My Pilgrim', true, 'FLT-SV-1821', 'AREA-AZIZIYAH']]);
+
+    await page.goto('/pilgrim/index.html#/login');
+    await page.fill('#idOrRef', '3000000001');
+    await page.fill('#passport', 'ZZ1234567');
+    await page.click('#login-submit');
+    await page.fill('#otp', '123456');
+    await page.click('#otp-form button[type="submit"]');
+    await expect(page.locator('.tabbar')).toBeVisible();
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+});
+
 test.describe('the shared store', () => {
   test('?seed=departure rebuilds the demo and strips the parameter', async ({ page }) => {
     await page.goto('/operations-manager/index.html?seed=departure#/login');
