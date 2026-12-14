@@ -6,9 +6,30 @@
 .slot-option span:nth-of-type(1){flex:1}
 .slot-option.is-full{opacity:.55;cursor:not-allowed}
 .slot-option:has(input:checked){border-color:var(--accent);background:var(--info-soft)}
-.v7-timeline{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
-.v7-timeline li{display:flex;align-items:center;gap:var(--s3);color:var(--muted);font-size:var(--fs-sm)}
-.v7-timeline .dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--border-strong);flex:none}
-.v7-timeline li.done{color:var(--text)}.v7-timeline li.done .dot{background:var(--success);border-color:var(--success)}
-.v7-timeline li.current{font-weight:var(--fw-semibold)}.v7-timeline li.current .dot{border-color:var(--accent)}
+/* Progress: 3 stages joined by a line. Done = green tick, current = pulsing dot with a bag-dot travelling to the next stage. */
+.v7-timeline{list-style:none;margin:0;padding:0;display:grid}
+.v7-timeline li{position:relative;display:flex;align-items:center;gap:var(--s3);min-height:40px;color:var(--muted);font-size:var(--fs-sm)}
+.v7-timeline .dot{position:relative;box-sizing:border-box;width:18px;height:18px;border-radius:50%;border:2px solid var(--border-strong);background:var(--surface);flex:none}
+.v7-timeline li:not(:last-child)::after{content:"";position:absolute;inset-inline-start:8px;top:calc(50% + 9px);height:calc(100% - 18px);width:2px;background:var(--border);transform-origin:top}
+.v7-timeline li.done{color:var(--text)}
+.v7-timeline li.done .dot{background:var(--success);border-color:var(--success)}
+.v7-timeline li.done .dot::after{content:"";position:absolute;box-sizing:border-box;inset-inline-start:4px;top:1px;width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.v7-timeline li.done:not(:last-child)::after{background:var(--success)}
+.v7-timeline li.current{color:var(--text);font-weight:var(--fw-semibold)}
+.v7-timeline li.current .dot{border-color:var(--accent);animation:v7-pulse 1.8s ease-out infinite}
+.v7-timeline li.current .dot::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--accent)}
+.v7-timeline li.current:not(:last-child)::before{content:"";position:absolute;inset-inline-start:7px;top:calc(50% + 9px);width:4px;height:4px;border-radius:50%;background:var(--accent);animation:v7-travel 1.5s ease-in-out infinite}
+/* Entrance plays only when the progress changes (the screen redraws every 15 s; see track.js) */
+.v7-timeline.is-entering li{animation:v7-in .35s ease both}
+.v7-timeline.is-entering li:nth-child(2){--d:.12s;animation-delay:var(--d)}
+.v7-timeline.is-entering li:nth-child(3){--d:.24s;animation-delay:var(--d)}
+.v7-timeline.is-entering li.done .dot{animation:v7-pop .4s ease var(--d,0s) both}
+.v7-timeline.is-entering li.done:not(:last-child)::after{animation:v7-grow .4s ease calc(var(--d,0s) + .15s) both}
+@keyframes v7-pulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.45)}70%,100%{box-shadow:0 0 0 9px rgba(22,163,74,0)}}
+@keyframes v7-travel{0%{transform:translateY(0);opacity:0}25%,75%{opacity:1}100%{transform:translateY(18px);opacity:0}}
+@keyframes v7-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes v7-pop{0%{transform:scale(.4)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+@keyframes v7-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+/* tokens.css switches animation off for elements, but `*` does not reach pseudo-elements */
+@media (prefers-reduced-motion:reduce){.v7-timeline li::before,.v7-timeline li::after,.v7-timeline .dot::after{animation:none!important}.v7-timeline li.current::before{display:none}}
 .v7-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}.v7-table th,.v7-table td{padding:var(--s2);text-align:start;border-bottom:1px solid var(--border)}

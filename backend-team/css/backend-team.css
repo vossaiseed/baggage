@@ -81,19 +81,36 @@
 .mt{margin-block-start:var(--s5)}
 .muted{color:var(--muted)}.fs-sm{font-size:var(--fs-sm)}.fs-xs{font-size:var(--fs-xs)}.fs-lg{font-size:var(--fs-lg)}
 .badge-noairline{display:inline-flex;align-items:center;gap:4px;background:var(--warning-soft);color:var(--warning);border-radius:var(--r-pill);padding:2px var(--s2);font-size:var(--fs-xs);font-weight:var(--fw-semibold)}
-.rej{font-size:var(--fs-xs);color:var(--danger)}
 table.data-table tbody tr{cursor:default}
 .flight-card{display:flex;flex-direction:column;gap:var(--s3)}
-.pill-row{display:flex;flex-wrap:wrap;gap:var(--s2)}
 textarea.mono-area{width:100%;min-height:140px;font-family:var(--mono);font-size:var(--fs-xs);border:1px solid var(--border-strong);border-radius:var(--r);padding:var(--s3)}
-/* label sheet (printable) */
+/* Printed tag labels: one dashed, cut-out label per bag. Built by tags.js only while printing. */
+#label-print{display:none}
 .label-sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:var(--s3)}
-.label{border:1px dashed var(--border-strong);border-radius:var(--r);padding:var(--s3);display:flex;flex-direction:column;gap:var(--s1);align-items:center;break-inside:avoid;background:#fff}
+.label{border:1px dashed #94a3b8;border-radius:var(--r);padding:var(--s3);display:flex;flex-direction:column;gap:var(--s1);align-items:center;text-align:center;break-inside:avoid;background:#fff;color:#000}
+.label .label-no{font-size:var(--fs-lg);letter-spacing:.02em}
 .label svg.bc{width:100%;max-height:56px}
-.label .qr{width:64px;height:64px}
+.label .qr{width:72px;height:72px;background:#fff}
 @media print{
-  body *{visibility:hidden}
-  #label-print,#label-print *{visibility:visible}
-  #label-print{position:absolute;inset:0;padding:8mm}
+  body>*:not(#label-print){display:none!important}
+  #label-print,#label-print *{visibility:visible} /* beats the older `body *{visibility:hidden}` print rule above */
+  #label-print{display:block;padding:8mm}
   .label-sheet{grid-template-columns:repeat(3,1fr)}
 }
+
+/* Tags: a bag's QR label with its number underneath */
+.tag-qr{display:flex;align-items:center;gap:var(--s2)}
+.tag-qr .qr{width:56px;height:56px;flex:none;background:#fff}
+.tag-qr .qr img,.tag-qr .qr canvas{width:56px;height:56px}
+
+/* Traveler details panel (Data collection) */
+.detail{display:flex;flex-direction:column;gap:var(--s5)}
+.detail-sec h3{font-size:var(--fs-sm);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 var(--s2)}
+.detail .kv{margin:0;display:grid;gap:0}
+.detail .kv>div{display:flex;justify-content:space-between;gap:var(--s3);padding:var(--s2) 0;border-bottom:1px solid var(--border)}
+.detail .kv dt{color:var(--muted);font-size:var(--fs-sm)}
+.detail .kv dd{margin:0;text-align:end;font-size:var(--fs-sm);overflow-wrap:anywhere}
+.detail .mono{font-family:var(--mono)}
+.detail .cmp tr.diff td{background:var(--warning-soft)}
+.detail .cmp tr.fixed td{background:var(--info-soft)}
+.detail .cmp .miss{color:var(--danger);font-size:var(--fs-sm)}

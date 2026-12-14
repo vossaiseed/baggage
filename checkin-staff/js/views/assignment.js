@@ -72,7 +72,7 @@ function draw() {
   const step = currentStep(a, cm);
 
   el.innerHTML = `<div class="page-wrap">
-    <a href="#/" class="btn btn-ghost" style="margin-block-end:var(--s3)">${icon('arrow-left', 16)} Assignments</a>
+    <a href="#/f/${esc(a.flight_id)}" class="btn btn-ghost" style="margin-block-end:var(--s3)">${icon('arrow-left', 16)} ${esc(flight?.code || 'Assignments')}</a>
     <div class="step-card">
       <div class="asg-top"><strong class="fs-lg">${esc(t.name)}</strong><span class="chip chip-blue">${esc(a.status)}</span>
         ${res?.lat != null ? `<span class="row-actions"><a class="btn overflow-btn" href="https://www.google.com/maps?q=${res.lat},${res.lng}" target="_blank" rel="noopener" aria-label="Open this residence in Maps" title="Open in Maps">${icon('map-pin', 18)}</a></span>` : ''}</div>

@@ -19,7 +19,6 @@ function draw() {
     <div class="kpi-grid">
       ${tile(t.data_rows_pending, 'Data rows pending', tone(t.data_rows_pending), '#/data')}
       ${tile(t.unmapped_addresses, 'Unmapped addresses', tone(t.unmapped_addresses, 'bad'), '#/data')}
-      ${tile(t.tags_to_release, 'Tags to release', tone(t.tags_to_release), '#/tags')}
       ${tile(t.boarding_passes_unverified, 'Boarding passes unverified', tone(t.boarding_passes_unverified), '#/boarding')}
       ${tile(t.manifest_gaps, 'Manifest gaps', tone(t.manifest_gaps, 'bad'), '#/manifest')}
     </div>
