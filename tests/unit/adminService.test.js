@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createStore } from '../../shared/store.js';
 import { seedDeparture } from '../../shared/seed/departure.js';
 import * as adm from '../../shared/services/adminService.js';
+import { createStore as emptyStore } from '../../shared/store.js';
 import * as staff from '../../shared/services/staffService.js';
 import * as cd from '../../shared/services/collectionDataService.js';
 import { validateLpn } from '../../shared/tags/validateLpn.js';
@@ -160,5 +161,37 @@ describe('reset demo data', () => {
     const store = createStore({ storage: null, baseAccounts: true });
     const wm = store.get().users.find((u) => u.id === 'WM-001');
     expect(() => adm.resetDemoData(store, { user: wm, now: NOW })).toThrow(PermissionError);
+  });
+});
+
+describe('airline policy from a CSV file', () => {
+  const fresh = () => emptyStore({ storage: null, baseAccounts: true, demoData: false }).get();
+  const as = (state, id) => ({ user: state.users.find((u) => u.id === id), now: NOW });
+
+  it('adds new airlines and updates listed ones, keeping what a blank cell does not name', () => {
+    const state = fresh();
+    const first = adm.importAirlinePolicyFile(state, 'code,name,btic_codes,bags_allowed,max_bag_weight_kg\nsv,Saudia,065,2,23\nGA,Garuda,126 127,,', as(state, 'ADM-001'));
+    expect(first).toEqual({ rows: 2, added: 2, updated: 0, flights_created: [] });
+    expect(state.airlines.map((a) => [a.code, a.btic_codes])).toEqual([['SV', ['065']], ['GA', ['126', '127']]]);
+    const second = adm.importAirlinePolicyFile(state, 'code,name,btic_codes,bags_allowed\nSV,Saudia,065,1', as(state, 'ADM-001'));
+    expect(second).toEqual({ rows: 1, added: 0, updated: 1, flights_created: [] });
+    expect([state.airlines[0].bags_allowed, state.airlines[0].max_bag_weight_kg]).toEqual([1, 23]);
+  });
+
+  it('saves nothing when any row is wrong, and names the line', () => {
+    const state = fresh();
+    for (const [csv, why] of [
+      ['code,name,btic_codes\nSV,Saudia,065\nGA,Garuda,65', /line 3: .*3 digits/],
+      ['code,name,btic_codes\nSV,Saudia,065\nSV,Again,065', /line 3: SV is listed twice/],
+      ['code,name\nSV,Saudia', /missing btic_codes/],
+      ['code,name,btic_codes\n', /no rows/],
+    ]) expect(() => adm.importAirlinePolicyFile(state, csv, as(state, 'ADM-001'))).toThrow(why);
+    expect(state.airlines).toEqual([]);
+  });
+
+  it('only the System Admin may import it', () => {
+    const state = fresh();
+    expect(() => adm.importAirlinePolicyFile(state, 'code,name,btic_codes\nSV,Saudia,065', as(state, 'BE-001'))).toThrow();
+    expect(state.airlines).toEqual([]);
   });
 });

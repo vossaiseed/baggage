@@ -397,16 +397,13 @@ test.describe('nothing made up', () => {
     const page = await context.newPage();
     const errors = watchErrors(page);
     await signIn(page, 'backend-team', 'BE-001');
-    // the airline and the flight, as Admin and Ops would add them
+    // the airline, as Admin would add it — the flight is made by the upload itself
     await page.evaluate(async () => {
       const { getStore } = await import('/shared/store.js');
       const adm = await import('/shared/services/adminService.js');
-      const fl = await import('/shared/services/flightService.js');
       const store = getStore();
       const s = store.get();
-      const ctx = (id) => ({ user: s.users.find((u) => u.id === id), now: Date.now() });
-      adm.createAirline(s, { code: 'SV', name: 'Saudia', btic_codes: '065' }, ctx('ADM-001'));
-      fl.createFlight(s, { code: 'SV 1821', airline_code: 'SV', cut_off_at: new Date(Date.now() + 10 * 3600e3).toISOString() }, ctx('OPS-001'));
+      adm.createAirline(s, { code: 'SV', name: 'Saudia', btic_codes: '065' }, { user: s.users.find((u) => u.id === 'ADM-001'), now: Date.now() });
       store.save();
     });
     await page.goto('/backend-team/index.html#/data');
@@ -434,6 +431,69 @@ test.describe('nothing made up', () => {
     expect(errors).toEqual([]);
     await context.close();
   });
+});
+
+// The owner asked for these two screens by name. A merge once swapped them for other versions without anyone
+// noticing, so they are pinned here: change them only when the owner asks.
+test.describe('the Tags page and the flight-first Check-in home', () => {
+  test('Backend → Tags: every tagged bag with its Print button and a flight filter; no import list, no label sheet', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.addInitScript(() => { window.print = () => { window.__printed = document.querySelectorAll('#label-print .label').length; }; });
+    await page.goto('/backend-team/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.goto('/backend-team/index.html#/data');
+    await page.getByRole('button', { name: /^Verify all \d+ matched/ }).click();
+    await page.getByRole('button', { name: /^Verify all \d+$/ }).click();
+    await page.goto('/backend-team/index.html#/tags');
+
+    const rows = page.locator('tbody tr:has([data-print])');
+    await expect(rows.first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Import tag list|Release to check-in|Generate sheet/ })).toHaveCount(0);
+    await expect(page.locator('#app')).not.toContainText('Internal label sheet');
+
+    const all = await rows.count();
+    await page.selectOption('#flt', { label: await page.locator('#flt option', { hasText: 'SV 1821' }).innerText() });
+    await expect.poll(() => rows.count()).toBeLessThan(all);
+    for (const text of await rows.allInnerTexts()) expect(text).toContain('SV 1821');
+
+    await rows.first().getByRole('button', { name: /Print/ }).click(); // one bag → one label
+    await expect.poll(() => page.evaluate(() => window.__printed)).toBe(1);
+    expect(errors).toEqual([]);
+  });
+
+  test('Check-in home: flights first, then that flight’s customers, then the stop — and back to the flight', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/checkin-staff/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'checkin-staff', 'CHK-001');
+    await page.goto('/checkin-staff/index.html#/');
+    await expect(page.locator('.flt-card').first()).toBeVisible();
+    await expect(page.locator('.flt-card').first()).toContainText('P1'); // most urgent flight first
+    await expect(page.locator('.asg-card [data-step]')).toHaveCount(0); // not a list of stops
+    await page.locator('.flt-card').first().click();
+    await expect(page).toHaveURL(/#\/f\//);
+    await page.locator('.cust').first().click();
+    await expect(page).toHaveURL(/#\/a\//);
+    await page.locator('#app a[href^="#/f/"]').first().click();
+    await expect(page.locator('.cust').first()).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
+
+test('System Admin imports the airline policy from a CSV file', async ({ browser }) => {
+  const context = await browser.newContext(); // the real default: no sample data
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  await signIn(page, 'system-admin', 'ADM-001', { otp: '123456' });
+  await page.goto('/system-admin/index.html#/airlines');
+  await page.getByRole('button', { name: 'Import policy file' }).click();
+  await page.fill('#p-csv', 'code,name,btic_codes,bags_allowed\nSV,Saudia,065,2\nGA,Garuda Indonesia,126,2');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(2);
+  await expect(page.locator('tbody')).toContainText('065');
+  expect(errors).toEqual([]);
+  await context.close();
 });
 
 test.describe('the shared store', () => {

@@ -61,7 +61,8 @@ function draw() {
     <div class="page-header">
       <div><h1 class="page-title">Airline policy</h1>
         <p class="page-subtitle">What each airline allows, and which issuer codes its tags must start with</p></div>
-      <button type="button" class="btn btn-primary" id="new">Add airline</button>
+      <div class="row gap-2 wrap"><button type="button" class="btn btn-secondary" id="import">Import policy file</button>
+        <button type="button" class="btn btn-primary" id="new">Add airline</button></div>
     </div>
     ${gapCard(gaps)}
     <div class="table-wrap"><table><thead><tr>
@@ -73,6 +74,7 @@ function draw() {
     residence keeps the verdict it was given there.</p>`;
 
   el.querySelector('#new').addEventListener('click', openCreate);
+  el.querySelector('#import').addEventListener('click', openImport);
   el.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(b.getAttribute('data-edit'), rows)));
 }
 
@@ -99,6 +101,24 @@ const readFields = (d) => ({
   btic_codes: /** @type {HTMLInputElement} */ (d.el.querySelector('#p-btic')).value,
   data_feed_status: /** @type {HTMLSelectElement} */ (d.el.querySelector('#p-feed')).value,
 });
+
+function openImport() {
+  const columns = adm.AIRLINE_FILE_COLUMNS.join(',');
+  const d = openDrawer({
+    title: 'Import airline policy',
+    bodyHtml: `
+      <p class="fs-sm muted">CSV columns: <span class="mono">${esc(adm.AIRLINE_FILE_COLUMNS.join(', '))}</span>. The first three are required.
+        Keep the leading zero in BTIC codes (065); separate several with a space. An airline already in the table is updated.</p>
+      <p class="fs-sm"><a href="data:text/csv;charset=utf-8,${encodeURIComponent(`${columns}\r\n`)}" download="airline-policy.csv">Download a blank file</a></p>
+      <div class="field"><label for="p-file">File</label><input id="p-file" type="file" accept=".csv,text/csv" /></div>
+      <div class="field"><label for="p-csv">…or paste CSV</label><textarea id="p-csv" class="mono" rows="6"></textarea></div>`,
+    footerHtml: '<button type="button" class="btn btn-primary" id="p-go">Import</button>',
+  });
+  const box = /** @type {HTMLTextAreaElement} */ (d.el.querySelector('#p-csv'));
+  d.el.querySelector('#p-file').addEventListener('change', async (e) => { const f = /** @type {HTMLInputElement} */ (e.target).files[0]; if (f) box.value = await f.text(); });
+  d.el.querySelector('#p-go').addEventListener('click', () => run((s, c) => adm.importAirlinePolicyFile(s, box.value, c),
+    (r) => `Airline policy: ${r.added} added, ${r.updated} updated.${r.flights_created.length ? ` Flight ${r.flights_created.join(', ')} created for pilgrims already uploaded.` : ''}`, () => { closeDrawer(); draw(); }));
+}
 
 function openCreate() {
   const d = openDrawer({
