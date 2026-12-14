@@ -282,19 +282,22 @@ function verifiedMessage(r) {
   return r.waiting ? `${base} ${r.waiting} bag(s) are still waiting for an airline tag.` : base;
 }
 
+/** What an upload did about flights: the ones it created, and any it could not. */
+const flightNote = (r) => `${r.flights_created?.length ? ` Flight ${r.flights_created.join(', ')} created — cut-off 24 h ahead, Ops can change it.` : ''}${r.unknown_airlines?.length ? ` No flight made for airline ${r.unknown_airlines.join(', ')}: add it in Admin → Airline policy.` : ''}`;
+
 /** The three files a traveler is checked against. */
 const UPLOADS = {
   nusuk: {
     title: 'Import Nusuk file', columns: ['nusuk_id', 'name', 'passport', 'flight', 'building', 'flat_no', 'street', 'district', 'phone', 'landmark'],
     note: 'The first four are required. The district links the address to a collection area.',
     send: (s, csv, c) => be.importNusukFile(s, csv, c),
-    done: (r) => `Nusuk: ${r.rows} rows (${r.created} new)${r.no_flight ? `. ${r.no_flight} name a flight that does not exist yet` : ''}.`,
+    done: (r) => `Nusuk: ${r.rows} rows (${r.created} new).${flightNote(r)}`,
   },
   airline: {
     title: 'Import airline file', columns: ['booking_ref', 'passport', 'name', 'flight', 'boarding_pass_no'],
     note: '',
     send: (s, csv, c) => be.importAirlineFile(s, csv, c),
-    done: (r) => `Airline data: ${r.rows} rows (${r.created} new).`,
+    done: (r) => `Airline data: ${r.rows} rows (${r.created} new).${flightNote(r)}`,
   },
   mission: {
     title: 'Import Hajj Mission file', columns: ['passport', 'name', 'group_no'],

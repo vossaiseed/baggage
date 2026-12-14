@@ -397,16 +397,13 @@ test.describe('nothing made up', () => {
     const page = await context.newPage();
     const errors = watchErrors(page);
     await signIn(page, 'backend-team', 'BE-001');
-    // the airline and the flight, as Admin and Ops would add them
+    // the airline, as Admin would add it — the flight is made by the upload itself
     await page.evaluate(async () => {
       const { getStore } = await import('/shared/store.js');
       const adm = await import('/shared/services/adminService.js');
-      const fl = await import('/shared/services/flightService.js');
       const store = getStore();
       const s = store.get();
-      const ctx = (id) => ({ user: s.users.find((u) => u.id === id), now: Date.now() });
-      adm.createAirline(s, { code: 'SV', name: 'Saudia', btic_codes: '065' }, ctx('ADM-001'));
-      fl.createFlight(s, { code: 'SV 1821', airline_code: 'SV', cut_off_at: new Date(Date.now() + 10 * 3600e3).toISOString() }, ctx('OPS-001'));
+      adm.createAirline(s, { code: 'SV', name: 'Saudia', btic_codes: '065' }, { user: s.users.find((u) => u.id === 'ADM-001'), now: Date.now() });
       store.save();
     });
     await page.goto('/backend-team/index.html#/data');

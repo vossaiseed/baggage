@@ -13,6 +13,7 @@ import { ServiceError } from './errors.js';
 import { issueInternalLabel, findFlight, tagVerifiedTraveler } from './tagService.js';
 import { upsertFromNusuk, upsertFromAirline, upsertFromMission, areaForDistrict } from './travelerService.js';
 import { parseCsv } from '../tags/csv.js';
+import { canonicalFlightCode, createFlightsNamedByImport } from './flightService.js';
 
 const pad = (n, w) => String(n).padStart(w, '0');
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -53,12 +54,15 @@ export function importAirlineFile(state, csv, ctx) {
     for (const col of ['booking_ref', 'passport', 'name', 'flight']) {
       if (!header.includes(col)) throw new ServiceError('BAD_HEADER', `The airline file must have the columns: booking_ref, passport, name, flight, boarding_pass_no (missing ${col}).`);
     }
-    records = rows.map(({ cells }) => ({ booking_ref: cells.booking_ref, passport: cells.passport, name: cells.name, flight_code: cells.flight, boarding_pass_no: cells.boarding_pass_no || null }));
+    records = rows.map(({ cells }) => ({ booking_ref: cells.booking_ref, passport: cells.passport, name: cells.name, flight_code: canonicalFlightCode(cells.flight) || cells.flight, boarding_pass_no: cells.boarding_pass_no || null }));
   } else records = integrations().airlineFeed.fetchReservations();
+  const fromFile = csv != null && !!String(csv).trim();
+  const flights = fromFile ? createFlightsNamedByImport(state, records.map((r) => r.flight_code), ctx) : { created: [], unknownAirlines: [] };
   let created = 0;
   for (const rec of records) if (upsertFromAirline(state, rec).created) created++;
+  if (fromFile) createFlightsNamedByImport(state, [], ctx); // link the pilgrims just added
   audit(state, ctx, { action: 'data.airline_import', entity: 'Traveler', entityId: '*', after: { rows: records.length, created } });
-  return { rows: records.length, created, updated: records.length - created };
+  return { rows: records.length, created, updated: records.length - created, flights_created: flights.created, unknown_airlines: flights.unknownAirlines };
 }
 
 /**
@@ -96,13 +100,14 @@ function uploadRows(csv, required, what) {
 /**
  * "Import Nusuk file" (CSV: nusuk_id, name, passport, flight; optional building, flat_no, street,
  * district, phone, landmark, boarding_pass_no). The district links the address to a collection area.
- * @returns {{rows:number, created:number, updated:number, no_flight:number}} `no_flight` = rows naming a flight that does not exist yet
+ * @returns {{rows:number, created:number, updated:number, no_flight:number, flights_created:string[], unknown_airlines:string[]}} `no_flight` = rows naming a flight that does not exist yet
  */
 export function importNusukFile(state, csv, ctx) {
   assertCan(ctx.user, 'nusuk:sync');
   const rows = uploadRows(csv, ['nusuk_id', 'name', 'passport', 'flight'], 'Nusuk');
   const bad = rows.find((r) => !/^\d{10}$/.test(r.cells.nusuk_id));
   if (bad) throw new ServiceError('BAD_ROW', `Nusuk file, line ${bad.line}: a Nusuk ID is exactly 10 digits ("${bad.cells.nusuk_id}").`);
+  const flights = createFlightsNamedByImport(state, rows.map((r) => r.cells.flight), ctx);
   let created = 0;
   let noFlight = 0;
   for (const { cells: c } of rows) {
@@ -111,14 +116,14 @@ export function importNusukFile(state, csv, ctx) {
       building: c.building || '', flat_no: c.flat_no || '', street: c.street || '', district: c.district || '',
       lat: area?.lat ?? null, lng: area?.lng ?? null, contact_phone: c.phone || '', landmark: c.landmark || '',
     } : null;
-    const r = upsertFromNusuk(state, { nusuk_id: c.nusuk_id, name: c.name, passport: c.passport.toUpperCase(), flight_code: c.flight, boarding_pass_no: c.boarding_pass_no || null, residence }, ctx);
+    const code = canonicalFlightCode(c.flight) || c.flight;
+    const r = upsertFromNusuk(state, { nusuk_id: c.nusuk_id, name: c.name, passport: c.passport.toUpperCase(), flight_code: code, boarding_pass_no: c.boarding_pass_no || null, residence }, ctx);
     if (r.created) created++;
-    const flight = state.flights.find((f) => norm(f.code) === norm(c.flight));
-    if (!flight) noFlight++;
-    else if (!r.traveler.flight_id) Object.assign(r.traveler, { flight_id: flight.id, airline_code: flight.airline_code }); // the flight was added after the first upload
+    if (!state.flights.some((f) => canonicalFlightCode(f.code) === code)) noFlight++;
   }
+  createFlightsNamedByImport(state, [], ctx); // link pilgrims whose flight existed before this upload
   audit(state, ctx, { action: 'data.nusuk_import', entity: 'Traveler', entityId: '*', after: { rows: rows.length, created } });
-  return { rows: rows.length, created, updated: rows.length - created, no_flight: noFlight };
+  return { rows: rows.length, created, updated: rows.length - created, no_flight: noFlight, flights_created: flights.created, unknown_airlines: flights.unknownAirlines };
 }
 
 /**

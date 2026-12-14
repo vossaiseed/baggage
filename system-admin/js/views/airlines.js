@@ -117,7 +117,7 @@ function openImport() {
   const box = /** @type {HTMLTextAreaElement} */ (d.el.querySelector('#p-csv'));
   d.el.querySelector('#p-file').addEventListener('change', async (e) => { const f = /** @type {HTMLInputElement} */ (e.target).files[0]; if (f) box.value = await f.text(); });
   d.el.querySelector('#p-go').addEventListener('click', () => run((s, c) => adm.importAirlinePolicyFile(s, box.value, c),
-    (r) => `Airline policy: ${r.added} added, ${r.updated} updated.`, () => { closeDrawer(); draw(); }));
+    (r) => `Airline policy: ${r.added} added, ${r.updated} updated.${r.flights_created.length ? ` Flight ${r.flights_created.join(', ')} created for pilgrims already uploaded.` : ''}`, () => { closeDrawer(); draw(); }));
 }
 
 function openCreate() {
