@@ -56,8 +56,17 @@ knows is always matched — an outage does not erase the Nusuk copy already on t
 | `awaiting_nusuk` | only the airline has them, Nusuk is answering | Sync Nusuk |
 | `flight_data_only` | only the airline has them, Nusuk is **down** | Verify from flight data (reason required) |
 | `recheck` | verified from flight data, Nusuk came back and disagrees | Fix |
-| `verified` | done — `verified_source` is `matched` or `airline_only` | — |
+| `verified` | done — `verified_source` is `matched` or `airline_only` | — (unless bags are waiting, below) |
 | `rejected` | sent back to Ops with a note | Fix |
+
+**Verified is a verdict on the data, not on the bags.** `matchAndVerify` advances and tags whatever is
+booked at the moment it runs, so bags that arrive *after* it — a collection booked once the traveler was
+already verified, or an extra bag presented at the residence — stay at `Declared`, and nothing can check
+them in until Backend takes that step. The row carries `bagsToTag` (`bagService.bagsAwaitingVerify`, the
+one definition of "waiting": not withdrawn, still `Declared`) and keeps `canVerify` true while there are
+any, as long as all three sources still agree — a data question outranks a bag. `collectionSummary` adds
+them up as `bagsToTag` / `travelersToTag`, which is what the desk's "Tag N bag(s) booked since verifying"
+bulk action counts; both it and the row's own button call the same `matchAndVerify`.
 | `no_data` | neither source holds them | — |
 
 ## The four groupings

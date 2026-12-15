@@ -73,7 +73,7 @@ function rowsTable(rows) {
       ${col('area', `<td>${r.areaName ? esc(r.areaName) : chip('Unmapped', 'red')}</td>`)}
       ${col('source', `<td>${sourceChip(r)}</td>`)}
       <td>${chip(r.match.status + detail, MATCH_COLOR[r.match.status])}${t.data_rejected ? ` ${chip('Rejected', 'red')}` : ''}</td>
-      <td>${stageChip(r)}${r.verifiedSource === 'airline_only' ? ` ${chip('Flight data only', 'amber')}` : ''}</td>
+      <td>${stageChip(r)}${r.verifiedSource === 'airline_only' ? ` ${chip('Flight data only', 'amber')}` : ''}${r.bagsToTag ? ` ${chip(`${r.bagsToTag} bag(s) to tag`, 'blue')}` : ''}</td>
       <td><div class="row gap-2 wrap" style="align-items:center">
         ${mainActionHtml(rowActions(r, t).main)}
         <span class="row-actions">${overflowHtml({ label: `More actions for ${t.name}`, items: rowActions(r, t).rest })}</span>
@@ -87,6 +87,7 @@ function groupCounts(g) {
     chip(`${g.travelers} traveler(s)`, 'grey'),
     s.verified ? chip(`${s.verified} verified`, 'green') : '',
     s.to_verify ? chip(`${s.to_verify} to verify`, 'blue') : '',
+    g.bagsToTag ? chip(`${g.bagsToTag} bag(s) to tag`, 'blue') : '',
     s.mismatch ? chip(`${s.mismatch} mismatch`, 'amber') : '',
     s.flight_data_only ? chip(`${s.flight_data_only} flight data only`, 'amber') : '',
     s.awaiting_nusuk ? chip(`${s.awaiting_nusuk} awaiting Nusuk`, 'grey') : '',
@@ -164,9 +165,10 @@ function draw() {
       <span class="action-alt"><button type="button" class="btn" id="sync-mission">${sampleRecordsOn() ? 'Sync Hajj Mission' : 'Import Hajj Mission file'}</button>
         <button type="button" class="btn" id="import">Import airline file</button></span>
     </div>
-    ${sum.stages.to_verify || fallbackWaiting ? `<div class="bulk-bar">
+    ${sum.stages.to_verify || fallbackWaiting || sum.bagsToTag ? `<div class="bulk-bar">
       <span class="bulk-label">Bulk actions</span>
       ${sum.stages.to_verify ? `<button type="button" class="btn btn-secondary" id="verify-all">Verify all ${sum.stages.to_verify} matched</button>` : ''}
+      ${sum.bagsToTag ? `<button type="button" class="btn btn-secondary" id="tag-booked">Tag ${sum.bagsToTag} bag(s) booked since verifying</button>` : ''}
       ${fallbackWaiting ? `<button type="button" class="btn btn-secondary" id="verify-fd">Verify ${fallbackWaiting} from flight data</button>` : ''}
     </div>` : ''}
     <div class="toolbar">
@@ -209,6 +211,15 @@ function draw() {
     }))) return;
     run((s, c) => be.verifyAllMatched(s, flightId || null, c), (r) => `${r.verified} traveler(s) verified.`, draw);
   });
+  el.querySelector('#tag-booked')?.addEventListener('click', async () => {
+    const n = sum.bagsToTag;
+    if (!(await confirmDialog({
+      title: `Tag ${n} bag(s) booked since verifying?`,
+      body: 'These bags were booked after their traveler was verified, so they are still "Declared". They advance to "Data Verified" and are tagged, ready for check-in.',
+      confirmLabel: `Tag ${n} bag(s)`,
+    }))) return;
+    run((s, c) => be.verifyAllMatched(s, flightId || null, c), (r) => `${r.bags} bag(s) tagged across ${r.tagged + r.verified} traveler(s).`, draw);
+  });
   el.querySelector('#import').addEventListener('click', openImport);
   el.querySelector('#verify-fd')?.addEventListener('click', () => openFlightDataBulk(fallbackWaiting));
   el.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', () => run((s, c) => be.matchAndVerify(s, b.dataset.verify, c), (r) => `Verified — ${r.bagsVerified} bag(s) now "Data Verified".`, draw)));
@@ -245,7 +256,9 @@ function airlineOptions() {
  */
 function rowActions(r, t) {
   const avail = [];
-  if (r.canVerify) avail.push({ label: 'Match & verify', data: { verify: t.id }, iconName: 'badge-check' });
+  // A verified traveler keeps this action while bags booked after the verdict wait at "Declared":
+  // same call, but it is the bags it is asking for now, so the button says so.
+  if (r.canVerify) avail.push({ label: r.bagsToTag ? `Verify & tag ${r.bagsToTag} new bag(s)` : 'Match & verify', data: { verify: t.id }, iconName: 'badge-check' });
   if (r.stage === 'mismatch' || r.stage === 'recheck') avail.push({ label: 'Fix the mismatch', data: { fix: t.id }, iconName: 'pencil' });
   if (r.canVerifyFromFlightData) avail.push({ label: 'Verify from flight data', data: { flightdata: t.id }, iconName: 'database' });
   const rest = avail.slice(1);

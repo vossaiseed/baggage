@@ -431,6 +431,54 @@ test.describe('nothing made up', () => {
     expect(errors).toEqual([]);
     await context.close();
   });
+
+  // Verifying tags the bags that exist at that moment. A traveler who books afterwards used to leave
+  // the desk no way back in: the row read "Verified", its Match & verify action was gone, and the new
+  // bags sat at "Declared" where check-in cannot touch them.
+  test('bags booked after the data was verified are still offered to the desk', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.evaluate(async () => {
+      const { getStore } = await import('/shared/store.js');
+      const adm = await import('/shared/services/adminService.js');
+      const be = await import('/shared/services/backendService.js');
+      const store = getStore();
+      const s = store.get();
+      const ctx = (id) => ({ user: s.users.find((u) => u.id === id), now: Date.now() });
+      adm.importAirlinePolicyFile(s, 'code,name,btic_codes\nSV,Saudia,065', ctx('ADM-001'));
+      be.importNusukFile(s, 'nusuk_id,name,passport,flight,building,flat_no,district\n3000000002,Late Booker,ZZ7654321,SV 1821,My Hotel,9,Aziziyah', ctx('BE-001'));
+      be.importAirlineFile(s, 'booking_ref,passport,name,flight\nSVLATE,ZZ7654321,Late Booker,SV 1821', ctx('BE-001'));
+      be.importHajjMissionFile(s, 'passport,name,group_no\nZZ7654321,Late Booker,G2', ctx('BE-001'));
+      be.matchAndVerify(s, 'TRV-3000000002', ctx('BE-001')); // verified with nothing booked yet
+      store.save();
+    });
+
+    await page.goto('/backend-team/index.html#/data');
+    await expect(page.getByRole('button', { name: /booked since verifying/ })).toHaveCount(0); // nothing waiting yet
+
+    // the traveler books two bags only now
+    await page.evaluate(async () => {
+      const { getStore } = await import('/shared/store.js');
+      const tv = await import('/shared/services/travelerService.js');
+      const store = getStore();
+      const s = store.get();
+      const slot = tv.availableSlots(s, 'TRV-3000000002', { now: Date.now() })[0];
+      tv.bookCollection(s, 'TRV-3000000002', { bags: 2, slotId: slot.id }, { now: Date.now() });
+      store.save();
+    });
+    await page.reload(); // same URL + hash would be a fragment navigation, and the store is read on load
+    await expect(page.locator('#app')).toContainText('2 bag(s) to tag');
+    await page.getByRole('button', { name: 'Tag 2 bag(s) booked since verifying' }).click();
+    await page.getByRole('button', { name: 'Tag 2 bag(s)', exact: true }).click();
+
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).bags.map((b) => b.status)))
+      .toEqual(['Tag Assigned', 'Tag Assigned']);
+    await expect(page.getByRole('button', { name: /booked since verifying/ })).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
 });
 
 // The owner asked for these two screens by name. A merge once swapped them for other versions without anyone
@@ -479,6 +527,39 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
     await expect(page.locator('.cust').first()).toBeVisible();
     expect(errors).toEqual([]);
   });
+});
+
+// Every screen in the suite shows times in Riyadh. The two fields that let someone edit a time used
+// to be filled from `toISOString()` (UTC) and read back in the device's zone — so on a machine that is
+// not on UTC, saving an untouched cut-off moved it. The device zone here is deliberately not Riyadh.
+test('the flight cut-off field reads and writes Riyadh time, whatever the device is set to', async ({ browser }) => {
+  const context = await browser.newContext({ timezoneId: 'America/New_York' });
+  await withSampleData(context);
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  await signIn(page, 'operations-manager', 'OPS-001');
+  await page.goto('/operations-manager/index.html#/');
+
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).flights[0].cut_off_at);
+  const riyadh = await page.evaluate((iso) => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Riyadh', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).format(new Date(iso)).replace(', ', 'T'), before);
+
+  await clickInOverflow(page, '[data-edit]');
+  await expect(page.locator('#e-cut')).toHaveValue(riyadh); // the field shows what the cards show
+  await page.click('#e-go');
+  // Saved untouched, the instant may only lose the seconds the field cannot show — never shift by a
+  // zone. (The old prefill moved a seeded cut-off by hours here.)
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).flights[0].cut_off_at.slice(0, 16)))
+    .toBe(before.slice(0, 16));
+
+  // and a time typed into it is read as Riyadh, not as New York
+  await clickInOverflow(page, '[data-edit]');
+  await page.fill('#e-cut', '2026-12-31T18:00');
+  await page.click('#e-go');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).flights[0].cut_off_at)).toBe('2026-12-31T15:00:00.000Z');
+  expect(errors).toEqual([]);
+  await context.close();
 });
 
 test('System Admin imports the airline policy from a CSV file', async ({ browser }) => {

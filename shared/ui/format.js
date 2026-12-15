@@ -35,6 +35,56 @@ export function fmtTime(value) {
   return new Intl.DateTimeFormat('en-GB', { timeZone: RIYADH_TZ, timeStyle: 'short' }).format(new Date(value));
 }
 
+/**
+ * The wall-clock parts of an instant in a time zone, as numbers.
+ * @param {string} tz @param {Date} at
+ */
+function zoneParts(tz, at) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(at);
+  const p = Object.fromEntries(parts.filter((x) => x.type !== 'literal').map((x) => [x.type, Number(x.value)]));
+  if (p.hour === 24) p.hour = 0; // some engines render midnight as 24
+  return p;
+}
+
+/** How far ahead of UTC the zone is at this instant, in ms. */
+function zoneOffsetMs(tz, atMs) {
+  const p = zoneParts(tz, new Date(atMs));
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - atMs;
+}
+
+/**
+ * An instant → the `YYYY-MM-DDTHH:mm` an `<input type="datetime-local">` wants, **in Riyadh time** —
+ * the zone every other helper here displays. Filling such a field straight from `toISOString()` shows
+ * UTC in a field the browser then reads as the device's own zone, which silently shifts the value
+ * twice; this pairs with `fromDateTimeInput` so what the screen shows is what gets saved.
+ * @param {string|number|Date} value @returns {string} '' when there is nothing to show
+ */
+export function toDateTimeInput(value) {
+  if (!value) return '';
+  const at = new Date(value);
+  if (Number.isNaN(at.getTime())) return '';
+  const p = zoneParts(RIYADH_TZ, at);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+}
+
+/**
+ * The inverse: what someone typed into a Riyadh-time `datetime-local` → an ISO instant.
+ * @param {string} value @returns {string} '' when the field is empty or unparseable
+ */
+export function fromDateTimeInput(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(value || ''));
+  if (!m) return '';
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  const wall = Date.UTC(y, mo - 1, d, h, mi);
+  // Resolve against the offset in force at the instant itself, not at the wall clock, so a zone
+  // with DST lands on the right side of a change-over.
+  const at = wall - zoneOffsetMs(RIYADH_TZ, wall);
+  return new Date(wall - zoneOffsetMs(RIYADH_TZ, at)).toISOString();
+}
+
 /** @param {number} value @returns {string} */
 export function fmtNumber(value) {
   return new Intl.NumberFormat('en-US').format(value);
