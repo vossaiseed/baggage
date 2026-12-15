@@ -6,6 +6,8 @@ import { deepEqual, mergeStates } from '../../shared/sync/merge.js';
 import { META_TABLE, TABLES } from '../../shared/sync/tables.js';
 import { COLLECTIONS } from '../../shared/models.js';
 import { fakeSupabase } from '../helpers/fakeSupabase.js';
+import * as tv from '../../shared/services/travelerService.js';
+import * as be from '../../shared/services/backendService.js';
 
 const memory = () => {
   const m = new Map();
@@ -21,10 +23,12 @@ function device(db, { storage = memory(), demoData = true } = {}) {
   store.get();
   let redraws = 0;
   const statuses = [];
-  const net = { offline: false, fail: null };
+  const net = { offline: false, fail: null, loseAnswer: false };
   const fetch = async (url, init) => {
     if (net.offline) throw new TypeError('Failed to fetch');
     const r = net.fail ? { status: net.fail.status, body: { code: net.fail.code, message: 'nope' } } : db.handle(url.split('/rpc/')[1], JSON.parse(init.body));
+    // saved in the database, but the reply never arrives
+    if (net.loseAnswer && url.endsWith('app_push')) throw new TypeError('Failed to fetch');
     return { ok: r.status < 300, status: r.status, json: async () => r.body };
   };
   const sync = createSync({
@@ -237,5 +241,173 @@ describe('Supabase sync', () => {
       expect(a.sync.pending).toBe(true);
       expect(nameOf(a, 0)).toBe('Still works');
     }
+  });
+});
+
+describe('two devices creating records before either has seen the other', () => {
+  /** Two devices that have both taken the same copy. */
+  async function pair() {
+    const db = fakeSupabase();
+    const a = device(db);
+    await a.sync.syncNow();
+    const b = device(db);
+    await b.sync.syncNow();
+    const settle = async () => { for (let i = 0; i < 2; i += 1) { await a.sync.syncNow(); await b.sync.syncNow(); } };
+    return { db, a, b, settle };
+  }
+  const live = (s, t) => s.flights.find((f) => f.id === t.flight_id)?.status !== 'Cancelled';
+  /** Two travelers with no booking who can both take the same slot. */
+  function twoForOneSlot(s) {
+    const free = s.travelers.filter((t) => live(s, t) && !s.collectionAssignments.some((x) => x.traveler_id === t.id));
+    for (const x of free) {
+      for (const y of free) {
+        const slot = tv.availableSlots(s, x.id, {})[0];
+        if (x !== y && slot && tv.availableSlots(s, y.id, {}).some((z) => z.id === slot.id)) return { first: x.id, second: y.id, slotId: slot.id };
+      }
+    }
+    throw new Error('the seed has no two travelers for one slot');
+  }
+  const book = (d, travelerId, slotId, bags) => {
+    tv.availableSlots(d.state, travelerId, {});
+    tv.bookCollection(d.state, travelerId, { bags, slotId }, {});
+    d.store.save();
+  };
+  const bagsOf = (d, travelerId) => d.state.bags.filter((x) => x.traveler_id === travelerId);
+  const repeated = (values) => values.filter((v, i) => v && values.indexOf(v) !== i);
+  const byId = (list) => [...list].sort((x, y) => x.id.localeCompare(y.id));
+  const expectSameData = (a, b) => {
+    for (const k of ['bags', 'bagTags', 'collectionAssignments', 'collectionSlots']) expect(deepEqual(byId(a.state[k]), byId(b.state[k])), k).toBe(true);
+  };
+
+  it('keeps both bookings, under different numbers, and counts both in the slot', async () => {
+    const { db, a, b, settle } = await pair();
+    const { first, second, slotId } = twoForOneSlot(a.state);
+    book(a, first, slotId, 2);
+    book(b, second, slotId, 1);
+    await settle();
+
+    expect([bagsOf(a, first).length, bagsOf(a, second).length]).toEqual([2, 1]);
+    expect(repeated(a.state.bags.map((x) => x.id))).toEqual([]);
+    const mine = a.state.collectionAssignments.filter((x) => x.slot_id === slotId);
+    expect(mine.map((x) => x.traveler_id).sort()).toEqual([first, second].sort());
+    expect(a.state.collectionSlots.find((x) => x.id === slotId).booked_count).toBe(2);
+    expectSameData(a, b);
+
+    const writes = db.writes; // settled: nothing left to say
+    await settle();
+    expect(db.writes).toBe(writes);
+  });
+
+  it('two Backend desks verifying at once never share a label or an airline tag', async () => {
+    const { a, b, settle } = await pair();
+    const desk = (d) => ({ user: d.state.users.find((u) => u.id === 'BE-001') });
+    const [first, second] = a.state.travelers
+      .filter((t) => live(a.state, t) && !t.data_verified && t.residence_id && be.matchStatus(t).status === 'matched').map((t) => t.id);
+    for (const id of [first, second]) if (!bagsOf(a, id).length) book(a, id, tv.availableSlots(a.state, id, {})[0].id, 1);
+    await settle();
+
+    be.matchAndVerify(a.state, first, desk(a));
+    a.store.save();
+    be.matchAndVerify(b.state, second, desk(b));
+    b.store.save();
+    await settle();
+
+    const verified = [...bagsOf(a, first), ...bagsOf(a, second)];
+    expect(verified.every((x) => x.tag_no && x.airline_tag_no)).toBe(true);
+    expect(repeated(a.state.bags.map((x) => x.tag_no))).toEqual([]);
+    expect(repeated(a.state.bags.map((x) => x.airline_tag_no))).toEqual([]);
+    // every tag record still says what its bag says
+    for (const tag of a.state.bagTags.filter((t) => verified.some((x) => x.id === t.bag_id))) {
+      const bag = verified.find((x) => x.id === tag.bag_id);
+      expect(tag.tag_type === 'INTERNAL' ? bag.tag_no : bag.airline_tag_no).toBe(tag.tag_type === 'INTERNAL' ? tag.tag_no : tag.lpn);
+    }
+    expectSameData(a, b);
+  });
+
+  it('does the same for a booking made with no signal and sent after a reload', async () => {
+    const { db, a, b, settle } = await pair();
+    const { first, second, slotId } = twoForOneSlot(a.state);
+    b.net.offline = true;
+    book(b, second, slotId, 1);
+    await b.sync.syncNow();
+    b.sync.stop(); // the tab is closed
+    book(a, first, slotId, 2);
+    await a.sync.syncNow();
+
+    const reopened = device(db, { storage: b.storage });
+    await reopened.sync.syncNow();
+    await a.sync.syncNow();
+    expect([bagsOf(a, first).length, bagsOf(a, second).length]).toEqual([2, 1]);
+    expect(a.state.collectionSlots.find((x) => x.id === slotId).booked_count).toBe(2);
+    expectSameData(a, reopened);
+    await settle();
+  });
+
+  it('does not copy a booking whose save was answered too late to hear', async () => {
+    const { db, a } = await pair();
+    const { first, slotId } = twoForOneSlot(a.state);
+    book(a, first, slotId, 2);
+    a.net.loseAnswer = true;
+    await a.sync.syncNow();
+    a.net.loseAnswer = false;
+    await a.sync.syncNow();
+    expect(db.table('bags').filter((x) => x.traveler_id === first)).toHaveLength(2);
+    expect(db.table('collection_slots').find((x) => x.id === slotId).booked_count).toBe(1);
+  });
+});
+
+describe('two tabs of one browser', () => {
+  const KEY = 'rabel_v7';
+  async function tabs() {
+    const db = fakeSupabase();
+    const a = device(db);
+    await a.sync.syncNow();
+    const b = device(db, { storage: a.storage });
+    await b.sync.syncNow();
+    /** what the browser's "storage" event does in the tab that did not save */
+    const hear = (tab) => tab.store.follow(a.storage.getItem(KEY));
+    return { db, a, b, hear };
+  }
+  const names = (db) => db.table('travelers').map((t) => t.name);
+
+  it('keeps both tabs\' offline work, even when they are closed before reconnecting', async () => {
+    const { db, a, b, hear } = await tabs();
+    a.net.offline = true;
+    b.net.offline = true;
+    rename(a, 0, 'from tab A');
+    hear(b);
+    rename(b, 1, 'from tab B');
+    hear(a);
+    await a.sync.syncNow();
+    await b.sync.syncNow();
+    a.sync.stop();
+    b.sync.stop();
+
+    const reopened = device(db, { storage: a.storage });
+    await reopened.sync.syncNow();
+    expect(names(db)).toEqual(expect.arrayContaining(['from tab A', 'from tab B']));
+  });
+
+  it('sends a change whose own tab closed first, keeping what another device did meanwhile', async () => {
+    const { db, a, b, hear } = await tabs();
+    const other = device(db);
+    await other.sync.syncNow();
+    a.net.offline = true;
+    rename(a, 0, 'from the closed tab');
+    hear(b);
+    a.sync.stop();
+    rename(other, 1, 'from another device');
+    await other.sync.syncNow();
+
+    await b.sync.syncNow();
+    await other.sync.syncNow();
+    expect(names(db)).toEqual(expect.arrayContaining(['from the closed tab', 'from another device']));
+    expect([b, other].map((d) => [nameOf(d, 0), nameOf(d, 1)])).toEqual([['from the closed tab', 'from another device'], ['from the closed tab', 'from another device']]);
+  });
+
+  it('does nothing when the copy is the one it already has', async () => {
+    const { a, b, hear } = await tabs();
+    rename(a, 0, 'once');
+    expect([hear(b), hear(b)]).toEqual([true, false]);
   });
 });

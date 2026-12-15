@@ -21,6 +21,8 @@ function isBusy() {
   return Array.from(fields).some((f) => (f.type === 'checkbox' || f.type === 'radio' ? f.checked !== f.defaultChecked : f.value !== f.defaultValue));
 }
 
+let redrawWanted = false;
+
 /** Every app's router redraws the current screen on `hashchange`; keep the reader where they were. */
 function redraw() {
   const y = window.scrollY;
@@ -43,6 +45,29 @@ function showStatus(status) {
   document.body.appendChild(note);
 }
 
+/** New data is in: show it, now or once nobody is in the middle of something. */
+function redrawIfFree() {
+  if (!redrawWanted || isBusy() || location.hash.startsWith('#/login')) return;
+  redrawWanted = false;
+  redraw();
+}
+
+function wantRedraw() {
+  redrawWanted = true;
+  setTimeout(redrawIfFree, 0);
+}
+
+/**
+ * Tabs of one browser share one saved copy, and each holds it in memory. Without this, a tab's next
+ * save would write over what another tab saved since. Needed with or without Supabase.
+ * @param {{ follow: (raw: string|null) => boolean }} store @param {string} key the store's storage key
+ */
+export function followOtherTabs(store, key) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  window.addEventListener('storage', (e) => { if (e.key === key && store.follow(e.newValue)) wantRedraw(); });
+  window.addEventListener('focus', redrawIfFree);
+}
+
 /**
  * @param {Parameters<typeof createSync>[0]['store']} store
  * @returns {ReturnType<typeof createSync>|null}
@@ -54,19 +79,12 @@ export function startBrowserSync(store) {
   // Automated browser tests must never write to the real database unless a test points them somewhere.
   if (navigator.webdriver && !(/** @type {any} */ (window).CHECKIN_CONFIG?.supabase)) return null;
 
-  let redrawWanted = false;
-  const redrawIfFree = () => {
-    if (!redrawWanted || isBusy() || location.hash.startsWith('#/login')) return;
-    redrawWanted = false;
-    redraw();
-  };
-
   const sync = createSync({
     url,
     key: publishableKey,
     store,
     storage: window.localStorage,
-    onRemote: () => { redrawWanted = true; setTimeout(redrawIfFree, 0); },
+    onRemote: wantRedraw,
     onStatus: (status, detail) => {
       if (status !== 'ok') console.warn(`[sync] ${status}: ${detail || ''}`);
       showStatus(status);

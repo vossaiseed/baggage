@@ -1,0 +1,315 @@
+# Testing guide — the revised workflow, from an empty database to "Loaded on Aircraft"
+
+**This is the current guide.** It replaces `docs/import-workflow-testing.md` and the first half of
+`docs/demo-testing-guide.md`, which describe the older seeded demo. Every step, button name and message
+below was run for real in a browser against this code (no sample data, shared Supabase database on).
+
+What changed, and so what this guide covers:
+
+| Area | Before | Now |
+| --- | --- | --- |
+| Airlines | typed one at a time | Admin → **Import policy file** (CSV) |
+| Flights | typed by Ops before any upload | **made by the Nusuk / airline upload** that names them; cut-off is provisional (24 h ahead) until Ops corrects it |
+| Sample data | seeded travelers, bags, bookings | **none** — the files you upload are the data |
+| Late bags | a bag booked after verifying stayed untagged | **"Tag N bag(s) booked since verifying"** tags only those bags |
+| Verify all | ignored the screen's filters | stays inside the flight and airline filter |
+| Trucks | sent to a district | sent to **buildings** (address stops) |
+| Times | device time in some fields | **Riyadh time** everywhere, including the cut-off field |
+| Database | two devices could draw the same booking/bag/label number and one booking vanished; slot counts drifted; tabs of one browser could overwrite each other | **fixed** — see Part E |
+
+Each step says who does it, what to do, and **what you should see**. If you see something else, stop and
+write down the step number, the role and the exact message.
+
+---
+
+## Part A · Before you start
+
+### A1 · Serve the suite
+
+```bash
+npm run dev        # → http://localhost:5173
+```
+
+ES modules need an HTTP server; opening a file from disk will not work. Use Chrome.
+
+### A2 · You are probably on the shared database
+
+`shared/config.js` points every browser at the project's Supabase database. So testing at
+`localhost:5173` **reads and writes the same data as everyone else using that database**, and
+**Reset demo data empties it for everybody.** Before you start, tell the other testers.
+
+To test privately instead (nothing leaves your machine): in `shared/config.js` set `publishableKey: ''`,
+use a **private (incognito) window**, and close that window when you are done, then put the key back.
+Do not switch the key back on in a browser that still holds private test data.
+
+### A3 · Start from empty
+
+Open once:
+
+```
+http://localhost:5173/system-admin/index.html?seed=departure
+```
+
+Every console is signed out and the data is emptied. What remains is only: 14 staff logins, 3 collection
+areas, 3 drivers, 3 trucks. **No airlines, flights, travelers or bags.** That is correct.
+
+### A4 · Roles and logins
+
+Staff PIN is **1234**. Admin's second step and the traveler OTP are **123456**. There are no demo accounts
+on any login screen — type these.
+
+| Role | Open | Sign in |
+| --- | --- | --- |
+| System Admin | `/system-admin/` | `ADM-001`, PIN, then 2FA `123456` |
+| Backend Team | `/backend-team/` | `BE-001` |
+| Ops Manager | `/operations-manager/` | `OPS-001` |
+| Check-in Staff | `/checkin-staff/` | `CHK-001` |
+| Transport Manager | `/transport/` | `TM-001` |
+| Warehouse Manager | `/warehouse-staff/` | `WM-001` |
+| Airport Coordinator | `/airport-coordinator/` | `APC-001` |
+| Window Monitor | `/window-monitor/` | `MON-001` (read-only) |
+| Traveler | `/pilgrim/` | Nusuk ID + passport → OTP `123456` |
+
+Work in **one tab and change role by changing the URL**, or one tab per role. Sign out from the account menu
+(top right). The Traveler signs out from Profile → **Log out**. For a *second traveler at the same time*, use a
+separate window of another browser or a private window, not another tab.
+
+### A5 · The four files
+
+Paste each into the matching import box (they are tiny, so no file picker is needed).
+
+**Airline policy** — Admin → Airline policy → **Import policy file**
+```csv
+code,name,btic_codes,bags_allowed,extra_bags_max,max_bag_weight_kg,data_feed_status
+SV,Saudia,065,2,2,23,Connected
+GA,Garuda Indonesia,126,2,1,20,Connected
+```
+**Nusuk** — Backend → Data collection → **Import Nusuk file**
+```csv
+nusuk_id,name,passport,flight,building,flat_no,street,district,phone,landmark
+2000000001,Siti Rahayu,A1234567,SV 1821,Burj Al Noor,402,King Fahd Rd,Aziziyah,+966500000001,next to the pharmacy
+2000000002,Dewi Lestari,B2345678,GA 981,Dar Al Salam,11,Al Hijrah Rd,Aziziyah,+966500000002,opposite the clinic
+```
+**Airline** — **Import airline file**
+```csv
+booking_ref,passport,name,flight,boarding_pass_no
+SV7K2M,A1234567,Siti Rahayu,SV 1821,BP1821001
+GA9P4R,B2345678,Dewi Lestari,GA 981,BP0981001
+```
+**Hajj Mission** — **Import Hajj Mission file**
+```csv
+passport,name,group_no
+A1234567,Siti Rahayu,G-12
+B2345678,Dewi Lestari,G-12
+```
+
+---
+
+## Part B · The main run (two travelers, four bags)
+
+Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziziyah). Do the steps in order.
+
+| # | Role | Do | You should see |
+| --- | --- | --- | --- |
+| 1 | Admin | Airline policy → **Import policy file** → paste → **Import** | "Airline policy: 2 added, 0 updated." SV and GA listed |
+| 2 | Backend | Data collection → import **Nusuk**, then **airline**, then **Hajj Mission** | "Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 24 h ahead, Ops can change it." · "Airline data: 2 rows (0 new)." · "Hajj Mission: 2 rows, 2 new." Both travelers **matched · To verify** |
+| 3 | Ops | Flights → card **⋯ → Edit** on SV 1821: set the cut-off (Riyadh time) to **now + 10 h** → Save. GA 981 → **now + 14 h** | "Saved." SV is **P1**, GA **P2**. Do this before anyone books |
+| 4 | Traveler (Siti) | `/pilgrim/`: Nusuk ID `2000000001` + passport `A1234567` → OTP → **Book bag collection** → pick a slot → **Confirm booking** | 3 slots, "6 left" each → "Booking confirmed" (collection ASG-000001). Log out |
+| 5 | Backend | Data collection → **Verify all 2 matched** → confirm | Both **Verified**. Siti's bags go Declared → Data Verified → Tag Assigned on their own |
+| 6 | Traveler (Dewi) | Book **after** the verify: `2000000002` + `B2345678` | Booking confirmed |
+| 7 | Backend | Dewi's row now shows the chip **"2 bag(s) to tag"** and a row button **"Verify & tag 2 new bag(s)"**. Use the bulk button **"Tag 2 bag(s) booked since verifying"** → confirm **Tag 2 bag(s)** | "2 bag(s) tagged across 1 traveler(s)." It tags **only** Dewi's late bags |
+| 8 | Backend | **Tags** | "4 tagged bag(s)". Labels `RBL-D-000001`…`04`; airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section |
+| 9 | Transport | Dispatch → tick **both buildings** → **Send truck to selected** | Both stops read **Verified**, "0 of 2 bag(s) handed over" → "Truck on its way to 2 building(s)." (TRIP-000001). The truck can go **before** check-in has finished |
+| 10 | Check-in | Home shows flight cards (**P1 SV 1821**, **P2 GA 981**). Open SV 1821 → Siti → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
+| 11 | Check-in | Passport last 4 `4567` + tick **Photo / ID matches the traveler** → **Confirm identity** → **Check count** → weights `19` each → **Save weights** | "Identity confirmed." → "Weights saved." |
+| 12 | Check-in | For each bag: **Manual entry**, type the **airline tag** (Enter), then the **Check In label**. (**Show codes (demo)** reveals them.) | Each scan is accepted. Then **Complete check-in** (receipt `RCPT-ASG-000001`) → **Hand bags to Transport** → "2 bag(s) handed to Transport." |
+| 13 | Check-in | Repeat 10–12 for Dewi (flight GA 981, passport last 4 `5678`) | Same results |
+| 14 | Transport | Collection trips → open the trip card → per building **Confirm count & load** | "2 bag(s) loaded." twice |
+| 15 | Transport | **Depart for warehouse** → **Arrived at warehouse** | "Trip complete — 4 bag(s) from 2 building(s)" |
+| 16 | Warehouse | Receiving → **Start receiving** → Manual entry `TRK-001` → **Receive the bags** | "4 bag(s) received." The 2-hour warehouse clock starts. No per-bag scan here |
+| 17 | Warehouse | Screening → **Select all** per flight → **Mark screened** | 4 bags Screened |
+| 18 | Warehouse | Loading → **Request an airport truck** → **Send the request** | "Transport notified — 4 bag(s) ready." |
+| 19 | Transport | Dispatch → Airport runs → **Dispatch airport truck** | "Airport truck dispatched to the warehouse." (TRIP-000002) |
+| 20 | Warehouse | Loading → scan each of the 4 labels → **Close the load (4)** | "4 bag(s) on their way to the airport." |
+| 21 | Transport | Airport trips → open the run → seal `SEAL-4471` → **Seal & depart** → **Arrived at the airport** | "Sealed SEAL-4471 — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." |
+| 22 | Airport | Seal check → type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." |
+| 23 | Airport | Offload → **Offload this truck** → scan the 4 labels → **Receive the bags at the airport** | 4 bags Received at Airport |
+| 24 | Airport | SGS handover → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** | Vouchers `SGS-000001`, `SGS-000002` |
+| 25 | Airport | Voucher → **Accept the voucher** (each) | "Voucher SGS-000001 accepted — 2 bag(s) cleared." |
+| 26 | Backend | Manifest → **Confirm loaded** per flight | "2 bag(s) → Loaded on Aircraft." |
+| 27 | Ops | Flights → the SV 1821 card now has **Closure** → **Close flight** → note → confirm | "SV 1821 closed." |
+| 28 | Monitor / Traveler | Window Monitor board; Traveler → Track my bags | Board shows the flights; Track shows **Loaded on Aircraft** per bag |
+
+**End state to check:** 4 bags Loaded on Aircraft · SV 1821 completed · about 17 scans · no open exceptions ·
+nothing red in the browser console.
+
+---
+
+## Part C · Failure cases
+
+Run these after Part B (or on a fresh empty start with the files below). Each is independent.
+
+### C1 · Bad files — Admin → Airline policy → Import policy file
+| Paste | You should see |
+| --- | --- |
+| a row with a 2-digit BTIC (`SV,Saudia,65`) | "Airline policy file, line 2: Every BTIC issuer code is exactly 3 digits (the first 3 digits of the airline tag)." |
+| the same airline on two lines | "Airline policy file, line 3: SV is listed twice." |
+| a header without `btic_codes` | "The airline policy file must have the columns: code, name, btic_codes (missing btic_codes)." |
+
+Nothing is saved when a line fails (all-or-nothing).
+
+### C2 · An airline that has no policy yet
+Skip step 1, import the Nusuk file. → "Nusuk: … No flight made for airline SV, GA: add it in Admin → Airline
+policy." Then import the policy: → "Airline policy: 2 added, 0 updated. Flight SV 1821, GA 981 created for
+pilgrims already uploaded."
+
+### C3 · Mismatch, missing, and the filters — Backend → Data collection
+Use these instead of the A5 airline and Hajj Mission files (Nusuk file gets two extra travelers
+`2000000003,Ahmad Yusuf,C3456789,SV 1821` and `2000000004,Khalid Rahman,D4567890,SV 1821`):
+```csv
+booking_ref,passport,name,flight
+SV7K2M,A1234567,Siti Rahayu,SV 1821
+GA9P4R,B2345678,Dewi Lestari,GA 981
+SVAH01,C3456789,Ahmed Yusof,SV 1821
+SVKH01,D4567890,Khalid Rahman,SV 1821
+```
+```csv
+passport,name,group_no
+A1234567,Siti Rahayu,G-12
+B2345678,Dewi Lestari,G-12
+C3456789,Ahmad Yusuf,G-12
+```
+| Check | You should see |
+| --- | --- |
+| Ahmad's row | **mismatch · name** and **Fix the mismatch** |
+| Khalid's row | **missing · not in Hajj Mission**. Match & verify is refused: "Cannot verify: record missing from Hajj Mission data." He is **not** counted in "Verify all N matched" |
+| Fix the mismatch | drawer "Fix mismatch — Ahmad Yusuf": pick Nusuk / Airline / Hajj Mission for **name**, write a reason, **Apply fix** → "Mismatch fixed — you can now match & verify." |
+| Filter the screen to **GA** | the button reads "Verify all 1 matched" and verifies **only** GA |
+| Verify all with no filter | verifies every matched traveler, leaves Khalid ("1 to verify") |
+
+### C4 · At the door — Check-in
+| Do | You should see |
+| --- | --- |
+| passport last 4 `0000` | "The last 4 characters of the passport do not match." |
+| a weight over the limit (30 kg on SV) | "Meets airline criteria ✗ (max 23 kg) — Repack required" and "2 bag(s) over the limit — repack required." |
+| scan `12345` as the airline tag | "Not accepted — "12345" is not a 10-digit tag number." An **Invalid Tag Format** exception appears in Ops → Exceptions and a Problem scan in Backend → Tags |
+| scan the airline tag where the label is asked | "Not accepted — "0651000013" is not a Check In label." |
+
+### C5 · At the truck — Transport → Collection trips → open the trip
+| Do | You should see |
+| --- | --- |
+| type **1** presented when check-in logged 2 → **Confirm count & load** | "2 bag(s) expected from the check-in log at Burj Al Noor; 1 were presented. Resolve the mismatch before loading this building." A **Count Mismatch** exception; **that building only** is blocked |
+| then type 2 → load | "2 bag(s) loaded." The exception stays **Open** until Ops resolves it |
+| **Leave behind** on a building | needs a reason; raises **Pickup Skipped** to Ops |
+
+### C6 · At the warehouse and the airport
+| Do | You should see |
+| --- | --- |
+| Start receiving → scan `TRK-999` | "Not accepted — That is not TRK-001's QR code. Scan the truck parked at this bay." |
+| Seal check → tick **The seal is broken, cut or missing** | "Seal problem recorded. Ops has been told; offload the truck and keep the bags together." A **High "Seal Broken"** exception. The offload is **flagged, not blocked** |
+| Close a flight while that High exception is open | refused: "1 High/Critical exception(s) are still open." — resolve it in Ops → Exceptions first. Medium ones are only warnings |
+
+### C7 · Retired login — Transport
+`TS-001` + `1234` → "Moved to Transport Manager". Transport Staff no longer sign in.
+
+---
+
+## Part D · The late-bag path on its own (2 minutes)
+
+This is the fix users asked for. After step 5 (everyone verified) have one more traveler **book**:
+1. Their row shows the chip **"N bag(s) to tag"** and the button **"Verify & tag N new bag(s)"**.
+2. The bulk button **"Tag N bag(s) booked since verifying"** appears and counts **only** late bags — not
+   anyone already tagged and not an unverified traveler.
+3. With a flight or airline filter on, it tags only inside the filter.
+4. After it runs, the chip and the bulk button disappear and **Backend → Tags** lists the new labels.
+
+---
+
+## Part E · Database and several devices
+
+Every collection is a table in Supabase; each browser keeps a local copy and syncs it every 4 seconds, sending
+only what changed. Three things were broken and are now fixed. Test them with **two browsers** (Chrome plus a
+private window) — each one is a "device" with its own storage.
+
+**What you must check on every run:** no sync note at the bottom of the screen. If you see
+"Not syncing: no connection. Your changes are kept on this device." the browser is offline, "…tables are not
+set up yet" means the SQL (E5) was not run, "…refused the key" means the key or permissions are wrong.
+
+### E1 · Two devices book at the same time — **no booking is lost**
+*Fixed: both devices used to draw the same assignment and bag numbers, so the second sync silently overwrote
+the first booking.*
+
+1. Do steps 1–3 and 5 (everyone verified, nobody booked). Open `/pilgrim/` in **window 1**, sign in as Siti;
+   in **window 2** (private) sign in as Dewi. Let both reach the booking screen.
+2. In window 2: DevTools → Network → **Offline**. Within a few seconds the note "Not syncing: no connection…"
+   shows.
+3. Book in window 2 (offline), then in window 1.
+4. Window 2 back **Online**; wait about 10 seconds.
+5. **You should see:** Backend → Data collection shows **both** travelers with "2 bag(s) to tag" — four bags,
+   not two. Tag them: **Tags** lists 4 bags with **four different** `RBL-D-` labels and four different airline
+   tags. Ops → **Areas & slots** shows **2** booked for Aziziyah, not 1. Both windows agree.
+
+### E2 · Two devices verify while apart — **no duplicate labels or tags**
+1. Both travelers booked and **not** verified. Both windows on Backend → Data collection, then window 2 goes
+   **Offline**.
+2. Window 1: **Match & verify** Siti. Window 2 (offline): **Match & verify** Dewi.
+3. Window 2 **Online**. **You should see:** 4 bags with four distinct labels (`RBL-D-000001`…`04`) and four distinct
+   airline tags. The second device's labels are **renumbered** to follow the first's.
+
+> A label printed or a tag handed out while a device was offline can be renumbered when it reconnects. In the
+> demo that is harmless; in real use, reprint after a reconnect.
+
+### E3 · Several tabs of one browser — **nothing is overwritten**
+*Fixed: with no signal (or sync off), one tab's save overwrote the other tab's copy and a reload lost the work.*
+
+1. Tab 1: Backend, Tab 2: Ops (both signed in).
+2. In Tab 1 verify a traveler. In Tab 2, **without reloading**, change a flight's cut-off.
+3. **You should see:** each tab shows the other's change within a moment (it redraws when you are not typing),
+   and after a reload of either tab **both** changes are there. This also holds offline.
+
+### E4 · Losing the connection
+Go offline in DevTools, work for a minute, go back online. **You should see:** the note appears while offline
+and clears by itself; everything you did is in Supabase within ~10 s; other devices receive it.
+
+### E5 · One-time database step (cleanup)
+Run `docs/supabase-schema.sql` in the Supabase **SQL Editor** (it is safe to run again). This release's change:
+it drops the old unused `pending_pickups` column from `collection_areas`. **The sync fixes themselves are in the
+website code — they do not need the SQL**, but every device must reload to get them; a device still running the old
+code can still overwrite bookings.
+
+### E6 · Read-only checks in the SQL Editor (optional)
+```sql
+-- every record is unique, and slot counts match the real bookings
+select count(*) as rows, count(distinct id) as ids from public.collection_assignments;
+select tag_no, count(*) from public.bags where tag_no is not null group by tag_no having count(*) > 1;
+select airline_tag_no, count(*) from public.bags where airline_tag_no is not null group by airline_tag_no having count(*) > 1;
+select s.id, s.booked_count as stored,
+       (select count(*) from public.collection_assignments a
+         where a.data->>'slot_id' = s.id and a.status <> 'Cancelled') as real
+from public.collection_slots s where s.booked_count::int <> 0;
+```
+Expect: `rows = ids`, the two duplicate queries return **no rows**, and `stored = real` on every line.
+
+---
+
+## Part F · Automated gates (run before you hand a build over)
+
+```bash
+npm run check          # lint + typecheck + unit/e2e (417 pass, 11 todo) + build + seed
+npm run test:browser   # 81 Playwright checks in the installed Chrome (about 2 minutes)
+```
+Both must be green. The browser tests never touch the real database. Sync, the two-device bookings and the
+two-tab case are covered by `tests/unit/sync.test.js` and `tests/e2e/apps.spec.js`.
+
+---
+
+## Part G · Known issues (not fixed — do not report again)
+
+* Backend → Data collection: a flight group's **cut-off** shows the device's time in US format, not Riyadh time.
+* Backend → Manifest: the **Confirm loaded** button stays after the flight is 2/2 loaded.
+* Ops → flight card still says stage "Residence collection" / status "New" after every bag is on the aircraft.
+* Traveler → Track my bags: the heading can still say "Handed to Transport" while the bags are Loaded on Aircraft.
+* Two travelers booking the **very same moment** can overfill a slot's last place (the count itself is corrected).
+* **Demo security only:** anyone with the site can read and change everything, staff PINs included. Use test data.
+* The arrival apps (delivery, driver, accommodation, `/arr/*`) have no way to create data, so their screens are
+  empty by design.

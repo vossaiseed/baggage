@@ -154,7 +154,6 @@ create table if not exists public.collection_areas (
   id text primary key,
   name text generated always as (data->>'name') stored,
   district text generated always as (data->>'district') stored,
-  pending_pickups text generated always as (data->>'pending_pickups') stored,
   data jsonb not null,                                        -- the whole record
   seq bigint not null default nextval('public.app_version'),   -- order of creation
   version bigint not null default 0,                           -- number of the last change
@@ -169,6 +168,9 @@ drop trigger if exists app_forget on public.collection_areas;
 create trigger app_forget after delete on public.collection_areas for each row execute function public.app_forget();
 drop trigger if exists app_emptied on public.collection_areas;
 create trigger app_emptied after truncate on public.collection_areas for each statement execute function public.app_emptied();
+
+-- the field was removed from the app (address stops); "create table if not exists" never drops a column
+alter table public.collection_areas drop column if exists pending_pickups;
 
 create table if not exists public.collection_slots (
   id text primary key,

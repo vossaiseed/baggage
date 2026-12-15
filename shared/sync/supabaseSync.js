@@ -10,7 +10,8 @@
  *
  * DEMO SECURITY ONLY: anyone who has the site can read and change everything. Use test data.
  */
-import { APPEND_ONLY, deepEqual, keyOf, mergeCounters, mergeRecord, mergeStates } from './merge.js';
+import { recountSlots, renumberClashes } from './clashes.js';
+import { APPEND_ONLY, deepEqual, keyOf, mergeCounters, mergeRecord, mergeSimulated, mergeStates } from './merge.js';
 import { META_KEYS, META_TABLE, TABLES } from './tables.js';
 
 export const SYNC_META_KEY = 'checkin_sync_v2';
@@ -142,12 +143,23 @@ export function createSync(o) {
     joined = true;
     if (!rows.length) { dirty = true; return false; } // a new database: everything local goes up
     if (force) return false; // "reset": my copy replaces theirs
-    const local = o.store.get();
+    const before = o.store.get();
+    const local = clone(before);
     const remote = emptyLists();
     for (const c of rows) put(remote, c.t, c.id, clone(c.data));
     const theirs = { ...local, ...remote, __v: remote.__v ?? UNVERSIONED, counters: mergeCounters(local.counters, remote.counters) };
+    const slots = new Set();
+    if (dirty) {
+      const agreed = records(start);
+      const inDb = records(theirs);
+      for (const side of [records(local), inDb]) {
+        for (const [k, r] of side) if (r.t === 'collection_assignments' && !deepEqual(r.data, agreed.get(k)?.data)) slots.add(r.data.slot_id);
+      }
+      renumberClashes(local, agreed, inDb);
+    }
     const next = dirty ? mergeStates({ ...local, ...start }, local, theirs) : theirs;
-    const changed = !sameRecords(records(next), records(local));
+    recountSlots(next, slots);
+    const changed = !sameRecords(records(next), records(before));
     if (changed) {
       o.store.adopt(clone(next));
       if (o.store.get().__v > theirs.__v) dirty = true; // older data was upgraded on the way in: send that back
@@ -160,8 +172,11 @@ export function createSync(o) {
     const changes = await fetchChanges();
     if (!changes.length) return false;
     const next = clone(o.store.get());
+    // Before comparing anything by id: two different new records may have drawn the same one.
+    const incoming = new Map(changes.filter((c) => c.data !== undefined).map((c) => [`${c.t}/${c.id}`, c]));
+    let touched = dirty && !force && renumberClashes(next, known, incoming).length > 0;
     const mine = records(next);
-    let touched = false;
+    const slots = new Set();
     for (const c of changes) {
       const k = `${c.t}/${c.id}`;
       const was = known.get(k);
@@ -172,6 +187,7 @@ export function createSync(o) {
       }
       if (was && was.v === c.v) { since = Math.max(since, c.v); continue; } // my own save coming back
       const local = mine.get(k)?.data;
+      if (c.t === 'collection_assignments') for (const rec of [c.data, was?.data, local]) if (rec) slots.add(rec.slot_id);
       if (!force) {
         let value;
         if (c.data === undefined) value = local !== undefined && was && !deepEqual(local, was.data) ? local : undefined;
@@ -182,6 +198,7 @@ export function createSync(o) {
           put(next, c.t, `${c.id}-b`, { ...local, id: `${c.id}-b` }); // both wrote a new log row with this id: keep both
           value = c.data;
         } else if (was ? deepEqual(local, was.data) : !dirty) value = c.data;
+        else if (c.t === META_TABLE && c.id === 'simulated') value = mergeSimulated(was?.data, local, c.data);
         else value = mergeRecord(was?.data, local, c.data);
         if (!deepEqual(value, local)) {
           const copy = value === undefined ? undefined : clone(value);
@@ -192,6 +209,7 @@ export function createSync(o) {
       }
       remember(c);
     }
+    if (!force && recountSlots(next, slots)) { touched = true; dirty = true; }
     if (touched) o.store.adopt(next);
     return touched;
   }

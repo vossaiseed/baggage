@@ -301,6 +301,59 @@ test.describe('Supabase sync between devices', () => {
     await two.close();
   });
 
+  test('two devices that book without seeing each other both keep their booking', async ({ browser }) => {
+    const db = fakeDb();
+    const [one, two] = [await browser.newContext(), await browser.newContext()];
+    await connect(db, one);
+    await connect(db, two);
+    // registered after `connect`, so it is asked first; `setOffline` would not stop an intercepted request
+    let signal = true;
+    await two.route('https://fake-supabase.test/**', (route) => (signal ? route.fallback() : route.abort('internetdisconnected')));
+    const [a, b] = [await one.newPage(), await two.newPage()];
+    const errors = [...[a, b].map(watchErrors)];
+    const signInTraveler = async (page, nusukId) => {
+      await page.goto('/pilgrim/index.html#/login');
+      await page.fill('#idOrRef', nusukId);
+      const passport = await page.evaluate(async (id) => (await import('/shared/store.js')).getStore().get().travelers.find((t) => t.nusuk_id === id).passport, nusukId);
+      await page.fill('#passport', passport);
+      await page.click('#login-submit');
+      await page.fill('#otp', '123456');
+      await page.click('#otp-form button[type="submit"]');
+      await expect(page.locator('.tabbar')).toBeVisible();
+    };
+    const book = async (page) => {
+      await page.getByText('Book bag collection').first().click();
+      await page.locator('input[type="radio"][name="slot"], [data-slot]').first().click({ force: true });
+      await page.getByRole('button', { name: 'Confirm booking' }).click();
+      await expect(page.getByText('Booking confirmed').first()).toBeVisible();
+    };
+    // two seeded travelers with nothing booked, on flights that are still on
+    await signInTraveler(a, '2000000004');
+    await expect.poll(() => db.table('travelers').length).toBeGreaterThan(0);
+    await signInTraveler(b, '2000000005');
+    const before = db.table('bags').length;
+
+    signal = false; // the second phone loses signal before the first one books
+    await book(b);
+    await book(a);
+    await expect.poll(() => db.table('bags').length).toBeGreaterThan(before);
+    const firstOnly = db.table('bags').length;
+    await expect(b.locator('#sync-note')).toContainText('Not syncing');
+    signal = true;
+    await expect.poll(() => db.table('bags').length, { timeout: 15000 }).toBeGreaterThan(firstOnly);
+
+    const bags = db.table('bags');
+    const booked = db.table('collection_assignments').map((x) => x.traveler_id);
+    for (const id of ['TRV-2000000004', 'TRV-2000000005']) {
+      expect(booked).toContain(id);
+      expect(bags.filter((x) => x.traveler_id === id).length).toBeGreaterThan(0);
+    }
+    expect(new Set(bags.map((x) => x.id)).size).toBe(bags.length);
+    expect(errors.flat().filter((e) => !/Failed to load resource|ERR_INTERNET_DISCONNECTED|\[sync\]/.test(e))).toEqual([]);
+    await one.close();
+    await two.close();
+  });
+
   test('an automated browser never reaches the real database, even with the key set', async ({ page }) => {
     const sent = [];
     page.on('request', (r) => { if (/supabase/.test(r.url()) && r.url().includes('/rest/')) sent.push(r.url()); });
@@ -534,6 +587,26 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
 // Every screen in the suite shows times in Riyadh. The two fields that let someone edit a time used
 // to be filled from `toISOString()` (UTC) and read back in the device's zone — so on a machine that is
 // not on UTC, saving an untouched cut-off moved it. The device zone here is deliberately not Riyadh.
+test('two tabs of one browser do not save over each other', async ({ page, context }) => {
+  const other = await context.newPage();
+  await page.goto('/transport/index.html#/login');
+  await other.goto('/backend-team/index.html#/login');
+  const rename = (tab, i, name) => tab.evaluate(async ([at, to]) => {
+    const store = (await import('/shared/store.js')).getStore();
+    store.get().travelers[at].name = to;
+    store.save();
+  }, [i, name]);
+  const names = (tab) => tab.evaluate(async () => (await import('/shared/store.js')).getStore().get().travelers.slice(0, 2).map((t) => t.name));
+
+  await names(page); // both tabs now hold the data in memory, as they do once someone has signed in
+  await names(other);
+  await rename(page, 0, 'from the first tab');
+  await expect.poll(async () => (await names(other))[0]).toBe('from the first tab');
+  await rename(other, 1, 'from the second tab');
+  await page.reload();
+  expect(await names(page)).toEqual(['from the first tab', 'from the second tab']);
+});
+
 test('the flight cut-off field reads and writes Riyadh time, whatever the device is set to', async ({ browser }) => {
   const context = await browser.newContext({ timezoneId: 'America/New_York' });
   await withSampleData(context);
@@ -586,6 +659,26 @@ test('"Verify all" verifies only the airline the screen is filtered to', async (
 
   await expect.poll(async () => (await verified()).length).toBe(before.length + n);
   expect((await verified()).filter((v) => !before.includes(v) && !v.startsWith('SV:'))).toEqual([]);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test('Backend fixes a name mismatch from the row', async ({ browser }) => {
+  const context = await browser.newContext();
+  await withSampleData(context);
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  await signIn(page, 'backend-team', 'BE-001');
+  await page.goto('/backend-team/index.html#/data');
+  const fix = page.getByRole('button', { name: 'Fix the mismatch' });
+  const before = await fix.count();
+  expect(before).toBeGreaterThan(0);
+  await fix.first().click();
+  await expect(page.getByText('Hajj Mission:').first()).toBeVisible(); // the three sources, to choose between
+  for (const choice of await page.locator('input[type="radio"][value="nusuk"]').all()) await choice.check();
+  await page.fill('#why', 'Checked against the passport');
+  await page.getByRole('button', { name: 'Apply fix' }).click();
+  await expect.poll(() => fix.count()).toBe(before - 1);
   expect(errors).toEqual([]);
   await context.close();
 });
