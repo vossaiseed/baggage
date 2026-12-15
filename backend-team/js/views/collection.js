@@ -165,9 +165,9 @@ function draw() {
       <span class="action-alt"><button type="button" class="btn" id="sync-mission">${sampleRecordsOn() ? 'Sync Hajj Mission' : 'Import Hajj Mission file'}</button>
         <button type="button" class="btn" id="import">Import airline file</button></span>
     </div>
-    ${sum.stages.to_verify || fallbackWaiting || sum.bagsToTag ? `<div class="bulk-bar">
+    ${sum.matchedToVerify || fallbackWaiting || sum.bagsToTag ? `<div class="bulk-bar">
       <span class="bulk-label">Bulk actions</span>
-      ${sum.stages.to_verify ? `<button type="button" class="btn btn-secondary" id="verify-all">Verify all ${sum.stages.to_verify} matched</button>` : ''}
+      ${sum.matchedToVerify ? `<button type="button" class="btn btn-secondary" id="verify-all">Verify all ${sum.matchedToVerify} matched</button>` : ''}
       ${sum.bagsToTag ? `<button type="button" class="btn btn-secondary" id="tag-booked">Tag ${sum.bagsToTag} bag(s) booked since verifying</button>` : ''}
       ${fallbackWaiting ? `<button type="button" class="btn btn-secondary" id="verify-fd">Verify ${fallbackWaiting} from flight data</button>` : ''}
     </div>` : ''}
@@ -203,13 +203,13 @@ function draw() {
       (r) => `Hajj Mission: ${r.checked} checked, ${r.created} new, ${r.updated} updated${r.unmatched ? `, ${r.unmatched} not on any traveler` : ''}.`, draw);
   });
   el.querySelector('#verify-all')?.addEventListener('click', async () => {
-    const n = sum.stages.to_verify;
+    const n = sum.matchedToVerify;
     if (!(await confirmDialog({
       title: `Verify all ${n} matched traveler(s)?`,
       body: 'Each one\u2019s bags advance to "Data Verified" and are issued an internal label. This cannot be undone from here.',
       confirmLabel: `Verify all ${n}`,
     }))) return;
-    run((s, c) => be.verifyAllMatched(s, flightId || null, c), (r) => `${r.verified} traveler(s) verified.`, draw);
+    run((s, c) => cd.verifyAllMatched(s, filters, c), (r) => `${r.verified} traveler(s) verified.`, draw);
   });
   el.querySelector('#tag-booked')?.addEventListener('click', async () => {
     const n = sum.bagsToTag;

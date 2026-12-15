@@ -564,6 +564,32 @@ test('the flight cut-off field reads and writes Riyadh time, whatever the device
   await context.close();
 });
 
+test('"Verify all" verifies only the airline the screen is filtered to', async ({ browser }) => {
+  const context = await browser.newContext();
+  await withSampleData(context);
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  await signIn(page, 'backend-team', 'BE-001');
+  await page.goto('/backend-team/index.html#/data');
+  const verified = () => page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('rabel_v7'));
+    return s.travelers.filter((t) => t.data_verified)
+      .map((t) => `${s.flights.find((f) => f.id === t.flight_id)?.airline_code || t.airline_code}:${t.id}`);
+  });
+  const before = await verified();
+
+  await page.selectOption('#air', 'SV');
+  const button = page.getByRole('button', { name: /^Verify all \d+ matched$/ });
+  const n = Number((await button.innerText()).match(/\d+/)[0]);
+  await button.click();
+  await page.getByRole('button', { name: `Verify all ${n}`, exact: true }).click();
+
+  await expect.poll(async () => (await verified()).length).toBe(before.length + n);
+  expect((await verified()).filter((v) => !before.includes(v) && !v.startsWith('SV:'))).toEqual([]);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
 test('System Admin imports the airline policy from a CSV file', async ({ browser }) => {
   const context = await browser.newContext(); // the real default: no sample data
   const page = await context.newPage();

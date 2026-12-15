@@ -10,6 +10,7 @@
  *   collectionSummary      the tiles above them
  *   verifyFromFlightData   the fallback: verify from the airline's flight data while Nusuk is down
  *   verifyAllFromFlightData        the same, for a whole flight
+ *   verifyAllMatched               verify every unverified traveler whose three sources agree
  *   tagLateBookedBags              tag the bags booked after their traveler was verified
  *
  * The matching rule itself stays in backendService.matchStatus — this service only classifies and
@@ -166,6 +167,12 @@ export function collectionRows(state, user, filters = {}) {
       || String(a.traveler.name).localeCompare(String(b.traveler.name)));
 }
 
+/**
+ * A row "Verify all matched" takes. The `to_verify` stage alone is not enough: it also holds a
+ * traveler Nusuk and the airline know who is still off the Hajj Mission roster.
+ */
+function isReadyToVerify(r) { return r.stage === 'to_verify' && r.match.status === 'matched'; }
+
 /** Per-stage counts for a set of rows, plus the handful of totals both screens show. */
 function tally(rows) {
   const stages = Object.fromEntries(STAGE_IDS.map((id) => [id, 0]));
@@ -173,10 +180,12 @@ function tally(rows) {
   let airlineOnlyVerified = 0;
   let bagsToTag = 0;
   let travelersToTag = 0;
+  let matchedToVerify = 0;
   for (const r of rows) {
     stages[r.stage]++;
     if (!r.mapped) unmapped++;
     if (r.verifiedSource === 'airline_only') airlineOnlyVerified++;
+    if (isReadyToVerify(r)) matchedToVerify++;
     if (r.canVerify && r.bagsToTag) { bagsToTag += r.bagsToTag; travelersToTag++; }
   }
   return {
@@ -188,6 +197,7 @@ function tally(rows) {
     airlineOnlyVerified,
     bagsToTag,
     travelersToTag,
+    matchedToVerify,
     stages,
   };
 }
@@ -417,6 +427,19 @@ export function collectionSummary(state, user, filters = {}) {
     areas: new Set(rows.map((r) => r.area?.id).filter(Boolean)).size,
     airlines: new Set(rows.map((r) => r.airlineCode).filter(Boolean)).size,
   };
+}
+
+/**
+ * Verify every matched, not-yet-verified traveler the screen is showing: the rows `matchedToVerify`
+ * counts, under the same filters.
+ * @param {object} state @param {{ flightId?: string|null, airlineCode?: string|null }} filters
+ * @returns {{ verified: number }}
+ */
+export function verifyAllMatched(state, filters, ctx) {
+  assertCan(ctx.user, 'traveler:verify');
+  const rows = collectionRows(state, ctx.user, filters || {}).filter(isReadyToVerify);
+  for (const r of rows) matchAndVerify(state, r.traveler.id, ctx);
+  return { verified: rows.length };
 }
 
 /**
