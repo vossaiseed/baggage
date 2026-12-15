@@ -71,6 +71,8 @@ Do the steps in order. Each role's own steps, with more detail, are in sections 
 **End state:** 4 bags Loaded on Aircraft · SV 1821 completed · about 17 scans · no open exceptions · nothing red in
 the browser console.
 
+*Run end to end in a real browser on 15 Dec 2026 against this code (empty store, all nine roles, private profile, no sync): every flow step 1–28 and every role step above passed — 17 scans, 0 exceptions, no console errors.*
+
 ### Setup (once, before step 1)
 
 ```bash
@@ -321,7 +323,7 @@ What each role should see appear **by itself** (within a few seconds on a shared
 | Transport dispatches the truck | Check-in: the customer on its flight card; Transport's own trip lists the stop |
 | Check-in hands bags to Transport | Transport: stop reads **Ready — 2 bag(s) handed over** |
 | Transport arrives at the warehouse | Warehouse: the truck under Upcoming → Receiving |
-| Warehouse closes the airport load | Transport and Airport: "TRK-001 loaded for the airport" |
+| Warehouse closes the airport load | Transport: "TRK-001 loaded for the airport"; Airport: "TRK-001 on its way" |
 | Transport arrives at the airport | Airport: Seal check lists the truck (right airport only) |
 | Airport accepts the voucher | Backend: **Confirm loaded** enabled; notification |
 | Ops closes the flight | all seven operational roles: "Flight SV 1821 closed" |
