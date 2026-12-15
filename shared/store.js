@@ -6,7 +6,7 @@
 import { runMigrations } from './migrations/index.js';
 import { ensureBaseAccounts } from './seed/baseAccounts.js';
 import { seedDeparture, SEED_VERSION } from './seed/departure.js';
-import { startBrowserSync } from './sync/browser.js';
+import { followOtherTabs, startBrowserSync } from './sync/browser.js';
 import { getConfig } from './config.js';
 
 export const STORE_KEY = 'rabel_v7';
@@ -82,6 +82,22 @@ export function createStore(opts = {}) {
       writeRaw();
       return state;
     },
+    /**
+     * Another tab of this browser saved: take its copy, or the next save here would write an older one
+     * over it. Nothing is written back. It is reported as a change, so it still reaches the database if
+     * the tab that made it is closed before it could send.
+     * @param {string|null} raw the stored text @returns {boolean} did this copy change?
+     */
+    follow(raw) {
+      if (!state || !raw || raw === JSON.stringify(state)) return false;
+      let next;
+      try { next = JSON.parse(raw); } catch { return false; }
+      for (const k of Object.keys(state)) delete state[k];
+      Object.assign(state, next);
+      state = boot(state, { storage, baseAccounts, demoData });
+      changed('save');
+      return true;
+    },
     /** @param {(kind: 'save'|'reset'|'replace') => void} fn @returns {() => void} unsubscribe */
     onChange(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
   };
@@ -117,6 +133,7 @@ export function getStore() {
     const fresh = hasSeedParam();
     defaultStore = createStore({ storage, baseAccounts: true, demoData: !!getConfig().demoData });
     defaultStore.get();
+    followOtherTabs(defaultStore, STORE_KEY);
     startBrowserSync(defaultStore); // no-op until Supabase is configured; attached before a reset so that is shared too
     if (fresh) { defaultStore.reset(); stripSeedParam(); }
   }

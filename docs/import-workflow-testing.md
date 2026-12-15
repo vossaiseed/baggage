@@ -1,5 +1,7 @@
 # Testing the changed workflow — imports first, flights made by the upload
 
+> **Superseded by [`docs/testing-guide.md`](testing-guide.md)**, the current guide (adds the late-bag path, failure cases and the two-device database checks). Kept for history.
+
 What changed on `main` (merged into `feat/address-stops` on 2026-12-14) is **how a day starts**. Nobody
 types a flight any more: you upload files, and the files make the flights. This guide is the step-by-step
 local run of exactly that change, from an empty store to a bag on the aircraft.

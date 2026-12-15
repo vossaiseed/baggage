@@ -12,7 +12,7 @@ export const TABLES = Object.freeze([
   ['flights', 'flights', ['code', 'airline_code', 'route', 'status', 'cut_off_at']],
   ['travelers', 'travelers', ['name', 'passport', 'nusuk_id', 'booking_ref', 'flight_id', 'data_verified']],
   ['residences', 'residences', ['building', 'flat_no', 'street', 'district', 'contact_phone']],
-  ['collectionAreas', 'collection_areas', ['name', 'district', 'pending_pickups']],
+  ['collectionAreas', 'collection_areas', ['name', 'district']],
   ['collectionSlots', 'collection_slots', ['collection_area_id', 'slot_date:date', 'starts:start', 'ends:end', 'booked_count', 'capacity_travelers']],
   ['collectionAssignments', 'collection_assignments', ['traveler_id', 'flight_id', 'status', 'bags_declared']],
   ['bags', 'bags', ['tag_no', 'airline_tag_no', 'status', 'traveler_id', 'flight_id', 'weight_kg']],

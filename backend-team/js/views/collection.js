@@ -34,6 +34,7 @@ const VIEWS = [
 ];
 
 const MATCH_COLOR = { matched: 'green', mismatch: 'amber', missing: 'grey' };
+const SOURCE_LABEL = { nusuk: 'Nusuk', airline: 'Airline', mission: 'Hajj Mission' };
 
 function stageChip(r) {
   const st = cd.STAGES[r.stage];

@@ -48,6 +48,13 @@ export function mergeCounters(local, remote) {
   return out;
 }
 
+/** The simulators' state, field by field; tag serials are counters, so the higher one stays. */
+export function mergeSimulated(base, local, remote) {
+  const out = mergeRecord(base, local, remote);
+  if (local.tagSerials || remote.tagSerials) out.tagSerials = mergeCounters(local.tagSerials, remote.tagSerials);
+  return out;
+}
+
 function mergeList(name, base, local, remote) {
   const byKey = (list) => new Map(list.map((x) => [keyOf(x), x]));
   const b = byKey(base);
@@ -84,6 +91,7 @@ export function mergeStates(base, local, remote) {
   for (const k of new Set([...Object.keys(remote), ...Object.keys(local)])) {
     let v;
     if (k === 'counters' && isRecord(local[k]) && isRecord(remote[k])) v = mergeCounters(local[k], remote[k]);
+    else if (k === 'simulated' && isRecord(local[k]) && isRecord(remote[k])) v = mergeSimulated(base?.[k], local[k], remote[k]);
     else if (deepEqual(local[k], base?.[k])) v = remote[k];
     else if (deepEqual(remote[k], base?.[k])) v = local[k];
     else if (isKeyedList(local[k]) && isKeyedList(remote[k])) v = mergeList(k, isKeyedList(base?.[k]) ? base[k] : [], local[k], remote[k]);

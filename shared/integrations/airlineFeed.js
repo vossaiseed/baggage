@@ -13,6 +13,24 @@ import { AIRLINE_RECORDS } from './simulatedData.js';
 import { BAG_STATUSES } from '../constants.js';
 import { sampleRecordsOn } from '../sample.js';
 
+/**
+ * The simulated airline's next unused tag number for an issuer: issuer + 6-digit serial + check digit.
+ * @param {any} state @param {string} issuer @param {Set<string|null>} taken gains the number drawn
+ * @returns {string}
+ */
+export function drawLpn(state, issuer, taken) {
+  state.simulated ||= {};
+  const serials = (state.simulated.tagSerials ||= {});
+  let lpn;
+  do {
+    serials[issuer] = (serials[issuer] || 100000) + 1;
+    const body = `${issuer}${String(serials[issuer]).padStart(6, '0')}`;
+    lpn = `${body}${[...body].reduce((sum, d) => sum + Number(d), 0) % 10}`;
+  } while (taken.has(lpn));
+  taken.add(lpn);
+  return lpn;
+}
+
 export const simulatedAirlineFeed = {
   mode: 'simulated',
   fetchReservations() { return sampleRecordsOn() ? structuredClone([...AIRLINE_RECORDS]) : []; },
@@ -36,17 +54,7 @@ export const simulatedAirlineFeed = {
     const issuer = state.airlines.find((a) => a.code === flight.airline_code).btic_codes[0];
     const taken = new Set(state.bagTags.filter((t) => t.lpn).map((t) => t.lpn));
     state.simulated ||= {};
-    const serials = (state.simulated.tagSerials ||= {});
-    return bookingRefs.map((booking_ref) => {
-      let lpn;
-      do {
-        serials[issuer] = (serials[issuer] || 100000) + 1;
-        const body = `${issuer}${String(serials[issuer]).padStart(6, '0')}`;
-        lpn = `${body}${[...body].reduce((sum, d) => sum + Number(d), 0) % 10}`;
-      } while (taken.has(lpn));
-      taken.add(lpn);
-      return { booking_ref, lpn };
-    });
+    return bookingRefs.map((booking_ref) => ({ booking_ref, lpn: drawLpn(state, issuer, taken) }));
   },
   /** @param {any} state @param {{id:string, airline_code?:string}} flight */
   fetchManifest(state, flight) {

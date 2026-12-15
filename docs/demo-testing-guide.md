@@ -1,5 +1,7 @@
 # Demo testing guide — A to Z, role by role
 
+> **Out of date for stops 1–5** (it assumes seeded sample data). Use [`docs/testing-guide.md`](testing-guide.md), the current guide.
+
 A single guided run of the Check In departure demo. You follow **one traveler's two bags** from the
 moment she books a collection to the moment they are loaded on the aircraft, and each role does
 exactly its own step. Work top to bottom and nothing will be out of order.
