@@ -360,7 +360,7 @@ fresh reset — the seed deliberately leaves one traveler set up for each case.
 | # | Case | Steps | Expect |
 | --- | --- | --- | --- |
 | C20 | Count mismatch on load | `TM-001` → **Collection trips** → trip → presented count ≠ the hand-off log | **Count Mismatch** raised and the load blocked. |
-| C21 | Reroute | `TM-001` → **Dispatch** → **Reroute** an active trip with a new driver/truck + reason | Swapped; the replaced resource goes Off duty; logged in the reroute log and in Reports. |
+| C21 | Reroute | `TM-001` → **Dispatch** → **Reroute** an active trip with a new driver/truck + reason | Swapped; a replaced truck goes Off duty, a replaced driver goes back to Available; logged in the reroute log and in Reports. |
 
 ### Warehouse Manager
 
