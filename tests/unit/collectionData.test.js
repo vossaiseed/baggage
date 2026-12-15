@@ -350,3 +350,53 @@ describe('traveler detail — Nusuk beside the airline company\'s record', () =>
     expect(() => cd.travelerDetail(s, BE, 'TRV-NOPE')).toThrowError(expect.objectContaining({ code: 'NOT_FOUND' }));
   });
 });
+
+describe('bags booked after the data was verified', () => {
+  /** The matched traveler the desk verifies first, and their booked bags. */
+  const matchedRow = () => cd.collectionRows(s, BE).find((r) => r.stage === 'to_verify' && r.match.status === 'matched');
+
+  it('keeps asking for the bags a traveler booked after the verdict, and the same action clears them', () => {
+    const t = matchedRow().traveler;
+    be.matchAndVerify(s, t.id, ctx(BE));
+    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'verified', bagsToTag: 0, canVerify: false });
+
+    // the traveler books again (or presents an extra bag at the door): a new Declared bag
+    s.bags.push(makeBag({ id: 'BAG-LATE-1', traveler_id: t.id, flight_id: t.flight_id, status: 'Declared' }));
+    const row = rowFor(BE, t.id);
+    expect(row).toMatchObject({ stage: 'verified', bagsToTag: 1, canVerify: true });
+    expect(cd.collectionSummary(s, BE)).toMatchObject({ bagsToTag: 1, travelersToTag: 1 });
+
+    // the row's own action is Match & verify again — it advances and tags what is waiting
+    expect(be.matchAndVerify(s, t.id, ctx(BE)).bagsVerified).toBe(1);
+    expect(s.bags.find((b) => b.id === 'BAG-LATE-1')).toMatchObject({ status: 'Tag Assigned' });
+    expect(rowFor(BE, t.id)).toMatchObject({ bagsToTag: 0, canVerify: false });
+  });
+
+  it('never counts a withdrawn bag, and never asks while the data itself is in question', () => {
+    const t = matchedRow().traveler;
+    be.matchAndVerify(s, t.id, ctx(BE));
+    s.bags.push(makeBag({ id: 'BAG-GONE', traveler_id: t.id, flight_id: t.flight_id, status: 'Declared' }));
+    Object.assign(s.bags.find((b) => b.id === 'BAG-GONE'), { withdrawn: true, withdrawn_reason: 'Not presented at the residence' });
+    expect(rowFor(BE, t.id)).toMatchObject({ bagsToTag: 0, canVerify: false });
+
+    // a verified traveler whose sources no longer agree is a data question first
+    s.bags.push(makeBag({ id: 'BAG-LATE-2', traveler_id: t.id, flight_id: t.flight_id, status: 'Declared' }));
+    t.airline.name = 'Someone Else';
+    expect(rowFor(BE, t.id)).toMatchObject({ bagsToTag: 1, canVerify: false });
+  });
+
+  it('the bulk action takes both the unverified and the already-verified-with-waiting-bags', () => {
+    const t = matchedRow().traveler;
+    be.matchAndVerify(s, t.id, ctx(BE));
+    s.bags.push(makeBag({ id: 'BAG-LATE-3', traveler_id: t.id, flight_id: t.flight_id, status: 'Declared' }));
+    // "to verify" also holds the traveler who is simply missing from a source — the bulk action
+    // only takes the ones all three sources agree on, so count those.
+    const stillToVerify = cd.collectionRows(s, BE).filter((r) => r.stage === 'to_verify' && r.match.status === 'matched').length;
+
+    const r = be.verifyAllMatched(s, null, ctx(BE));
+    expect(r.verified).toBe(stillToVerify);
+    expect(r.tagged).toBe(1);
+    expect(s.bags.find((b) => b.id === 'BAG-LATE-3')).toMatchObject({ status: 'Tag Assigned' });
+    expect(cd.collectionSummary(s, BE)).toMatchObject({ bagsToTag: 0, travelersToTag: 0 });
+  });
+});

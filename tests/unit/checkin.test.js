@@ -5,6 +5,8 @@ import * as tags from '../../shared/services/tagService.js';
 import * as be from '../../shared/services/backendService.js';
 import * as tv from '../../shared/services/travelerService.js';
 import * as ck from '../../shared/services/checkinService.js';
+import * as ar from '../../shared/services/areaService.js';
+import * as transport from '../../shared/services/transportService.js';
 import { recordScan } from '../../shared/services/scanService.js';
 import { createReadFilter, inferSymbology, symbologyFromFormat } from '../../shared/scan/readFilter.js';
 import { PermissionError } from '../../shared/rbac.js';
@@ -340,16 +342,22 @@ describe('count match → complete → receipt → hand to transport', () => {
     const tr = tv.trackingFor(s, a.traveler_id);
     expect(tr.receipt.bags).toHaveLength(2);
     expect(s.notifications.some((n) => n.channel === 'sms' && /checked in/.test(n.body) && n.body.includes(lpns[0]))).toBe(true);
+    // Bags waiting for pickup are DERIVED from the hand-off log now — no stored counter to keep
+    // in step, so a re-seed or a double render can never double-count them.
     const area = s.collectionAreas.find((x) => x.id === 'AREA-AZIZIYAH');
-    const before = area.pending_pickups || 0;
+    const waiting = () => ar.listAreas(s, s.users.find((u) => u.id === 'OPS-001'), { now: NOW }).find((r) => r.area.id === 'AREA-AZIZIYAH').pendingPickups;
+    const before = waiting();
     const h = ck.handToTransport(s, a.id, ctx(CHK1));
     expect(h.bags).toBe(2);
     expect(a.status).toBe('Handed to Transport');
-    expect(area.pending_pickups).toBe(before + 2);
+    expect(a.handed_bag_ids).toHaveLength(2);
+    expect(area.pending_pickups).toBeUndefined();
+    expect(waiting()).toBe(before + 2);
     expect(() => ck.handToTransport(s, a.id, ctx(CHK1))).toThrowError(/Complete check-in/);
-    // a later seed run recomputes pending pickups from the data (never double counts)
     seedDeparture(s, { now: NOW });
-    expect(area.pending_pickups).toBe(2);
+    expect(waiting()).toBe(2);
+    // and the building now reads as Ready for a truck
+    expect(transport.pickupStops(s, s.users.find((u) => u.id === 'TM-001'), { now: NOW }).find((r) => r.residence.id === a.residence_id).readiness).toBe('Ready');
   });
   it('a repack-required bag blocks completion until fixed', () => {
     const a = bookAhmad(2);

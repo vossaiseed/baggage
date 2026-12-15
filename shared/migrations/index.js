@@ -2,9 +2,10 @@ import m1 from './001-foundation.js';
 import m2 from './002-legacy-import.js';
 import m3 from './003-normalize-statuses.js';
 import m4 from './004-retire-transport-staff.js';
+import m5 from './005-address-stops.js';
 
 /** Append-only. Never edit a shipped migration — add a new one with the next `v`. */
-export const MIGRATIONS = Object.freeze([m1, m2, m3, m4]);
+export const MIGRATIONS = Object.freeze([m1, m2, m3, m4, m5]);
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].v;
 
 /**

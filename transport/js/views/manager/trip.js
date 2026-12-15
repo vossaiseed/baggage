@@ -1,12 +1,14 @@
 /**
  * Transport Manager: run one trip.
- *   Collection: count match at the pickup point → load → depart → arrive at the warehouse.
+ *   Collection: one card per BUILDING on the run — count it, load it, or leave it behind — then
+ *               depart with what is on board and arrive at the warehouse. A mismatch blocks only
+ *               its own building; stops still pending at departure are reported to Ops.
  *   Airport:    the warehouse loads and closes the truck → seal it and drive → arrive at the
  *               airport gate, where the Coordinator checks the seal and offloads.
  */
-import { S, run, chip } from '../../data.js';
+import { S, user, run, chip } from '../../data.js';
 import * as tr from '../../../../shared/services/transportService.js';
-import { esc, fmtDateTime, toast } from '../../ui.js';
+import { esc, fmtDateTime, toast, openDrawer, closeDrawer } from '../../ui.js';
 import { navigate } from '../../router.js';
 
 let el = null;
@@ -21,12 +23,15 @@ function draw() {
   const airport = trip.type === 'Airport';
   const truck = S().trucks.find((t) => t.id === trip.truck_id);
   const driver = S().drivers.find((d) => d.id === trip.driver_id);
+  const buildings = (trip.stops || [])
+    .map((x) => S().residences.find((r) => r.id === x.residence_id)?.building).filter(Boolean);
+  const area = S().collectionAreas.find((a) => a.id === trip.area_from)?.name || '';
   const where = airport
     ? `${S().warehouses.find((w) => w.id === trip.warehouse_id)?.name || 'Warehouse'} → ${S().airports.find((a) => a.id === trip.airport_id)?.code || 'airport'}`
-    : `${S().collectionAreas.find((a) => a.id === trip.area_from)?.name || ''} pickup`;
+    : (buildings.join(' · ') || `${area} pickup`);
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">${esc(where)}</h1>
-      <p class="page-subtitle">${esc(trip.id)} · ${esc(truck?.id || '')} / ${esc(driver?.name || '')} · ${chip(trip.status, trip.status === 'Arrived' ? 'green' : 'blue')}</p></div></div>
+      <p class="page-subtitle">${esc(trip.id)} · ${esc(airport ? '' : area)}${airport ? '' : ' · '}${esc(truck?.id || '')} / ${esc(driver?.name || '')} · ${chip(trip.status, trip.status === 'Arrived' ? 'green' : 'blue')}</p></div></div>
     ${airport ? airportBody(trip) : collectionBody(trip)}
     <p class="fs-xs muted mt">Dispatched ${esc(fmtDateTime(trip.dispatched_at))}${trip.seal_no ? ` · sealed ${esc(trip.seal_no)}` : ''}</p>
     <a class="btn btn-ghost mt" href="#/${airport ? 'airport-trips' : 'collection-trips'}">&larr; Back to ${airport ? 'airport' : 'collection'} trips</a>`;
@@ -35,43 +40,88 @@ function draw() {
 
 /* ───────── Collection ───────── */
 
+const STOP_TONE = { Pending: 'blue', Collected: 'green', Mismatch: 'red', Skipped: 'grey' };
+
+/** How many bags are waiting at one building right now, from check-in's hand-off log. */
+function waitingAt(residenceId) {
+  const stop = tr.pickupStops(S(), user(), { now: Date.now() }).find((r) => r.residence.id === residenceId);
+  return { waiting: stop?.bags.checkedIn ?? 0, total: stop?.bags.total ?? 0, readiness: stop?.readiness ?? null };
+}
+
+/** One building on the run: count it, load it, or leave it behind. */
+function stopCard(trip, stop) {
+  const residence = S().residences.find((r) => r.id === stop.residence_id);
+  const { waiting, total, readiness } = waitingAt(stop.residence_id);
+  const open = ['Dispatched', 'Loaded'].includes(trip.status) && ['Pending', 'Mismatch'].includes(stop.status);
+
+  return `<div class="card stack gap-3">
+    <div class="row gap-2 wrap" style="justify-content:space-between;align-items:baseline">
+      <h2 class="section-title" style="margin:0">${esc(residence?.building || stop.residence_id)}</h2>
+      ${chip(stop.status, STOP_TONE[stop.status] || 'grey')}
+    </div>
+    <p class="fs-xs muted">${esc([residence?.street, residence?.district].filter(Boolean).join(', '))}${readiness ? ` · check-in is “${esc(readiness)}”` : ''}</p>
+    ${stop.status === 'Collected' ? `<p class="fs-sm muted">${stop.loaded_count} bag(s) on board.</p>` : ''}
+    ${stop.status === 'Skipped' ? `<p class="fs-sm muted">Left behind${stop.note ? `: ${esc(stop.note)}` : ''}. Ops has been told.</p>` : ''}
+    ${open ? `
+      <p class="fs-sm muted">The check-in log shows <strong>${waiting}</strong> of ${total} bag(s) handed over here. Count what is actually presented — a mismatch raises an exception and blocks this building only.</p>
+      <form class="row gap-2 wrap" data-load="${esc(stop.residence_id)}" style="align-items:center">
+        <input type="number" name="presented" min="0" value="${waiting}" aria-label="Bags presented at ${esc(residence?.building || '')}" />
+        <button type="submit" class="btn btn-secondary">Confirm count &amp; load</button>
+        <button type="button" class="btn btn-ghost" data-skip="${esc(stop.residence_id)}">Leave behind</button>
+      </form>` : ''}
+  </div>`;
+}
+
 function collectionBody(trip) {
-  if (trip.status === 'Dispatched') {
-    return `<div class="card count-entry">
-      <h2 class="section-title">Pickup count</h2>
-      <p class="fs-sm muted">The check-in log shows <strong>${trip.expected_count}</strong> bag(s) handed over at this pickup point. Count what's actually presented and enter it below — a mismatch raises an exception and holds the truck here.</p>
-      <form id="count-form" class="stack gap-3" style="align-items:center;margin-block-start:var(--s4)">
-        <input type="number" id="presented" min="0" value="${trip.expected_count}" />
-        <button type="submit" class="btn btn-primary btn-lg">Confirm count &amp; load</button>
-      </form>
-    </div>`;
-  }
-  if (trip.status === 'Loaded') {
-    return `<div class="card stack gap-3">
-      <h2 class="section-title">Loaded — ${trip.bag_ids.length} bag(s)</h2>
-      <p class="fs-sm muted">Bags are on the truck. Depart when ready to drive to the warehouse.</p>
-      <button type="button" class="btn btn-primary btn-lg" id="depart">Depart for warehouse</button>
+  const stops = trip.stops || [];
+  const collected = stops.filter((x) => x.status === 'Collected').length;
+  const left = stops.filter((x) => x.status === 'Pending' || x.status === 'Mismatch').length;
+
+  if (['Dispatched', 'Loaded'].includes(trip.status)) {
+    return `<div class="stack gap-3">
+      ${stops.map((stop) => stopCard(trip, stop)).join('')}
+      <div class="card stack gap-3">
+        <h2 class="section-title">${collected ? `${trip.bag_ids.length} bag(s) on board from ${collected} building(s)` : 'Nothing loaded yet'}</h2>
+        <p class="fs-sm muted">${collected
+    ? `Depart when you are done here.${left ? ` ${left} building(s) not collected will be left behind and reported to Ops.` : ''}`
+    : 'Load at least one building before departing.'}</p>
+        <button type="button" class="btn btn-primary btn-lg" id="depart" ${collected ? '' : 'disabled'}>Depart for warehouse</button>
+      </div>
     </div>`;
   }
   if (trip.status === 'En Route') {
     return `<div class="card stack gap-3">
       <h2 class="section-title">En route — ${trip.bag_ids.length} bag(s)</h2>
-      <p class="fs-sm muted">Mark arrival once you reach the warehouse gate.</p>
+      <p class="fs-sm muted">From ${collected} building(s). Mark arrival once you reach the warehouse gate.</p>
       <button type="button" class="btn btn-primary btn-lg" id="arrive">Arrived at warehouse</button>
     </div>`;
   }
-  return `<div class="card stack gap-2"><h2 class="section-title">Trip complete</h2><p class="fs-sm muted">${trip.bag_ids.length} bag(s) handed off at the warehouse gate.</p></div>`;
+  return `<div class="card stack gap-2"><h2 class="section-title">Trip complete</h2><p class="fs-sm muted">${trip.bag_ids.length} bag(s) from ${collected} building(s) handed off at the warehouse gate.</p></div>`;
 }
 
 function wireCollection(trip) {
-  el.querySelector('#count-form')?.addEventListener('submit', (e) => {
+  el.querySelectorAll('[data-load]').forEach((form) => form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const presented = Number(el.querySelector('#presented').value);
-    const r = run((s, c) => tr.loadCollectionTrip(s, trip.id, { presented }, c));
+    const presented = Number(new FormData(form).get('presented'));
+    const r = run((s, c) => tr.loadStop(s, trip.id, form.dataset.load, { presented }, c));
     if (!r) return; // threw — run() already toasted the error
     toast(r.ok ? `${r.bagsLoaded} bag(s) loaded.` : r.message, r.ok ? 'success' : 'error');
     draw();
-  });
+  }));
+  el.querySelectorAll('[data-skip]').forEach((b) => b.addEventListener('click', () => {
+    const residence = S().residences.find((r) => r.id === b.dataset.skip);
+    const d = openDrawer({
+      title: `Leave ${residence?.building || 'this building'} behind`,
+      bodyHtml: `<p class="fs-sm muted">The bags stay with the travelers and Ops is told, so the building still owes the flight its bags.</p>
+        <div class="field"><label for="sk-why">Reason <span class="req">*</span></label><input id="sk-why" placeholder="e.g. Nobody at the door" /></div>`,
+      footerHtml: '<button type="button" class="btn btn-primary" id="sk-go">Leave behind</button>',
+    });
+    d.el.querySelector('#sk-go').addEventListener('click', () => run(
+      (s, c) => tr.skipStop(s, trip.id, b.dataset.skip, d.el.querySelector('#sk-why').value, c),
+      'Building left behind — Ops notified.',
+      () => { closeDrawer(); draw(); },
+    ));
+  }));
   el.querySelector('#depart')?.addEventListener('click', () => run((s, c) => tr.departTrip(s, trip.id, c), 'Departed for the warehouse.', draw));
   el.querySelector('#arrive')?.addEventListener('click', () => run((s, c) => tr.arriveAtWarehouse(s, trip.id, c), 'Arrived — trip complete.', () => { draw(); setTimeout(() => navigate('#/collection-trips'), 1200); }));
 }

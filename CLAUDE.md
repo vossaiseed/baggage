@@ -17,7 +17,7 @@ The product is **Check In** (formerly Rabel). Logo and lockup live in `shared/br
 ## Supabase (shared tables)
 Departure data is shared across devices through Supabase: **one table per collection** (`shared/sync/tables.js` is the list; SQL generated into `docs/supabase-schema.sql`, run by hand in the SQL Editor), plus `app_meta` (id counters, simulator state) and `app_gone` (deletions). Every table is `id`, readable columns generated from `data`, `data jsonb`, `seq`, `version`, `updated_at`. The website's publishable key cannot touch a table; it can only call `app_pull(since)` and `app_push(changes)` (all-or-nothing, refused if based on an old version). `shared/sync/supabaseSync.js` sends only changed records after `store.save()`, polls every 4 s and merges field by field (`merge.js`); `browser.js` redraws when nobody is mid-edit and shows a note only when syncing fails. Views keep reading the local copy, so keep writing state through the store. A new collection needs a line in `tables.js` and the SQL re-run (a unit test checks they agree). Config: `getConfig().supabase` (`shared/config.js`; URL and publishable key are public — never the secret key or database password; `.env` is local, git-ignored, and not read by the website). Automated browsers never sync unless a test sets `window.CHECKIN_CONFIG.supabase` to a fake (`tests/helpers/fakeSupabase.js`). **Demo security only: anyone with the site can read and change everything, staff PINs included.** Arrival apps' own stores are not synced. Two devices creating records in the same few seconds can still draw the same id or label number.
 
-**No sample data in the apps** (`getConfig().demoData` is `false`, checked through `shared/sample.js` `sampleRecordsOn()`): departure apps start with only staff logins, areas, drivers and trucks; the apps with their own stores (the arrival apps, Airport, Check-in handover, Warehouse, Traveler arrival) keep sign-in accounts and reference lists only (`appSeed()` in each `js/store.js`; a new list of pilgrims/bags/trips must be added to that app's `EMPTIED`). No login screen offers demo accounts or travelers — do not add them back. The fake Nusuk / airline / Hajj Mission answers return nothing, so Backend shows **Import Nusuk file / Import airline file / Import Hajj Mission file** (CSV; `importNusukFile`, `importAirlineFile`, `importHajjMissionFile`) instead of the Sync buttons; matching still needs all three. The arrival apps have no way to create data, so their screens are empty. Node (tests, seed script) keeps the sample records; browser tests switch them on with `window.CHECKIN_CONFIG.demoData`. "Reset demo data" / `?seed=departure` **empty** the data for everyone. **Flights are made by the imports** (`flightService.createFlightsNamedByImport`: the Nusuk, airline and airline-policy files): a named flight that does not exist is created — airline from the code's first two characters, which must be in the policy; booking slots with it; a **provisional cut-off 24 h ahead** that Ops corrects — and its pilgrims are linked. Test order from empty: Admin imports the airline policy → Backend imports Nusuk, then airline, then Hajj Mission → the traveler books → Backend verifies (bags are tagged only if they exist at verification).
+**No sample data in the apps** (`getConfig().demoData` is `false`, checked through `shared/sample.js` `sampleRecordsOn()`): departure apps start with only staff logins, areas, drivers and trucks; the apps with their own stores (the arrival apps, Airport, Check-in handover, Warehouse, Traveler arrival) keep sign-in accounts and reference lists only (`appSeed()` in each `js/store.js`; a new list of pilgrims/bags/trips must be added to that app's `EMPTIED`). No login screen offers demo accounts or travelers — do not add them back. The fake Nusuk / airline / Hajj Mission answers return nothing, so Backend shows **Import Nusuk file / Import airline file / Import Hajj Mission file** (CSV; `importNusukFile`, `importAirlineFile`, `importHajjMissionFile`) instead of the Sync buttons; matching still needs all three. The arrival apps have no way to create data, so their screens are empty. Node (tests, seed script) keeps the sample records; browser tests switch them on with `window.CHECKIN_CONFIG.demoData`. "Reset demo data" / `?seed=departure` **empty** the data for everyone. **Flights are made by the imports** (`flightService.createFlightsNamedByImport`: the Nusuk, airline and airline-policy files): a named flight that does not exist is created — airline from the code's first two characters, which must be in the policy; booking slots with it; a **provisional cut-off 24 h ahead** that Ops corrects — and its pilgrims are linked. Test order from empty: Admin imports the airline policy → Backend imports Nusuk, then airline, then Hajj Mission → the traveler books → Backend verifies. Verifying tags only the bags that exist at that moment, so bags booked **after** it (a late booking, an extra bag at the door) stay `Declared`: the row keeps `canVerify` and shows `bagsToTag`, and Backend's "Tag N bag(s) booked since verifying" clears them (`bagService.bagsAwaitingVerify` is the one definition, `verifyAllMatched` takes both kinds).
 
 ## Departure v7 rules
 
@@ -68,8 +68,8 @@ Who sets what is derived from the presets (`bag:advance:<status>`): Backend (Dat
 * **`shared/services/transportService.js`** — the only place driver/truck/trip state changes:
   * Fleet: `listDrivers`/`createDriver`/`setDriverStatus`, `listTrucks`/`createTruck`/`setTruckStatus` (a `Busy` resource must be rerouted off its trip before it can be set `Off duty`).
   * `windowBoard` — read-only per-area rows (pending pickups, flight priority via `forecast()`, worst `computeAlerts()` level amber/red) for both the Manager's Window board and the Dispatch screen.
-  * `dispatchCollectionTrip(state, areaId, {driverId, truckId}, ctx)` — one active trip per area at a time; creates a `Trip` (`type: 'Collection'`), marks the driver/truck `Busy`, notifies the Transport Manager.
-  * Collection trip lifecycle (Transport Manager, `scope: 'all'` — every area's trips): `loadCollectionTrip` (count match against check-in's `handed_bag_ids` log — **not** just any "Checked-in" bag — a mismatch raises a `Count Mismatch` exception and blocks the load; a match advances every bag `Checked-in → Loaded to Collection Truck` via `bagService.advanceBag` and clears `area.pending_pickups`) → `departTrip` (→ En Route, notifies the Warehouse Manager) → `arriveAtWarehouse` (→ Arrived, frees the driver/truck back to `Available`).
+  * **A truck is sent to BUILDINGS, not a district** (see "Address stops" below): `pickupStops` / `dispatchableStops` are the read model, `dispatchCollectionTrip(state, {residenceIds, driverId, truckId}, ctx)` creates the `Trip` with a stop per residence, marks the driver/truck `Busy`, notifies the Transport Manager. One active trip per **stop** — two trucks may work one district at once.
+  * Collection trip lifecycle (Transport Manager, `scope: 'all'` — every area's trips): `loadStop(tripId, residenceId, {presented})` per building (count match against check-in's `handed_bag_ids` log — **not** just any "Checked-in" bag — a mismatch raises a `Count Mismatch` and blocks **that stop only**; nothing handed over yet returns `NOT_READY` and raises nothing) · `skipStop` (reason required → `Pickup Skipped` to Ops) → `departTrip` (needs one loaded stop; stops still pending become `Skipped` + `Pickup Skipped`; → En Route, notifies the Warehouse Manager) → `arriveAtWarehouse` (→ Arrived, frees the driver/truck back to `Available`).
   * `rerouteTrip` — swaps the driver and/or truck on an active trip (reason required; the replaced resource goes `Off duty`); logged to `rerouteLogs`.
   * `reportSummary` — trips dispatched/completed, bags moved, average pickup-to-warehouse time, reroutes.
 * **Data model**: `Driver` (`DRV-xxx`), `Truck` (`TRK-xxx`), `Trip` (`shared/models.js` `makeDriver`/`makeTruck`/`makeTrip`; `TRIP_STATUSES` in `shared/constants.js`). Demo fleet seeded in `shared/seed/baseAccounts.js` (`BASE_DRIVERS`/`BASE_TRUCKS`), 3 of each, alongside `TM-001` (and the two retired `TS-` rows).
@@ -148,6 +148,31 @@ See `docs/data-collection-workflow.md`.
   with a `probe()`), `shared/integrations/nusuk.js` honours it — `probe` reports it and `fetchAll`/`fetchTraveler`
   throw `NUSUK_UNAVAILABLE`, which is what `backendService.syncNusuk` surfaces. "Reset demo data" clears it.
 
+## Address stops: a truck is sent to a building (`docs/truck-workflow-plan.md` Phase A)
+
+**Backend verifying a traveler is what makes their BUILDING dispatchable.** `matchAndVerify` already
+takes bags `Declared → Data Verified → Tag Assigned` (it auto-tags); it now also notifies the
+Transport Manager, so the truck can be on its way before the Check-in Staff have finished at the
+door. The truck and check-in meet at the address.
+
+* **A stop is one `Residence`**, and it is a **read model, not an entity** — `transportService.pickupStops`
+  groups `collectionAssignments` by `residence_id` (the shape `collectionDataService.collectionRows`
+  uses), so the Dispatch screen and the trip screen can never disagree. `dispatchableStops` is the
+  same list minus the ones already on a truck, collected, or blocked.
+* **`readiness`** (`STOP_READINESS`) is the one new word, derived, never stored:
+  `Verified` (dispatchable, check-in has not arrived) · `Checking in` (assignment `En Route`/`Arrived`/`Collected`)
+  · `Ready` (`Handed to Transport` — load it) · `Collected` (on a truck) · `Blocked`
+  (`Traveler Absent`/`Rescheduled`/`Cancelled` — **never** dispatch).
+* **`Trip.residence_ids` + `Trip.stops`** carry the run; `area_from` stays, because it routes the trip
+  to a warehouse and `rbac`'s `area` scope matches on it. **Every stop on one truck must be in the
+  same collection area** — that one constraint is why nothing else had to change.
+* **`area.pending_pickups` is gone.** It was a stored counter mutated in three places; the number is
+  derived now from the `handed_bag_ids` log (`windowBoard`, `areaService.listAreas`). Migration
+  `005-address-stops` rebuilds `residence_ids`/`stops` on existing trips and deletes the field.
+* **New exception type `Pickup Skipped`** (a truck leaving a building behind). A new status word owes
+  a stage and a tone — `tests/unit/status.test.js` counts the vocabulary so it cannot ship unnoticed.
+* Phase B (warehouse zones, the second truck assigned before screening) is **not built yet**.
+
 ## Shell chrome: theme + account menu (`shared/ui/`)
 * **One top bar across all 10 departure roles.** `shared/ui/appbar.js` owns the identity cluster: `themeToggleHtml()` (quick light⇄dark button) · `userChipHtml({name, roleLabel})` (initials avatar + name + role) · `mountAppbar({name, roleLabel, employeeId, meta, onLogout, extraItemsHtml, onItem})`, which builds the menu (who you are, the three-way theme control, Sign out in danger red). Bare screens (login) use `bareThemeToggleHtml()` + `mountThemeToggle()`. Shells that keep their own dropdown (demo-mode tooling: `checkin-staff`, `airport-coordinator`, `pilgrim`) drop `themeRowHtml()` + `wireThemeRow(dd)` into it instead.
 * **Sign out lives in the account menu**, not as a top-bar button. Markup contract: `.topbar` holds exactly `.topbar-identity` (context — DEMO badge, warehouse/area/airport, shift timer) and `.topbar-actions` (bell, theme, chip). `appbar.css` pins the bar `flex-wrap:nowrap`, gives the identity `flex:1 1 auto;min-width:0` so it wraps inside its own box, and holds the action cluster to the inline end with `margin-inline-start:auto` — the right edge stays fixed at every width (the chip collapses to the avatar below 1100px). Don't put a control directly under `.topbar`.
@@ -178,7 +203,7 @@ nine departure apps (plan §12). **Phase 2 (one status language) is next and is 
   menu is a markup move, not a rewiring job. The menu is `position: fixed` and placed by JS — an absolutely
   positioned one is clipped by `.table-wrap`'s `overflow`, and it **repositions** on scroll rather than
   closing, because clicking an item can itself scroll the page. Call `mountOverflows(el)` after every render.
-* **`shared/ui/router.js`** — THE hash router for all 13 apps. **`shared/ui/format.js`** — THE 28 UI
+* **`shared/ui/router.js`** — THE hash router for all 13 apps. **`shared/ui/format.js`** — THE 30 UI
   helpers for all 9 departure apps. Each app keeps a one-line `js/router.js` / `js/ui.js` that
   re-exports them, so the ~350 view files importing `./router.js` and `../ui.js` are unchanged.
   **Never add behaviour to a shim** — change the shared module, or the apps diverge again.
@@ -186,6 +211,12 @@ nine departure apps (plan §12). **Phase 2 (one status language) is next and is 
   `fmtDuration` ("1 h 20 min") vs `fmtClock` ("04:31" / "Passed"), each shim aliasing one to
   `fmtCountdown`; countdown urgency is `makeCountdownClass({criticalMin})` — Warehouse 30 min,
   Airport Coordinator 45.
+  **Every time this suite shows is Riyadh time** (`RIYADH_TZ`), so the two `datetime-local` fields that
+  let someone *edit* one — the flight cut-off, an exception's due time — go through
+  `toDateTimeInput` / `fromDateTimeInput`, never `toISOString().slice(0,16)`: that filled the box with
+  UTC and the browser read it back in the device's own zone, moving the value twice (a cut-off saved
+  untouched came back 3 h early at UTC+3). A minute-precision field still drops the seconds — that is
+  the field, not the zone.
 * **`shared/ui/base.css` + `components.css`** — shared by `backend-team`, `checkin-staff`,
   `transport` and `window-monitor` only, whose copies were byte-identical. The other five apps keep
   their own: 39 selectors genuinely differ and merging means reordering rules, which CSS resolves by

@@ -53,6 +53,7 @@ export const ANCHOR_TONES = Object.freeze([
   ['severity', 'Critical', 'stop'],
   ['exception', 'Resolved', 'done'],
   ['exceptionType', 'Seal Broken', 'stop'],
+  ['exceptionType', 'Pickup Skipped', 'warn'],
   ['driver', 'Available', 'neutral'],
   ['truck', 'Rerouting', 'warn'],
 ]);
@@ -68,9 +69,12 @@ describe('the vocabulary fixture matches the real constants', () => {
     }
   });
 
-  it('is the ~68 words the plan counted', () => {
+  it('is the ~68 words the plan counted, plus the ones added since', () => {
     const total = Object.values(VOCABULARIES).reduce((n, l) => n + l.length, 0);
-    expect(total).toBe(68);
+    // 68 at the time of the plan; +1 for 'Pickup Skipped' (a truck leaving a building behind,
+    // added with address stops). Bumping this number is the point of the guard — a new word has
+    // to be noticed, and it still owes a stage and a tone when Phase 2 lands.
+    expect(total).toBe(69);
   });
 
   it('only anchors values that really exist in their vocabulary', () => {

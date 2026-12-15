@@ -70,12 +70,16 @@ function drawTruck() {
   const t = trip();
   if (!t) { el.innerHTML = '<div class="state-block"><p>Truck not found.</p><a class="btn btn-primary" href="#/receiving">Back to receiving</a></div>'; return; }
   const area = S().collectionAreas.find((a) => a.id === t.area_from);
+  // Which doors this truck actually collected from — a run now visits buildings, not a district.
+  const from = (t.stops || []).filter((x) => x.status === 'Collected')
+    .map((x) => S().residences.find((r) => r.id === x.residence_id)?.building).filter(Boolean);
   const truckScanned = !!t.receiving?.truck_scan_at;
   const done = !!t.receiving?.completed_at;
 
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">${esc(t.truck_id)}</h1>
-      <p class="page-subtitle">${esc(area?.name || '')} → warehouse · ${t.bag_ids.length} bag(s) on board · ${chip(done ? 'Received' : truckScanned ? 'Unloading' : 'At the gate', done ? 'green' : 'amber')}</p></div></div>
+      <p class="page-subtitle">${esc(from.length ? from.join(' · ') : area?.name || '')} → warehouse · ${t.bag_ids.length} bag(s) on board · ${chip(done ? 'Received' : truckScanned ? 'Unloading' : 'At the gate', done ? 'green' : 'amber')}</p>
+      ${from.length ? `<p class="fs-xs muted">${esc(area?.name || '')} · ${from.length} building(s)</p>` : ''}</div></div>
     ${done ? `<div class="card stack gap-2"><h2 class="section-title">Received</h2>
         <p class="fs-sm">${t.bag_ids.length} bag(s) are in the warehouse. The 2-hour warehouse clock started at ${esc(fmtDateTime(t.receiving.completed_at))}.</p>
         <div class="action-bar"><a class="btn btn-primary" href="#/screening">Go to screening</a>

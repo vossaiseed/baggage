@@ -5,7 +5,7 @@
 import { S, run, read, chip, severityColor } from '../data.js';
 import * as ex from '../../../shared/services/exceptionService.js';
 import { EXCEPTION_TYPES_V7, EXCEPTION_SEVERITIES } from '../../../shared/constants.js';
-import { esc, icon, fmtDateTime, fmtRelative, openDrawer, closeDrawer, emptyState } from '../ui.js';
+import { esc, icon, fmtDateTime, fmtRelative, fromDateTimeInput, openDrawer, closeDrawer, emptyState } from '../ui.js';
 import { kpiTile } from '../components/kpi-tile.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
@@ -144,7 +144,7 @@ function openAssign(id) {
       <div class="field"><label for="a-owner">Owner</label>
         <select id="a-owner"><option value="">— none —</option>${people.map((u) => `<option value="${esc(u.id)}">${esc(u.id)} — ${esc(u.name)}</option>`).join('')}</select></div>
       <div class="field"><label for="a-team">…or a team</label><input id="a-team" placeholder="Backend, Warehouse, Transport…" /></div>
-      <div class="field"><label for="a-due">Due</label><input id="a-due" type="datetime-local" /></div>`,
+      <div class="field"><label for="a-due">Due (Riyadh time)</label><input id="a-due" type="datetime-local" /></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="a-go">Assign</button>',
   });
   d.el.querySelector('#a-go').addEventListener('click', () => {
@@ -152,7 +152,7 @@ function openAssign(id) {
     run((s, c) => ex.assignException(s, id, {
       owner: /** @type {HTMLSelectElement} */ (d.el.querySelector('#a-owner')).value || null,
       team: /** @type {HTMLInputElement} */ (d.el.querySelector('#a-team')).value || null,
-      dueAt: due ? new Date(due).toISOString() : null,
+      dueAt: fromDateTimeInput(due) || null,
     }, c), 'Assigned.', () => { closeDrawer(); draw(); });
   });
 }

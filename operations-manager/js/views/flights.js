@@ -5,7 +5,7 @@
  */
 import { S, run, read, chip, flightColor, levelColor, untilText } from '../data.js';
 import * as fl from '../../../shared/services/flightService.js';
-import { esc, fmtDateTime, openDrawer, closeDrawer, confirmDialog, emptyState } from '../ui.js';
+import { esc, fmtDateTime, toDateTimeInput, fromDateTimeInput, openDrawer, closeDrawer, confirmDialog, emptyState } from '../ui.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { navigate } from '../router.js';
 
@@ -135,7 +135,7 @@ function openCreate() {
       <div class="field"><label for="f-airline">Airline <span class="req">*</span></label>
         <select id="f-airline">${airlines.map((a) => `<option value="${esc(a.code)}">${esc(a.code)} — ${esc(a.name)}</option>`).join('')}</select></div>
       <div class="field"><label for="f-route">Route</label><input id="f-route" placeholder="JED → CGK" /></div>
-      <div class="field"><label for="f-cut">Baggage cut-off <span class="req">*</span></label>
+      <div class="field"><label for="f-cut">Baggage cut-off (Riyadh time) <span class="req">*</span></label>
         <input id="f-cut" type="datetime-local" />
         <div class="fs-xs muted">The 12-hour window ends here: 8 h collection, 2 h warehouse, 2 h drive.</div></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="f-go">Create flight</button>',
@@ -146,7 +146,7 @@ function openCreate() {
       code: /** @type {HTMLInputElement} */ (d.el.querySelector('#f-code')).value,
       airline_code: /** @type {HTMLSelectElement} */ (d.el.querySelector('#f-airline')).value,
       route: /** @type {HTMLInputElement} */ (d.el.querySelector('#f-route')).value,
-      cut_off_at: cut ? new Date(cut).toISOString() : '',
+      cut_off_at: fromDateTimeInput(cut),
     }, c), (res) => `${res.flight.code} created with ${res.slotsCreated} collection slot(s).`, () => { closeDrawer(); draw(); });
   });
 }
@@ -155,12 +155,12 @@ function openCreate() {
 
 function openEdit(id) {
   const f = S().flights.find((x) => x.id === id);
-  const local = f.cut_off_at ? new Date(f.cut_off_at).toISOString().slice(0, 16) : '';
+  const local = toDateTimeInput(f.cut_off_at);
   const d = openDrawer({
     title: `Edit ${f.code}`,
     bodyHtml: `
       <div class="field"><label for="e-route">Route</label><input id="e-route" value="${esc(f.route || '')}" /></div>
-      <div class="field"><label for="e-cut">Baggage cut-off</label><input id="e-cut" type="datetime-local" value="${esc(local)}" />
+      <div class="field"><label for="e-cut">Baggage cut-off (Riyadh time)</label><input id="e-cut" type="datetime-local" value="${esc(local)}" />
         <div class="fs-xs muted">Moving this moves the whole window. Any booked slot left outside it is reported, and those travelers are asked to pick a new one.</div></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="e-go">Save</button>',
   });
@@ -168,7 +168,7 @@ function openEdit(id) {
     const cut = /** @type {HTMLInputElement} */ (d.el.querySelector('#e-cut')).value;
     run((s, c) => fl.updateFlight(s, id, {
       route: /** @type {HTMLInputElement} */ (d.el.querySelector('#e-route')).value,
-      ...(cut && new Date(cut).toISOString() !== f.cut_off_at ? { cut_off_at: new Date(cut).toISOString() } : {}),
+      ...(cut && fromDateTimeInput(cut) !== f.cut_off_at ? { cut_off_at: fromDateTimeInput(cut) } : {}),
     }, c), (res) => (res.slotsOutsideWindow.length
       ? `Saved. ${res.slotsOutsideWindow.length} collection(s) are outside the new window — those travelers were asked to re-pick.`
       : 'Saved.'), () => { closeDrawer(); draw(); });

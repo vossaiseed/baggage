@@ -6,7 +6,7 @@
 import { assertCan } from '../rbac.js';
 import { BAG_STATUSES, ROLE } from '../constants.js';
 import { integrations } from '../integrations/index.js';
-import { advanceBag } from './bagService.js';
+import { advanceBag, bagsAwaitingVerify } from './bagService.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
@@ -259,17 +259,41 @@ export function matchAndVerify(state, travelerId, ctx) {
     advanced++;
   }
   const tagging = tagVerifiedTraveler(state, t.id, ctx);
+  // Verifying is what makes a building dispatchable: the Transport Manager can send a truck to the
+  // address from here, and it meets the Check-in Staff at the door.
+  const res = state.residences.find((r) => r.id === t.residence_id) || null;
+  if (res && advanced) {
+    const flight = state.flights.find((f) => f.id === t.flight_id);
+    notify(state, {
+      role: 'transport_manager', title: `Pickup verified — ${res.building}`,
+      body: `${advanced} bag(s) for ${t.name} at ${res.building}, ${res.district}.${flight?.code ? ` Flight ${flight.code}.` : ''}`,
+      link: '#/',
+    }, ctx);
+  }
   audit(state, ctx, { action: 'traveler.verify', entity: 'Traveler', entityId: t.id, after: { bags: advanced, tagged: tagging.tagged, tag_mode: tagging.mode } });
   return { traveler: t, bagsVerified: advanced, tagged: tagging.tagged, waiting: tagging.waiting, tagMode: tagging.mode };
 }
 
-/** Verify every matched, not-yet-verified traveler (optionally one flight). */
+/**
+ * Verify every matched traveler the desk still owes a step to (optionally one flight): the ones not
+ * verified yet, and the ones already verified whose later-booked bags are still at "Declared".
+ * Both need the same call — `matchAndVerify` advances and tags whatever bags it finds.
+ * @returns {{ verified: number, tagged: number, bags: number }} `tagged` counts the already-verified rows
+ */
 export function verifyAllMatched(state, flightId, ctx) {
   let verified = 0;
+  let tagged = 0;
+  let bags = 0;
   for (const r of dataRows(state, { flightId })) {
-    if (r.match.status === 'matched' && !r.traveler.data_verified && !r.traveler.data_rejected) { matchAndVerify(state, r.traveler.id, ctx); verified++; }
+    const t = r.traveler;
+    if (r.match.status !== 'matched' || t.data_rejected) continue;
+    const waiting = t.data_verified ? bagsAwaitingVerify(state, t.id).length : 0;
+    if (t.data_verified && !waiting) continue;
+    const res = matchAndVerify(state, t.id, ctx);
+    bags += res.bagsVerified;
+    if (waiting) tagged++; else verified++;
   }
-  return { verified };
+  return { verified, tagged, bags };
 }
 
 /**

@@ -50,6 +50,18 @@ export function statusIndex(status) { return BAG_STATUSES.indexOf(status); }
 /** @param {string} status */
 export function isSideStatus(status) { return /** @type {string[]} */ (Object.values(SIDE_STATUSES)).includes(status); }
 
+/**
+ * This traveler's bags still sitting at "Declared" — the ones Backend has not taken a step with yet.
+ * Normally none: `matchAndVerify` advances and tags everything booked at the moment it runs. They
+ * appear when bags arrive *after* it (a collection booked once the data was verified, or an extra bag
+ * presented at the residence), and nothing can check them in until Backend verifies them, so both the
+ * Backend queue and its bulk action read this one definition. Withdrawn bags left the line.
+ * @param {object} state @param {string} travelerId @returns {object[]}
+ */
+export function bagsAwaitingVerify(state, travelerId) {
+  return (state.bags || []).filter((b) => b.traveler_id === travelerId && !b.legacy && !b.withdrawn && b.status === 'Declared');
+}
+
 /** @param {object} state @param {string} bagId */
 function getBag(state, bagId) {
   const bag = (state.bags || []).find((b) => b.id === bagId);

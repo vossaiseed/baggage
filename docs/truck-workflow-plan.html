@@ -1,0 +1,723 @@
+<title>Address Stops & Warehouse Zones</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;700&display=swap">
+
+<style>
+  /* ── tokens: light is the bare :root, dark redefines only these ───────────── */
+  :root{
+    --ground:#F8FAFC; --surface:#FFFFFF; --surface-2:#F1F5F9; --sunk:#EEF2F7;
+    --line:#E2E8F0; --line-strong:#CBD5E1;
+    --ink:#0F172A; --ink-2:#334155; --muted:#64748B;
+    --display:#111C44;
+    --accent:#4F46E5; --accent-soft:#E0E7FF; --on-accent:#FFFFFF;
+    --new:#0D9488; --new-soft:#CCFBF1;
+    --keep:#64748B; --keep-soft:#E9EEF4;
+    --warn:#B45309; --warn-soft:#FEF3C7;
+    --shadow:0 1px 2px rgba(15,23,42,.06), 0 1px 1px rgba(15,23,42,.04);
+
+    --font:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+    --font-display:'Outfit','Plus Jakarta Sans',system-ui,-apple-system,Arial,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+
+    --measure:68ch;
+    --s1:.25rem; --s2:.5rem; --s3:.75rem; --s4:1rem; --s5:1.5rem; --s6:2rem; --s7:3rem; --s8:4.5rem;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --ground:#0B1220; --surface:#111A2E; --surface-2:#16203A; --sunk:#0E1626;
+      --line:#1E293B; --line-strong:#334155;
+      --ink:#E8EDF6; --ink-2:#B6C2D4; --muted:#8699B3;
+      --display:#E8EDF6;
+      --accent:#818CF8; --accent-soft:#1E2550; --on-accent:#0B1220;
+      --new:#2DD4BF; --new-soft:#10302F;
+      --keep:#8699B3; --keep-soft:#1B2436;
+      --warn:#FBBF24; --warn-soft:#32250B;
+      --shadow:0 1px 2px rgba(0,0,0,.4);
+    }
+  }
+  :root[data-theme="dark"]{
+    --ground:#0B1220; --surface:#111A2E; --surface-2:#16203A; --sunk:#0E1626;
+    --line:#1E293B; --line-strong:#334155;
+    --ink:#E8EDF6; --ink-2:#B6C2D4; --muted:#8699B3;
+    --display:#E8EDF6;
+    --accent:#818CF8; --accent-soft:#1E2550; --on-accent:#0B1220;
+    --new:#2DD4BF; --new-soft:#10302F;
+    --keep:#8699B3; --keep-soft:#1B2436;
+    --warn:#FBBF24; --warn-soft:#32250B;
+    --shadow:0 1px 2px rgba(0,0,0,.4);
+  }
+
+  /* ── page ─────────────────────────────────────────────────────────────────── */
+  body{
+    margin:0; background:var(--ground); color:var(--ink);
+    font-family:var(--font); font-size:16px; line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page{
+    max-width:var(--measure); margin:0 auto; padding:var(--s6) var(--s5) var(--s8);
+  }
+  /* full-bleed breakout for diagrams and wide tables, inside the same column flow */
+  .wide{
+    width:min(104rem, calc(100vw - 2.5rem));
+    margin-inline:calc(50% - min(52rem, calc(50vw - 1.25rem)));
+  }
+  @media (max-width:70rem){ .wide{ width:100%; margin-inline:0; } }
+
+  a{color:var(--accent); text-underline-offset:.18em; text-decoration-thickness:.07em}
+  a:focus-visible, summary:focus-visible{
+    outline:2px solid var(--accent); outline-offset:3px; border-radius:3px;
+  }
+
+  /* ── type scale ───────────────────────────────────────────────────────────── */
+  h1,h2,h3{font-family:var(--font-display); color:var(--display); text-wrap:balance; margin:0}
+  h1{font-size:clamp(2rem,1.3rem + 2.6vw,3.1rem); font-weight:800; letter-spacing:-.025em; line-height:1.05}
+  h2{font-size:clamp(1.35rem,1.1rem + .9vw,1.8rem); font-weight:700; letter-spacing:-.018em; line-height:1.15}
+  h3{font-size:1.0625rem; font-weight:700; letter-spacing:-.008em; color:var(--ink)}
+  p{margin:0}
+  strong{font-weight:700; color:var(--ink)}
+  code{
+    font-family:var(--mono); font-size:.855em; background:var(--sunk);
+    border:1px solid var(--line); border-radius:3px; padding:.08em .34em; color:var(--ink-2);
+  }
+  .eyebrow{
+    font-family:var(--mono); font-size:.7rem; font-weight:500; letter-spacing:.14em;
+    text-transform:uppercase; color:var(--muted);
+  }
+
+  /* ── masthead ─────────────────────────────────────────────────────────────── */
+  .masthead{display:flex; flex-direction:column; gap:var(--s5); margin-bottom:var(--s7)}
+  .lockup{display:flex; align-items:baseline; gap:.5rem; font-family:var(--font-display)}
+  .lockup b{font-weight:800; font-size:1.0625rem; letter-spacing:-.02em; color:var(--display)}
+  .lockup b i{font-style:normal; color:var(--accent)}
+  .lockup span{font-size:.72rem; font-weight:500; color:var(--muted); letter-spacing:.01em}
+  .deck{
+    font-size:1.1875rem; line-height:1.55; color:var(--ink-2); max-width:58ch;
+  }
+  .meta{
+    display:flex; flex-wrap:wrap; gap:var(--s2) var(--s5); padding-top:var(--s4);
+    border-top:1px solid var(--line); font-family:var(--mono); font-size:.76rem; color:var(--muted);
+  }
+  .meta b{font-weight:500; color:var(--ink-2)}
+
+  /* ── the key: new / changed / unchanged — the plan's actual content ───────── */
+  .key{display:flex; flex-wrap:wrap; gap:var(--s2) var(--s4); margin:0; padding:0; list-style:none}
+  .key li{display:flex; align-items:center; gap:.45rem; font-size:.8rem; color:var(--ink-2)}
+  .swatch{width:.6rem; height:.6rem; border-radius:2px; flex:none}
+  .sw-new{background:var(--new)} .sw-chg{background:var(--accent)} .sw-keep{background:var(--keep)}
+
+  /* ── sections ─────────────────────────────────────────────────────────────── */
+  section{margin-top:var(--s8)}
+  .sec-head{display:flex; flex-direction:column; gap:var(--s2); margin-bottom:var(--s5)}
+  .stack{display:flex; flex-direction:column; gap:var(--s4)}
+  .stack-tight{display:flex; flex-direction:column; gap:var(--s3)}
+
+  /* ── callouts ─────────────────────────────────────────────────────────────── */
+  .note{
+    border:1px solid var(--line); border-left:3px solid var(--keep);
+    background:var(--surface); border-radius:4px; padding:var(--s4) var(--s5);
+    display:flex; flex-direction:column; gap:var(--s2);
+  }
+  .note.is-new{border-left-color:var(--new)}
+  .note.is-warn{border-left-color:var(--warn); background:var(--warn-soft)}
+  .note.is-warn code{background:color-mix(in srgb, var(--warn) 12%, transparent)}
+  .note .eyebrow{color:var(--muted)}
+  .note.is-warn .eyebrow{color:var(--warn)}
+  .note.is-new .eyebrow{color:var(--new)}
+
+  .headline{
+    background:var(--surface); border:1px solid var(--line); border-radius:4px;
+    padding:var(--s5); display:flex; flex-direction:column; gap:var(--s3); box-shadow:var(--shadow);
+  }
+  .headline p{font-size:1.0625rem; line-height:1.55; color:var(--ink-2)}
+
+  /* ── before / after ───────────────────────────────────────────────────────── */
+  .ba{display:grid; gap:var(--s4); grid-template-columns:1fr}
+  @media (min-width:46rem){ .ba{grid-template-columns:1fr 1fr} }
+  .ba > div{
+    background:var(--surface); border:1px solid var(--line); border-radius:4px;
+    padding:var(--s4) var(--s5) var(--s5); display:flex; flex-direction:column; gap:var(--s3);
+  }
+  .ba .today{border-top:3px solid var(--keep)}
+  .ba .after{border-top:3px solid var(--accent)}
+  .ba h3{font-family:var(--font); font-size:.8rem; letter-spacing:.09em; text-transform:uppercase; color:var(--muted); font-weight:600}
+  .ba dl{margin:0; display:flex; flex-direction:column; gap:var(--s3)}
+  .ba dt{font-family:var(--mono); font-size:.68rem; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-bottom:.15rem}
+  .ba dd{margin:0; font-size:.9375rem; line-height:1.5; color:var(--ink-2)}
+  .ba dd b{color:var(--ink)}
+
+  /* ── flow diagrams ────────────────────────────────────────────────────────── */
+  .flow{
+    background:var(--sunk); border:1px solid var(--line); border-radius:4px;
+    padding:var(--s5); overflow-x:auto;
+  }
+  .flow pre{
+    margin:0; font-family:var(--mono); font-size:.78rem; line-height:1.75;
+    color:var(--ink-2); white-space:pre; min-width:max-content;
+  }
+  .flow pre b{color:var(--ink); font-weight:700}
+  .flow pre i{font-style:normal; color:var(--new); font-weight:500}
+  .flow pre u{text-decoration:none; color:var(--accent); font-weight:500}
+  .flow pre s{text-decoration:none; color:var(--muted)}
+  figure{margin:0; display:flex; flex-direction:column; gap:var(--s2)}
+  figcaption{font-size:.8rem; color:var(--muted); font-family:var(--mono); letter-spacing:.01em}
+
+  /* ── code block ───────────────────────────────────────────────────────────── */
+  .code{
+    background:var(--sunk); border:1px solid var(--line); border-radius:4px;
+    padding:var(--s4) var(--s5); overflow-x:auto;
+  }
+  .code pre{margin:0; font-family:var(--mono); font-size:.8rem; line-height:1.7; color:var(--ink-2); white-space:pre; min-width:max-content}
+  .code pre b{color:var(--accent); font-weight:500}
+  .code pre em{font-style:normal; color:var(--muted)}
+  .code pre i{font-style:normal; color:var(--new); font-weight:500}
+
+  /* ── tables ───────────────────────────────────────────────────────────────── */
+  .tbl{overflow-x:auto; border:1px solid var(--line); border-radius:4px; background:var(--surface)}
+  table{border-collapse:collapse; width:100%; min-width:34rem; font-size:.9rem}
+  thead th{
+    text-align:start; font-family:var(--font); font-size:.7rem; font-weight:700;
+    letter-spacing:.1em; text-transform:uppercase; color:var(--muted);
+    padding:var(--s3) var(--s4); border-bottom:1px solid var(--line-strong); white-space:nowrap;
+    background:var(--surface-2);
+  }
+  tbody td{padding:var(--s3) var(--s4); border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink-2); line-height:1.55}
+  tbody tr:last-child td{border-bottom:0}
+  tbody td:first-child{color:var(--ink); font-weight:600}
+  td code, th code{font-size:.8em}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* status stripe — only where it encodes new/changed/unchanged */
+  tbody tr[data-s] td:first-child{border-left:3px solid transparent}
+  tbody tr[data-s="new"] td:first-child{border-left-color:var(--new)}
+  tbody tr[data-s="chg"] td:first-child{border-left-color:var(--accent)}
+  tbody tr[data-s="keep"] td:first-child{border-left-color:var(--keep)}
+
+  .pill{
+    display:inline-block; font-family:var(--mono); font-size:.68rem; font-weight:500;
+    letter-spacing:.06em; text-transform:uppercase; padding:.15rem .45rem; border-radius:3px; white-space:nowrap;
+  }
+  .p-new{background:var(--new-soft); color:var(--new)}
+  .p-chg{background:var(--accent-soft); color:var(--accent)}
+  .p-keep{background:var(--keep-soft); color:var(--keep)}
+
+  /* ── lists ────────────────────────────────────────────────────────────────── */
+  ul.bullets{margin:0; padding-left:1.1rem; display:flex; flex-direction:column; gap:var(--s2); color:var(--ink-2)}
+  ul.bullets li::marker{color:var(--line-strong)}
+  ol.steps{
+    margin:0; padding:0; list-style:none; counter-reset:step;
+    display:flex; flex-direction:column; gap:var(--s4);
+  }
+  ol.steps > li{
+    counter-increment:step; display:grid; grid-template-columns:1.6rem 1fr; gap:var(--s4);
+    align-items:start; color:var(--ink-2);
+  }
+  ol.steps > li::before{
+    content:counter(step); font-family:var(--mono); font-size:.78rem; font-weight:700;
+    color:var(--accent); background:var(--accent-soft); border-radius:3px;
+    width:1.6rem; height:1.6rem; display:grid; place-items:center; margin-top:.05rem;
+  }
+
+  /* ── phase banner ─────────────────────────────────────────────────────────── */
+  .phase{
+    display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--s2) var(--s4);
+    padding-bottom:var(--s3); border-bottom:2px solid var(--accent);
+  }
+  .phase .tag{
+    font-family:var(--mono); font-size:.72rem; font-weight:700; letter-spacing:.12em;
+    text-transform:uppercase; color:var(--on-accent); background:var(--accent);
+    padding:.2rem .5rem; border-radius:3px;
+  }
+  .phase .cost{margin-left:auto; font-family:var(--mono); font-size:.76rem; color:var(--muted)}
+
+  footer{
+    margin-top:var(--s8); padding-top:var(--s5); border-top:1px solid var(--line);
+    font-size:.82rem; color:var(--muted); display:flex; flex-direction:column; gap:var(--s2);
+  }
+
+  @media (prefers-reduced-motion:reduce){ *{animation:none !important; transition:none !important} }
+</style>
+
+<div class="page">
+
+  <header class="masthead">
+    <div class="lockup">
+      <b>Check <i>In</i></b><span>Hajj Baggage Logistics</span>
+    </div>
+    <div class="stack-tight">
+      <p class="eyebrow">Departure · Transport &amp; Warehouse</p>
+      <h1>Address stops &amp; warehouse zones</h1>
+    </div>
+    <p class="deck">
+      Today a truck is sent to a <em>district</em> once check-in is finished, and the airport truck
+      is assigned <em>after</em> screening. After this change a truck is sent to a <em>building</em>
+      as soon as Backend verifies it, and the airport truck is assigned to a <em>warehouse zone</em>
+      before screening starts.
+    </p>
+    <ul class="key">
+      <li><span class="swatch sw-new"></span> New</li>
+      <li><span class="swatch sw-chg"></span> Changed</li>
+      <li><span class="swatch sw-keep"></span> Unchanged</li>
+    </ul>
+    <div class="meta">
+      <span><b>Phase A</b> · built</span>
+      <span><b>Phase B</b> · not started</span>
+      <span><b>Gate</b> · <code>npm run check</code> green at both</span>
+      <span><b>Est.</b> <span class="num">3.5</span> days</span>
+    </div>
+  </header>
+
+  <div class="note is-new">
+    <p class="eyebrow">Status</p>
+    <p><strong>Phase A is built</strong> — see <code>CLAUDE.md</code> → “Address stops”.
+    <strong>Phase B is not.</strong> What shipped differs from this plan in three places, each
+    marked <strong>⌁ as built</strong> below.</p>
+  </div>
+
+  <div class="headline">
+    <p class="eyebrow">The claim that keeps this small</p>
+    <p><strong>No new bag status.</strong> The 13 statuses in <code>shared/constants.js</code> are
+    untouched. Both changes are routing information — <em>where</em> a bag is and <em>which truck it
+    is for</em> — not new states it can be in.</p>
+  </div>
+
+  <!-- ─────────────────────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">01 · Starting point</p>
+      <h2>Where the workflow is today</h2>
+    </div>
+
+    <div class="stack">
+      <div class="wide">
+        <figure>
+          <div class="flow"><pre><b>Backend verifies</b>          <b>Check-in at the residence</b>       <b>Transport</b>               <b>Warehouse</b>
+─────────────────         ─────────────────────────       ─────────               ─────────
+Declared                  Tag Assigned                    Checked-in              Received at Warehouse
+  → Data Verified   ───▶    → Checked-in           ───▶      → Loaded to    ───▶    → Screened
+  (internal label)          handToTransport()                  Collection Truck      → Loaded to Airport Truck
+                            <s>area.pending_pickups += n</s>
+                                   │                           │                       │
+                                   └─ the Manager's Dispatch ───┘                       └─ airport truck
+                                      screen shows one row                                 requested only once
+                                      per collection <s>AREA</s>                                bags are Screened</pre></div>
+          <figcaption>Dispatch granularity is a district; the onward truck is an afterthought.</figcaption>
+        </figure>
+      </div>
+
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Fact</th><th>Where</th><th>Why it matters</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>A trip is tied to one collection area</td>
+              <td><code>Trip.area_from</code>, <code>dispatchCollectionTrip(state, areaId, …)</code></td>
+              <td>Dispatch granularity is a district, not an address.</td>
+            </tr>
+            <tr>
+              <td>A bag is only collectable once check-in handed it over</td>
+              <td><code>eligibleBags()</code> reads <code>assignment.handed_bag_ids</code></td>
+              <td>The truck can never arrive before check-in is done.</td>
+            </tr>
+            <tr>
+              <td>A warehouse is one undivided space</td>
+              <td><code>warehouses</code> rows are <code>{ id, name }</code></td>
+              <td>Nowhere to say “zone A”; one airport truck serves the whole site.</td>
+            </tr>
+            <tr>
+              <td>Verifying a traveler also tags their bags</td>
+              <td><code>matchAndVerify</code> → <code>tagVerifiedTraveler</code></td>
+              <td>One Backend action reaches <code>Tag Assigned</code>, so a verified stop is ready to visit.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note is-new">
+        <p class="eyebrow">And one fact that makes it cheap</p>
+        <p><code>collectionAssignments</code> already carry <code>residence_id</code>. Grouping
+        pickups by building needs <strong>no new field and no address parsing</strong> —
+        <code>Residence</code> already holds <code>building</code>, <code>flat_no</code>,
+        <code>street</code>, <code>district</code>, <code>lat</code>, <code>lng</code>, and already
+        allows several travelers per record via <code>traveler_ids</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">02 · Phase A</p>
+      <div class="phase">
+        <span class="tag">Phase A</span>
+        <h2>The truck goes to a building</h2>
+        <span class="cost">≈ 2 days</span>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="ba">
+        <div class="today">
+          <h3>Today</h3>
+          <dl>
+            <div><dt>Unit of dispatch</dt><dd>A <b>collection area</b> — Aziziyah, Al-Awali, Shisha.</dd></div>
+            <div><dt>Becomes dispatchable</dt><dd>When check-in <b>hands the bags over</b>.</dd></div>
+            <div><dt>Concurrency</dt><dd>One active trip <b>per area</b>.</dd></div>
+            <div><dt>Counter</dt><dd><b>Stored</b> <code>area.pending_pickups</code>, mutated in three places.</dd></div>
+          </dl>
+        </div>
+        <div class="after">
+          <h3>After Phase A</h3>
+          <dl>
+            <div><dt>Unit of dispatch</dt><dd>A <b>building</b> — one <code>Residence</code>, every flat in it.</dd></div>
+            <div><dt>Becomes dispatchable</dt><dd>When Backend <b>verifies</b> a traveler there.</dd></div>
+            <div><dt>Concurrency</dt><dd>One active trip <b>per stop</b> — two trucks may work one district.</dd></div>
+            <div><dt>Counter</dt><dd><b>Derived</b> from the assignments. One source of truth.</dd></div>
+          </dl>
+        </div>
+      </div>
+
+      <h3>2.1 · A stop is a read model, not a new entity</h3>
+      <p>Derived the way <code>collectionDataService.collectionRows</code> already is, so no two
+      screens can disagree.</p>
+      <div class="code"><pre><em>// shared/services/transportService.js</em>
+<b>pickupStops</b>(state, user, { now }) -> [{
+  residence,            <em>// the building</em>
+  area,                 <em>// the CollectionArea it sits in</em>
+  flight,               <em>// earliest cut-off among its travelers</em>
+  travelers: [...],     <em>// who lives there, flat no. each</em>
+  bags: { verified, tagged, checkedIn, loaded },
+  <i>readiness</i>,            <i>// 'Verified' | 'Checking in' | 'Ready' | 'Collected' | 'Blocked'</i>
+  priorityRank, alertLevel,
+  openTrip,             <em>// the trip that already covers this stop, if any</em>
+}]</pre></div>
+
+      <p><code>readiness</code> is the only new vocabulary, and every state is derived from data
+      already in the store.</p>
+      <div class="note is-warn">
+        <p class="eyebrow">Corrected after merging main</p>
+        <p><code>main</code>’s auto-tagging (PR&nbsp;#7) means one Backend action now takes bags
+        <code>Declared → Data Verified → Tag Assigned</code>, so a stop is never found sitting at
+        <code>Data Verified</code> and tagging no longer happens at the door. The first state is
+        keyed on <code>Tag Assigned</code>, and the at-the-door state is check-in, not tagging.
+        <strong>Blocked</strong> is the fifth state the first draft missed — sending a truck to an
+        absent traveler is a real bug, and it is one <code>filter</code> to prevent.</p>
+      </div>
+
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Readiness</th><th>Means</th><th>Derived from</th><th>Dispatch?</th></tr></thead>
+          <tbody>
+            <tr><td>Verified</td><td>Backend verified <em>and tagged</em>; check-in has not arrived</td><td>bags <code>Tag Assigned</code>, assignment <code>Assigned</code></td><td>yes — early</td></tr>
+            <tr><td>Checking in</td><td>Check-in Staff are on site</td><td>assignment <code>En Route</code>, <code>Arrived</code> or <code>Collected</code></td><td>yes</td></tr>
+            <tr><td>Ready</td><td>Handed over — load it</td><td><code>assignment.status === 'Handed to Transport'</code></td><td>yes</td></tr>
+            <tr><td>Collected</td><td>Already on a truck</td><td>bags <code>Loaded to Collection Truck</code> or later</td><td>no</td></tr>
+            <tr><td>Blocked</td><td>Nobody to collect from</td><td>assignment <code>Traveler Absent</code>, <code>Rescheduled</code> or <code>Cancelled</code></td><td><strong>never</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>2.2 · The dispatch trigger moves to verification</h3>
+      <p><code>matchAndVerify</code> already takes bags <code>Declared → Data Verified → Tag
+      Assigned</code> — it auto-tags from the airline feed. That is now also what puts the building on
+      the Transport Manager’s Dispatch screen — one added <code>notify</code>, no new logic.</p>
+      <div class="code"><pre><em>// shared/services/backendService.js — inside matchAndVerify, after the bags advance</em>
+<b>notify</b>(state, { role: 'transport_manager',
+  title: `Pickup verified — ${res.building}`,
+  body: `${n} bag(s) at ${res.building}, ${res.district}. Cut-off ${fmt(flight.cut_off_at)}.`,
+  link: '#/' }, ctx);</pre></div>
+      <p>The Manager may dispatch a stop at <strong>Verified</strong>, not only at
+      <strong>Ready</strong>. The truck and the Check-in Staff meet at the address; the truck loads
+      what check-in has tagged.</p>
+
+      <h3>2.3 · One trip, several buildings, one area</h3>
+      <div class="code"><pre>Trip (type: 'Collection')
+  area_from:     'AREA-AZIZIYAH'     <em>← kept: routes to a warehouse, and rbac scopes on it</em>
+  <i>residence_ids</i>: ['RES-00001', 'RES-00007']   <i>← NEW: the stops, in visiting order</i>
+  <i>stops</i>: [{ residence_id, status, arrived_at, loaded_count, presented }]  <i>← NEW</i></pre></div>
+      <div class="note">
+        <p class="eyebrow">The constraint that keeps it small</p>
+        <p><strong>Every stop on a trip must sit in the same collection area.</strong> So
+        <code>area_from</code> still decides the warehouse, <code>rbac</code>’s <code>area</code>
+        scope rules still work unchanged, and the window and forecast maths is untouched.</p>
+      </div>
+      <div class="code"><pre><b>dispatchCollectionTrip</b>(state, { <i>residenceIds</i>, driverId, truckId }, ctx)
+<em>// was: dispatchCollectionTrip(state, areaId, { driverId, truckId }, ctx)</em></pre></div>
+      <p>This replaces <em>“one active trip per area”</em> with <em>“one active trip per stop”</em> —
+      a second truck can work the same district at the same time, which is the point of addressing
+      the stop.</p>
+
+      <h3>2.4 · Loading, per stop</h3>
+      <p><code>loadCollectionTrip(state, tripId, { presented }, ctx)</code> becomes
+      <code>loadStop(state, tripId, residenceId, { presented }, ctx)</code>:</p>
+      <ul class="bullets">
+        <li><strong>Expected</strong> = bags at <em>that residence</em> that are <code>Checked-in</code>
+        and unclaimed — the existing <code>handed_bag_ids</code> log stays the source of truth, so the
+        driver loads what check-in logged.</li>
+        <li>A mismatch raises the existing <code>Count Mismatch</code> exception and blocks
+        <strong>that stop only</strong>, not the whole run.</li>
+        <li>A match advances those bags <code>Checked-in → Loaded to Collection Truck</code> through
+        the unchanged <code>advanceBag</code>.</li>
+        <li><code>departTrip</code> is allowed once <strong>at least one</strong> stop is loaded;
+        stops still Pending are recorded on the trip and a <code>Pickup Skipped</code> note goes to Ops.</li>
+      </ul>
+      <div class="note is-new">
+        <p class="eyebrow">New failure mode, stated plainly</p>
+        <p>The truck can now arrive before check-in has tagged anything. <code>loadStop</code>
+        returns <code>NOT_READY</code> with the stop’s readiness instead of raising a count
+        exception — arriving early is a <strong>scheduling miss, not a missing bag</strong>.</p>
+      </div>
+
+      <div class="note is-new">
+        <p class="eyebrow">⌁ As built</p>
+        <p>Two additions this plan did not have. <code>skipStop(tripId, residenceId, reason)</code>
+        lets a driver deliberately leave a building behind rather than only having it happen
+        implicitly at departure. And <code>Pickup Skipped</code> had to be registered in
+        <code>EXCEPTION_TYPES_V7</code>, which failed <code>status.test.js</code>’s vocabulary count
+        at 68&nbsp;→&nbsp;69 — exactly the guard doing its job, since a new status word owes a stage
+        and a tone.</p>
+      </div>
+
+      <h3>2.5 · <code>area.pending_pickups</code> becomes derived</h3>
+      <p>It is a stored counter mutated in three places and read by four screens. With stops it would
+      have to be per-residence, and a per-residence stored counter is worse. Derive it instead —
+      <code>pickupStops</code> already computes exactly this number.</p>
+      <div class="code"><pre><em>// shared/services/areaService.js</em>
+pendingPickups: <b>pickupStops</b>(state, user, { now })
+  .filter((s) => s.area.id === area.id &amp;&amp; s.readiness === 'Ready')
+  .reduce((n, s) => n + s.bags.checkedIn, 0),</pre></div>
+      <p>One mutable field deleted, one source of truth. <code>migrations/005</code> drops the stale
+      field.</p>
+    </div>
+  </section>
+
+  <div class="note is-new">
+    <p class="eyebrow">⌁ As built</p>
+    <p>The Dispatch board also had to be re-ordered. It ranked areas by
+    <code>windowBoard</code>’s <code>priorityRank</code>, which counts only bags already
+    <em>handed over</em> — so before check-in starts every area ranked 99 and the board came out in
+    an arbitrary order, exactly when the Manager needs the earliest cut-off first. Each area row now
+    takes the rank of its most urgent building.</p>
+  </div>
+
+  <!-- ─────────────────────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">03 · Phase B</p>
+      <div class="phase">
+        <span class="tag">Phase B</span>
+        <h2>Warehouse zones and the second truck</h2>
+        <span class="cost">≈ 1.5 days</span>
+      </div>
+    </div>
+
+    <div class="stack">
+      <h3>3.1 · A zone is a string, not a collection</h3>
+      <div class="code"><pre><em>// shared/seed/baseAccounts.js</em>
+{ id: 'WH-MAKKAH', name: 'Check In Central Warehouse — Makkah',
+  <i>zones: ['A', 'B', 'C']</i> }     <i>← NEW — a plain array of names</i></pre></div>
+      <p>No <code>warehouseZones</code> collection, no ids, no CRUD screen. A zone is a label on a
+      dock, and the model should say exactly that. Two new fields carry it:</p>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Field</th><th>On</th><th>Set by</th></tr></thead>
+          <tbody>
+            <tr data-s="new"><td><code>warehouse_zone</code></td><td><code>Bag</code></td><td><code>completeReceiving</code> — the transfer off truck 1</td></tr>
+            <tr data-s="new"><td><code>zone</code></td><td><code>Trip</code> (type <code>Airport</code>)</td><td><code>dispatchAirportTrip</code> — truck 2’s dock</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>3.2 · The flow</h3>
+      <div class="wide">
+        <figure>
+          <div class="flow"><pre><b>TRK-001</b> (collection) arrives
+   │  startReceiving      scan truck QR            <s>← unchanged</s>
+   │  scanBagAtWarehouse  scan each label          <s>← unchanged</s>
+   ▼
+completeReceiving(tripId, <i>{ zone: 'A' }</i>)           <i>← NEW argument</i>
+   bags → <b>Received at Warehouse</b>,  <i>warehouse_zone = 'A'</i>
+   │
+   │   ◀── this is the “truck to another truck” transfer point
+   ▼
+requestAirportTruck(<i>{ zone: 'A' }</i>)  ──▶  Transport Manager
+                                          dispatchAirportTrip({ warehouseId, <i>zone: 'A'</i>, driver, truck })
+                                          <b>TRK-002</b> backs onto dock A
+   ▼
+screenBags(ids)   <u>← GATED: the bag's zone must already have an open airport truck</u>
+   bags → <b>Screened</b>
+   ▼
+scanBagToAirportTruck  <u>← refuses a bag whose warehouse_zone ≠ trip.zone</u>
+   bags → <b>Loaded to Airport Truck</b></pre></div>
+          <figcaption>The zone is written once, at the transfer, and then simply flows.</figcaption>
+        </figure>
+      </div>
+
+      <h3>3.3 · The three rules this adds</h3>
+      <ol class="steps">
+        <li><strong><code>completeReceiving</code> needs a zone.</strong> The Receiving screen gains
+        one <code>&lt;select&gt;</code> of the warehouse’s zones. Short-count behaviour, the truck-QR
+        scan and the per-label scans are all unchanged.</li>
+        <li><strong>One open airport truck per zone</strong>, not per warehouse —
+        <code>dispatchAirportTrip</code>’s existing <code>ALREADY_DISPATCHED</code> check keys on
+        <code>(warehouse_id, zone)</code> instead of <code>warehouse_id</code>.</li>
+        <li><strong>Screening is gated on the onward truck.</strong> <code>screenBags</code> throws
+        <code>NO_ONWARD_TRUCK</code> naming the zone if that zone has no Airport trip in
+        <code>Dispatched</code> or <code>Loaded</code>. The Screening screen shows <em>“Zone A has no
+        onward truck yet”</em> with the <strong>Request an airport truck</strong> button beside it.</li>
+      </ol>
+
+      <div class="note is-warn">
+        <p class="eyebrow">The cost of rule 3 — a decision, not a surprise</p>
+        <p>It couples screening to truck availability: if no truck is free, screened-ready bags wait
+        in the zone and the 2&nbsp;h warehouse timer keeps running toward amber
+        (<span class="num">90</span>&nbsp;min) and red (<span class="num">120</span>&nbsp;min). That
+        is the behaviour you asked for — bags are not screened until their onward truck is on the
+        dock — and it does make a fleet shortage visible early instead of at loading time. If it
+        proves too strict in the demo, relaxing it is deleting one <code>throw</code>.</p>
+      </div>
+
+      <p><code>scanBagToAirportTruck</code> gaining the zone check is the only other line of new
+      logic. Everything else is a field flowing through.</p>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">04 · Scope boundary</p>
+      <h2>What is <em>not</em> changing</h2>
+    </div>
+    <div class="stack">
+      <p>Worth listing, because it is most of the system.</p>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Untouched</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr data-s="keep"><td>The 13 bag statuses</td><td>No additions, no reordering, and the one-step-forward rule holds.</td></tr>
+            <tr data-s="keep"><td><code>shared/rbac.js</code></td><td>No new permission, no preset change. The Transport Manager already holds <code>trip:*</code> and <code>dispatch:assign</code>; the Warehouse Manager already holds <code>truck:request</code> and <code>bag:advance:Screened</code>.</td></tr>
+            <tr data-s="keep"><td>Scan points</td><td>Still one scan per hand-off: residence airline tag + internal label, warehouse truck QR + each label, loading label, airport offload label, SGS list. A zone is <em>written</em> at receiving, not scanned.</td></tr>
+            <tr data-s="keep"><td>The time window</td><td><code>shared/time/window.js</code> — 8&nbsp;h collection, 2&nbsp;h warehouse, 2&nbsp;h drive, the 24&nbsp;h forecast, the amber/red thresholds.</td></tr>
+            <tr data-s="keep"><td>Whole subsystems</td><td>Check-in, Airport Coordinator, SGS handover, holding and rebooking, and every arrival app.</td></tr>
+            <tr data-s="keep"><td>Service entry points</td><td>Every status change still goes through <code>bagService.advanceBag</code>, every trip change through <code>transportService</code>, every warehouse change through <code>warehouseService</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">05 · Work breakdown</p>
+      <h2>Files, phase by phase</h2>
+    </div>
+
+    <div class="stack">
+      <h3>Phase A — address stops</h3>
+      <div class="wide">
+        <div class="tbl">
+          <table>
+            <thead><tr><th>File</th><th></th><th>Change</th></tr></thead>
+            <tbody>
+              <tr data-s="chg"><td><code>shared/models.js</code></td><td><span class="pill p-chg">Changed</span></td><td><code>makeTrip</code>: add <code>residence_ids</code>, <code>stops</code>.</td></tr>
+              <tr data-s="chg"><td><code>shared/services/transportService.js</code></td><td><span class="pill p-chg">Changed</span></td><td><code>pickupStops()</code> read model; <code>dispatchCollectionTrip</code> new signature; <code>loadStop</code> replaces <code>loadCollectionTrip</code>; <code>departTrip</code> allows partial runs; <code>windowBoard</code> rows become stop-aware.</td></tr>
+              <tr data-s="chg"><td><code>shared/services/backendService.js</code></td><td><span class="pill p-chg">Changed</span></td><td><code>matchAndVerify</code>: one <code>notify</code> to the Transport Manager.</td></tr>
+              <tr data-s="chg"><td><code>shared/services/areaService.js</code></td><td><span class="pill p-chg">Changed</span></td><td><code>pendingPickups</code> derived from <code>pickupStops</code>.</td></tr>
+              <tr data-s="chg"><td><code>shared/services/checkinService.js</code></td><td><span class="pill p-chg">Changed</span></td><td><code>handToTransport</code>: drop the <code>pending_pickups</code> mutation; keep <code>handed_bag_ids</code>.</td></tr>
+              <tr data-s="new"><td><code>shared/migrations/005-address-stops.js</code></td><td><span class="pill p-new">New</span></td><td>Backfill <code>residence_ids</code>/<code>stops</code> on existing trips from <code>area_from</code>; delete <code>area.pending_pickups</code>.</td></tr>
+              <tr data-s="chg"><td><code>transport/js/views/manager/dispatch.js</code></td><td><span class="pill p-chg">Changed</span></td><td>Rows become stops grouped under their area; readiness chip; multi-select stops for one truck.</td></tr>
+              <tr data-s="chg"><td><code>transport/js/views/manager/trip.js</code></td><td><span class="pill p-chg">Changed</span></td><td>Per-stop count-and-load instead of one count for the run.</td></tr>
+              <tr data-s="chg"><td><code>warehouse-staff/js/views/receiving.js</code></td><td><span class="pill p-chg">Changed</span></td><td>Show the buildings a truck collected from, not just the area.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <h3>Phase B — warehouse zones</h3>
+      <div class="wide">
+        <div class="tbl">
+          <table>
+            <thead><tr><th>File</th><th></th><th>Change</th></tr></thead>
+            <tbody>
+              <tr data-s="chg"><td><code>shared/seed/baseAccounts.js</code></td><td><span class="pill p-chg">Changed</span></td><td><code>zones: ['A','B','C']</code> on <code>WH-MAKKAH</code>.</td></tr>
+              <tr data-s="chg"><td><code>shared/models.js</code></td><td><span class="pill p-chg">Changed</span></td><td><code>makeBag</code>: <code>warehouse_zone</code>. <code>makeTrip</code>: <code>zone</code>.</td></tr>
+              <tr data-s="chg"><td><code>shared/services/warehouseService.js</code></td><td><span class="pill p-chg">Changed</span></td><td><code>completeReceiving(…, { zone })</code>; <code>screeningQueue</code> groups by zone; the <code>screenBags</code> gate; <code>requestAirportTruck({ zone })</code>; <code>loadingQueue</code> per zone; <code>scanBagToAirportTruck</code> zone check; <code>monitorRows</code>/<code>warehouseSummary</code> per zone.</td></tr>
+              <tr data-s="chg"><td><code>shared/services/transportService.js</code></td><td><span class="pill p-chg">Changed</span></td><td><code>dispatchAirportTrip({ …, zone })</code>; one open truck per <code>(warehouse, zone)</code>.</td></tr>
+              <tr data-s="chg"><td><code>shared/seed/validate.js</code></td><td><span class="pill p-chg">Changed</span></td><td>A bag at a warehouse has a zone that warehouse declares.</td></tr>
+              <tr data-s="chg"><td><code>warehouse-staff/js/views/*</code></td><td><span class="pill p-chg">Changed</span></td><td>Zone select on receiving; zone column and the “no onward truck” state on screening, loading and monitor.</td></tr>
+              <tr data-s="chg"><td><code>transport/js/views/manager/dispatch.js</code></td><td><span class="pill p-chg">Changed</span></td><td>Airport runs row shows the zone.</td></tr>
+              <tr data-s="chg"><td><code>system-admin/js/views/*</code></td><td><span class="pill p-chg">Changed</span></td><td>Zone list on the warehouse row — read-only is fine for the demo.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">06 · Proof</p>
+      <h2>Tests</h2>
+    </div>
+    <div class="wide">
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Phase</th><th>Added to</th><th>Asserts</th></tr></thead>
+          <tbody>
+            <tr><td>A</td><td><code>tests/unit/transportService.test.js</code></td><td><code>pickupStops</code> groups two travelers in one building into one stop; readiness walks Verified → Tagging → Ready → Collected; two trucks may work two buildings in one area at once; <code>loadStop</code> loads one stop and leaves the other Pending; an early arrival is <code>NOT_READY</code>, not a count mismatch.</td></tr>
+            <tr><td>A</td><td><code>tests/unit/checkin.test.js</code></td><td><code>handToTransport</code> no longer writes <code>pending_pickups</code>; the derived number still matches.</td></tr>
+            <tr><td>A</td><td><code>tests/unit/statusMigration.test.js</code></td><td><code>005</code> backfills <code>residence_ids</code> on an existing trip and drops the stale counter, idempotently.</td></tr>
+            <tr><td>B</td><td><code>tests/unit/warehouseService.test.js</code></td><td><code>completeReceiving</code> stamps the zone; <code>screenBags</code> throws <code>NO_ONWARD_TRUCK</code> before truck 2 is dispatched and succeeds after; a zone-B bag is refused on the zone-A truck; two zones run independently.</td></tr>
+            <tr><td>Both</td><td><code>tests/e2e/departure-line.test.js</code></td><td>One bag still walks all 13 statuses — now via one building stop and one zone.</td></tr>
+            <tr><td>Both</td><td><code>tests/e2e/apps.spec.js</code></td><td>Browser: the Manager sends a truck to a building straight off a Backend verification; the Warehouse Manager receives into zone A, is blocked from screening, requests a truck, the Manager dispatches it to zone A, screening then succeeds.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">07 · Order of work</p>
+      <h2>Sequencing</h2>
+    </div>
+    <div class="stack">
+      <p><strong>Phase A first, and alone.</strong> It touches dispatch, the check-in hand-off and
+      one migration; nothing in Phase A depends on zones. Ship it, run the demo guide’s stops 5–8,
+      then start Phase B.</p>
+      <p>Phase B’s only dependency on Phase A is cosmetic — the receiving screen naming buildings —
+      so if Phase A stalls, B can go first.</p>
+      <div class="note">
+        <p class="eyebrow">Estimate, in this repo’s units</p>
+        <p>Phase A ≈ <span class="num">2</span> days (the read model plus the Dispatch and trip
+        screens are most of it) · Phase B ≈ <span class="num">1.5</span> days · docs and
+        <code>CLAUDE.md</code> half a day on top.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head">
+      <p class="eyebrow">08 · On the record</p>
+      <h2>The two judgement calls</h2>
+    </div>
+    <ol class="steps">
+      <li><strong>Stops on one trip must share a collection area.</strong> Lifting that would let one
+      truck cross districts, but <code>area_from</code> is what routes a trip to its warehouse and
+      what <code>rbac</code> scopes on — lifting it means touching the scope rules, the warehouse
+      queues and the forecast. Not worth it until a demo actually needs a cross-district run.</li>
+      <li><strong>Screening waits for the onward truck.</strong> Asked for, implemented as asked, and
+      the trade-off is written down in §3.3 so it can be reversed with one deletion.</li>
+    </ol>
+  </section>
+
+  <footer>
+    <p>Plan of record: <code>docs/truck-workflow-plan.md</code>. Current contract:
+    <code>CLAUDE.md</code>. Phase history: <code>docs/v7-departure-plan.md</code>.</p>
+    <p>Phase A shipped as <code>feat(transport): send the truck to a building, not a district</code>.
+    Phase B is still a plan.</p>
+  </footer>
+
+</div>

@@ -69,8 +69,9 @@ function runTheLine() {
   ck.handToTransport(s, a.id, ctx(U['CHK-001']));
 
   // 4 · Transport: pickup point → warehouse → Loaded to Collection Truck
-  const trip = tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(U['TM-001']));
-  tr.loadCollectionTrip(s, trip.id, { presented: bags.length }, ctx(U['TM-001']));
+  const stops = tr.dispatchableStops(s, U['TM-001'], { areaId: AZIZIYAH });
+  const trip = tr.dispatchCollectionTrip(s, { residenceIds: stops.map((r) => r.residence.id), driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(U['TM-001']));
+  for (const stop of trip.stops) tr.loadStop(s, trip.id, stop.residence_id, { presented: bags.length }, ctx(U['TM-001']));
   tr.departTrip(s, trip.id, ctx(U['TM-001']));
   tr.arriveAtWarehouse(s, trip.id, ctx(U['TM-001']));
   const bagIds = [...trip.bag_ids];

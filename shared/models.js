@@ -79,12 +79,17 @@ export function makeTruck(p = {}) {
  * warehouse_id. Airport: warehouse_id -> airport_id, sealed at the warehouse (`seal_no`),
  * seal-checked and offloaded at the airport (`seal_check`, `offload`).
  * `staff_id` is legacy: airport runs named one Transport Staff member before the role was retired.
- * @param {{id?:string,type?:string,status?:string,area_from?:string|null,area_to?:string|null,warehouse_id?:string|null,airport_id?:string|null,driver_id?:string|null,truck_id?:string|null,staff_id?:string|null,bag_ids?:string[],expected_count?:number|null,dispatched_at?:string,loaded_at?:string|null,departed_at?:string|null,arrived_at?:string|null,seal_no?:string|null,note?:string|null}} [p]
+ * A Collection trip visits one or more `residence_ids` — the buildings it collects from, in
+ * visiting order — all inside the single `area_from`. `stops` is the per-stop log: which were
+ * loaded, which were skipped and what was counted at each door.
+ * @param {{id?:string,type?:string,status?:string,area_from?:string|null,area_to?:string|null,residence_ids?:string[],stops?:object[],warehouse_id?:string|null,airport_id?:string|null,driver_id?:string|null,truck_id?:string|null,staff_id?:string|null,bag_ids?:string[],expected_count?:number|null,dispatched_at?:string,loaded_at?:string|null,departed_at?:string|null,arrived_at?:string|null,seal_no?:string|null,note?:string|null}} [p]
  */
 export function makeTrip(p = {}) {
   return {
     id: p.id, type: p.type, status: p.status || 'Dispatched',
     area_from: p.area_from ?? null, area_to: p.area_to ?? null,
+    residence_ids: p.residence_ids || [],
+    stops: p.stops || /** @type {{residence_id:string,status:string,arrived_at:string|null,presented:number|null,loaded_count:number,note:string|null}[]} */ ([]),
     warehouse_id: p.warehouse_id ?? null, airport_id: p.airport_id ?? null,
     driver_id: p.driver_id ?? null, truck_id: p.truck_id ?? null, staff_id: p.staff_id ?? null,
     bag_ids: p.bag_ids || [], expected_count: p.expected_count ?? null,

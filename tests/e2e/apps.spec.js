@@ -431,6 +431,54 @@ test.describe('nothing made up', () => {
     expect(errors).toEqual([]);
     await context.close();
   });
+
+  // Verifying tags the bags that exist at that moment. A traveler who books afterwards used to leave
+  // the desk no way back in: the row read "Verified", its Match & verify action was gone, and the new
+  // bags sat at "Declared" where check-in cannot touch them.
+  test('bags booked after the data was verified are still offered to the desk', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.evaluate(async () => {
+      const { getStore } = await import('/shared/store.js');
+      const adm = await import('/shared/services/adminService.js');
+      const be = await import('/shared/services/backendService.js');
+      const store = getStore();
+      const s = store.get();
+      const ctx = (id) => ({ user: s.users.find((u) => u.id === id), now: Date.now() });
+      adm.importAirlinePolicyFile(s, 'code,name,btic_codes\nSV,Saudia,065', ctx('ADM-001'));
+      be.importNusukFile(s, 'nusuk_id,name,passport,flight,building,flat_no,district\n3000000002,Late Booker,ZZ7654321,SV 1821,My Hotel,9,Aziziyah', ctx('BE-001'));
+      be.importAirlineFile(s, 'booking_ref,passport,name,flight\nSVLATE,ZZ7654321,Late Booker,SV 1821', ctx('BE-001'));
+      be.importHajjMissionFile(s, 'passport,name,group_no\nZZ7654321,Late Booker,G2', ctx('BE-001'));
+      be.matchAndVerify(s, 'TRV-3000000002', ctx('BE-001')); // verified with nothing booked yet
+      store.save();
+    });
+
+    await page.goto('/backend-team/index.html#/data');
+    await expect(page.getByRole('button', { name: /booked since verifying/ })).toHaveCount(0); // nothing waiting yet
+
+    // the traveler books two bags only now
+    await page.evaluate(async () => {
+      const { getStore } = await import('/shared/store.js');
+      const tv = await import('/shared/services/travelerService.js');
+      const store = getStore();
+      const s = store.get();
+      const slot = tv.availableSlots(s, 'TRV-3000000002', { now: Date.now() })[0];
+      tv.bookCollection(s, 'TRV-3000000002', { bags: 2, slotId: slot.id }, { now: Date.now() });
+      store.save();
+    });
+    await page.reload(); // same URL + hash would be a fragment navigation, and the store is read on load
+    await expect(page.locator('#app')).toContainText('2 bag(s) to tag');
+    await page.getByRole('button', { name: 'Tag 2 bag(s) booked since verifying' }).click();
+    await page.getByRole('button', { name: 'Tag 2 bag(s)', exact: true }).click();
+
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).bags.map((b) => b.status)))
+      .toEqual(['Tag Assigned', 'Tag Assigned']);
+    await expect(page.getByRole('button', { name: /booked since verifying/ })).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
 });
 
 // The owner asked for these two screens by name. A merge once swapped them for other versions without anyone
@@ -479,6 +527,39 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
     await expect(page.locator('.cust').first()).toBeVisible();
     expect(errors).toEqual([]);
   });
+});
+
+// Every screen in the suite shows times in Riyadh. The two fields that let someone edit a time used
+// to be filled from `toISOString()` (UTC) and read back in the device's zone — so on a machine that is
+// not on UTC, saving an untouched cut-off moved it. The device zone here is deliberately not Riyadh.
+test('the flight cut-off field reads and writes Riyadh time, whatever the device is set to', async ({ browser }) => {
+  const context = await browser.newContext({ timezoneId: 'America/New_York' });
+  await withSampleData(context);
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  await signIn(page, 'operations-manager', 'OPS-001');
+  await page.goto('/operations-manager/index.html#/');
+
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).flights[0].cut_off_at);
+  const riyadh = await page.evaluate((iso) => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Riyadh', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).format(new Date(iso)).replace(', ', 'T'), before);
+
+  await clickInOverflow(page, '[data-edit]');
+  await expect(page.locator('#e-cut')).toHaveValue(riyadh); // the field shows what the cards show
+  await page.click('#e-go');
+  // Saved untouched, the instant may only lose the seconds the field cannot show — never shift by a
+  // zone. (The old prefill moved a seeded cut-off by hours here.)
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).flights[0].cut_off_at.slice(0, 16)))
+    .toBe(before.slice(0, 16));
+
+  // and a time typed into it is read as Riyadh, not as New York
+  await clickInOverflow(page, '[data-edit]');
+  await page.fill('#e-cut', '2026-12-31T18:00');
+  await page.click('#e-go');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).flights[0].cut_off_at)).toBe('2026-12-31T15:00:00.000Z');
+  expect(errors).toEqual([]);
+  await context.close();
 });
 
 test('System Admin imports the airline policy from a CSV file', async ({ browser }) => {
@@ -726,16 +807,19 @@ test.describe('transport: one console does the whole leg', () => {
 
     await signIn(page, 'transport', 'TM-001');
     await expect(page.getByRole('heading', { name: 'Dispatch' })).toBeVisible();
-    await page.locator('[data-dispatch] button[type="submit"]').first().click();
+    // A stop is one BUILDING: tick the one whose bags this test checked in, then send the truck.
+    const form = page.locator('.board-row').filter({ hasText: 'Aziziyah' }).first().locator('[data-dispatch]');
+    await form.locator('.stop-row').filter({ hasText: 'Al-Safwa Hotel' }).locator('input[name="stop"]').check();
+    await form.locator('button[type="submit"]').click();
     await expect(page.locator('[data-reroute]').first()).toBeVisible();
 
     // …and the same session runs it, straight off the Dispatch row
     await page.locator('a:has-text("Open")').first().click();
-    await expect(page.getByText('Pickup count')).toBeVisible();
-    await page.locator('#count-form button[type="submit"]').click();
+    await expect(page.locator('[data-load]').first()).toBeVisible();
+    await page.locator('[data-load] button[type="submit"]').first().click();
     await page.locator('#depart').click();
     await page.locator('#arrive').click();
-    await expect(page.getByText('Trip complete')).toBeVisible();
+    await expect(page.locator('h2.section-title', { hasText: 'Trip complete' })).toBeVisible();
 
     const out = await page.evaluate(() => {
       const s = JSON.parse(localStorage.getItem('rabel_v7'));
@@ -752,6 +836,82 @@ test.describe('transport: one console does the whole leg', () => {
     expect(out.bags).toEqual(['Loaded to Collection Truck', 'Loaded to Collection Truck']);
     expect(out.setBy).toEqual(['TM-001']); // the Manager set the status, not a staff account
     expect(out.driver).toBe('Available');
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('transport: a truck is sent to a building', () => {
+  /**
+   * The headline of Phase A: Backend verifying a traveler is what makes their BUILDING
+   * dispatchable — the truck rolls before the Check-in Staff have finished at the door.
+   */
+  test('a verified building is dispatchable before check-in, and loading waits for the hand-off', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/transport/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'transport', 'TM-001');
+
+    // The seed verifies its pre-booked travelers, so buildings are already waiting.
+    const first = page.locator('[data-dispatch] .stop-row').first();
+    await expect(first).toContainText('Verified');
+    await expect(first).toContainText('0 of 2 bag(s) handed over');
+
+    const building = (await first.locator('.stop-top strong').first().innerText()).trim();
+    await first.locator('input[name="stop"]').check();
+    await page.locator('[data-dispatch] button[type="submit"]').first().click();
+
+    // The trip names the building, and arriving early is "nothing handed over yet" — not a mismatch.
+    await page.locator('a:has-text("Open")').first().click();
+    await expect(page.locator('h1.page-title')).toHaveText(building);
+    await page.locator('[data-load] button[type="submit"]').first().click();
+    await expect(page.locator('.toast-error')).toContainText('Nothing has been handed over');
+    await expect(page.locator('#depart')).toBeDisabled();
+
+    const state = await page.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('rabel_v7'));
+      const trip = s.trips.find((t) => t.type === 'Collection');
+      return {
+        stops: trip.stops.length,
+        residences: trip.residence_ids.length,
+        status: trip.stops[0].status,
+        mismatches: s.exceptions.filter((e) => e.type === 'Count Mismatch').length,
+        counters: s.collectionAreas.map((a) => a.pending_pickups),
+      };
+    });
+    expect(state.stops).toBe(1);
+    expect(state.residences).toBe(1);
+    expect(state.status).toBe('Pending');          // still waiting, not failed
+    expect(state.mismatches).toBe(0);              // an early truck is not a missing bag
+    expect(state.counters).toEqual([undefined, undefined, undefined]); // the stored counter is gone
+    expect(errors).toEqual([]);
+  });
+
+  test('two trucks work two buildings in one district at the same time', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/transport/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'transport', 'TM-001');
+
+    // Aziziyah is the district the seed books two buildings in.
+    const area = page.locator('.board-row').filter({ hasText: 'Aziziyah' }).first().locator('[data-dispatch]');
+    const stops = area.locator('.stop-row');
+    expect(await stops.count()).toBeGreaterThan(1);
+
+    await stops.nth(0).locator('input[name="stop"]').check();
+    await area.locator('button[type="submit"]').click();
+    // The dispatched building drops off the board; the other is still offered, to a second truck.
+    const again = page.locator('.board-row').filter({ hasText: 'Aziziyah' }).first().locator('[data-dispatch]');
+    await again.locator('.stop-row').first().locator('input[name="stop"]').check();
+    await again.locator('select[name="truckId"]').selectOption('TRK-002');
+    await again.locator('button[type="submit"]').click();
+
+    const trips = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7'))
+      .trips.filter((t) => t.type === 'Collection')
+      .map((t) => ({ area: t.area_from, truck: t.truck_id, stops: t.residence_ids })));
+    expect(trips).toHaveLength(2);
+    expect(trips[0].area).toBe(trips[1].area);                   // same district…
+    expect(trips[0].truck).not.toBe(trips[1].truck);             // …two trucks
+    expect(trips[0].stops[0]).not.toBe(trips[1].stops[0]);       // …different buildings
     expect(errors).toEqual([]);
   });
 });

@@ -32,7 +32,7 @@ import { assertCan, scopeFilter } from '../rbac.js';
 import { ROLE } from '../constants.js';
 import { integrations } from '../integrations/index.js';
 import { matchStatus } from './backendService.js';
-import { advanceBag } from './bagService.js';
+import { advanceBag, bagsAwaitingVerify } from './bagService.js';
 import { issueInternalLabel } from './tagService.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
@@ -118,6 +118,7 @@ function buildRow(state, t, nusukOffline) {
   const source = sourceOf(t);
   const match = matchStatus(t);
   const stage = stageOf(t, source, match, nusukOffline);
+  const bagsToTag = t.data_verified ? bagsAwaitingVerify(state, t.id).length : 0;
   return {
     traveler: t,
     flight,
@@ -137,7 +138,11 @@ function buildRow(state, t, nusukOffline) {
     stageLabel: STAGES[stage].label,
     verifiedSource: t.data_verified ? (t.verified_source || 'matched') : null,
     bags: (state.bags || []).filter((b) => b.traveler_id === t.id && !b.legacy).length,
-    canVerify: stage === 'to_verify',
+    bagsToTag,
+    // Verified is a verdict on the DATA, so it stays — but bags booked after it was given still need
+    // Backend's step, and `matchAndVerify` is what gives it to them. Only while all three sources
+    // agree: anything else is a data question, and the row asks that first.
+    canVerify: stage === 'to_verify' || (stage === 'verified' && match.status === 'matched' && bagsToTag > 0),
     canVerifyFromFlightData: stage === 'flight_data_only' && !!t.flight_id,
   };
 }
@@ -165,10 +170,13 @@ function tally(rows) {
   const stages = Object.fromEntries(STAGE_IDS.map((id) => [id, 0]));
   let unmapped = 0;
   let airlineOnlyVerified = 0;
+  let bagsToTag = 0;
+  let travelersToTag = 0;
   for (const r of rows) {
     stages[r.stage]++;
     if (!r.mapped) unmapped++;
     if (r.verifiedSource === 'airline_only') airlineOnlyVerified++;
+    if (r.canVerify && r.bagsToTag) { bagsToTag += r.bagsToTag; travelersToTag++; }
   }
   return {
     travelers: rows.length,
@@ -177,6 +185,8 @@ function tally(rows) {
     bags: rows.reduce((n, r) => n + r.bags, 0),
     unmapped,
     airlineOnlyVerified,
+    bagsToTag,
+    travelersToTag,
     stages,
   };
 }

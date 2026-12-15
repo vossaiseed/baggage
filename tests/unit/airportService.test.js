@@ -52,11 +52,24 @@ function fullCheckin(nid, user) {
   return a;
 }
 
+/**
+ * Send a truck to every building in an area that is ready for one, then load each of its stops.
+ * The old one-call-per-area dispatch became one call naming the buildings.
+ */
+function collectArea(areaId, driverId, truckId) {
+  const residenceIds = tr.dispatchableStops(s, TM, { areaId }).map((r) => r.residence.id);
+  const trip = tr.dispatchCollectionTrip(s, { residenceIds, driverId, truckId }, ctx(TM));
+  for (const stop of trip.stops) {
+    const waiting = tr.pickupStops(s, TM).find((r) => r.residence.id === stop.residence_id)?.bags.checkedIn ?? 0;
+    tr.loadStop(s, trip.id, stop.residence_id, { presented: waiting }, ctx(TM));
+  }
+  return trip;
+}
+
 /** Residence → collection truck → warehouse → screened. @returns {string[]} the bag ids */
 function screened(nid = '2000000001') {
   fullCheckin(nid, CHK1);
-  const trip = tr.dispatchCollectionTrip(s, AZIZIYAH, { driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM));
-  tr.loadCollectionTrip(s, trip.id, { presented: 2 }, ctx(TM));
+  const trip = collectArea(AZIZIYAH, 'DRV-001', 'TRK-001');
   tr.departTrip(s, trip.id, ctx(TM));
   tr.arriveAtWarehouse(s, trip.id, ctx(TM));
   wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(WM));
