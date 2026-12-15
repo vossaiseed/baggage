@@ -107,14 +107,14 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Tags · Boarding p
 | B9 | **Apply fix** needs a reason and one choice per field | refused until both are given | ✅ run (guide C3) |
 | B10 | A traveler on only two of the three lists | **missing**, naming the absent source | ✅ run (guide C3) |
 | B11 | Manifest → **Confirm loaded** per flight after the voucher is accepted (flow step 26) | "2 bag(s) → Loaded on Aircraft." | ✅ run |
-| B12 | Manifest → manual confirm | needs a **reason** | 📖 code |
+| B12 | Manifest → manual confirm | needs a **reason** | ✅ run — with 1 bag missing from the airline manifest the card says "1 bag(s) missing from the airline manifest"; **Notify Ops** → "Ops notified of the manifest gap."; **Confirm loaded** opens "Manual confirmation"; no reason → "1 bag(s) are missing from the airline manifest — notify Ops or enter a reason."; with a reason → "2 bag(s) → Loaded on Aircraft (manual)." (audit says manual). A flight with no gap confirms without a reason. (The gap was made with `state.simulated.manifestDrops`, the demo switch.) |
 | B13 | Nusuk down (Admin → Integrations → Nusuk ⋯ → **Simulate outage**) → Backend → Data collection | Banner **"Nusuk is not answering — Nusuk did not answer (simulated outage). Collect from the airline's flight data only: import the airline file, then Verify from flight data (a reason is required and Operations is notified)."** The airline-only traveler's row ⋯ (and a bulk **Verify N from flight data**) now offers **Verify from flight data**; before the outage it offered only Traveler details / Reject & notify Ops | ✅ run |
 | B13b | **Verify from flight data**, reason empty | "A reason is required to verify a traveler from the airline's flight data alone." | ✅ run |
 | B13c | …with a reason | "Verified from flight data — no bags declared yet." (or "N bag(s) now \"Data Verified\"" when bags exist); badge **Flight data only**; Ops gets "Verified from flight data only: <name>" | ✅ run |
 | B13d | A traveler Nusuk *did* return (Siti) during the outage | never offered the shortcut | ✅ run |
 | B13e | Outage ends; Nusuk later lists the same person (same passport, e.g. a different spelling of the name) | No second traveler is created; the row reads **Re-check against Nusuk** with **Fix the mismatch** (stage `recheck`), until you fix it | ✅ run (was Finding F3, fixed) |
-| B14 | Unmapped address → **Link area** | row leaves the "unmapped" group | 📖 code |
-| B15 | Boarding pass → verify / fix | per-traveler boarding-pass number checked against the airline file | 📖 code |
+| B14 | Unmapped address → **Link area** | row leaves the "unmapped" group | ✅ run — a traveler whose district is "Mina" appears under **Unmapped address (1)**, offered Aziziyah / Al-Awali / Shisha; **Link area** → "Address linked to the collection area."; the section disappears and the traveler's area is set |
+| B15 | Boarding pass → verify / fix | per-traveler boarding-pass number checked against the airline file | ✅ run — equal numbers: **Verify** → "Boarding pass verified."; Nusuk BPX111 vs airline BPY222: "Flagged for check-in supervisor." and the row offers **Fix & re-verify**; no reason (or no number) → "A reason is required."; number + reason → "Fixed and verified." |
 | B16 | Try to open **Dispatch** or any Transport/Warehouse screen | not possible: those are other consoles; Backend cannot advance bags to Checked-in, Screened, Received at Airport… | 🤖 auto (`rbac`, `departure-line.test.js`) |
 
 **Notified:** new flight (SV/GA) · "Voucher SGS-… accepted" · "<flight> handed to the Authority" · flight closed.
@@ -160,14 +160,14 @@ Airport. **Menu:** Dispatch · Collection trips · Airport trips · Drivers · T
 | # | Do | You should see | |
 | --- | --- | --- | --- |
 | X1 | Dispatch → tick both buildings → **Send truck to selected** | stops read **Verified** → "Truck on its way to 2 building(s)." | ✅ run (flow step 9) |
-| X2 | A building that Check-in has marked **absent/rescheduled** | cannot be ticked (Blocked) | 🤖 auto (`transportService` tests) |
+| X2 | A building that Check-in has marked **absent/rescheduled** | cannot be ticked (Blocked) | ✅ run — before: the building is ticked-able ("Checking in"); after Check-in's **Traveler not at residence** (assignment → `Traveler Absent`) it is **no longer offered** on Dispatch (4 other buildings remain), and forcing it through the service is refused: `STOP_BLOCKED — Nobody is expecting a truck at Al Hidaya — the collection was cancelled or rescheduled.` |
 | X3 | Collection trip → per building **Confirm count & load** | "2 bag(s) loaded." Mismatch with Check-in's hand-over log → **Count Mismatch**, blocks that stop only | ✅ run (flow step 14, guide C5) |
 | X4 | Collection trip → **Leave behind** on a building | reason empty → "Say why this building is being left behind."; with a reason → "Building left behind — Ops notified." and a **Pickup Skipped · Medium** ("TRK-002 left Dar Al Salam (Aziziyah) without its bags: Nobody at the door") — raised **at that moment**, not at departure. Depart stays disabled ("Load at least one building before departing.") until one building is loaded; after Depart the skipped stop stays **Skipped** | ✅ run |
 | X5 | **Depart for warehouse** → **Arrived at warehouse** | "Trip complete — 4 bag(s) from 2 building(s)"; driver and truck back to Available | ✅ run |
 | X6 | Drivers → **New driver** (name, phone, licence) | "Test Driver added as DRV-004." | ✅ run |
 | X7 | Driver row → **Set off duty** / **Set available** | "Test Driver is now Off duty." / "…is now Available." | ✅ run |
 | X8 | Trucks → **New truck** (plate, capacity) | "TRK-004 added." | ✅ run |
-| X9 | A driver or truck that is **Busy on a trip** cannot be set Off duty — reroute first | refused | 🤖 auto |
+| X9 | A driver or truck that is **Busy on a trip** cannot be set Off duty — reroute first | refused | ✅ run — the screen does not even offer **Set off duty** for a Busy row (it says "On an active trip"); asked through the service: `BUSY — Hamza Qureshi is on an active trip — reroute the trip first.` / `BUSY — TRK-001 is on an active trip — reroute the trip first.` |
 | X10 | Active trip → **Reroute** with no new driver/truck chosen | "Choose a different driver or truck to reroute to." Reason empty → "A reason is required." | ✅ run |
 | X11 | Reroute with a reason | "Trip rerouted." A replaced **truck** goes **Off duty** (new one Busy); a replaced **driver** goes back to **Available** (new one Busy) | ✅ run |
 | X12 | Window board | one row per area: pending pickups, flight priority, worst amber/red | ✅ run |
@@ -194,7 +194,7 @@ Exceptions. **Needs:** flow step 15.
 | W2 | Receiving → **Start receiving** → Manual entry `TRK-001` (the id or the plate) | after the scan **every bag on the truck is listed** (label, airline tag, traveler, flight, weight) | ✅ run |
 | W3 | Scan something that is not the truck | refused | 🤖 auto (`warehouseService` tests) |
 | W4 | **Receive the bags** | "4 bag(s) received." and the 2-hour clock starts (amber 90 min, red 120 min) | ✅ run |
-| W5 | A bag that is no longer on the truck / an empty truck | High **Count Mismatch** naming it; receipt **blocked** | 🤖 auto |
+| W5 | A bag that is no longer on the truck / an empty truck | High **Count Mismatch** naming it; receipt **blocked** | ✅ run, with one artificial step: a bag was set to `Held – Cancelled Flight` by editing the saved copy (it stands in for a bag moved off the truck after loading). The list says "1 can't be received"; **Receive the bags** → "1 of the 4 bag(s) on TRK-001 cannot be received: RBL-D-000004 (Held – Cancelled Flight). Sort them out before receiving."; a High Count Mismatch is open, no bag moved, the trip stays Arrived. With all 4 bags moved off: "4 of the 4 bag(s) … cannot be received", same block. |
 | W6 | Screening → **Select all** per flight → **Mark screened** | 4 bags Screened; cancelled-flight bags are excluded | ✅ run |
 | W7 | Loading → **Request an airport truck** → **Send the request** | "Transport notified — 4 bag(s) ready." | ✅ run |
 | W8 | Scan each label onto the airport truck | accepted once each; a second scan of the same label is refused as Duplicate | ✅ run (flow step 20); duplicate 🤖 auto |
@@ -223,8 +223,8 @@ handover · Voucher · Exceptions · Handover. **Needs:** flow step 21.
 | A6b | Same, but first **scan the disputed airline tag** (scanner → Manual entry) | wrong code: "Not accepted — \"0000000000\" is not a tag Check In knows."; right tag: **Dispute cleared**, and **Hand over** now takes both bags ("2 bag(s) handed over — voucher SGS-… issued.") | ✅ run |
 | A7 | Voucher → **Accept the voucher** | "Voucher SGS-000001 accepted — 2 bag(s) cleared." | ✅ run |
 | A8 | Voucher with a **short count** (console switch `state.simulated.voucherDrops[flightId] = [tag]` set *before* the handover) | Voucher shows "1 on the Authority's count" of 2; **Accept** → "1 bag(s) are not on voucher SGS-000002. Ops has been told — do not close the flight yet."; card "Not on the voucher: <tag>", button becomes **Re-check and accept**; **SGS Voucher Mismatch · High** "Voucher SGS-000002: 2 bag(s) handed over, 1 on the voucher. Not counted: <tag>.". **No bag advances** — both stay Handed to Airport Authority | ✅ run |
-| A9 | Cancelled flight's bags already at the airport → **Hold the selected bags** | racked at the airport | 🤖 auto |
-| A10 | **Send the empty truck back** | trip closes, "TRK-001 emptied at JED" to Transport | 📖 code |
+| A9 | Cancelled flight's bags already at the airport → **Hold the selected bags** | racked at the airport | ✅ run — after Ops cancels GA 981 with 2 bags received, Offload shows **Cancelled flights at the airport**; nothing selected → "Select the bags to hold."; no rack → "Record where the bags are being held."; rack "Bay A rack 12" → "2 bag(s) held." and both become `Held – Cancelled Flight` with that rack |
+| A10 | **Send the empty truck back** | trip closes, "TRK-001 emptied at JED" to Transport | ✅ run — toast "Transport has been asked to collect the empty truck."; Transport gets "TRK-001 emptied at JED". Note: the trip itself **stays Arrived** (it does not close here) and the button stays on screen, so it can be pressed again |
 
 ---
 
@@ -254,10 +254,10 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | O3 | Exception → **Assign** | "Assigned." | ✅ run |
 | O4 | **Resolve** with an empty text | "Record how this was resolved." | ✅ run |
 | O5 | **Resolve** with text → (Show resolved & closed) **Close** → **Reopen** (needs a reason) | "Resolved." → "Closed." → "Reopened." | ✅ run |
-| O6 | Other roles try to resolve | they cannot — they can read and raise only | 🤖 auto (`exceptionService` tests) |
+| O6 | Other roles try to resolve | they cannot — they can read and raise only | ✅ run — Check-in lists the exceptions of its area and Warehouse its warehouse with **no buttons** (Warehouse says "the Operations Manager resolves them"); Airport's list has only **Export CSV**; Ops has **Resolve** on every open row. Through the service, Check-in, Warehouse, Airport, Transport, Backend and Window Monitor are each refused `assign`, `escalate` and `resolve`: `FORBIDDEN — <role> is not allowed to exception:resolve` |
 | O7 | Closure: a flight with an open High/Critical exception | **Close flight** is disabled; the checklist reads "1 High/Critical exception(s) are still open." | ✅ run (guide C6) |
 | O8 | Areas & slots → **Slots** → set a slot's capacity **below what is booked** | "1 traveler(s) are already booked into this slot." (the field's own minimum is the booked number; the service refuses it even if bypassed) | ✅ run |
-| O9 | Areas → **Generate slots** | slots appear only inside each flight's 8-hour window | 🤖 auto |
+| O9 | Areas → **Generate slots** | slots appear only inside each flight's 8-hour window | ✅ run — creating a flight already makes its slots ("12 collection slot(s)" = 4 × 3 areas), all 2 h long, the first starting exactly at cut-off − 12 h and the last ending at cut-off − 4 h. **Generate** only fills gaps or raises capacity: on that flight "0 new slot(s) across 3 area(s) for GA 987."; capacity 0 → "Capacity must be a whole number between 1 and 200." |
 | O10 | Staff → **New account** — role list | **Backend Team (BE-), Check-in Staff (CHK-), Warehouse Manager (WM-), Window Monitor (MON-)** only. Not Transport, Ops or Admin | ✅ run |
 | O11 | Create a Check-in account | "Test Collector created as CHK-004 (PIN 1234)." Needs an area | ✅ run |
 | O12 | Row ⋯ → **Disable account**; empty reason | "A reason is required to disable an account." | ✅ run |
@@ -329,10 +329,18 @@ Two statements in the docs were **wrong and have been corrected** (CLAUDE.md, th
 a short-count voucher moves **no** bag (not "only the matching bags"), and a reroute sends a replaced **driver
 back to Available** (only a replaced truck goes Off duty).
 
-### Still not run
+### Third pass — the cases that were still open
 
-Offload short count at the airport (A4's mismatch), holding a cancelled flight's bags **at the airport** (A9),
-**Send the empty truck back** (A10), manual manifest confirmation needing a reason (B12), unmapped address →
-**Link area** (B14), boarding-pass verify/fix (B15), Busy driver/truck refusals (X9), a stop being Blocked after
-Check-in marks the traveler absent (X2), warehouse empty-truck / missing-bag block (W5), the generate-slots window
-(O9), and Ops-only resolution (O6). Their rules are pinned by the automated suites; a human pass is still open.
+Offload short count (A4), holding a cancelled flight's bags at the airport (A9), Send the empty truck back (A10),
+manual manifest confirmation (B12), Link area (B14), boarding-pass verify/fix (B15), Busy driver/truck refusals (X9),
+a Blocked stop after the traveler is marked absent (X2), the warehouse missing-bag block (W5), the generate-slots
+window (O9) and Ops-only resolution (O6) were all run in a real browser against this code (no console errors).
+Short counts: A4 refused with "4 bag(s) were loaded but 3 came off TRK-001. Find RBL-D-000004 before closing the
+offload." plus a High Count Mismatch, and scanning the 4th label let it close.
+
+Two cases used a demo switch or a saved-copy edit to create the situation (B12's manifest gap, W5's bag moved off
+the truck); both say so in their rows. Observations, not defects: the Transport screen hides **Set off duty** for a
+Busy row rather than refusing it (X9), and **Send the empty truck back** leaves the trip on Arrived and the button on
+screen (A10).
+
+**Nothing is left in the "still not run" list.**
