@@ -164,8 +164,12 @@ policy." Then import the policy: → "Airline policy: 2 added, 0 updated. Flight
 pilgrims already uploaded."
 
 ### C3 · Mismatch, missing, and the filters — Backend → Data collection
-Use these instead of the A5 airline and Hajj Mission files (Nusuk file gets two extra travelers
-`2000000003,Ahmad Yusuf,C3456789,SV 1821` and `2000000004,Khalid Rahman,D4567890,SV 1821`):
+Use these instead of the A5 airline and Hajj Mission files. Add two lines to the end of the A5 Nusuk file:
+```csv
+2000000003,Ahmad Yusuf,C3456789,SV 1821,Al Safwa,7,Olaya St,Aziziyah,+966500000003,near the mosque
+2000000004,Khalid Rahman,D4567890,SV 1821,Al Safwa,9,Olaya St,Aziziyah,+966500000004,near the school
+```
+Airline file, then Hajj Mission file:
 ```csv
 booking_ref,passport,name,flight
 SV7K2M,A1234567,Siti Rahayu,SV 1821
@@ -207,7 +211,7 @@ C3456789,Ahmad Yusuf,G-12
 | --- | --- |
 | Start receiving → scan `TRK-999` | "Not accepted — That is not TRK-001's QR code. Scan the truck parked at this bay." |
 | Seal check → tick **The seal is broken, cut or missing** | "Seal problem recorded. Ops has been told; offload the truck and keep the bags together." A **High "Seal Broken"** exception. The offload is **flagged, not blocked** |
-| Close a flight while that High exception is open | refused: "1 High/Critical exception(s) are still open." — resolve it in Ops → Exceptions first. Medium ones are only warnings |
+| Ops → the flight's **Closure** screen while that High exception is open | **Close flight** is disabled and the checklist lists "1 High/Critical exception(s) are still open." Resolve it in Ops → Exceptions (**Resolve**, write how), and the button works: "SV 1821 closed." Medium exceptions (a bad scan, a count mismatch) are only warnings and never block |
 
 ### C7 · Retired login — Transport
 `TS-001` + `1234` → "Moved to Transport Manager". Transport Staff no longer sign in.
