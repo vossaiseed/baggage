@@ -185,8 +185,14 @@ door. The truck and check-in meet at the address.
 See `docs/v7-departure-plan.md`. **All seven phases are done**: 1 foundation · 2 Traveler + Backend · 3 Check-in + scanner · 4 Transport · 5 Warehouse Manager · 6 Airport run + Coordinator · 7 Ops, Window Monitor, System Admin, seed tooling and e2e.
 Since then: **data collection is flight-wise / Nusuk-wise / area-wise with a flight-data-only fallback**
 (see the section above and `docs/data-collection-workflow.md`), and **Transport Staff was retired** — the Transport
-Manager dispatches a trip and runs it (plan §18). 417 unit/e2e tests (+11 `todo`) and 81 browser checks.
+Manager dispatches a trip and runs it (plan §18). 420 unit/e2e tests (+11 `todo`) and 81 browser checks.
 Known gaps, all recorded in the plan's §17: no pull-for-inspection exception type for screening, no airline approval workflow behind an extra bag, and the airline/ground-handler module stays outside the departure flow.
+
+**Four behaviours fixed after the role-guide pass (see `docs/testing-guide-by-role.md` §11).**
+* **A refusal that recorded something is saved.** `ServiceError(code, message, { persist: true })` marks a refusal that changed state on purpose — the identity step's "Supervisor needed" alert to Ops and its attempt counter / High Data Mismatch, and `voidAndReplace`'s `NO_SPARE`. Every app's `run()` calls `save()` in its `catch` when `err.persist` is set; without it the alert sat in memory until the tab's next successful action. Use the flag for any new "record it, then refuse" path.
+* **A rebooked bag is re-tagged from Backend → Tags.** `tagService.rebookedAwaitingTag` is the queue (grouped by traveler, "Rebooked bags — new tag needed"); `issueRebookTags` gives each bag a NEW `RBL-D-` label and a NEW airline tag for the flight it now belongs to (airline feed, or QR-only with the usual flag), voids the old tags, calls `bagService.retagRebooked` and tells the Warehouse Manager, who then releases it.
+* **Nusuk later naming an airline-only traveler attaches to that record by passport** (`upsertFromNusuk`), sets `nusuk_id`, and the traveler shows as stage `recheck`; it no longer creates a second traveler.
+* **Ops → Rebook lists same-airline flights first**; other airlines sit in a separate group and show a warning that the bags are re-tagged with that airline's tags and policy.
 
 ## UI simplification (`docs/ui-simplification-plan.md`)
 A 7-phase plan to make the suite beginner-friendly: **13 bag statuses → 6 places**, ~68 status words → **5 named

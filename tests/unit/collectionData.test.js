@@ -295,6 +295,23 @@ describe('verify from flight data (Nusuk unavailable)', () => {
     be.fixMismatch(s, t.id, { name: 'nusuk' }, 'Nusuk is the system of record', ctx(BE));
     expect(rowFor(BE, t.id).stage).toBe('verified');
   });
+
+  it('a Nusuk file that names the same passport attaches to the airline-only traveler — no duplicate — and is re-checked', () => {
+    const t = addAirlineOnlyTraveler();
+    takeNusukDown();
+    cd.verifyFromFlightData(s, t.id, 'Nusuk outage', ctx(BE));
+    adm.setIntegrationOutage(s, 'nusuk', false, ctx(ADM));
+    const before = s.travelers.length;
+    be.importNusukFile(s, `nusuk_id,name,passport,flight\n2000000777,Bilal Haque,${t.passport},GA 7005`, ctx(BE));
+    expect(s.travelers).toHaveLength(before);
+    expect(t.nusuk_id).toBe('2000000777');
+    expect(t.nusuk.name).toBe('Bilal Haque');
+    t.mission = { name: t.name, passport: t.passport, group_no: 'G-12' };
+    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'recheck' });
+    // importing the same file again updates that traveler instead of making another
+    be.importNusukFile(s, `nusuk_id,name,passport,flight\n2000000777,Bilal Haque,${t.passport},GA 7005`, ctx(BE));
+    expect(s.travelers).toHaveLength(before);
+  });
 });
 
 describe('traveler detail — Nusuk beside the airline company\'s record', () => {

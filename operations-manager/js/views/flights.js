@@ -204,13 +204,21 @@ function openRebook(id) {
   const held = s.bags.filter((b) => b.flight_id === id && b.status === 'Held – Cancelled Flight');
   const targets = s.flights.filter((f) => f.id !== id && !['Cancelled', 'Completed'].includes(f.status) && f.cut_off_at)
     .sort((a, b) => String(a.cut_off_at).localeCompare(String(b.cut_off_at)));
+  const from = s.flights.find((f) => f.id === id);
+  const same = targets.filter((f) => f.airline_code === from?.airline_code);
+  const other = targets.filter((f) => f.airline_code !== from?.airline_code);
+  const opt = (f) => `<option value="${esc(f.id)}" data-airline="${esc(f.airline_code || '')}">${esc(f.code)} — ${esc(f.route || '')} (cut-off ${esc(fmtDateTime(f.cut_off_at))})</option>`;
   const nameOf = (b) => s.travelers.find((t) => t.id === b.traveler_id)?.name || b.traveler_id;
   const d = openDrawer({
     title: 'Rebook held bags',
     large: true,
     bodyHtml: `
       <div class="field"><label for="r-flight">New flight <span class="req">*</span></label>
-        <select id="r-flight">${targets.map((f) => `<option value="${esc(f.id)}">${esc(f.code)} — ${esc(f.route || '')} (cut-off ${esc(fmtDateTime(f.cut_off_at))})</option>`).join('')}</select></div>
+        <select id="r-flight">
+          ${same.length ? `<optgroup label="Same airline (${esc(from?.airline_code || '')})">${same.map(opt).join('')}</optgroup>` : ''}
+          ${other.length ? `<optgroup label="Different airline — new tags come from that airline">${other.map(opt).join('')}</optgroup>` : ''}
+        </select>
+        <p class="fs-sm" id="r-warn" role="status" ${same.length ? 'hidden' : ''} style="color:var(--warning)">${same.length ? '' : `No other ${esc(from?.airline_code || '')} flight is open. `}Bags rebooked onto another airline are re-tagged with <em>that</em> airline's tags and follow its baggage policy.</p></div>
       <p class="fs-sm muted">Each bag goes to <strong>Rebooked</strong> and needs a NEW tag from Backend before the warehouse can release it back to loading.</p>
       <div class="table-wrap"><table><thead><tr>
         <th><input type="checkbox" id="r-all" aria-label="Select every bag" checked /></th><th>Bag</th><th>Traveler</th><th>Rack</th></tr></thead>
@@ -218,6 +226,11 @@ function openRebook(id) {
           <td><input type="checkbox" data-bag="${esc(b.id)}" checked /></td>
           <td class="mono">${esc(b.tag_no || b.id)}</td><td>${esc(nameOf(b))}</td><td>${esc(b.holding_rack || '—')}</td></tr>`).join('')}</tbody></table></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="r-go">Rebook selected</button>',
+  });
+  const pick = /** @type {HTMLSelectElement} */ (d.el.querySelector('#r-flight'));
+  pick.addEventListener('change', () => {
+    const diff = pick.selectedOptions[0]?.dataset.airline !== (from?.airline_code || '');
+    d.el.querySelector('#r-warn').hidden = !diff;
   });
   const all = /** @type {HTMLInputElement} */ (d.el.querySelector('#r-all'));
   all.addEventListener('change', () => d.el.querySelectorAll('[data-bag]').forEach((cb) => { /** @type {HTMLInputElement} */ (cb).checked = all.checked; }));

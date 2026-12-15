@@ -12,6 +12,7 @@ function draw() {
   if (!el) return;
   const rows = tags.taggedBags(S(), { flightId: flightId || null });
   const extra = tags.extraBagRequests(S());
+  const rebooked = tags.rebookedAwaitingTag(S());
   const damaged = S().exceptions.filter((e) => e.type === 'Damaged Tag' && e.status === 'Open');
   const bad = tags.problemScans(S());
   const typed = { lpn: el.querySelector('#void-lpn')?.value || '', why: el.querySelector('#void-why')?.value || '' }; // the page refreshes itself: keep a half-typed void form
@@ -26,6 +27,10 @@ function draw() {
     ${extra.length ? `<h2 class="section-title">Extra-bag tag requests <span class="chip chip-amber">${extra.length}</span></h2>
     <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Check-in staff accepted extra bag(s) at the residence (within the airline's extra-bag limit). Issue the tag(s) — the airline supplies them (a QR label only if the flight has no airline tags).</p>
       ${extra.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(x.flight?.code || '')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-extra="${esc(x.traveler.id)}">Issue tag(s)</button></div>`).join('')}</div>` : ''}
+
+    ${rebooked.length ? `<h2 class="section-title">Rebooked bags — new tag needed <span class="chip chip-amber">${rebooked.length}</span></h2>
+    <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Ops moved these held bags to another flight. Each needs a <strong>new</strong> Check In label and a new airline tag for that flight (the old ones are voided) before the Warehouse Manager can release it back onto the line.</p>
+      ${rebooked.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(x.fromFlight?.code || '—')} → ${esc(x.flight?.code || '—')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-rebook-tag="${esc(x.traveler.id)}">Issue new tag(s)</button></div>`).join('')}</div>` : ''}
 
     <div class="table-wrap"><table class="data-table">
       <thead><tr><th>Traveler</th><th>Flight</th><th>Bag</th><th>QR label</th><th>Airline tag</th><th>Status</th><th>Print</th></tr></thead>
@@ -60,6 +65,7 @@ function draw() {
   el.querySelector('#flt').addEventListener('change', (e) => { flightId = e.target.value; draw(); });
   el.querySelector('#print-all').addEventListener('click', () => printTags(rows));
   el.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => printTags(rows.filter((r) => r.bag.id === b.dataset.print))));
+  el.querySelectorAll('[data-rebook-tag]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.issueRebookTags(s, b.dataset.rebookTag, c), (r) => `${r.issued} rebooked bag(s) re-tagged${r.waiting ? `, ${r.waiting} waiting for an airline tag` : ''}.`, draw)));
   el.querySelectorAll('[data-extra]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.issueExtraBagTags(s, b.dataset.extra, c), (r) => `${r.issued} extra bag(s) tagged${r.waiting ? `, ${r.waiting} waiting for an airline tag` : ''}.`, draw)));
   el.querySelectorAll('[data-void-exc]').forEach((b) => b.addEventListener('click', () => {
     const e = S().exceptions.find((x) => x.id === b.dataset.voidExc);

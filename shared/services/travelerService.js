@@ -38,8 +38,13 @@ const flightByCode = (state, code) => state.flights.find((f) => norm(f.code) ===
  */
 export function upsertFromNusuk(state, rec, ctx = {}) {
   const id = `TRV-${rec.nusuk_id}`;
-  let t = state.travelers.find((x) => x.id === id);
+  let t = state.travelers.find((x) => x.id === id) || state.travelers.find((x) => !x.legacy && x.nusuk_id === rec.nusuk_id);
+  // The airline's file can arrive first (or alone, while Nusuk is down). Nusuk then names the SAME person: match the
+  // airline-only record by passport — as `upsertFromAirline` does the other way round — instead of creating a duplicate.
+  // Whatever Nusuk says is then compared with what was verified from the airline's data (stage "recheck").
+  if (!t) t = state.travelers.find((x) => !x.legacy && !x.nusuk && x.airline && norm(x.passport) === norm(rec.passport));
   const created = !t;
+  if (t && !t.nusuk_id) t.nusuk_id = rec.nusuk_id;
   const flight = flightByCode(state, rec.flight_code);
   const area = areaForDistrict(state, rec.residence?.district);
   if (!t) {

@@ -198,7 +198,7 @@ export function confirmIdentity(state, id, { last4, photoOk }, ctx) {
     a.supervisor_called = true;
     notify(state, { role: 'ops_manager', title: `Supervisor needed: ${t.name}`, body: 'Traveler data is not verified by Backend. Check-in stopped at the residence.', severity: 'critical' }, ctx);
     audit(state, ctx, { action: 'checkin.supervisor_called', entity: 'CollectionAssignment', entityId: a.id });
-    throw new ServiceError('NOT_VERIFIED', 'This traveler has not been verified by Backend. Call your supervisor — check-in is stopped.');
+    throw new ServiceError('NOT_VERIFIED', 'This traveler has not been verified by Backend. Call your supervisor — check-in is stopped.', { persist: true });
   }
   if (!photoOk) throw new ServiceError('PHOTO_MISMATCH', 'Confirm the traveler matches the photo.');
   if (!/^[A-Z0-9]{4}$/.test(norm(last4)) || norm(last4) !== norm(t.passport).slice(-4)) {
@@ -206,7 +206,7 @@ export function confirmIdentity(state, id, { last4, photoOk }, ctx) {
     if (a.identity_attempts >= 3) {
       raiseException(state, { type: 'Data Mismatch', severity: 'High', assignment_id: a.id, traveler_id: t.id, flight_id: a.flight_id, area_id: a.collection_area_id, notes: 'Passport last 4 digits do not match after 3 attempts.' }, ctx);
     }
-    throw new ServiceError('PASSPORT_MISMATCH', 'The last 4 characters of the passport do not match.');
+    throw new ServiceError('PASSPORT_MISMATCH', 'The last 4 characters of the passport do not match.', { persist: true });
   }
   a.identity = { verified: true, at: nowIso(ctx), by: ctx.user.id };
   audit(state, ctx, { action: 'checkin.identity', entity: 'CollectionAssignment', entityId: a.id });

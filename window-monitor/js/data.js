@@ -40,6 +40,8 @@ export function run(fn, okMsg, after) {
     after?.(res);
     return res;
   } catch (err) {
+    // A refusal that still recorded something (an alert to Ops, an attempt count) must reach the saved copy now.
+    if (err && err.persist) save();
     toast(err.message || String(err), 'error');
     return undefined;
   }

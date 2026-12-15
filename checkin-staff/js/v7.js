@@ -22,6 +22,8 @@ export function run(fn, okMsg) {
     if (okMsg) toast(typeof okMsg === 'function' ? okMsg(res) : okMsg, 'success');
     return res;
   } catch (err) {
+    // A refusal that still recorded something (an alert to Ops, an attempt count) must reach the saved copy now.
+    if (err && err.persist) save();
     toast(err.message || String(err), 'error');
     return undefined;
   }
