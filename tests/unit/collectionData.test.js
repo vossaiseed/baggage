@@ -431,6 +431,20 @@ describe('bags booked after the data was verified', () => {
   });
 });
 
+describe('A verified traveler who has not booked has no bags, so there is nothing to tag', () => {
+  it('is flagged as waiting for booking, clears when they book, and Verify all reports them', () => {
+    const t = cd.collectionRows(s, BE).find((r) => r.stage === 'to_verify' && r.match.status === 'matched').traveler;
+    s.bags = s.bags.filter((b) => b.traveler_id !== t.id); // not booked: no bag exists yet
+    const res = cd.verifyAllMatched(s, {}, ctx(BE));
+    expect(res.withoutBags).toBeGreaterThan(0);
+    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'verified', bags: 0, bagsToTag: 0, awaitingBooking: true });
+    expect(s.bagTags.filter((x) => x.traveler_id === t.id)).toEqual([]); // nothing was tagged, and nothing failed
+
+    s.bags.push(makeBag({ id: 'BAG-BOOKED-1', traveler_id: t.id, flight_id: t.flight_id, status: 'Declared' }));
+    expect(rowFor(BE, t.id)).toMatchObject({ awaitingBooking: false, bagsToTag: 1 });
+  });
+});
+
 describe('Verify all matched does what its number says', () => {
   const ready = (filters) => cd.collectionRows(s, BE, filters).filter((r) => r.stage === 'to_verify' && r.match.status === 'matched');
   const travelerById = (id) => s.travelers.find((t) => t.id === id);
@@ -442,7 +456,7 @@ describe('Verify all matched does what its number says', () => {
     expect(others.length).toBeGreaterThan(0); // there is another airline it could reach into
 
     expect(cd.collectionSummary(s, BE, { airlineCode }).matchedToVerify).toBe(mine.length);
-    expect(cd.verifyAllMatched(s, { airlineCode }, ctx(BE))).toEqual({ verified: mine.length });
+    expect(cd.verifyAllMatched(s, { airlineCode }, ctx(BE))).toMatchObject({ verified: mine.length });
     expect(mine.map((id) => travelerById(id).data_verified)).toEqual(mine.map(() => true));
     expect(others.filter((id) => travelerById(id).data_verified)).toEqual([]);
   });
@@ -450,7 +464,7 @@ describe('Verify all matched does what its number says', () => {
   it('does not count a traveler who is still off the Hajj Mission roster', () => {
     const sum = cd.collectionSummary(s, BE);
     expect(sum.stages.to_verify).toBeGreaterThan(sum.matchedToVerify);
-    expect(cd.verifyAllMatched(s, {}, ctx(BE))).toEqual({ verified: sum.matchedToVerify });
+    expect(cd.verifyAllMatched(s, {}, ctx(BE))).toMatchObject({ verified: sum.matchedToVerify });
     expect(cd.collectionSummary(s, BE).matchedToVerify).toBe(0);
   });
 });

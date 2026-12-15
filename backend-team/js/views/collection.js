@@ -74,7 +74,7 @@ function rowsTable(rows) {
       ${col('area', `<td>${r.areaName ? esc(r.areaName) : chip('Unmapped', 'red')}</td>`)}
       ${col('source', `<td>${sourceChip(r)}</td>`)}
       <td>${chip(r.match.status + detail, MATCH_COLOR[r.match.status])}${t.data_rejected ? ` ${chip('Rejected', 'red')}` : ''}</td>
-      <td>${stageChip(r)}${r.verifiedSource === 'airline_only' ? ` ${chip('Flight data only', 'amber')}` : ''}${r.bagsToTag ? ` ${chip(`${r.bagsToTag} bag(s) to tag`, 'blue')}` : ''}</td>
+      <td>${stageChip(r)}${r.verifiedSource === 'airline_only' ? ` ${chip('Flight data only', 'amber')}` : ''}${r.bagsToTag ? ` ${chip(`${r.bagsToTag} bag(s) to tag`, 'blue')}` : ''}${r.awaitingBooking ? ` ${chip('No bags yet — waiting for booking', 'amber')}` : ''}</td>
       <td><div class="row gap-2 wrap" style="align-items:center">
         ${mainActionHtml(rowActions(r, t).main)}
         <span class="row-actions">${overflowHtml({ label: `More actions for ${t.name}`, items: rowActions(r, t).rest })}</span>
@@ -210,7 +210,7 @@ function draw() {
       body: 'Each one\u2019s bags advance to "Data Verified" and are issued an internal label. This cannot be undone from here.',
       confirmLabel: `Verify all ${n}`,
     }))) return;
-    run((s, c) => cd.verifyAllMatched(s, filters, c), (r) => `${r.verified} traveler(s) verified.`, draw);
+    run((s, c) => cd.verifyAllMatched(s, filters, c), (r) => `${r.verified} traveler(s) verified.${r.withoutBags ? ` ${r.withoutBags} of them have no bags yet — tags are created once they book.` : ''}`, draw);
   });
   el.querySelector('#tag-booked')?.addEventListener('click', async () => {
     const n = sum.bagsToTag;
@@ -223,7 +223,7 @@ function draw() {
   });
   el.querySelector('#import').addEventListener('click', openImport);
   el.querySelector('#verify-fd')?.addEventListener('click', () => openFlightDataBulk(fallbackWaiting));
-  el.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', () => run((s, c) => be.matchAndVerify(s, b.dataset.verify, c), (r) => `Verified — ${r.bagsVerified} bag(s) now "Data Verified".`, draw)));
+  el.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', () => run((s, c) => be.matchAndVerify(s, b.dataset.verify, c), (r) => (r.bagsVerified ? `Verified — ${r.bagsVerified} bag(s) now "Data Verified".` : 'Verified — no bags yet. Tags are created once the traveler books a collection.'), draw)));
   el.querySelectorAll('[data-fix]').forEach((b) => b.addEventListener('click', () => openFix(b.dataset.fix)));
   el.querySelectorAll('[data-flightdata]').forEach((b) => b.addEventListener('click', () => openFlightData(b.dataset.flightdata)));
   el.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => openReject(b.dataset.reject)));
