@@ -409,7 +409,31 @@ describe('bags booked after the data was verified', () => {
     const otherAirline = rowFor(BE, t.id).airlineCode === 'SV' ? 'GA' : 'SV';
 
     expect(cd.tagLateBookedBags(s, { airlineCode: otherAirline }, ctx(BE))).toEqual({ travelers: 0, bags: 0 });
-    be.verifyAllMatched(s, null, ctx(BE));
+    cd.verifyAllMatched(s, {}, ctx(BE));
     expect(s.bags.find((b) => b.id === 'BAG-LATE-4')).toMatchObject({ status: 'Declared' });
+  });
+});
+
+describe('Verify all matched does what its number says', () => {
+  const ready = (filters) => cd.collectionRows(s, BE, filters).filter((r) => r.stage === 'to_verify' && r.match.status === 'matched');
+  const travelerById = (id) => s.travelers.find((t) => t.id === id);
+
+  it('stays inside the airline filter', () => {
+    const airlineCode = ready({})[0].airlineCode;
+    const mine = ready({ airlineCode }).map((r) => r.traveler.id);
+    const others = ready({}).filter((r) => r.airlineCode !== airlineCode).map((r) => r.traveler.id);
+    expect(others.length).toBeGreaterThan(0); // there is another airline it could reach into
+
+    expect(cd.collectionSummary(s, BE, { airlineCode }).matchedToVerify).toBe(mine.length);
+    expect(cd.verifyAllMatched(s, { airlineCode }, ctx(BE))).toEqual({ verified: mine.length });
+    expect(mine.map((id) => travelerById(id).data_verified)).toEqual(mine.map(() => true));
+    expect(others.filter((id) => travelerById(id).data_verified)).toEqual([]);
+  });
+
+  it('does not count a traveler who is still off the Hajj Mission roster', () => {
+    const sum = cd.collectionSummary(s, BE);
+    expect(sum.stages.to_verify).toBeGreaterThan(sum.matchedToVerify);
+    expect(cd.verifyAllMatched(s, {}, ctx(BE))).toEqual({ verified: sum.matchedToVerify });
+    expect(cd.collectionSummary(s, BE).matchedToVerify).toBe(0);
   });
 });

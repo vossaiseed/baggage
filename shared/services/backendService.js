@@ -274,15 +274,6 @@ export function matchAndVerify(state, travelerId, ctx) {
   return { traveler: t, bagsVerified: advanced, tagged: tagging.tagged, waiting: tagging.waiting, tagMode: tagging.mode };
 }
 
-/** Verify every matched, not-yet-verified traveler (optionally one flight). */
-export function verifyAllMatched(state, flightId, ctx) {
-  let verified = 0;
-  for (const r of dataRows(state, { flightId })) {
-    if (r.match.status === 'matched' && !r.traveler.data_verified && !r.traveler.data_rejected) { matchAndVerify(state, r.traveler.id, ctx); verified++; }
-  }
-  return { verified };
-}
-
 /**
  * Fix a mismatch: choose which source is right per field. Reason required. The flight is only held by Nusuk and
  * the airline, so only those two can be chosen for it; name and passport may also take the Hajj Mission's.
