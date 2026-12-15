@@ -254,6 +254,40 @@ describe('rebookBags', () => {
   });
 });
 
+describe('rebooked bags get a NEW tag from Backend (issueRebookTags)', () => {
+  it('lists the bag for Backend, then re-tags it with a new label and a new airline tag for the new flight', () => {
+    const ids = s.bags.filter((b) => b.flight_id === CANCELLED).map((b) => b.id);
+    wh.holdBags(s, ids, { rack: 'R1' }, ctx(WM));
+    const bag = s.bags.find((b) => b.id === ids[0]);
+    const oldLabel = bag.tag_no;
+    const oldAirline = bag.airline_tag_no;
+    fl.rebookBags(s, { bagIds: [bag.id], newFlightId: PK }, ctx(OPS));
+    const queue = tags.rebookedAwaitingTag(s);
+    expect(queue).toHaveLength(1);
+    expect(queue[0]).toMatchObject({ bags: [expect.objectContaining({ id: bag.id })] });
+    expect(queue[0].flight.id).toBe(PK);
+    expect(queue[0].fromFlight.id).toBe(CANCELLED);
+
+    const r = tags.issueRebookTags(s, bag.traveler_id, ctx(BE));
+    expect(r.issued).toBe(1);
+    expect(bag.status).toBe('Tag Assigned');
+    expect(bag.tag_no).not.toBe(oldLabel);
+    expect(bag.tag_no).toMatch(/^RBL-D-\d{6}$/);
+    expect(bag.airline_tag_no).toMatch(/^214\d{7}$/); // PK's BTIC code
+    expect(bag.airline_tag_no).not.toBe(oldAirline);
+    expect(bag.previous_tags.at(-1)).toMatchObject({ tag_no: oldLabel, airline_tag_no: oldAirline });
+    expect(s.bagTags.filter((t) => t.bag_id === bag.id && t.status === 'Void').length).toBeGreaterThan(0);
+    expect(tags.rebookedAwaitingTag(s)).toHaveLength(0);
+    expect(wh.holdingQueue(s, WM).readyToRelease.map((b) => b.id)).toContain(bag.id);
+    expect(s.notifications.some((n) => /re-tagged/.test(n.title))).toBe(true);
+  });
+
+  it('refuses a traveler with nothing to re-tag, and a role without tag permission', () => {
+    expect(() => tags.issueRebookTags(s, s.travelers[0].id, ctx(BE))).toThrowError(expect.objectContaining({ code: 'NOTHING_TO_TAG' }));
+    expect(() => tags.issueRebookTags(s, s.travelers[0].id, ctx(WM))).toThrow(PermissionError);
+  });
+});
+
 describe('closure', () => {
   it('blocks while bags are unaccounted for and names what is missing', () => {
     const c = fl.closureChecklist(s, CANCELLED, OPS, { now: NOW });

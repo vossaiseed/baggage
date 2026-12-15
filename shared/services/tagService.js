@@ -11,7 +11,7 @@
 import { assertCan } from '../rbac.js';
 import { INTERNAL_TAG_PREFIX } from '../constants.js';
 import { integrations } from '../integrations/index.js';
-import { advanceBag } from './bagService.js';
+import { advanceBag, retagRebooked } from './bagService.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
@@ -236,7 +236,7 @@ export function voidAndReplace(state, tagId, reason, ctx) {
   }
   if (!spare) {
     state.exceptions.push({ id: `EXC-${pad(nextCounter(state, 'exception'), 6)}`, type: 'Damaged Tag', severity: 'Medium', status: 'Open', flight_id: tag.flight_id, bag_id: bag?.id ?? null, notes: `Tag ${tag.lpn} voided; the airline could not supply a replacement.`, time: nowIso(ctx) });
-    throw new ServiceError('NO_SPARE', 'Tag voided, but the airline could not supply a replacement. Try again, or ask the airline.');
+    throw new ServiceError('NO_SPARE', 'Tag voided, but the airline could not supply a replacement. Try again, or ask the airline.', { persist: true });
   }
   spare.bag_id = bag?.id ?? null;
   spare.traveler_id = tag.traveler_id;
@@ -301,6 +301,80 @@ export function extraBagRequests(state) {
     if (bags.length) rows.push({ traveler: t, bags, flight: state.flights.find((f) => f.id === t.flight_id) });
   }
   return rows;
+}
+
+/**
+ * Bags Ops has rebooked onto another flight that still carry the OLD flight's tag, grouped by traveler.
+ * This is Backend's queue: each needs a NEW tag before the warehouse can release it to loading.
+ * @returns {{ traveler: any, bags: any[], flight: any, fromFlight: any }[]}
+ */
+export function rebookedAwaitingTag(state) {
+  const rows = [];
+  for (const t of state.travelers.filter((x) => !x.legacy)) {
+    const bags = state.bags.filter((b) => b.traveler_id === t.id && b.status === 'Rebooked' && !b.legacy);
+    if (!bags.length) continue;
+    const flight = state.flights.find((f) => f.id === bags[0].flight_id) || null;
+    const fromFlight = state.flights.find((f) => f.id === bags[0].previous_flight_id) || null;
+    rows.push({ traveler: t, bags, flight, fromFlight });
+  }
+  return rows;
+}
+
+/**
+ * Backend answers a rebooking: every `Rebooked` bag of the traveler gets a NEW Check In label and a NEW airline
+ * tag for the flight it now belongs to (requested from the airline feed; a QR label alone when that airline has
+ * no tags — the flight is flagged and Ops told), the old tags are voided, and the bag re-enters the line at
+ * "Tag Assigned" through `bagService.retagRebooked`. The warehouse then releases it back onto the line.
+ * @returns {{ issued: number, waiting: number }} `waiting` = bags the airline could not tag yet (still `Rebooked`)
+ */
+export function issueRebookTags(state, travelerId, ctx) {
+  assertCan(ctx.user, 'tag:assign');
+  assertCan(ctx.user, 'tag:release');
+  const t = state.travelers.find((x) => x.id === travelerId);
+  if (!t) throw new ServiceError('NOT_FOUND', 'Traveler not found.');
+  const bags = state.bags.filter((b) => b.traveler_id === t.id && b.status === 'Rebooked' && !b.legacy);
+  if (!bags.length) throw new ServiceError('NOTHING_TO_TAG', 'This traveler has no rebooked bag waiting for a new tag.');
+  let issued = 0;
+  let waiting = 0;
+  for (const flightId of [...new Set(bags.map((b) => b.flight_id))]) {
+    const flight = state.flights.find((f) => f.id === flightId);
+    if (!flight) throw new ServiceError('FLIGHT_NOT_FOUND', 'The flight these bags were rebooked to no longer exists.');
+    const group = bags.filter((b) => b.flight_id === flight.id);
+    const feedOk = integrations().airlineFeed.canIssueTags(state, flight);
+    const freeTags = () => state.bagTags.filter((x) => x.tag_type === 'IATA_LPN' && x.flight_id === flight.id && x.status === 'Imported' && !x.bag_id);
+    if (feedOk) {
+      const free = freeTags().filter((x) => x.traveler_id === t.id || !x.traveler_id).length;
+      if (group.length > free) requestAirlineTags(state, flight, Array(group.length - free).fill(t.booking_ref), ctx);
+    }
+    for (const bag of group) {
+      let lpnTag = null;
+      if (feedOk) {
+        const free = freeTags();
+        lpnTag = free.find((x) => x.traveler_id === t.id) || free.find((x) => !x.traveler_id) || null;
+        if (!lpnTag) { waiting++; continue; }
+      }
+      const tagNo = `${INTERNAL_TAG_PREFIX}${pad(nextCounter(state, 'internalTag'), 6)}`;
+      for (const old of state.bagTags.filter((x) => x.bag_id === bag.id && x.status !== 'Void')) { old.status = 'Void'; old.void_reason = 'Flight rebooked — new tag issued'; }
+      retagRebooked(state, bag.id, { tagNo, airlineTagNo: lpnTag ? lpnTag.lpn : null }, { user: ctx.user, now: ctx.now, note: lpnTag ? `New airline tag ${lpnTag.lpn} for ${flight.code}` : `New internal tag for ${flight.code} (no airline tags)` });
+      state.bagTags.push({
+        id: `BTAG-${pad(nextCounter(state, 'bagTag'), 6)}`, bag_id: bag.id, tag_type: 'INTERNAL', lpn: null, tag_no: tagNo,
+        issuer_code: null, serial: null, source: 'Internal', airline_code: null, flight_id: flight.id, traveler_id: t.id,
+        collection_area_id: bag.collection_area_id ?? null, status: 'Released', void_reason: null, batch_id: null,
+      });
+      if (lpnTag) { lpnTag.bag_id = bag.id; lpnTag.traveler_id = t.id; lpnTag.collection_area_id = bag.collection_area_id ?? null; lpnTag.status = 'Released'; }
+      issued++;
+    }
+    if (!feedOk && group.length) {
+      flight.no_airline_tag = true;
+      const title = `No airline tags for ${flight.code}`;
+      if (!state.notifications.some((n) => n.title === title)) {
+        notify(state, { role: 'ops_manager', title, body: 'Bags run on the Check In internal tag only. Please follow up with the airline.', severity: 'warning', link: null }, ctx);
+      }
+    }
+  }
+  if (issued) notify(state, { role: 'warehouse_manager', title: `${issued} rebooked bag(s) re-tagged`, body: `${t.name}'s bag(s) have a new tag and can be released back onto the line.`, severity: 'info' }, ctx);
+  audit(state, ctx, { action: 'tag.rebook_retag', entity: 'Traveler', entityId: t.id, after: { issued, waiting } });
+  return { issued, waiting };
 }
 
 /**

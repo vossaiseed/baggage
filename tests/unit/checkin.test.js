@@ -140,7 +140,7 @@ describe('route → arrived → identity', () => {
     const a = asg('2000000001');
     ck.startRoute(s, a.id, {}, ctx(CHK1)); ck.markArrived(s, a.id, {}, ctx(CHK1));
     expect(() => ck.confirmIdentity(s, a.id, { last4: '4567', photoOk: false }, ctx(CHK1))).toThrowError(/photo/);
-    for (let i = 0; i < 2; i++) expect(() => ck.confirmIdentity(s, a.id, { last4: '0000', photoOk: true }, ctx(CHK1))).toThrowError(/do not match/);
+    for (let i = 0; i < 2; i++) expect(() => ck.confirmIdentity(s, a.id, { last4: '0000', photoOk: true }, ctx(CHK1))).toThrowError(expect.objectContaining({ persist: true, message: expect.stringMatching(/do not match/) }));
     expect(s.exceptions.some((e) => e.type === 'Data Mismatch')).toBe(false);
     expect(() => ck.confirmIdentity(s, a.id, { last4: '0000', photoOk: true }, ctx(CHK1))).toThrowError(/do not match/);
     expect(s.exceptions.some((e) => e.type === 'Data Mismatch' && e.assignment_id === a.id)).toBe(true);
@@ -152,6 +152,8 @@ describe('route → arrived → identity', () => {
     ck.startRoute(s, a.id, {}, ctx(CHK1)); ck.markArrived(s, a.id, {}, ctx(CHK1));
     expect(() => ck.confirmIdentity(s, a.id, { last4: '4567', photoOk: true }, ctx(CHK1))).toThrowError(/call your supervisor/i);
     expect(a.supervisor_called).toBe(true);
+    // the screen saves a refusal flagged `persist`, so the alert and the attempt count are not lost with the tab
+    try { ck.confirmIdentity(s, a.id, { last4: '4567', photoOk: true }, ctx(CHK1)); } catch (e) { expect(e.persist).toBe(true); }
     expect(s.notifications.some((n) => n.roles.includes('ops_manager') && /Supervisor needed/.test(n.title))).toBe(true);
     expect(() => ck.recordWeights(s, a.id, {}, ctx(CHK1))).toThrowError(/identity/);
   });
