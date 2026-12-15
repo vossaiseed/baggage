@@ -100,6 +100,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Tags · Boarding p
 | B2 | Order matters: matching needs all three. After only Nusuk | rows are not yet matched (a source is missing); after all three, **matched · To verify** | ✅ run for the end state; the in-between wording 📖 code |
 | B3 | **Verify all 2 matched** (flow step 5) | rows **Verified**; bags Declared → Data Verified → Tag Assigned **by themselves** | ✅ run |
 | B4 | Verify all **with a flight or airline filter on** | verifies only that filter's rows | 🤖 auto (`apps.spec.js`) |
+| B4b | Verify a traveler who has **not booked** | no error and no tags: toast "Verified — no bags yet. Tags are created once the traveler books a collection."; the row shows the amber chip **No bags yet — waiting for booking**; Verify all adds "N of them have no bags yet — tags are created once they book."; Tags says bags appear after booking | ✅ run |
 | B5 | A traveler books **after** verifying → row chip "2 bag(s) to tag" → bulk **Tag N bag(s) booked since verifying** | "N bag(s) tagged across 1 traveler(s)." — only the late bags, nobody newly verified | ✅ run (flow steps 6–7) |
 | B6 | Tags | every tagged bag: Check In label `RBL-D-…`, airline tag (10 digits, issuer in the airline's codes), status; flight filter; **Print** | ✅ run |
 | B7 | Tags page has **no** import box or label generator | correct — do not report as missing | 🤖 auto (`apps.spec.js` pins it) |

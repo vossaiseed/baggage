@@ -121,6 +121,7 @@ function buildRow(state, t, nusukOffline) {
   const match = matchStatus(t);
   const stage = stageOf(t, source, match, nusukOffline);
   const bagsToTag = t.data_verified ? bagsAwaitingVerify(state, t.id).length : 0;
+  const bagCount = (state.bags || []).filter((b) => b.traveler_id === t.id && !b.legacy).length;
   return {
     traveler: t,
     flight,
@@ -139,8 +140,12 @@ function buildRow(state, t, nusukOffline) {
     stage,
     stageLabel: STAGES[stage].label,
     verifiedSource: t.data_verified ? (t.verified_source || 'matched') : null,
-    bags: (state.bags || []).filter((b) => b.traveler_id === t.id && !b.legacy).length,
+    bags: bagCount,
     bagsToTag,
+    // Verified, but the traveler has not booked, so no bag exists yet and there is nothing to tag. Tags
+    // attach to bags and bags are made by the booking — this is the state that looked like "verified but
+    // no tags". It clears by itself when they book (the row then shows `bagsToTag`).
+    awaitingBooking: !!t.data_verified && bagCount === 0,
     // Verified is a verdict on the DATA, so it stays — but bags booked after it was given still need
     // Backend's step, and `matchAndVerify` is what gives it to them. Only while all three sources
     // agree: anything else is a data question, and the row asks that first.
@@ -433,13 +438,14 @@ export function collectionSummary(state, user, filters = {}) {
  * Verify every matched, not-yet-verified traveler the screen is showing: the rows `matchedToVerify`
  * counts, under the same filters.
  * @param {object} state @param {{ flightId?: string|null, airlineCode?: string|null }} filters
- * @returns {{ verified: number }}
+ * @returns {{ verified: number, withoutBags: number }}
  */
 export function verifyAllMatched(state, filters, ctx) {
   assertCan(ctx.user, 'traveler:verify');
   const rows = collectionRows(state, ctx.user, filters || {}).filter(isReadyToVerify);
   for (const r of rows) matchAndVerify(state, r.traveler.id, ctx);
-  return { verified: rows.length };
+  // `withoutBags`: verified, but they have not booked, so no bag was tagged for them.
+  return { verified: rows.length, withoutBags: rows.filter((r) => r.bags === 0).length };
 }
 
 /**

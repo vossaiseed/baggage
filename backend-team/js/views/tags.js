@@ -17,7 +17,7 @@ function draw() {
   const bad = tags.problemScans(S());
   const typed = { lpn: el.querySelector('#void-lpn')?.value || '', why: el.querySelector('#void-why')?.value || '' }; // the page refreshes itself: keep a half-typed void form
   el.innerHTML = `
-    <div class="page-header"><div><h1 class="page-title">Tags</h1><p class="page-subtitle">Match &amp; verify gives every bag its QR label and the airline’s tag — there is nothing to import</p></div></div>
+    <div class="page-header"><div><h1 class="page-title">Tags</h1><p class="page-subtitle">Match &amp; verify gives every bag its QR label and the airline’s tag — there is nothing to import. A bag exists only after its traveler books a collection</p></div></div>
     <div class="toolbar">
       <button type="button" class="btn btn-primary" id="print-all" ${rows.length ? '' : 'disabled'}>Print tags${flightId ? ' for this flight' : ''}</button>
       <select id="flt" aria-label="Flight"><option value="">All flights</option>${flightOptions(flightId)}</select>
@@ -41,7 +41,7 @@ function draw() {
         <td data-label="QR label"><div class="tag-qr"><div class="qr" data-qr="${esc(r.tag_no)}"></div><span class="mono fs-xs">${esc(r.tag_no)}</span></div></td>
         <td data-label="Airline tag">${r.airline_tag_no ? `<span class="mono">${esc(r.airline_tag_no)}</span>` : r.qr_only ? chip('QR only', 'amber') : r.bag.status === 'Data Verified' ? chip('Waiting', 'amber') : '—'}</td>
         <td data-label="Status">${chip(r.bag.status, 'blue')}</td>
-        <td><button type="button" class="btn btn-secondary" data-print="${esc(r.bag.id)}" aria-label="Print the tag for ${esc(r.traveler?.name || 'this traveler')}, bag ${r.bag_no}">Print</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No tagged bags yet — press <strong>Match &amp; verify</strong> on Data collection and they appear here.</td></tr>'}</tbody></table></div>
+        <td><button type="button" class="btn btn-secondary" data-print="${esc(r.bag.id)}" aria-label="Print the tag for ${esc(r.traveler?.name || 'this traveler')}, bag ${r.bag_no}">Print</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No tagged bags yet. A bag exists only once its traveler has <strong>booked a collection</strong>; then <strong>Match &amp; verify</strong> on Data collection tags it and it appears here. A verified traveler who shows <em>No bags yet — waiting for booking</em> has not booked.</td></tr>'}</tbody></table></div>
 
     <h2 class="section-title mt">Damaged tag — void &amp; replace</h2>
     <div class="card stack gap-3">
