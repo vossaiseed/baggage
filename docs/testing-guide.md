@@ -17,6 +17,8 @@ What changed, and so what this guide covers:
 | Times | device time in some fields | **Riyadh time** everywhere, including the cut-off field |
 | Database | two devices could draw the same booking/bag/label number and one booking vanished; slot counts drifted; tabs of one browser could overwrite each other | **fixed** — see Part E |
 
+**Testing one role at a time?** Use [`testing-guide-by-role.md`](testing-guide-by-role.md).
+
 Each step says who does it, what to do, and **what you should see**. If you see something else, stop and
 write down the step number, the role and the exact message.
 
