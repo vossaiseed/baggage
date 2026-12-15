@@ -1,0 +1,336 @@
+# Workflow guide — each role's part, step by step
+
+The whole departure workflow, cut up by **who does it**. Every role gets its own numbered steps, what it must
+wait for before it can start, what it should see, and **what it hands to the next role**.
+
+Use it two ways:
+
+* **One tester, all roles** — follow the *relay* in section 2 from top to bottom, changing role each time the
+  table says so.
+* **A team, one tester per role** — everyone opens their own section (3 to 11). Each section starts with
+  **"You can start when…"**; do your steps, then tell the next role you are done. This is also the real
+  hand-off, so the test doubles as a rehearsal.
+
+Related guides: [`testing-guide.md`](testing-guide.md) is the same run as one table (plus failure cases and
+database checks); [`testing-guide-by-role.md`](testing-guide-by-role.md) lists every *case* per role (what each
+role must be refused, what it is told). This guide is the **happy path split by role**; the branches at the end of
+each section point to the case numbers in the by-role guide.
+
+Staff PIN is **1234**; Admin's second step and the traveler OTP are **123456**. There are no demo accounts on any
+login screen — type the IDs below. If you see something other than what a step says, stop and write down the
+role, the step number and the exact message.
+
+---
+
+## 1 · What changed in the workflow (why this order)
+
+| Old idea | The workflow now |
+| --- | --- |
+| Sample travelers, flights and bags were pre-loaded | **No sample data.** The four files you upload *are* the data |
+| Flights were typed in by Ops first | **The imports create the flights** they name; the cut-off is provisional (24 h ahead) until Ops corrects it |
+| Two sources matched a traveler | **Three sources must agree:** Nusuk, the airline file and the Hajj Mission roster |
+| Travelers went to a check-in counter | **No counter.** Check-in Staff go to the traveler's residence, check in and tag the bags there, and hand them to Transport |
+| A truck was sent to a district | A truck is sent to **buildings** (address stops), and can go as soon as Backend has verified the traveler |
+| The bags were tagged by hand | **Match & verify tags the bags on its own** (internal label + the airline's 10-digit tag) |
+| 13 statuses shown to everyone | The Traveler sees **3 stages** (Preparing · On the way · At the airport); staff see the exact status |
+| Times were device time in some places | **Riyadh time** everywhere |
+
+---
+
+## 2 · The relay — one bag, nine roles
+
+Do the steps in order. Each role's own steps, with more detail, are in sections 3 to 11 (Admin 3 · Backend 4 · Ops 5 · Traveler 6 · Transport 7 · Check-in 8 · Warehouse 9 · Airport 10 · Monitor 11).
+
+| Flow # | Role | Does | Next role learns it by |
+| --- | --- | --- | --- |
+| 1 | Admin | imports the airline policy | SV and GA appear in the airline list |
+| 2 | Backend | imports Nusuk → airline → Hajj Mission | flights SV 1821 / GA 981 now exist |
+| 3 | Ops | sets the real cut-offs | flights re-rank P1 / P2; slots follow the new window |
+| 4 | Traveler (Siti) | books a collection slot | booking appears in Backend |
+| 5 | Backend | **Verify all** | Transport gets "Pickup verified — building" |
+| 6 | Traveler (Dewi) | books **after** the verify (the late-bag path) | her row shows "2 bag(s) to tag" |
+| 7 | Backend | tags the late bags | all 4 bags are `Tag Assigned` |
+| 8 | Backend | checks **Tags** | 4 tagged bags listed |
+| 9 | Transport | dispatches a truck to both buildings | Check-in sees the customers on its flight cards |
+| 10–13 | Check-in | goes to each residence: route, identity, weights, tags, hand-over | Transport's stop reads **Ready — 2 bag(s) handed over** |
+| 14 | Transport | confirms the count and loads each building | bags `Loaded to Collection Truck` |
+| 15 | Transport | departs, arrives at the warehouse | Warehouse sees the truck under Receiving |
+| 16 | Warehouse | receives the truck (one truck scan) | bags `Received at Warehouse`, 2-hour clock starts |
+| 17 | Warehouse | screens the bags | bags `Screened` |
+| 18 | Warehouse | requests an airport truck | Transport is notified |
+| 19 | Transport | dispatches the airport truck | Warehouse can load |
+| 20 | Warehouse | scans each label onto the truck, closes the load | Transport **and** the Airport Coordinator are told |
+| 21 | Transport | seals, departs, arrives at the airport | Airport Seal check lists the truck |
+| 22 | Airport | records the seal check | offload may start |
+| 23 | Airport | offloads (scan each label) | bags `Received at Airport` |
+| 24–25 | Airport | SGS handover, accepts the vouchers | bags `SGS Voucher Accepted`; Backend is told |
+| 26 | Backend | confirms loaded per flight | bags `Loaded on Aircraft` |
+| 27 | Ops | closes the flight | all operational roles get "Flight SV 1821 closed" |
+| 28 | Monitor / Traveler | look at the board / Track my bags | **Loaded on Aircraft** |
+
+**End state:** 4 bags Loaded on Aircraft · SV 1821 completed · about 17 scans · no open exceptions · nothing red in
+the browser console.
+
+### Setup (once, before step 1)
+
+```bash
+npm run dev        # → http://localhost:5173  (ES modules need an HTTP server; use Chrome)
+```
+
+Open `http://localhost:5173/system-admin/index.html?seed=departure` once. Every console is signed out and the
+data is emptied; only 14 staff logins, 3 collection areas, 3 drivers and 3 trucks remain. **No airlines, flights,
+travelers or bags — that is correct.**
+
+⚠ `localhost:5173` normally talks to the **shared Supabase database**, so the reset empties it for everyone. Tell
+the other testers first, or test privately (see `testing-guide.md` A2).
+
+Work in one tab and change role by changing the URL, or use one tab per role. **Sign out** is in the account menu
+(top right); the Traveler signs out from Profile → **Log out**. For a second traveler at the same time use a
+private window of another browser, not another tab.
+
+| Role | Open | Sign in |
+| --- | --- | --- |
+| System Admin | `/system-admin/` | `ADM-001`, PIN, then 2FA |
+| Backend Team | `/backend-team/` | `BE-001` |
+| Ops Manager | `/operations-manager/` | `OPS-001` |
+| Check-in Staff | `/checkin-staff/` | `CHK-001` (Aziziyah) |
+| Transport Manager | `/transport/` | `TM-001` |
+| Warehouse Manager | `/warehouse-staff/` | `WM-001` |
+| Airport Coordinator | `/airport-coordinator/` | `APC-001` (JED) |
+| Window Monitor | `/window-monitor/` | `MON-001` (read-only) |
+| Traveler | `/pilgrim/` | Nusuk ID + passport → OTP |
+
+### The four files (paste each into its import box)
+
+**Airline policy** — Admin → Airline policy → **Import policy file**
+```csv
+code,name,btic_codes,bags_allowed,extra_bags_max,max_bag_weight_kg,data_feed_status
+SV,Saudia,065,2,2,23,Connected
+GA,Garuda Indonesia,126,2,1,20,Connected
+```
+**Nusuk** — Backend → Data collection → **Import Nusuk file**
+```csv
+nusuk_id,name,passport,flight,building,flat_no,street,district,phone,landmark
+2000000001,Siti Rahayu,A1234567,SV 1821,Burj Al Noor,402,King Fahd Rd,Aziziyah,+966500000001,next to the pharmacy
+2000000002,Dewi Lestari,B2345678,GA 981,Dar Al Salam,11,Al Hijrah Rd,Aziziyah,+966500000002,opposite the clinic
+```
+**Airline** — **Import airline file**
+```csv
+booking_ref,passport,name,flight,boarding_pass_no
+SV7K2M,A1234567,Siti Rahayu,SV 1821,BP1821001
+GA9P4R,B2345678,Dewi Lestari,GA 981,BP0981001
+```
+**Hajj Mission** — **Import Hajj Mission file**
+```csv
+passport,name,group_no
+A1234567,Siti Rahayu,G-12
+B2345678,Dewi Lestari,G-12
+```
+
+---
+
+## 3 · System Admin (`/system-admin/`, `ADM-001`)
+
+**Your part:** give the system the airlines' rules. Everything downstream (flights, bag limits, tag validation)
+depends on it, so you go first.
+**You can start when:** the data has been reset (Setup).
+
+| Step | Do | You should see |
+| --- | --- | --- |
+| AD-1 | Sign in `ADM-001` + `1234`, then 2FA `123456` | signed in |
+| AD-2 | **Airline policy** → **Import policy file** → paste the policy CSV → **Import** *(flow 1)* | "Airline policy: 2 added, 0 updated." SV and GA are listed |
+| AD-3 | **Integrations** → **Test connection** on each adapter | Nusuk / airline feed / Hajj Mission: "OK — No sample records … uploaded as a file." SGS and SMS: "OK — … endpoint answers." |
+| AD-4 | *(optional)* **Audit** | an entry for the policy import; "PINs are never recorded" |
+
+**Hands on:** the airline list. Without it Backend's imports cannot create a flight (the airline code must be in
+the policy).
+**Not yours:** travelers and bags — no screen shows them to you.
+**Branches:** bad policy file / airline with no policy → `testing-guide.md` C1, C2; Nusuk outage switch → by-role D9.
+
+---
+
+## 4 · Backend Team (`/backend-team/`, `BE-001`)
+
+**Your part:** turn three files into verified, tagged travelers; later, confirm the bags are on the aircraft. You
+work at the start, in the middle (late bags) and at the very end.
+**You can start when:** the airline policy is imported (AD-2).
+
+| Step | Do | You should see |
+| --- | --- | --- |
+| BE-1 | **Data collection** → **Import Nusuk file** → paste → **Import** *(flow 2)* | "Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 24 h ahead, Ops can change it." |
+| BE-2 | **Import airline file** | "Airline data: 2 rows (0 new)." |
+| BE-3 | **Import Hajj Mission file** | "Hajj Mission: 2 rows, 2 new." Both travelers read **matched · To verify** *(matching needs all three; in between they are not matched yet)* |
+| BE-4 | Wait for **Ops (flow 3)** to set the cut-offs and for **Siti (flow 4)** to book | — |
+| BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**; Siti's bags go Declared → Data Verified → Tag Assigned on their own. The Transport Manager is told "Pickup verified — <building>" |
+| BE-6 | After **Dewi books (flow 6)**: her row shows **"2 bag(s) to tag"** and a button **"Verify & tag 2 new bag(s)"**. Use the bulk button **"Tag 2 bag(s) booked since verifying"** → confirm *(flow 7)* | "2 bag(s) tagged across 1 traveler(s)." — **only** Dewi's late bags |
+| BE-7 | **Tags** *(flow 8)* | "4 tagged bag(s)". Labels `RBL-D-000001`…`04`; airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section. **Print** is on each row |
+| BE-8 | Much later — after the Airport has accepted the vouchers: **Manifest** → **Confirm loaded** per flight *(flow 26)* | "2 bag(s) → Loaded on Aircraft." (twice) |
+
+**Hands on:** BE-5 → Transport (a building is now dispatchable); BE-8 → Ops (the flight can be closed).
+**Not yours:** advancing bags to Checked-in, Screened, Received at Airport… (other roles' steps).
+**Branches:** mismatch / missing / fix / reject, unmapped address (**Link area**), boarding-pass verify/fix,
+manual confirmation with a reason, Nusuk down (collect from the airline's data alone) → by-role section 2
+(B1–B16, B13 series); filters and the late-bag path alone → `testing-guide.md` C3, D.
+
+---
+
+## 5 · Ops Manager (`/operations-manager/`, `OPS-001`)
+
+**Your part:** set the real cut-offs before anyone books, keep an eye on exceptions, and close the flight at the
+end. You are the only role that may work an exception off.
+**You can start when:** Backend has imported the files (the flights exist).
+
+| Step | Do | You should see |
+| --- | --- | --- |
+| OP-1 | **Flights** → SV 1821 card **⋯ → Edit** → set the cut-off (Riyadh time) to **now + 10 h** → Save; GA 981 → **now + 14 h** *(flow 3)* | "Saved." SV is **P1**, GA **P2**. **Do this before anyone books** — slots are cut from this window |
+| OP-2 | *(any time)* **Exceptions** | everything the other roles raised; empty on a clean run |
+| OP-3 | After the flight is **Loaded on Aircraft**: **Flights** → SV 1821 card → **Closure** | the checklist: every bag accounted for, no High/Critical exception open |
+| OP-4 | **Close flight** → note → confirm *(flow 27)* | "SV 1821 closed." All operational roles are notified |
+
+**Hands on:** OP-1 → Traveler (slots to book); OP-4 → everyone.
+**Branches:** cancel a flight → rebook → re-tag from Backend → release in Warehouse (by-role O15–O16d); exceptions
+lifecycle (O2–O7); areas and slot capacity (O8, O9); staff accounts (O10–O14); reports and CSV (O17).
+
+---
+
+## 6 · Traveler (`/pilgrim/`)
+
+**Your part:** confirm your contact details, book a 2-hour collection slot, and follow your bags.
+**You can start when:** Backend has imported the Nusuk file **and** Ops has set the cut-off (otherwise there are
+no slots to offer).
+
+| Step | Do | You should see |
+| --- | --- | --- |
+| TR-1 | Sign in: Nusuk ID `2000000001` + passport `A1234567` → OTP `123456` | signed in; Home offers **Book bag collection / Track my bags / Booking details** |
+| TR-2 | *(optional)* edit contact | only **Flat no., Landmark, Contact phone** are editable → "3 changes saved." |
+| TR-3 | **Book bag collection** → pick a slot → **Confirm booking** *(flow 4)* | 3 slots, "6 left" each → "Booking confirmed" (collection ASG-000001). Log out |
+| TR-4 | **Dewi** (`2000000002` + `B2345678`), in a **private window**, books **after** Backend has verified *(flow 6)* | "Booking confirmed" |
+| TR-5 | **Track my bags** at any time *(flow 28)* | **three stages** — Preparing · On the way · At the airport — and each bag with its Check In label and exact status chip. At the end: **Loaded on Aircraft** |
+
+**You are told:** "Your collector is on the way" and "Bags checked in — digital receipt" (each with a simulated SMS).
+**Branches:** wrong passport / wrong OTP, contact editing, support message, absent → choose a new slot → by-role T1–T15.
+
+---
+
+## 7 · Transport Manager (`/transport/`, `TM-001`)
+
+**Your part:** send trucks to buildings, load them, drive them to the warehouse; later take the sealed airport
+truck to the airport. You dispatch **and** run the trip — there is no separate Transport Staff role.
+**You can start when:** Backend has verified a traveler (BE-5) — you do not have to wait for Check-in.
+
+| Step | Do | You should see |
+| --- | --- | --- |
+| TM-1 | **Dispatch** → tick **both buildings** → **Send truck to selected** *(flow 9)* | both stops read **Verified**, "0 of 2 bag(s) handed over" → "Truck on its way to 2 building(s)." (TRIP-000001). The truck may leave **before** Check-in has finished |
+| TM-2 | Wait for Check-in to hand the bags over (CI-6 / CI-7). A stop then reads **Ready — 2 bag(s) handed over** | — |
+| TM-3 | **Collection trips** → open the trip card → per building **Confirm count & load** *(flow 14)* | "2 bag(s) loaded." twice. A count that does not match Check-in's hand-over is refused for that stop only |
+| TM-4 | **Depart for warehouse** → **Arrived at warehouse** *(flow 15)* | "Trip complete — 4 bag(s) from 2 building(s)". The Warehouse Manager is told |
+| TM-5 | When the Warehouse has asked for an airport truck: **Dispatch** → Airport runs → **Dispatch airport truck** *(flow 19)* | "Airport truck dispatched to the warehouse." (TRIP-000002) |
+| TM-6 | After the Warehouse closes the load: **Airport trips** → open the run → seal `SEAL-4471` → **Seal & depart** → **Arrived at the airport** *(flow 21)* | "Sealed SEAL-4471 — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." |
+
+**Hands on:** TM-4 → Warehouse; TM-6 → Airport.
+**Branches:** a driver/truck that is Busy cannot be set Off duty; reroute a trip; building blocked after the
+traveler is absent; retired Transport Staff login → by-role section 4 (X1–X16), `testing-guide.md` C5, C7.
+
+---
+
+## 8 · Check-in Staff (`/checkin-staff/`, `CHK-001`)
+
+**Your part:** go to the traveler's residence and do the whole check-in there: confirm who they are, count and
+weigh the bags, scan the airline tag and the internal label on each bag, hand the bags to the truck. There is no
+check-in counter.
+**You can start when:** the traveler has booked **and** Backend has verified them (so the bags are tagged and
+`Tag Assigned`). You only see your own collection area (Aziziyah for `CHK-001`).
+
+| Step | Do | You should see |
+| --- | --- | --- |
+| CI-1 | **Assignments** home: flight cards in priority order *(flow 10)* | **P1 SV 1821**, **P2 GA 981**, each with customers, bags to collect |
+| CI-2 | Open **SV 1821** → **Siti** → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
+| CI-3 | Passport last 4 `4567` + tick **Photo / ID matches the traveler** → **Confirm identity** → **Check count** → weights `19` each → **Save weights** *(flow 11)* | "Identity confirmed." → "Weights saved." (each row says "Meets airline criteria ✓") |
+| CI-4 | For each bag: **Manual entry**, type the **airline tag** (Enter), then the **Check In label**. **Show codes (demo)** reveals them *(flow 12)* | each scan is accepted |
+| CI-5 | **Complete check-in** | receipt `RCPT-ASG-000001`; bags `Checked-in`; the traveler is told |
+| CI-6 | **Hand bags to Transport** | "2 bag(s) handed to Transport." |
+| CI-7 | Repeat CI-2 to CI-6 for **Dewi** (flight GA 981, passport last 4 `5678`) *(flow 13)* | same results |
+
+**Hands on:** CI-6 → Transport (the stop reads **Ready**).
+**Branches:** unverified traveler ("call supervisor" and STOP), wrong passport digits, fewer / extra / over-limit
+bags, overweight and repack, wrong or duplicate tag, traveler absent and rescheduled → by-role section 3
+(C1–C15), `testing-guide.md` C4.
+
+---
+
+## 9 · Warehouse Manager (`/warehouse-staff/`, `WM-001`)
+
+**Your part:** receive the truck, screen the bags, load the airport truck. One scan to receive (the truck), one scan
+per bag to load.
+**You can start when:** Transport has arrived at the warehouse (TM-4). You see only your own warehouse.
+
+| Step | Do | You should see |
+| --- | --- | --- |
+| WH-1 | **Receiving** → **Start receiving** → Manual entry `TRK-001` → **Receive the bags** *(flow 16)* | "4 bag(s) received." The 2-hour warehouse clock starts. **No per-bag scan** here — after the truck scan every bag on it is listed |
+| WH-2 | **Screening** → **Select all** per flight → **Mark screened** *(flow 17)* | 4 bags `Screened` |
+| WH-3 | **Loading** → **Request an airport truck** → **Send the request** *(flow 18)* | "Transport notified — 4 bag(s) ready." |
+| WH-4 | Wait for Transport to dispatch the airport truck (TM-5) | — |
+| WH-5 | **Loading** → scan each of the 4 labels → **Close the load (4)** *(flow 20)* | "4 bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told |
+
+**Hands on:** WH-3 → Transport; WH-5 → Transport + Airport.
+**Branches:** a bag no longer on the truck blocks the receipt with a High Count Mismatch; holding and returning
+bags of a cancelled flight; releasing a rebooked bag; exceptions list (read-only) → by-role section 5 (W1–W12).
+
+---
+
+## 10 · Airport Coordinator (`/airport-coordinator/`, `APC-001`)
+
+**Your part:** check the seal, offload, hand the bags to the Authority (SGS) and accept the vouchers.
+**You can start when:** Transport has arrived at the airport (TM-6). You see only your own airport.
+
+| Step | Do | You should see |
+| --- | --- | --- |
+| AP-1 | **Seal check** → type `SEAL-4471` → **Record the seal check** *(flow 22)* | "Seal SEAL-4471 matches — start the offload." |
+| AP-2 | **Offload** → **Offload this truck** → scan the 4 labels → **Receive the bags at the airport** *(flow 23)* | 4 bags `Received at Airport` |
+| AP-3 | **SGS handover** → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** *(flow 24)* | vouchers `SGS-000001`, `SGS-000002` |
+| AP-4 | **Voucher** → **Accept the voucher** (each) *(flow 25)* | "Voucher SGS-000001 accepted — 2 bag(s) cleared." Bags are `SGS Voucher Accepted`; Backend is told |
+
+**Hands on:** AP-4 → Backend (BE-8: **Confirm loaded**).
+**Branches:** broken or wrong seal, a short offload count, a voucher with a short count (moves **no** bag), holding a
+cancelled flight's bags at the airport, sending the empty truck back → by-role section 6 (A1–A10), `testing-guide.md` C6.
+
+---
+
+## 11 · Window Monitor (`/window-monitor/`, `MON-001`) — read-only
+
+**Your part:** watch. One board, nothing to click except **Full screen** and **Raise to Ops**.
+**You can start when:** any time — it is most useful once flights exist.
+
+| Step | Do | You should see |
+| --- | --- | --- |
+| MO-1 | Sign in | "Board open." The 12-hour window board: flights in the next 24 h, bags still to move, **Collection areas**, **Right now** |
+| MO-2 | Look at the board at three moments: after Ops sets the cut-offs, mid-run (after the truck is dispatched), after the flight is closed *(flow 28)* | the same flights and counts as the Ops consoles; the numbers move as the other roles work |
+| MO-3 | *(optional)* **Raise to Ops** → message → **Send to Ops** | "Ops has been notified." Ops sees it in Notifications |
+
+**Branches:** by-role section 7 (M1–M5).
+
+---
+
+## 12 · Hand-offs at a glance
+
+What each role should see appear **by itself** (within a few seconds on a shared database) after another role acts.
+
+| When this happens | …this role sees it |
+| --- | --- |
+| Backend verifies a traveler | Transport: notification "Pickup verified — <building>"; Dispatch lists the building as **Verified** |
+| Transport dispatches the truck | Check-in: the customer on its flight card; Transport's own trip lists the stop |
+| Check-in hands bags to Transport | Transport: stop reads **Ready — 2 bag(s) handed over** |
+| Transport arrives at the warehouse | Warehouse: the truck under Upcoming → Receiving |
+| Warehouse closes the airport load | Transport and Airport: "TRK-001 loaded for the airport" |
+| Transport arrives at the airport | Airport: Seal check lists the truck (right airport only) |
+| Airport accepts the voucher | Backend: **Confirm loaded** enabled; notification |
+| Ops closes the flight | all seven operational roles: "Flight SV 1821 closed" |
+| Window Monitor raises to Ops | Ops: notification |
+
+---
+
+## 13 · If a step does not do what it says
+
+Write down: the **role**, the **step number** (for example `TM-3`), the **flow number**, what you clicked, and the
+exact message or screen. Then check `testing-guide.md` Part G ("Known issues — do not report again") before
+reporting it.

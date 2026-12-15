@@ -7,7 +7,7 @@ import/asset resolves; `seed:departure` builds the demo in Node and checks `shar
 `npm run test:browser` runs the Playwright checks against the Chrome already installed — kept out of `check` so the gates
 still pass where no browser exists.
 
-**Testing the workflow by hand: `docs/testing-guide.md`** (empty database → Loaded on Aircraft, failure cases, two-device database checks). **One role at a time: `docs/testing-guide-by-role.md`** (cases per role, marked run / automated / read-from-code). It replaces `docs/import-workflow-testing.md` and the first half of `docs/demo-testing-guide.md`.
+**Testing the workflow by hand: `docs/testing-guide.md`** (empty database → Loaded on Aircraft, failure cases, two-device database checks). **Each role's part of the workflow, step by step (one tester per role, with hand-offs): `docs/workflow-guide-by-role.md`**. **One role at a time: `docs/testing-guide-by-role.md`** (cases per role, marked run / automated / read-from-code). It replaces `docs/import-workflow-testing.md` and the first half of `docs/demo-testing-guide.md`.
 
 * Departure v7 lives in the **shared layer** `shared/` (pure ES modules, unit-tested in `tests/unit/`).
 * Arrival apps (`accommodation-receiving-staff`, `delivery-staff`, `driver`, `/arr/*` and `/arrival/*` routes) are **unchanged** and keep their own `rabel_ui_*` stores. Do not touch them for departure work. (The one exception, made at the owner's request: they lost their sample records and demo sign-in shortcuts — see "No sample data".)
