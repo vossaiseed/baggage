@@ -108,7 +108,11 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Tags · Boarding p
 | B10 | A traveler on only two of the three lists | **missing**, naming the absent source | ✅ run (guide C3) |
 | B11 | Manifest → **Confirm loaded** per flight after the voucher is accepted (flow step 26) | "2 bag(s) → Loaded on Aircraft." | ✅ run |
 | B12 | Manifest → manual confirm | needs a **reason** | 📖 code |
-| B13 | Nusuk down → **Verify from flight data** | only while Nusuk is not answering, reason mandatory; traveler returns later as `recheck` if Nusuk disagrees | 🤖 auto (`collectionDataService` tests) |
+| B13 | Nusuk down (Admin → Integrations → Nusuk ⋯ → **Simulate outage**) → Backend → Data collection | Banner **"Nusuk is not answering — Nusuk did not answer (simulated outage). Collect from the airline's flight data only: import the airline file, then Verify from flight data (a reason is required and Operations is notified)."** The airline-only traveler's row ⋯ (and a bulk **Verify N from flight data**) now offers **Verify from flight data**; before the outage it offered only Traveler details / Reject & notify Ops | ✅ run |
+| B13b | **Verify from flight data**, reason empty | "A reason is required to verify a traveler from the airline's flight data alone." | ✅ run |
+| B13c | …with a reason | "Verified from flight data — no bags declared yet." (or "N bag(s) now \"Data Verified\"" when bags exist); badge **Flight data only**; Ops gets "Verified from flight data only: <name>" | ✅ run |
+| B13d | A traveler Nusuk *did* return (Siti) during the outage | never offered the shortcut | ✅ run |
+| B13e | Outage ends; Nusuk later lists the same person | **should** come back as stage `recheck` — **it does not through the file import: see Finding F3** | ✅ run (fails) |
 | B14 | Unmapped address → **Link area** | row leaves the "unmapped" group | 📖 code |
 | B15 | Boarding pass → verify / fix | per-traveler boarding-pass number checked against the airline file | 📖 code |
 | B16 | Try to open **Dispatch** or any Transport/Warehouse screen | not possible: those are other consoles; Backend cannot advance bags to Checked-in, Screened, Received at Airport… | 🤖 auto (`rbac`, `departure-line.test.js`) |
@@ -131,9 +135,12 @@ Check In label), receipt, hand-over to Transport. **May set bag status:** Checke
 | C3 | **Start route** | "On the way — the traveler has your ETA." | ✅ run |
 | C4 | **Arrived — capture location** | "Arrived — location captured." | ✅ run |
 | C5 | Identity: passport last 4 + tick photo match → **Confirm identity** | "Identity confirmed." | ✅ run (flow step 11) |
-| C6 | Identity for a traveler Backend has **not verified** | "call supervisor" and **stop**; Ops is told | 📖 code (`checkinService.confirmIdentity`) |
-| C7 | Count: fewer bags than booked | the missing bag is withdrawn; **Count Mismatch** raised | 🤖 auto (`checkinService` tests) |
-| C8 | Count: extra bag within the airline's extra limit | extra bag + tag request to Backend; beyond the limit → stays with the traveler, **Over Airline Limit** | 🤖 auto |
+| C6 | Open the assignment of a traveler Backend has **not verified** (after **Arrived**) | The screen already says **"Call supervisor — stop. This traveler has not been verified by Backend. Do not continue check-in."** There is no passport box and none of Bag count / Weigh / Scan. **Call supervisor** → "This traveler has not been verified by Backend. Call your supervisor — check-in is stopped." Ops receives a **critical** "Supervisor needed: <name>" (see Finding F1 on when it is saved) | ✅ run |
+| C7 | Count: fewer bags than booked (2 declared, 1 presented) | "1 bag(s) not presented — left out." and a **Count Mismatch · Medium** "2 bag(s) declared, 1 presented." | ✅ run |
+| C7b | Passport last 4 wrong | "The last 4 characters of the passport do not match." Third wrong try also raises a **High Data Mismatch**; the right digits still work afterwards | ✅ run (see Finding F1) |
+| C8 | Count: extra bag within the airline's limit (SV allows 4; presented 3) | "1 extra bag(s) accepted — tag request sent to Backend." The bag appears as "Bag 3 · Extra · no label yet"; Backend gets "Extra tag request: <name>" | ✅ run |
+| C8b | Count beyond the limit (GA allows 3; presented 5) | "1 extra bag(s) accepted — tag request sent to Backend. 2 stay with the traveler (over the limit)." and **Over Airline Limit · Medium** "5 bags presented; GA allows 3. 2 stay with the traveler." | ✅ run |
+| C8c | Backend → Tags → **Extra-bag tag requests** → **Issue tag(s)** | "1 extra bag(s) tagged." per traveler; the extra bag gets a `RBL-D-` label and an airline tag, status Tag Assigned | ✅ run |
 | C9 | Weights: a bag over the airline's kg | row shows "Meets airline criteria ✗ (max X kg)"; repack only on ✗ rows | ✅ run (guide C4) |
 | C10 | Scan: a wrong or duplicate tag | the exact reason (Invalid format / Duplicate / Wrong flight …) and a Problem scan on Backend → Tags | ✅ run (guide C4) |
 | C11 | **Complete check-in** → **Hand bags to Transport** | receipt `RCPT-ASG-…` → "2 bag(s) handed to Transport." | ✅ run |
@@ -155,14 +162,14 @@ Airport. **Menu:** Dispatch · Collection trips · Airport trips · Drivers · T
 | X1 | Dispatch → tick both buildings → **Send truck to selected** | stops read **Verified** → "Truck on its way to 2 building(s)." | ✅ run (flow step 9) |
 | X2 | A building that Check-in has marked **absent/rescheduled** | cannot be ticked (Blocked) | 🤖 auto (`transportService` tests) |
 | X3 | Collection trip → per building **Confirm count & load** | "2 bag(s) loaded." Mismatch with Check-in's hand-over log → **Count Mismatch**, blocks that stop only | ✅ run (flow step 14, guide C5) |
-| X4 | **Skip** a stop | reason required → **Pickup Skipped** to Ops | 🤖 auto |
+| X4 | Collection trip → **Leave behind** on a building | reason empty → "Say why this building is being left behind."; with a reason → "Building left behind — Ops notified." and a **Pickup Skipped · Medium** ("TRK-002 left Dar Al Salam (Aziziyah) without its bags: Nobody at the door") — raised **at that moment**, not at departure. Depart stays disabled ("Load at least one building before departing.") until one building is loaded; after Depart the skipped stop stays **Skipped** | ✅ run |
 | X5 | **Depart for warehouse** → **Arrived at warehouse** | "Trip complete — 4 bag(s) from 2 building(s)"; driver and truck back to Available | ✅ run |
 | X6 | Drivers → **New driver** (name, phone, licence) | "Test Driver added as DRV-004." | ✅ run |
 | X7 | Driver row → **Set off duty** / **Set available** | "Test Driver is now Off duty." / "…is now Available." | ✅ run |
 | X8 | Trucks → **New truck** (plate, capacity) | "TRK-004 added." | ✅ run |
 | X9 | A driver or truck that is **Busy on a trip** cannot be set Off duty — reroute first | refused | 🤖 auto |
-| X10 | Active trip → **Reroute**: leave the reason empty → Reroute | "A reason is required." | ✅ run |
-| X11 | Reroute with a reason | "Trip rerouted." The driver/truck you replaced goes **Off duty** | ✅ run (message); Off-duty side effect 📖 code |
+| X10 | Active trip → **Reroute** with no new driver/truck chosen | "Choose a different driver or truck to reroute to." Reason empty → "A reason is required." | ✅ run |
+| X11 | Reroute with a reason | "Trip rerouted." A replaced **truck** goes **Off duty** (new one Busy); a replaced **driver** goes back to **Available** (new one Busy) | ✅ run |
 | X12 | Window board | one row per area: pending pickups, flight priority, worst amber/red | ✅ run |
 | X13 | Reports | trips dispatched / completed, bags moved, avg pickup-to-warehouse (min), reroutes, airport runs | ✅ run |
 | X14 | Dispatch → Airport runs → **Dispatch airport truck** (flow step 19) | "Airport truck dispatched to the warehouse." | ✅ run |
@@ -192,7 +199,8 @@ Exceptions. **Needs:** flow step 15.
 | W7 | Loading → **Request an airport truck** → **Send the request** | "Transport notified — 4 bag(s) ready." | ✅ run |
 | W8 | Scan each label onto the airport truck | accepted once each; a second scan of the same label is refused as Duplicate | ✅ run (flow step 20); duplicate 🤖 auto |
 | W9 | **Close the load (4)** | "4 bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told | ✅ run |
-| W10 | Holding — only for a **cancelled** flight | rack required to hold; return needs ID check + signature | 🤖 auto + `apps.spec.js` cancel fan-out |
+| W10 | Cancel a flight whose bags are already at the warehouse → Holding | "Cancelled flights only · 0 stored · 2 to move in". **Select all → Move to holding** with the rack empty: "Record which rack the bags are stored on."; rack `R-04`: "2 bag(s) moved to holding." (the bags leave Screening/Loading) | ✅ run |
+| W10b | **Return to traveler** | nothing ticked, or ID ticked without a signature: "Traveler ID check and signature are required."; both: "Bag returned to the traveler." (status `Returned to Traveler`) | ✅ run |
 | W11 | **Warehouse isolation.** `WM-001` and `WM-002` share a warehouse: both see TRK-001 "At the gate" | | ✅ run |
 | W12 | Exceptions | read-only list — the Warehouse Manager raises by working, **only Ops resolves** | 📖 code |
 
@@ -211,9 +219,10 @@ handover · Voucher · Exceptions · Handover. **Needs:** flow step 21.
 | A3 | Seal check → a **different** seal | High **Seal Broken** exception, trip flagged, Ops told. The offload is **not** blocked, but the flight cannot close while it is open | ✅ run (guide C6) |
 | A4 | Offload → **Offload this truck** → scan the labels → **Receive the bags at the airport** | 4 bags Received at Airport; fewer scanned than expected → count mismatch | ✅ run |
 | A5 | SGS handover → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** | vouchers `SGS-000001`, `SGS-000002` | ✅ run |
-| A6 | Handover → **Dispute** a bag → scan its airline tag | only disputed bags are scanned again; the manifest is the airline-tag **list** | 🤖 auto (`airportService` tests) |
+| A6 | SGS handover → **Start the handover** → **Dispute** a bag | A prompt "What does the Authority dispute about this bag?" → "Dispute recorded."; row "Disputed — <reason>". **Hand over** with the bag still disputed: "1 bag(s) handed over — voucher SGS-… issued." and the disputed bag **stays with Check In** | ✅ run |
+| A6b | Same, but first **scan the disputed airline tag** (scanner → Manual entry) | wrong code: "Not accepted — \"0000000000\" is not a tag Check In knows."; right tag: **Dispute cleared**, and **Hand over** now takes both bags ("2 bag(s) handed over — voucher SGS-… issued.") | ✅ run |
 | A7 | Voucher → **Accept the voucher** | "Voucher SGS-000001 accepted — 2 bag(s) cleared." | ✅ run |
-| A8 | Voucher with a **short count** | `Mismatch`, **SGS Voucher Mismatch** raised, only the matching bags advance | 🤖 auto |
+| A8 | Voucher with a **short count** (console switch `state.simulated.voucherDrops[flightId] = [tag]` set *before* the handover) | Voucher shows "1 on the Authority's count" of 2; **Accept** → "1 bag(s) are not on voucher SGS-000002. Ops has been told — do not close the flight yet."; card "Not on the voucher: <tag>", button becomes **Re-check and accept**; **SGS Voucher Mismatch · High** "Voucher SGS-000002: 2 bag(s) handed over, 1 on the voucher. Not counted: <tag>.". **No bag advances** — both stay Handed to Airport Authority | ✅ run |
 | A9 | Cancelled flight's bags already at the airport → **Hold the selected bags** | racked at the airport | 🤖 auto |
 | A10 | **Send the empty truck back** | trip closes, "TRK-001 emptied at JED" to Transport | 📖 code |
 
@@ -253,10 +262,10 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | O11 | Create a Check-in account | "Test Collector created as CHK-004 (PIN 1234)." Needs an area | ✅ run |
 | O12 | Row ⋯ → **Disable account**; empty reason | "A reason is required to disable an account." | ✅ run |
 | O13 | Disable with a reason | "Account disabled." Signing in as it: **"Account disabled: End of test."** | ✅ run |
-| O14 | Row ⋯ → **Reset PIN** | "PIN reset to 1234." | 📖 code |
-| O15 | **Cancel a flight** → reason → confirm | no bag moves; future collections cancelled and slots freed; all seven operational roles + every affected traveler notified | 🤖 auto (`apps.spec.js` fan-out) |
-| O16 | **Rebook** held bags to another flight | each bag needs a **new** tag from Backend; traveler follows when all their bags moved | 🤖 auto (`flightService` tests) |
-| O17 | Reports → export bags / exceptions / scans CSV | a CSV download | 📖 code |
+| O14 | Row ⋯ → **Reset PIN** | "PIN reset to 1234." (always 1234 — there is no screen to choose one); audit `staff.reset_pin` names the account and the actor, never the PIN | ✅ run |
+| O15 | Flights → card ⋯ → **Cancel flight** → reason → **Cancel flight** → type the flight code in the confirm box | The confirm button stays disabled until the code is typed exactly (`GA 981`; `GA 98` is not enough). Empty reason → "Record why the flight was cancelled." Then "GA 981 cancelled — 0 collection(s) called off, 2 bag(s) to move to holding, 1 traveler(s) notified." Notified: Backend, Check-in, Transport, Warehouse, Airport, Window Monitor, Ops, and the traveler. The cancelled card leaves the **Live** filter (use **Cancelled**) | ✅ run |
+| O16 | **Cancelled** filter → **Rebook N held bag(s)** → pick a flight → **Rebook selected** | "1 bag(s) rebooked. Backend has been asked for new tags." Bag status `Rebooked`. The list offers **every live flight, including other airlines'** (Finding F4). The new tag cannot be issued — **Finding F2** | ✅ run |
+| O17 | Reports → **Export bags / exceptions / scans CSV** | Three downloads `check-in-<kind>-<date-time>.csv`. Bags: `bag_id,tag_no,airline_tag_no,status,traveler,nusuk_id,flight,flight_status,area,weight_kg,extra,checked_in_at,received_at_warehouse_at,screened_at,received_at_airport_at,loaded_on_aircraft_at,updated_at`. Exceptions: `id,type,severity,status,raised_at,raised_by,owner,bag_id,flight_id,area_id,value,notes,resolution,resolved_at,closed_at`. Scans: `id,at,step,method,symbology,result,raw_value,user_id,bag_id,flight_id,device_id`. Row counts matched the data (4 bags, 2 exceptions, 17 scans); no PIN or secret in any file | ✅ run |
 | O18 | Reports → **Reset demo data** | empties the data for **everyone** on a shared database — tell the other testers first | ✅ run (live reset done) |
 
 ---
@@ -275,8 +284,8 @@ traveler or bag permission by design. **Menu:** Accounts · Roles · Integration
 | D5 | Airline policy → **Import policy file** (flow step 1; failure cases in guide C1) | "Airline policy: 2 added, 0 updated." Bad file → nothing imported (all-or-nothing) | ✅ run |
 | D6 | A BTIC code added here | accepted by tag validation from then on | 🤖 auto |
 | D7 | Airline policy: an airline code that travelers carry but has **no policy row** | listed as `XX — no airline policy` so the gap is visible | ✅ run (guide C2) |
-| D8 | Integrations → **Test connection** on each adapter | each adapter answers; the result is recorded | ✅ run (each button works; wording not captured) |
-| D9 | Integrations → **Simulate outage** (Nusuk) → Backend: Sync/import and **Verify from flight data** | Nusuk calls fail with `NUSUK_UNAVAILABLE`; flight-data-only verification is offered; **End simulated outage** restores | 🤖 auto |
+| D8 | Integrations → **Test connection** on each adapter | Nusuk "OK — No sample records: Nusuk data is uploaded as a file." · airline feed "OK — No sample records: reservations are uploaded as a file." · Hajj Mission "OK — No sample records: the roster is uploaded as a file." · SGS "OK — Handover endpoint answers." · SMS "OK — Message endpoint answers." | ✅ run |
+| D9 | Integrations → Nusuk ⋯ → **Simulate outage** | "Nusuk is now simulated as down." and a red **Simulated outage** chip. **Test connection** on Nusuk now says "Failed — Nusuk did not answer (simulated outage)."; the other four stay OK. **End simulated outage** → "Nusuk is now answering again." Backend side: cases B13–B13e | ✅ run |
 | D10 | Audit | "49 entries · every service writes here · PINs are never recorded"; filter facets (action…); **Export CSV** | ✅ run |
 | D11 | Admin looks for travelers or bags anywhere | no screen shows them | 🤖 auto (preset has no `traveler:read`) |
 
@@ -301,10 +310,25 @@ The notifications below were seen arriving in a full run; the "within ~4 s" timi
 
 ---
 
-## 11 · What this guide did **not** run
+## 11 · Findings from running the second pass
 
-These carry a 📖 or 🤖 mark above and were not clicked through this time: identity refusal for an unverified
-traveler, count mismatch / over-limit bags at the door, skip-stop, holding rack, SGS disputes and short count,
-cancel and rebook fan-out, Nusuk-outage fallback, CSV exports, PIN reset, the Off-duty side effect of a reroute,
-and Test connection's exact wording. Their rules are pinned by the automated suites (`npm run check`,
-`npm run test:browser`); a human pass on them is the next thing to schedule.
+Run against this code in a real browser (private profiles, no sync). Each finding was reproduced; none is fixed yet.
+
+| # | Where | What happens | Why it matters |
+| --- | --- | --- | --- |
+| **F1** | Check-in → identity step | A refused step (unverified traveler, wrong passport digits) changes state in memory — the **critical "Supervisor needed" notification to Ops, `supervisor_called`, the attempt counter and the High Data Mismatch after the 3rd wrong try** — but `run()` in `checkin-staff/js/v7.js` only calls `save()` on success. Read straight after the refusal, the saved copy has none of it; it appears after the tab's next successful action. | Ops is told late, and not at all if the tab is closed first. With Supabase on, it is also not pushed until that next save. The unit tests do not see this because they call the service directly. |
+| **F2** | Ops rebook → Backend | After **Rebook**, the bag is `Rebooked` and Warehouse → Holding says Backend issues a new tag, but **no Backend screen does** (`bagService.retagRebooked` has no caller outside tests; Backend → Tags only shows the status). | A rebooked bag can never be released back to the line from the UI. |
+| **F3** | Backend → Nusuk file import | `upsertFromNusuk` keys on `TRV-<nusuk_id>`. An airline-only traveler verified during an outage (`TRV-<booking_ref>`) is not matched by passport when Nusuk returns them: the import creates a **second traveler** (same passport, different name in the test), and the first stays "verified · flight data only". The documented `recheck` stage is never reached. | Duplicate person, and no review of the outage-time verification. |
+| **F4** | Ops → Rebook | Target list = every live flight with a cut-off, **other airlines included** (a Garuda bag could be rebooked onto SV 1821 with Saudia's policy and codes). Nothing warns. | Probably wants a same-airline default or a warning. |
+
+Two statements in the docs were **wrong and have been corrected** (CLAUDE.md, this guide, and the two older guides):
+a short-count voucher moves **no** bag (not "only the matching bags"), and a reroute sends a replaced **driver
+back to Available** (only a replaced truck goes Off duty).
+
+### Still not run
+
+Offload short count at the airport (A4's mismatch), holding a cancelled flight's bags **at the airport** (A9),
+**Send the empty truck back** (A10), manual manifest confirmation needing a reason (B12), unmapped address →
+**Link area** (B14), boarding-pass verify/fix (B15), Busy driver/truck refusals (X9), a stop being Blocked after
+Check-in marks the traveler absent (X2), warehouse empty-truck / missing-bag block (W5), the generate-slots window
+(O9), and Ops-only resolution (O6). Their rules are pinned by the automated suites; a human pass is still open.
