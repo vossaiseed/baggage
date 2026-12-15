@@ -304,7 +304,7 @@ The notifications below were seen arriving in a full run; the "within ~4 s" timi
 | R2 | Transport dispatches the truck | Check-in's flight card shows the customer; Transport's own trip lists the stop |
 | R3 | Check-in hands bags to Transport | Transport's stop reads **Ready — 2 bag(s) handed over** |
 | R4 | Transport arrives at the warehouse | Warehouse Upcoming → Receiving shows the truck |
-| R5 | Warehouse closes the airport load | Transport and the Airport Coordinator both get "TRK-001 loaded for the airport" |
+| R5 | Warehouse closes the airport load | Transport gets "TRK-001 loaded for the airport"; the Airport Coordinator gets "TRK-001 on its way" |
 | R6 | Transport arrives at the airport | Airport Seal check lists the truck (right airport only) |
 | R7 | Airport accepts the voucher | Backend Manifest enables **Confirm loaded**; Backend notified |
 | R8 | Ops closes the flight | all seven operational roles get "Flight SV 1821 closed" |
