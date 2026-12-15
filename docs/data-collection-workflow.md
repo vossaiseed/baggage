@@ -66,7 +66,8 @@ them in until Backend takes that step. The row carries `bagsToTag` (`bagService.
 one definition of "waiting": not withdrawn, still `Declared`) and keeps `canVerify` true while there are
 any, as long as all three sources still agree — a data question outranks a bag. `collectionSummary` adds
 them up as `bagsToTag` / `travelersToTag`, which is what the desk's "Tag N bag(s) booked since verifying"
-bulk action counts; both it and the row's own button call the same `matchAndVerify`.
+bulk action counts; both it and the row's own button call the same `matchAndVerify`. The bulk action
+(`tagLateBookedBags`) takes only those travelers, and "Verify all N matched" takes only unverified ones.
 | `no_data` | neither source holds them | — |
 
 ## The four groupings

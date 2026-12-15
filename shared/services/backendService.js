@@ -253,7 +253,7 @@ export function matchAndVerify(state, travelerId, ctx) {
   if (t.data_rejected) throw new ServiceError('REJECTED', 'This traveler was rejected. Fix the data first.');
   t.data_verified = true;
   let advanced = 0;
-  for (const bag of state.bags.filter((b) => b.traveler_id === t.id && b.status === 'Declared')) {
+  for (const bag of bagsAwaitingVerify(state, t.id)) {
     advanceBag(state, bag.id, 'Data Verified', { user: ctx.user, now: ctx.now, note: 'Nusuk + airline + Hajj Mission data matched' });
     issueInternalLabel(state, bag);
     advanced++;
@@ -274,26 +274,13 @@ export function matchAndVerify(state, travelerId, ctx) {
   return { traveler: t, bagsVerified: advanced, tagged: tagging.tagged, waiting: tagging.waiting, tagMode: tagging.mode };
 }
 
-/**
- * Verify every matched traveler the desk still owes a step to (optionally one flight): the ones not
- * verified yet, and the ones already verified whose later-booked bags are still at "Declared".
- * Both need the same call — `matchAndVerify` advances and tags whatever bags it finds.
- * @returns {{ verified: number, tagged: number, bags: number }} `tagged` counts the already-verified rows
- */
+/** Verify every matched, not-yet-verified traveler (optionally one flight). */
 export function verifyAllMatched(state, flightId, ctx) {
   let verified = 0;
-  let tagged = 0;
-  let bags = 0;
   for (const r of dataRows(state, { flightId })) {
-    const t = r.traveler;
-    if (r.match.status !== 'matched' || t.data_rejected) continue;
-    const waiting = t.data_verified ? bagsAwaitingVerify(state, t.id).length : 0;
-    if (t.data_verified && !waiting) continue;
-    const res = matchAndVerify(state, t.id, ctx);
-    bags += res.bagsVerified;
-    if (waiting) tagged++; else verified++;
+    if (r.match.status === 'matched' && !r.traveler.data_verified && !r.traveler.data_rejected) { matchAndVerify(state, r.traveler.id, ctx); verified++; }
   }
-  return { verified, tagged, bags };
+  return { verified };
 }
 
 /**

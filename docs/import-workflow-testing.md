@@ -316,7 +316,7 @@ minute-precision field cannot hold). Type a time and it lands exactly where the 
 ## Part G · Automated gates
 
 ```bash
-npm run check          # lint + typecheck + 407 unit/e2e tests + build-check + seed:departure
+npm run check          # lint + typecheck + 408 unit/e2e tests + build-check + seed:departure
 npm run test:browser   # Playwright: 77 checks — 13 apps boot clean, route guards, and the pins below
 ```
 

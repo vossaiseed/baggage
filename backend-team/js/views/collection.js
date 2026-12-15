@@ -218,7 +218,7 @@ function draw() {
       body: 'These bags were booked after their traveler was verified, so they are still "Declared". They advance to "Data Verified" and are tagged, ready for check-in.',
       confirmLabel: `Tag ${n} bag(s)`,
     }))) return;
-    run((s, c) => be.verifyAllMatched(s, flightId || null, c), (r) => `${r.bags} bag(s) tagged across ${r.tagged + r.verified} traveler(s).`, draw);
+    run((s, c) => cd.tagLateBookedBags(s, filters, c), (r) => `${r.bags} bag(s) tagged across ${r.travelers} traveler(s).`, draw);
   });
   el.querySelector('#import').addEventListener('click', openImport);
   el.querySelector('#verify-fd')?.addEventListener('click', () => openFlightDataBulk(fallbackWaiting));

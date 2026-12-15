@@ -448,9 +448,9 @@ test.describe('nothing made up', () => {
       const s = store.get();
       const ctx = (id) => ({ user: s.users.find((u) => u.id === id), now: Date.now() });
       adm.importAirlinePolicyFile(s, 'code,name,btic_codes\nSV,Saudia,065', ctx('ADM-001'));
-      be.importNusukFile(s, 'nusuk_id,name,passport,flight,building,flat_no,district\n3000000002,Late Booker,ZZ7654321,SV 1821,My Hotel,9,Aziziyah', ctx('BE-001'));
-      be.importAirlineFile(s, 'booking_ref,passport,name,flight\nSVLATE,ZZ7654321,Late Booker,SV 1821', ctx('BE-001'));
-      be.importHajjMissionFile(s, 'passport,name,group_no\nZZ7654321,Late Booker,G2', ctx('BE-001'));
+      be.importNusukFile(s, 'nusuk_id,name,passport,flight,building,flat_no,district\n3000000002,Late Booker,ZZ7654321,SV 1821,My Hotel,9,Aziziyah\n3000000003,Still Waiting,ZZ1112223,SV 1821,My Hotel,10,Aziziyah', ctx('BE-001'));
+      be.importAirlineFile(s, 'booking_ref,passport,name,flight\nSVLATE,ZZ7654321,Late Booker,SV 1821\nSVWAIT,ZZ1112223,Still Waiting,SV 1821', ctx('BE-001'));
+      be.importHajjMissionFile(s, 'passport,name,group_no\nZZ7654321,Late Booker,G2\nZZ1112223,Still Waiting,G2', ctx('BE-001'));
       be.matchAndVerify(s, 'TRV-3000000002', ctx('BE-001')); // verified with nothing booked yet
       store.save();
     });
@@ -476,6 +476,8 @@ test.describe('nothing made up', () => {
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).bags.map((b) => b.status)))
       .toEqual(['Tag Assigned', 'Tag Assigned']);
     await expect(page.getByRole('button', { name: /booked since verifying/ })).toHaveCount(0);
+    // the other matched traveler was never verified, and tagging late bags must not do it for the desk
+    await expect(page.getByRole('button', { name: 'Verify all 1 matched' })).toBeVisible();
     expect(errors).toEqual([]);
     await context.close();
   });

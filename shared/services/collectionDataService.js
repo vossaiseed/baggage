@@ -10,6 +10,7 @@
  *   collectionSummary      the tiles above them
  *   verifyFromFlightData   the fallback: verify from the airline's flight data while Nusuk is down
  *   verifyAllFromFlightData        the same, for a whole flight
+ *   tagLateBookedBags              tag the bags booked after their traveler was verified
  *
  * The matching rule itself stays in backendService.matchStatus — this service only classifies and
  * groups, so the Backend desk, the Ops "Areas & slots" screen and the Admin airline-policy table
@@ -31,7 +32,7 @@ import { sampleRecordsOn } from '../sample.js';
 import { assertCan, scopeFilter } from '../rbac.js';
 import { ROLE } from '../constants.js';
 import { integrations } from '../integrations/index.js';
-import { matchStatus } from './backendService.js';
+import { matchAndVerify, matchStatus } from './backendService.js';
 import { advanceBag, bagsAwaitingVerify } from './bagService.js';
 import { issueInternalLabel } from './tagService.js';
 import { audit, nowIso } from './audit.js';
@@ -416,6 +417,21 @@ export function collectionSummary(state, user, filters = {}) {
     areas: new Set(rows.map((r) => r.area?.id).filter(Boolean)).size,
     airlines: new Set(rows.map((r) => r.airlineCode).filter(Boolean)).size,
   };
+}
+
+/**
+ * Tag the bags booked after their traveler was verified — those travelers only, so nobody waiting to
+ * be verified is swept up with them. Takes the rows `bagsToTag` is counted from, under the same
+ * filters, so the button does exactly what its number says.
+ * @param {object} state @param {{ flightId?: string|null, airlineCode?: string|null }} filters
+ * @returns {{ travelers: number, bags: number }}
+ */
+export function tagLateBookedBags(state, filters, ctx) {
+  assertCan(ctx.user, 'traveler:verify');
+  const rows = collectionRows(state, ctx.user, filters || {}).filter((r) => r.canVerify && r.bagsToTag);
+  let bags = 0;
+  for (const r of rows) bags += matchAndVerify(state, r.traveler.id, ctx).bagsVerified;
+  return { travelers: rows.length, bags };
 }
 
 /* ───────────────────────── the flight-data-only fallback ───────────────────────── */

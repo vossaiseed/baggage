@@ -385,18 +385,31 @@ describe('bags booked after the data was verified', () => {
     expect(rowFor(BE, t.id)).toMatchObject({ bagsToTag: 1, canVerify: false });
   });
 
-  it('the bulk action takes both the unverified and the already-verified-with-waiting-bags', () => {
+  it('the bulk tag action takes only the late bags and verifies nobody new', () => {
     const t = matchedRow().traveler;
     be.matchAndVerify(s, t.id, ctx(BE));
     s.bags.push(makeBag({ id: 'BAG-LATE-3', traveler_id: t.id, flight_id: t.flight_id, status: 'Declared' }));
-    // "to verify" also holds the traveler who is simply missing from a source — the bulk action
-    // only takes the ones all three sources agree on, so count those.
-    const stillToVerify = cd.collectionRows(s, BE).filter((r) => r.stage === 'to_verify' && r.match.status === 'matched').length;
+    s.bags.push(makeBag({ id: 'BAG-GONE-3', traveler_id: t.id, flight_id: t.flight_id, status: 'Declared' }));
+    Object.assign(s.bags.find((b) => b.id === 'BAG-GONE-3'), { withdrawn: true });
+    const unverified = () => s.travelers.filter((x) => !x.data_verified).length;
+    const before = unverified();
+    expect(cd.collectionSummary(s, BE).stages.to_verify).toBeGreaterThan(0); // there is somebody it could sweep up
 
-    const r = be.verifyAllMatched(s, null, ctx(BE));
-    expect(r.verified).toBe(stillToVerify);
-    expect(r.tagged).toBe(1);
+    expect(cd.tagLateBookedBags(s, {}, ctx(BE))).toEqual({ travelers: 1, bags: 1 });
+    expect(unverified()).toBe(before);
     expect(s.bags.find((b) => b.id === 'BAG-LATE-3')).toMatchObject({ status: 'Tag Assigned' });
+    expect(s.bags.find((b) => b.id === 'BAG-GONE-3')).toMatchObject({ status: 'Declared' });
     expect(cd.collectionSummary(s, BE)).toMatchObject({ bagsToTag: 0, travelersToTag: 0 });
+  });
+
+  it('the bulk tag action stays inside the filter, and Verify all leaves late bags alone', () => {
+    const t = matchedRow().traveler;
+    be.matchAndVerify(s, t.id, ctx(BE));
+    s.bags.push(makeBag({ id: 'BAG-LATE-4', traveler_id: t.id, flight_id: t.flight_id, status: 'Declared' }));
+    const otherAirline = rowFor(BE, t.id).airlineCode === 'SV' ? 'GA' : 'SV';
+
+    expect(cd.tagLateBookedBags(s, { airlineCode: otherAirline }, ctx(BE))).toEqual({ travelers: 0, bags: 0 });
+    be.verifyAllMatched(s, null, ctx(BE));
+    expect(s.bags.find((b) => b.id === 'BAG-LATE-4')).toMatchObject({ status: 'Declared' });
   });
 });
