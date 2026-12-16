@@ -173,11 +173,11 @@ Airport. **Menu:** Dispatch · Collection trips · Airport trips · Drivers · T
 | X11 | Reroute with a reason | "Trip rerouted." A replaced **truck** goes **Off duty** (new one Busy); a replaced **driver** goes back to **Available** (new one Busy) | ✅ run |
 | X12 | Window board | one row per area: pending pickups, flight priority, worst amber/red | ✅ run |
 | X13 | Reports | trips dispatched / completed, bags moved, avg pickup-to-warehouse (min), reroutes, airport runs | ✅ run |
-| X14 | Dispatch → Airport runs → **Dispatch airport truck** (flow step 19) | "Airport truck dispatched to the warehouse." | ✅ run |
+| X14 | Dispatch → Airport runs → **Dispatch airport truck**, with bags received and **none screened** (flow step 17) | row reads "4 bag(s) waiting for the airport — 4 to screen, 0 screened"; "Airport truck dispatched to the warehouse." With no bags at the warehouse there is no airport row | ✅ run |
 | X15 | Airport trips → seal `SEAL-4471` → **Seal & depart** → **Arrived at the airport** | "Sealed SEAL-4471 — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." | ✅ run |
 | X16 | One truck, buildings in two different areas | not allowed — every stop on one truck is in the same area | 🤖 auto |
 
-**Notified:** "Pickup verified — <building>" · "N bag(s) ready at <building>" · "Airport truck needed at …" ·
+**Notified:** "Pickup verified — <building>" · "N bag(s) ready at <building>" · "Airport truck can go to …" ·
 "TRK-001 loaded for the airport" · "TRK-001 emptied at JED".
 
 ---
@@ -196,10 +196,10 @@ Exceptions. **Needs:** flow step 15.
 | W3 | Scan something that is not the truck | refused | 🤖 auto (`warehouseService` tests) |
 | W4 | **Receive the bags** | "4 bag(s) received." and the 2-hour clock starts (amber 90 min, red 120 min) | ✅ run |
 | W5 | A bag that is no longer on the truck / an empty truck | High **Count Mismatch** naming it; receipt **blocked** | ✅ run, with one artificial step: a bag was set to `Held – Cancelled Flight` by editing the saved copy (it stands in for a bag moved off the truck after loading). The list says "1 can't be received"; **Receive the bags** → "1 of the 4 bag(s) on TRK-001 cannot be received: RBL-D-000004 (Held – Cancelled Flight). Sort them out before receiving."; a High Count Mismatch is open, no bag moved, the trip stays Arrived. With all 4 bags moved off: "4 of the 4 bag(s) … cannot be received", same block. |
-| W6 | Screening → **Select all** per flight → **Mark screened** | 4 bags Screened; cancelled-flight bags are excluded | ✅ run |
-| W7 | Loading → **Request an airport truck** → **Send the request** | "Transport notified — 4 bag(s) ready." | ✅ run |
+| W6 | Screening → **Select all** per flight → **Mark screened** | 4 bags Screened; cancelled-flight bags are excluded; with an airport truck there the page says "Airport truck TRK-001 is at the screening area." | ✅ run |
+| W7 | Loading with no airport truck | **no request button** — "No airport truck here yet. Transport sends one to the screening area — there is nothing to request." | ✅ run |
 | W8 | Scan each label onto the airport truck | accepted once each; a second scan of the same label is refused as Duplicate | ✅ run (flow step 20); duplicate 🤖 auto |
-| W9 | **Close the load (4)** | "4 bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told | ✅ run |
+| W9 | **Close the load** | "N bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told. With bags still waiting it first asks "Close the load and leave N bag(s) behind?" | ✅ run |
 | W10 | Cancel a flight whose bags are already at the warehouse → Holding | "Cancelled flights only · 0 stored · 2 to move in". **Select all → Move to holding** with the rack empty: "Record which rack the bags are stored on."; rack `R-04`: "2 bag(s) moved to holding." (the bags leave Screening/Loading) | ✅ run |
 | W10b | **Return to traveler** | nothing ticked, or ID ticked without a signature: "Traveler ID check and signature are required."; both: "Bag returned to the traveler." (status `Returned to Traveler`) | ✅ run |
 | W11 | **Warehouse isolation.** `WM-001` and `WM-002` share a warehouse: both see TRK-001 "At the gate" | | ✅ run |

@@ -129,10 +129,10 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | 14 | Transport | Collection trips → open the trip card → per building **Confirm count & load** | "2 bag(s) loaded." twice |
 | 15 | Transport | **Depart for warehouse** → **Arrived at warehouse** | "Trip complete — 4 bag(s) from 2 building(s)" |
 | 16 | Warehouse | Receiving → **Start receiving** → Manual entry `TRK-001` → **Receive the bags** | "4 bag(s) received." The 2-hour warehouse clock starts. No per-bag scan here |
-| 17 | Warehouse | Screening → **Select all** per flight → **Mark screened** | 4 bags Screened |
-| 18 | Warehouse | Loading → **Request an airport truck** → **Send the request** | "Transport notified — 4 bag(s) ready." |
-| 19 | Transport | Dispatch → Airport runs → **Dispatch airport truck** | "Airport truck dispatched to the warehouse." (TRIP-000002) |
-| 20 | Warehouse | Loading → scan each of the 4 labels → **Close the load (4)** | "4 bag(s) on their way to the airport." |
+| 17 | Transport | Dispatch → Airport runs ("4 bag(s) waiting… 4 to screen, 0 screened") → pick driver and truck → **Dispatch airport truck**. No request from the warehouse; Transport is notified when the load is received | "Airport truck dispatched to the warehouse." (TRIP-000002) |
+| 18 | Warehouse | Screening → it says the airport truck is at the screening area → **Select all** per flight → **Mark screened** | 4 bags Screened |
+| 19 | Warehouse | Loading → scan each of the 4 labels onto the truck (unscreened bags are refused) | "RBL-D-… loaded (4 on board)." |
+| 20 | Warehouse | **Close the load (4)** (with bags still waiting it first asks before leaving them behind) | "4 bag(s) on their way to the airport." |
 | 21 | Transport | Airport trips → open the run → seal `SEAL-4471` → **Seal & depart** → **Arrived at the airport** | "Sealed SEAL-4471 — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." |
 | 22 | Airport | Seal check → type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." |
 | 23 | Airport | Offload → **Offload this truck** → scan the 4 labels → **Receive the bags at the airport** | 4 bags Received at Airport |

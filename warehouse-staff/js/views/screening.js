@@ -5,7 +5,7 @@
  * Cancelled-flight bags never appear here — they belong in Holding.
  */
 import { S, user, run, chip, esc } from '../data.js';
-import { screeningQueue, screenBags } from '../../../shared/services/warehouseService.js';
+import { screeningQueue, screenBags, loadingQueue } from '../../../shared/services/warehouseService.js';
 import { fmtCountdown, fmtWeight, toast } from '../ui.js';
 
 let el = null;
@@ -42,9 +42,11 @@ function draw() {
     return;
   }
   const total = groups.reduce((n, g) => n + g.bags.length, 0);
+  const truck = loadingQueue(S(), user(), { now: Date.now() }).trips.find((t) => t.status === 'Dispatched');
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Screening</h1>
       <p class="page-subtitle">${total} bag(s) waiting, most urgent flight first</p></div></div>
+    ${truck ? `<div class="card" style="margin-block-end:var(--s4)"><p class="fs-sm">Airport truck <strong>${esc(truck.truck_id)}</strong> is at the screening area. Screen the bags, then <a href="#/loading">scan them onto it</a>.</p></div>` : ''}
     ${total ? `<div class="stack gap-4">${groups.map(group).join('')}</div>
       <div class="save-bar"><span class="fs-sm" id="sel-count">0 selected</span>
         <button type="button" class="btn btn-primary btn-lg" id="screen-btn" disabled>Mark screened</button></div>`

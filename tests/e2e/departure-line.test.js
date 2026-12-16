@@ -76,12 +76,11 @@ function runTheLine() {
   tr.arriveAtWarehouse(s, trip.id, ctx(U['TM-001']));
   const bagIds = [...trip.bag_ids];
 
-  // 5 · Warehouse: receive → screen → load the airport truck
+  // 5 · Warehouse: receive → Transport sends the airport truck → screen → load it
   wh.startReceiving(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(U['WM-001']));
   wh.completeReceiving(s, trip.id, ctx(U['WM-001']));
-  wh.screenBags(s, bagIds, ctx(U['WM-001']));
-  wh.requestAirportTruck(s, { warehouseId: WH }, ctx(U['WM-001']));
   const run = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(U['TM-001']));
+  wh.screenBags(s, bagIds, ctx(U['WM-001']));
   for (const id of bagIds) wh.scanBagToAirportTruck(s, run.id, label(bagById(id)), ctx(U['WM-001']));
   wh.closeAirportLoad(s, run.id, ctx(U['WM-001']));
 
