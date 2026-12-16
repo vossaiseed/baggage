@@ -35,12 +35,12 @@ export function logout() { setSession(null); }
 
 export function tracking() { return tv.trackingFor(state(), me().id); }
 export function policy() { return tv.airlinePolicyFor(state(), me()); }
-export function slots() { return tv.availableSlots(state(), me().id); }
 
 export function sync() { const t = tv.syncFromNusuk(state(), me().id); persist(); return t; }
 export function saveContact(changes) { const r = tv.updateContact(state(), me().id, changes); persist(); return r; }
-export function book(bags, slotId) { const r = tv.bookCollection(state(), me().id, { bags, slotId }); persist(); return r; }
-export function reschedule(assignmentId, slotId) { const r = tv.rescheduleAssignment(state(), assignmentId, slotId); persist(); return r; }
+export function book(bags) { const r = tv.bookCollection(state(), me().id, { bags }); persist(); return r; }
+export function revisit(assignmentId) { const r = tv.requestRevisit(state(), assignmentId); persist(); return r; }
+export function collectionOpen() { return tv.collectionOpenFor(tracking().flight); }
 export function support(message) { tv.requestSupport(state(), me().id, message); persist(); }
 
 export function notifications() { return tv.notificationsFor(state(), me().id); }

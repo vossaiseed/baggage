@@ -45,7 +45,7 @@ function draw() {
       <p class="page-subtitle">${esc(area?.name || 'No area assigned')} · ${plural(flights.length, 'flight')} · ${left} to collect · ${done} done</p></div></div>
     ${flights.length ? `<p class="fs-sm muted" style="margin-block-end:var(--s3)">Most urgent flight first. Tap a flight to see its customers.</p>
       <div class="asg-list">${flights.map(flightCard).join('')}</div>`
-      : `<div class="state-block"><p>No open collections in your area. Travelers book a slot at their residence and appear here, flight by flight, most urgent first.</p></div>`}
+      : `<div class="state-block"><p>No open collections in your area. Travelers book a collection and appear here, flight by flight, most urgent first.</p></div>`}
     </div>`;
   el.querySelectorAll('[data-open]').forEach((c) => {
     const open = () => navigate(`#/f/${c.dataset.open}`);

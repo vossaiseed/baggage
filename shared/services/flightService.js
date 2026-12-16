@@ -19,8 +19,7 @@ import {
 import { assertCan, scopeFilter } from '../rbac.js';
 import { makeFlight } from '../models.js';
 import { statusIndex, markRebooked } from './bagService.js';
-import { ensureSlots } from './travelerService.js';
-import { forecast, computeAlerts, windowFor, stageAt, slotInsideCollectionWindow } from '../time/window.js';
+import { forecast, computeAlerts, windowFor, stageAt, collectionOpen } from '../time/window.js';
 import { integrations } from '../integrations/index.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
@@ -47,7 +46,6 @@ function findFlight(state, id) {
 const liveBags = (state) => (state.bags || []).filter((b) => !b.legacy);
 const bagsOf = (state, flightId) => liveBags(state).filter((b) => b.flight_id === flightId);
 const idx = (status) => statusIndex(status);
-const fmtTime = (iso) => (iso ? new Date(iso).toISOString().slice(11, 16) : '—');
 
 /**
  * Where a flight's bags are, in the five groups Ops actually reasons about.
@@ -172,14 +170,13 @@ export function createFlight(state, input, ctx) {
     (flight) => `Cut-off ${flight.cut_off_at}. Import the airline tag list before check-in starts.`, ctx);
 }
 
-/** The one writer of a new Flight row: the flight, its booking slots, the audit entry and the notice. */
+/** The one writer of a new Flight row: the flight, the audit entry and the notice. */
 function addFlight(state, fields, noticeBody, ctx) {
   const flight = makeFlight({ ...fields, status: 'New' });
   state.flights.push(flight);
-  const slots = (state.collectionAreas || []).flatMap((area) => ensureSlots(state, area.id, flight));
   audit(state, ctx, { action: 'flight.create', entity: 'Flight', entityId: flight.id, after: { code: flight.code, cut_off_at: flight.cut_off_at } });
   notify(state, { role_list: [ROLE.BACKEND, ROLE.OPS_MANAGER, ROLE.WINDOW_MONITOR], title: `New flight ${flight.code}`, body: noticeBody(flight) }, ctx);
-  return { flight, slotsCreated: slots.length };
+  return { flight };
 }
 
 /** A flight made from an imported file gets this cut-off until Ops enters the real one. */
@@ -227,9 +224,8 @@ export function createFlightsNamedByImport(state, codes, ctx) {
 }
 
 /**
- * Correct a flight's route or cut-off. Moving the cut-off moves the whole 12 h window, so any
- * booked slot that falls outside the new collection window is reported back (and its travelers
- * are asked to pick a new one) rather than silently left behind.
+ * Correct a flight's route or cut-off. Moving the cut-off moves the whole 12 h window at once (collection has no
+ * booked times to go stale); if the new window has already closed on collections still to do, Check-in and Ops are told.
  * @param {object} state @param {string} flightId @param {{ route?: string, cut_off_at?: string|number|Date }} patch @param {object} ctx
  */
 export function updateFlight(state, flightId, patch, ctx) {
@@ -239,8 +235,7 @@ export function updateFlight(state, flightId, patch, ctx) {
   const before = { route: flight.route, cut_off_at: flight.cut_off_at };
   if (patch?.route !== undefined) flight.route = String(patch.route || '').trim() || null;
 
-  const outside = [];
-  let slotsCreated = 0;
+  let pastWindow = 0;
   if (patch?.cut_off_at !== undefined) {
     const cut = ms(patch.cut_off_at);
     if (!Number.isFinite(cut)) throw new ServiceError('INVALID', 'That cut-off time is not a valid date.');
@@ -248,31 +243,20 @@ export function updateFlight(state, flightId, patch, ctx) {
     const next = makeFlight({ ...flight, cut_off_at: new Date(cut).toISOString() });
     flight.cut_off_at = next.cut_off_at;
     flight.window_start_at = next.window_start_at;
-    slotsCreated = (state.collectionAreas || []).flatMap((area) => ensureSlots(state, area.id, flight)).length;
 
-    for (const a of (state.collectionAssignments || []).filter((x) => x.flight_id === flight.id && PRE_COLLECTION_ASSIGNMENT_STATUSES.includes(x.status))) {
-      const slot = (state.collectionSlots || []).find((s) => s.id === a.slot_id);
-      if (!slot || slotInsideCollectionWindow(slot, flight.cut_off_at)) { a.slot_outside_window = false; continue; }
-      a.slot_outside_window = true;
-      outside.push({ assignment_id: a.id, traveler_id: a.traveler_id, slot_id: slot.id, slot_start: slot.start });
-      const t = (state.travelers || []).find((x) => x.id === a.traveler_id);
-      notify(state, {
-        traveler_id: a.traveler_id, severity: 'warning',
-        title: `${flight.code}: your collection slot moved`,
-        body: `The baggage cut-off changed, so your ${fmtTime(slot.start)} slot is outside the new collection window. Please pick a new slot.`,
-      }, ctx);
-      if (t) integrations().sms.send(state, { traveler_id: t.id, text: `Check In: ${flight.code} cut-off changed — please pick a new collection slot in the app.` }, ctx);
+    if (!collectionOpen(flight.cut_off_at, nowIso(ctx))) {
+      pastWindow = (state.collectionAssignments || []).filter((x) => x.flight_id === flight.id && PRE_COLLECTION_ASSIGNMENT_STATUSES.includes(x.status)).length;
     }
-    if (outside.length) {
+    if (pastWindow) {
       notify(state, {
         role_list: [ROLE.CHECKIN, ROLE.OPS_MANAGER], severity: 'warning',
-        title: `${flight.code}: ${outside.length} collection(s) outside the new window`,
-        body: 'The cut-off moved. These travelers were asked to pick a new slot.',
+        title: `${flight.code}: ${pastWindow} collection(s) past the collection window`,
+        body: 'The cut-off moved and residence collection should already be finished.',
       }, ctx);
     }
   }
   audit(state, ctx, { action: 'flight.update', entity: 'Flight', entityId: flight.id, before, after: { route: flight.route, cut_off_at: flight.cut_off_at }, note: ctx.note });
-  return { flight, slotsCreated, slotsOutsideWindow: outside };
+  return { flight, collectionsPastWindow: pastWindow };
 }
 
 /* ───────────────────────── cancel ───────────────────────── */
@@ -303,8 +287,6 @@ export function cancelFlight(state, flightId, input, ctx) {
     a.status = 'Cancelled';
     a.cancel_reason = `Flight cancelled: ${reason}`;
     a.cancelled_at = at;
-    const slot = (state.collectionSlots || []).find((s) => s.id === a.slot_id);
-    if (slot) slot.booked_count = Math.max(0, (slot.booked_count || 0) - 1);
     cancelledAssignments.push(a.id);
   }
 

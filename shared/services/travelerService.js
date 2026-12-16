@@ -6,7 +6,7 @@
 import { assertCan } from '../rbac.js';
 import { getConfig } from '../config.js';
 import { BAG_STATUSES, ROLE, SIDE_STATUSES, TRAVELER_STAGES } from '../constants.js';
-import { collectionSlotWindows, slotInsideCollectionWindow } from '../time/window.js';
+import { collectionOpen } from '../time/window.js';
 import { integrations } from '../integrations/index.js';
 import { makeBag } from '../models.js';
 import { audit, nextCounter, nowIso } from './audit.js';
@@ -15,7 +15,6 @@ import { ServiceError } from './errors.js';
 
 const pad = (n, w) => String(n).padStart(w, '0');
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
-const ms = (d) => new Date(d).getTime();
 
 /** @param {any} t traveler row @returns {any} RBAC pseudo-user */
 export function travelerUser(t) {
@@ -186,33 +185,11 @@ export function updateContact(state, travelerId, changes, ctx = {}) {
   return { residence: res, changed: n };
 }
 
-/* ───────────────────────── slots & booking ───────────────────────── */
+/* ───────────────────────── booking ───────────────────────── */
 
-/** Create (once) the 2-hour slot rows for an area inside a flight's 8 h collection window. */
-export function ensureSlots(state, areaId, flight, capacity = 6) {
-  if (!flight?.cut_off_at || !areaId) return [];
-  return collectionSlotWindows(flight.cut_off_at).map((w) => {
-    const id = `SLOT-${areaId.replace(/^AREA-/, '')}-${ms(w.start)}`;
-    let slot = state.collectionSlots.find((s) => s.id === id);
-    if (!slot) {
-      slot = { id, collection_area_id: areaId, date: w.start.slice(0, 10), start: w.start, end: w.end, capacity_travelers: capacity, booked_count: 0 };
-      state.collectionSlots.push(slot);
-    }
-    return slot;
-  });
-}
-
-/** Bookable slots for a traveler: their area, inside the flight's 8 h window, not in the past, by availability. */
-export function availableSlots(state, travelerId, ctx = {}) {
-  const t = state.travelers.find((x) => x.id === travelerId);
-  if (!t) throw new ServiceError('NOT_FOUND', 'Traveler not found.');
-  const flight = state.flights.find((f) => f.id === t.flight_id);
-  const res = state.residences.find((r) => r.id === t.residence_id);
-  if (!flight?.cut_off_at || !res?.collection_area_id) return [];
-  const now = ms(nowIso(ctx));
-  return ensureSlots(state, res.collection_area_id, flight)
-    .filter((s) => slotInsideCollectionWindow(s, flight.cut_off_at) && ms(s.end) > now)
-    .map((s) => ({ ...s, remaining: Math.max(0, s.capacity_travelers - s.booked_count), full: s.booked_count >= s.capacity_travelers }));
+/** Is there still time to visit this flight's residences? (No booked time — see `collectionOpen`.) */
+export function collectionOpenFor(flight, ctx = {}) {
+  return !!flight?.cut_off_at && flight.status !== 'Cancelled' && collectionOpen(flight.cut_off_at, nowIso(ctx));
 }
 
 /** @returns {{ airline: any, bags_allowed: number, extra_bags_max: number, max_bag_weight_kg: number }} the traveler's airline rules */
@@ -231,8 +208,9 @@ export function activeAssignment(state, travelerId) {
 }
 
 /**
- * Book residence collection. Declares the bags (status Declared).
- * @param {{ bags: number, slotId: string }} input
+ * Book residence collection. Declares the bags (status Declared). The traveler picks no time: a collector comes
+ * before the flight's collection window ends.
+ * @param {{ bags: number }} input
  */
 export function bookCollection(state, travelerId, input, ctx = {}) {
   const t = state.travelers.find((x) => x.id === travelerId);
@@ -243,6 +221,7 @@ export function bookCollection(state, travelerId, input, ctx = {}) {
   if (!flight) throw new ServiceError('NO_FLIGHT', 'No flight on this booking.');
   if (flight.status === 'Cancelled') throw new ServiceError('FLIGHT_CANCELLED', 'Your flight was cancelled — collection cannot be booked.');
   if (activeAssignment(state, t.id)) throw new ServiceError('ALREADY_BOOKED', 'You already have a collection booked.');
+  if (!collectionOpenFor(flight, ctx)) throw new ServiceError('COLLECTION_CLOSED', `Residence collection for ${flight.code} has closed. Please contact support.`);
   const res = state.residences.find((r) => r.id === t.residence_id);
   if (!res) throw new ServiceError('NO_RESIDENCE', 'No residence on file — contact support.');
   if (!res.collection_area_id) throw new ServiceError('UNMAPPED', 'Your address is not linked to a collection area yet. Support has been notified.');
@@ -252,11 +231,6 @@ export function bookCollection(state, travelerId, input, ctx = {}) {
   const max = policy.bags_allowed + policy.extra_bags_max;
   if (!Number.isInteger(n) || n < 1) throw new ServiceError('INVALID_BAGS', 'Enter the number of bags (at least 1).');
   if (n > max) throw new ServiceError('OVER_LIMIT', `${policy.airline.code} allows at most ${max} bags (${policy.bags_allowed} + ${policy.extra_bags_max} extra).`);
-
-  const slot = availableSlots(state, t.id, ctx).find((s) => s.id === input.slotId);
-  if (!slot) throw new ServiceError('SLOT_UNAVAILABLE', 'That slot is not available. Slots are offered only inside your flight’s collection window.');
-  if (slot.full) throw new ServiceError('SLOT_FULL', 'That slot is full. Please choose another.');
-  const slotRow = state.collectionSlots.find((s) => s.id === slot.id);
 
   const area = state.collectionAreas.find((a) => a.id === res.collection_area_id);
   const staff = state.users.filter((u) => u.role === ROLE.CHECKIN && u.area_id === area.id && u.status !== 'Disabled')
@@ -274,48 +248,32 @@ export function bookCollection(state, travelerId, input, ctx = {}) {
     bags.push(bag);
   }
   const assignment = {
-    id: `ASG-${pad(nextCounter(state, 'assignment'), 6)}`, traveler_id: t.id, residence_id: res.id, slot_id: slotRow.id, flight_id: flight.id,
+    id: `ASG-${pad(nextCounter(state, 'assignment'), 6)}`, traveler_id: t.id, residence_id: res.id, flight_id: flight.id,
     collection_area_id: area.id, check_in_staff_id: staff?.id ?? null, route_order: null, status: 'Assigned', bags_declared: n,
     extra_bags: extraCount, extra_approval: extraCount ? 'Pending' : null, eta: null, arrived_at: null, collected_at: null, gps: null, created_at: nowIso(ctx),
   };
   state.collectionAssignments.push(assignment);
-  slotRow.booked_count += 1;
 
-  integrations().sms.send(state, { traveler_id: t.id, phone: res.contact_phone, text: `Check In: keep your ${n} bag(s) ready at ${res.building}, flat ${res.flat_no} at ${fmtTime(slotRow.start)}–${fmtTime(slotRow.end)}.` }, ctx);
-  audit(state, { user, now: ctx.now }, { action: 'assignment.book', entity: 'CollectionAssignment', entityId: assignment.id, after: { bags: n, slot: slotRow.id } });
-  return { assignment, bags, slot: slotRow, extraCount };
+  integrations().sms.send(state, { traveler_id: t.id, phone: res.contact_phone, text: `Check In: booking received. Keep your ${n} bag(s) ready at ${res.building}, flat ${res.flat_no} — we will message you when our collector is on the way.` }, ctx);
+  audit(state, { user, now: ctx.now }, { action: 'assignment.book', entity: 'CollectionAssignment', entityId: assignment.id, after: { bags: n } });
+  return { assignment, bags, extraCount };
 }
 
-/** Move an assignment to another slot, keeping both slots' booked counts right. */
-export function moveSlot(state, a, slotId, status) {
-  const prev = state.collectionSlots.find((s) => s.id === a.slot_id);
-  const next = state.collectionSlots.find((s) => s.id === slotId);
-  if (prev && prev.id !== next.id) prev.booked_count = Math.max(0, prev.booked_count - 1);
-  if (!prev || prev.id !== next.id) next.booked_count += 1;
-  const before = { slot_id: a.slot_id, status: a.status };
-  a.slot_id = next.id;
-  a.status = status;
-  a.eta = null;
-  return before;
-}
-
-/** Pick a new slot (after "Traveler Absent", or to move a booking). */
-export function rescheduleAssignment(state, assignmentId, slotId, ctx = {}) {
+/** "Visit me again": after "Traveler Absent", put the collection back on the collector's list. */
+export function requestRevisit(state, assignmentId, ctx = {}) {
   const a = state.collectionAssignments.find((x) => x.id === assignmentId);
   if (!a) throw new ServiceError('NOT_FOUND', 'Booking not found.');
   const t = state.travelers.find((x) => x.id === a.traveler_id);
   const user = travelerUser(t);
   assertCan(user, 'assignment:reschedule', a);
-  if (!['Traveler Absent', 'Rescheduled', 'Assigned'].includes(a.status)) throw new ServiceError('INVALID_STATE', `A booking that is "${a.status}" cannot be rescheduled.`);
-  const slot = availableSlots(state, t.id, ctx).find((s) => s.id === slotId);
-  if (!slot) throw new ServiceError('SLOT_UNAVAILABLE', 'That slot is not available inside your collection window.');
-  if (slot.full && slot.id !== a.slot_id) throw new ServiceError('SLOT_FULL', 'That slot is full.');
-  const before = moveSlot(state, a, slotId, 'Assigned');
-  audit(state, { user, now: ctx.now }, { action: 'assignment.reschedule', entity: 'CollectionAssignment', entityId: a.id, before, after: { slot_id: a.slot_id, status: a.status } });
+  if (a.status !== 'Traveler Absent') throw new ServiceError('INVALID_STATE', `A booking that is "${a.status}" is already on the collector's list.`);
+  const flight = state.flights.find((f) => f.id === a.flight_id);
+  if (!collectionOpenFor(flight, ctx)) throw new ServiceError('COLLECTION_CLOSED', 'Residence collection for your flight has closed. Please contact support.');
+  const before = { status: a.status };
+  Object.assign(a, { status: 'Assigned', eta: null, route_order: null });
+  audit(state, { user, now: ctx.now }, { action: 'assignment.reschedule', entity: 'CollectionAssignment', entityId: a.id, before, after: { status: a.status } });
   return a;
 }
-
-function fmtTime(iso) { return new Date(iso).toISOString().slice(11, 16); }
 
 /* ───────────────────────── tracking / receipt ───────────────────────── */
 
@@ -330,7 +288,6 @@ export function trackingFor(state, travelerId, ctx = {}) {
   const flight = state.flights.find((f) => f.id === t.flight_id) || null;
   const rebookedTo = flight?.rebooked_to_flight_id ? state.flights.find((f) => f.id === flight.rebooked_to_flight_id) : null;
   const assignment = activeAssignment(state, t.id) || [...state.collectionAssignments].reverse().find((a) => a.traveler_id === t.id) || null;
-  const slot = assignment ? state.collectionSlots.find((s) => s.id === assignment.slot_id) : null;
   const residence = state.residences.find((r) => r.id === t.residence_id) || null;
   const bags = state.bags.filter((b) => b.traveler_id === t.id);
   const idx = bags.map((b) => BAG_STATUSES.indexOf(b.status));
@@ -345,10 +302,11 @@ export function trackingFor(state, travelerId, ctx = {}) {
   const banners = [];
   if (flight?.status === 'Cancelled') banners.push({ kind: 'cancelled', text: 'Flight cancelled — bags held safely in our warehouse' });
   if (rebookedTo) banners.push({ kind: 'rebooked', text: `Your flight was rebooked to ${rebookedTo.code}.` });
-  if (assignment?.status === 'Traveler Absent') banners.push({ kind: 'absent', text: 'We missed you — choose a new slot' });
+  const canRevisit = assignment?.status === 'Traveler Absent' && collectionOpenFor(flight, ctx);
+  if (assignment?.status === 'Traveler Absent') banners.push({ kind: 'absent', text: canRevisit ? 'We missed you — ask us to visit again' : 'We missed you — please contact support' });
   const checkedIn = bags.length > 0 && bags.every((b) => BAG_STATUSES.indexOf(b.status) >= BAG_STATUSES.indexOf('Checked-in') || side);
   return {
-    traveler: t, flight, rebookedTo, assignment, slot, residence, bags, timeline, stages, side, banners, airline: state.airlines.find((a) => a.code === flight?.airline_code) || null,
+    traveler: t, flight, rebookedTo, assignment, canRevisit, residence, bags, timeline, stages, side, banners, airline: state.airlines.find((a) => a.code === flight?.airline_code) || null,
     collector: assignment && assignment.status === 'En Route'
       ? { name: state.users.find((u) => u.id === assignment.check_in_staff_id)?.name || 'Collector', eta: assignment.eta } : null,
     receipt: checkedIn && bags.length ? { no: `RCPT-${assignment?.id || t.id}`, bags: bags.map((b) => ({ tag_no: b.tag_no, airline_tag_no: b.airline_tag_no, weight_kg: b.weight_kg })) } : null,

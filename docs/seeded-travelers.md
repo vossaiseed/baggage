@@ -11,9 +11,8 @@ npm run seed:departure                                  # build + check every in
 node scripts/seed-departure.mjs --now=<iso> --json=out.json   # dump it for inspection
 ```
 
-The tables were taken from a build at **`now = 2026-11-28 06:00 UTC`**. Only the flight cut-offs and
-the collection-slot times move with `now` (cut-offs are relative offsets, slots are derived from each
-flight's 8 h collection window) — ids, names, passports, addresses and statuses are fixed.
+The tables were taken from a build at **`now = 2026-11-28 06:00 UTC`**. Only the flight cut-offs
+move with `now` (they are relative offsets) — ids, names, passports, addresses and statuses are fixed.
 
 ---
 
@@ -69,15 +68,14 @@ Kudai has no collection area, so Noor Fatima is the **Unmapped address** case in
 
 4 of the 14 are pre-booked (`ASG-0000nn`); the rest are left free so the traveler booking flow can be demoed.
 
-| Assignment | Traveler | Flight | Area | Slot | Check-in staff | Bags declared | Status | Demo note |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ASG-000001 | Siti Rahmah | SV 1821 | Aziziyah | 06:00 → 08:00 | CHK-001 (Omar) | 2 | Assigned | — |
-| ASG-000002 | Asif Karim | SV 1821 | Al-Awali | 06:00 → 08:00 | CHK-002 (Yusuf) | 2 | Assigned | — |
-| ASG-000003 | Fatima Noor | SV 1821 | Shisha | 06:00 → 08:00 | CHK-003 (Bilal) | 2 | Assigned | `demo_absent` — traveler will not be home |
-| ASG-000004 | Rizwan Ahmed | PK 760 | Aziziyah | 14:00 → 16:00 | CHK-001 (Omar) | 2 | Assigned | — |
+| Assignment | Traveler | Flight | Area | Check-in staff | Bags declared | Status | Demo note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ASG-000001 | Siti Rahmah | SV 1821 | Aziziyah | CHK-001 (Omar) | 2 | Assigned | — |
+| ASG-000002 | Asif Karim | SV 1821 | Al-Awali | CHK-002 (Yusuf) | 2 | Assigned | — |
+| ASG-000003 | Fatima Noor | SV 1821 | Shisha | CHK-003 (Bilal) | 2 | Assigned | `demo_absent` — traveler will not be home |
+| ASG-000004 | Rizwan Ahmed | PK 760 | Aziziyah | CHK-001 (Omar) | 2 | Assigned | — |
 
-Slot times shift with `now`: each is the first free 2 h slot inside that flight's
-`[cut-off − 12 h, cut-off − 4 h]` collection window. 45 slots are generated across the 3 areas.
+No collection has a booked time: each is open until 4 h before its flight's cut-off.
 
 ## 4 · Bags (16)
 

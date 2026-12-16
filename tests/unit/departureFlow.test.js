@@ -46,7 +46,7 @@ describe('seed', () => {
       .toEqual([['2000000008', 'Hajj Mission'], ['2000000013', 'airline']]);
   });
   it('is idempotent — running twice creates no duplicates', () => {
-    const snap = (s) => JSON.stringify(['travelers', 'residences', 'flights', 'airlines', 'bags', 'bagTags', 'collectionSlots', 'collectionAssignments', 'users', 'collectionAreas'].map((k) => s[k].length));
+    const snap = (s) => JSON.stringify(['travelers', 'residences', 'flights', 'airlines', 'bags', 'bagTags', 'collectionAssignments', 'users', 'collectionAreas'].map((k) => s[k].length));
     const before = snap(state);
     seedDeparture(state, { now: NOW });
     seedDeparture(state, { now: NOW + 3600e3 });
@@ -82,18 +82,11 @@ describe('Traveler login + Nusuk', () => {
 });
 
 describe('Traveler booking', () => {
-  it('offers only 2-hour slots inside the flight’s 8 h window, in the future, by availability', () => {
-    const t = trav('2000000004'); // GA 981, cut-off +14h → window [+2h,+10h]
-    const slots = tv.availableSlots(state, t.id, { now: NOW });
-    const f = state.flights.find((x) => x.id === t.flight_id);
-    expect(slots).toHaveLength(4);
-    for (const s of slots) {
-      expect(new Date(s.end) - new Date(s.start)).toBe(2 * 3600e3);
-      expect(new Date(s.start) >= new Date(f.cut_off_at) - 12 * 3600e3).toBe(true);
-      expect(new Date(s.end) <= new Date(f.cut_off_at) - 4 * 3600e3).toBe(true);
-    }
-    // SV 1821 cut-off +6h → window [-6h,+2h]; only the not-yet-finished slot is offered
-    expect(tv.availableSlots(state, trav('2000000002').id, { now: NOW + 1 })).toHaveLength(1);
+  it('books no time: collection stays open until 4 h before the cut-off, then booking is refused', () => {
+    const t = trav('2000000004'); // GA 981, cut-off +14h → collection closes at +10h
+    expect(() => tv.bookCollection(state, t.id, { bags: 2 }, { now: NOW + 10 * 3600e3 })).toThrowError(expect.objectContaining({ code: 'COLLECTION_CLOSED' }));
+    const r = tv.bookCollection(state, t.id, { bags: 2 }, { now: NOW + 9 * 3600e3 });
+    expect(r.assignment).not.toHaveProperty('slot_id');
   });
   it('airline rules: SV 2 + up to 2 extra, GA 2 + 1, PK 2 + 0; extra bags need airline approval', () => {
     const pol = (nid) => { const p = tv.airlinePolicyFor(state, trav(nid)); return [p.bags_allowed, p.extra_bags_max, p.max_bag_weight_kg]; };
@@ -101,34 +94,25 @@ describe('Traveler booking', () => {
     expect(pol('2000000004')).toEqual([2, 1, 20]);
     expect(pol('2000000008')).toEqual([2, 0, 23]);
     const t = trav('2000000004');
-    const slot = tv.availableSlots(state, t.id, { now: NOW })[0];
-    expect(() => tv.bookCollection(state, t.id, { bags: 4, slotId: slot.id }, { now: NOW })).toThrowError(/at most 3 bags/);
-    const r = tv.bookCollection(state, t.id, { bags: 3, slotId: slot.id }, { now: NOW });
+    expect(() => tv.bookCollection(state, t.id, { bags: 4 }, { now: NOW })).toThrowError(/at most 3 bags/);
+    const r = tv.bookCollection(state, t.id, { bags: 3 }, { now: NOW });
     expect(r.extraCount).toBe(1);
     expect(r.assignment).toMatchObject({ extra_bags: 1, extra_approval: 'Pending', status: 'Assigned' });
     expect(r.bags.map((b) => b.extra)).toEqual([false, false, true]);
     expect(r.bags.every((b) => b.status === 'Declared')).toBe(true);
     expect(state.notifications.some((n) => n.channel === 'sms' && n.traveler_id === t.id)).toBe(true);
-    expect(() => tv.bookCollection(state, t.id, { bags: 2, slotId: slot.id }, { now: NOW })).toThrowError(/already have/);
+    expect(() => tv.bookCollection(state, t.id, { bags: 2 }, { now: NOW })).toThrowError(/already have/);
   });
   it('PK allows no extra bags', () => {
     const t = trav('2000000008');
-    const slot = tv.availableSlots(state, t.id, { now: NOW })[0];
-    expect(() => tv.bookCollection(state, t.id, { bags: 3, slotId: slot.id }, { now: NOW })).toThrowError(/at most 2 bags/);
+    expect(() => tv.bookCollection(state, t.id, { bags: 3 }, { now: NOW })).toThrowError(/at most 2 bags/);
   });
-  it('full slots, slots outside the window and unmapped addresses are refused; cancelled flights cannot book', () => {
-    const t = trav('2000000004');
-    const slot = tv.availableSlots(state, t.id, { now: NOW })[0];
-    state.collectionSlots.find((s) => s.id === slot.id).booked_count = 6;
-    expect(() => tv.bookCollection(state, t.id, { bags: 2, slotId: slot.id }, { now: NOW })).toThrowError(/full/);
-    expect(() => tv.bookCollection(state, t.id, { bags: 2, slotId: 'SLOT-NOPE' }, { now: NOW })).toThrowError(/not available/);
-    expect(() => tv.bookCollection(state, trav('2000000014').id, { bags: 2, slotId: 'x' }, { now: NOW })).toThrowError(/not linked to a collection area/);
-    expect(() => tv.bookCollection(state, trav('2000000010').id, { bags: 2, slotId: 'x' }, { now: NOW })).toThrowError(/cancelled/);
+  it('unmapped addresses are refused; cancelled flights cannot book', () => {
+    expect(() => tv.bookCollection(state, trav('2000000014').id, { bags: 2 }, { now: NOW })).toThrowError(/not linked to a collection area/);
+    expect(() => tv.bookCollection(state, trav('2000000010').id, { bags: 2 }, { now: NOW })).toThrowError(/cancelled/);
   });
   it('a traveler cannot book for someone else (RBAC scope: own)', () => {
-    const a = trav('2000000004');
-    const slot = tv.availableSlots(state, a.id, { now: NOW })[0];
-    expect(() => tv.bookCollection(state, 'TRV-NOBODY', { bags: 2, slotId: slot.id }, {})).toThrow(ServiceError);
+    expect(() => tv.bookCollection(state, 'TRV-NOBODY', { bags: 2 }, {})).toThrow(ServiceError);
   });
   it('tracking folds the 13 steps into 3 stages: Preparing · On the way · At the airport', () => {
     const t = trav('2000000001');
@@ -143,14 +127,14 @@ describe('Traveler booking', () => {
     expect(stagesAt('In Transit to Airport')).toEqual([['Preparing', true, false], ['On the way', true, false], ['At the airport', false, true]]);
     expect(stagesAt('Loaded on Aircraft')).toEqual([['Preparing', true, false], ['On the way', true, false], ['At the airport', true, false]]);
   });
-  it('reschedule after "Traveler Absent" moves the booking inside the window', () => {
+  it('after "Traveler Absent" the traveler can ask for another visit while collection is open', () => {
     const t = trav('2000000003');
     const a = state.collectionAssignments.find((x) => x.traveler_id === t.id);
     a.status = 'Traveler Absent';
-    const next = tv.availableSlots(state, t.id, { now: NOW + 1 }).find((s) => s.id !== a.slot_id) || tv.availableSlots(state, t.id, { now: NOW + 1 })[0];
-    tv.rescheduleAssignment(state, a.id, next.id, { now: NOW + 1 });
+    expect(() => tv.requestRevisit(state, a.id, { now: NOW + 3 * 3600e3 })).toThrowError(expect.objectContaining({ code: 'COLLECTION_CLOSED' }));
+    tv.requestRevisit(state, a.id, { now: NOW + 1 });
     expect(a.status).toBe('Assigned');
-    expect(a.slot_id).toBe(next.id);
+    expect(() => tv.requestRevisit(state, a.id, { now: NOW + 1 })).toThrowError(expect.objectContaining({ code: 'INVALID_STATE' }));
   });
   it('tracking: 13-step timeline, cancelled-flight banner, absent banner, receipt only after check-in', () => {
     const cancelled = tv.trackingFor(state, trav('2000000010').id);
@@ -358,8 +342,7 @@ describe('Backend — tags', () => {
   it('a flight the airline has no tags for runs on the QR label only: tagged that way, flagged, and Ops is told once', () => {
     const t2 = trav('2000000014'); // GA 7005 — no airline tag list
     be.mapResidence(state, t2.id, 'AREA-AL-AWALI', ctx(BE));
-    const slot2 = tv.availableSlots(state, t2.id, { now: NOW })[0];
-    tv.bookCollection(state, t2.id, { bags: 2, slotId: slot2.id }, { now: NOW });
+    tv.bookCollection(state, t2.id, { bags: 2 }, { now: NOW });
     expect(be.matchAndVerify(state, t2.id, ctx(BE))).toMatchObject({ tagMode: 'internal', tagged: 2, waiting: 0 });
     const bags = state.bags.filter((b) => b.traveler_id === t2.id);
     expect(bags.every((b) => b.status === 'Tag Assigned' && b.tag_no && !b.airline_tag_no)).toBe(true);
@@ -502,11 +485,9 @@ describe('seed invariants', () => {
     s.bags[0].status = 'Teleported';
     s.bags[1].airline_tag_no = 1260020001; // a number, not a string — leading zeros would be lost
     s.bags[2].flight_id = 'FLT-NOPE';
-    s.collectionSlots[0].booked_count = 999;
     const problems = validateState(s);
     expect(problems.join('\n')).toMatch(/unknown status "Teleported"/);
     expect(problems.join('\n')).toMatch(/airline tag must stay a string/);
     expect(problems.join('\n')).toMatch(/unknown flight FLT-NOPE/);
-    expect(problems.join('\n')).toMatch(/999 booked into/);
   });
 });

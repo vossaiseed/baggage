@@ -4,7 +4,7 @@ How traveler data is collected before a bag can move, and what happens when the 
 integration is not available.
 
 Everything below is one shared read model, `shared/services/collectionDataService.js`, so the
-Backend desk (**Backend Team → Data collection**) and Operations (**Ops → Areas & slots**) can
+Backend desk (**Backend Team → Data collection**) and Operations (**Ops → Areas**) can
 never disagree about a traveler.
 
 ## The workflow
@@ -122,7 +122,7 @@ role can only open a traveler in its own area; anyone else gets `NOT_FOUND`.
   already answers are dropped from the rows. Every row's ⋯ menu opens **Traveler details**:
   `travelerDetail` rendered as Nusuk beside the airline company's record, that airline's policy,
   the residence, and the traveler's bags and tags.
-* **Ops → Areas & slots** — each area carries its data-collection standing and its flight-wise
+* **Ops → Areas** — each area carries its data-collection standing and its flight-wise
   breakdown; "Data collection" opens the flight-wise, **airline-wise** and Nusuk-wise tables for
   that area. A Nusuk outage and the travelers with no collection area are called out above the
   list.
@@ -147,6 +147,6 @@ role can only open a traveler in its own area; anyone else gets `NOT_FOUND`.
 
 4. Switch to **By Nusuk source** — the new traveler is alone in "Flight data only".
    **Verify from flight data**, give a reason.
-5. Ops (`OPS-001`) → Areas & slots — the outage, the notification and the "flight data only"
+5. Ops (`OPS-001`) → Areas — the outage, the notification and the "flight data only"
    count are all there.
 6. End the outage on Admin → Integrations; the traveler stays badged until Nusuk confirms them.

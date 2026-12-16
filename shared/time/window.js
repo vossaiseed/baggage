@@ -40,22 +40,12 @@ export function stageAt(now, cutOffAt) {
 }
 
 /**
- * 2-hour collection slots, only inside the flight's 8-hour collection window.
- * @param {string|Date} cutOffAt @returns {{start:string,end:string}[]}
+ * Can a residence still be visited? Collection has no booked time: it is open until the 8 h collection window ends
+ * (cut-off − 4 h), worked out from the flight's cut-off every time it is asked, so a corrected cut-off applies at once.
+ * @param {string|Date} cutOffAt @param {Date|string|number} now
  */
-export function collectionSlotWindows(cutOffAt) {
-  const w = windowFor(cutOffAt);
-  const out = [];
-  for (let t = ms(w.collection.start); t < ms(w.collection.end); t += WINDOW.slotHours * H) {
-    out.push({ start: iso(t), end: iso(t + WINDOW.slotHours * H) });
-  }
-  return out;
-}
-
-/** Is a slot fully inside the collection window? */
-export function slotInsideCollectionWindow(slot, cutOffAt) {
-  const w = windowFor(cutOffAt);
-  return ms(slot.start) >= ms(w.collection.start) && ms(slot.end) <= ms(w.collection.end);
+export function collectionOpen(cutOffAt, now) {
+  return ms(now) < ms(windowFor(cutOffAt).collection.end);
 }
 
 /** Bags not yet accounted for / not yet past a given status. */

@@ -1,7 +1,7 @@
 import * as v7 from './api.js';
 import { esc, toast, fmtDateTime } from '../ui.js';
 import { navigate } from '../router.js';
-import { residenceHtml, maskPassport, slotLabel, bannersHtml } from './format.js';
+import { residenceHtml, maskPassport, bannersHtml } from './format.js';
 import { statusChip } from '../components/status-chip.js';
 import { sampleRecordsOn } from '../../../shared/sample.js';
 
@@ -45,13 +45,13 @@ function draw() {
       <div class="card stack gap-3">
         <h2 class="section-title" style="margin:0">Your collection</h2>
         ${a ? `
-          <div class="row gap-2 wrap">${statusChip(a.status)} <span class="fs-sm">${esc(slotLabel(tr.slot))}</span></div>
+          <div class="row gap-2 wrap">${statusChip(a.status)}</div>
           <p class="fs-sm">${a.bags_declared} bag${a.bags_declared === 1 ? '' : 's'}${a.extra_bags ? ` · ${a.extra_bags} extra — airline approval ${esc(String(a.extra_approval || '').toLowerCase())}` : ''}</p>
           <div class="action-bar"><button type="button" class="btn btn-primary" data-go="#/track">Track my bags</button>
           <span class="action-alt"><button type="button" class="btn" data-go="#/booking/${esc(a.id)}">Booking details</button></span></div>`
           : tr.flight?.status === 'Cancelled'
             ? '<p class="fs-sm muted">Your flight was cancelled. Collection cannot be booked.</p>'
-            : `<p class="fs-sm muted">Choose a time and we will collect your bags from your residence.</p>
+            : `<p class="fs-sm muted">Tell us how many bags you have and we will collect them from your residence.</p>
                <div class="action-bar"><button type="button" class="btn btn-primary btn-lg" data-go="#/book">Book bag collection</button></div>`}
       </div>
 

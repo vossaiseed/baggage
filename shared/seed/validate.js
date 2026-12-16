@@ -7,7 +7,6 @@
 import { BAG_STATUSES, SIDE_STATUS_LIST, FLIGHT_STATUSES, ASSIGNMENT_STATUSES, EXCEPTION_STATUSES, LPN_REGEX, INTERNAL_TAG_PREFIX } from '../constants.js';
 import { ROLE_PRESETS } from '../rbac.js';
 import { COLLECTIONS } from '../models.js';
-import { slotInsideCollectionWindow } from '../time/window.js';
 
 /**
  * @param {object} state
@@ -88,22 +87,10 @@ export function validateState(state) {
     if (t.flight_id && !has(state.flights, t.flight_id)) p.push(`tag ${t.id}: unknown flight ${t.flight_id}`);
   }
 
-  // ── slots and assignments
-  for (const s of state.collectionSlots) {
-    if (!has(state.collectionAreas, s.collection_area_id)) p.push(`slot ${s.id}: unknown area ${s.collection_area_id}`);
-    const hours = (new Date(s.end).getTime() - new Date(s.start).getTime()) / 3600e3;
-    if (Math.abs(hours - 2) > 0.001) p.push(`slot ${s.id}: is ${hours} h, not the 2 h the rules allow`);
-    if ((s.booked_count || 0) > (s.capacity_travelers || 0)) p.push(`slot ${s.id}: ${s.booked_count} booked into ${s.capacity_travelers} places`);
-  }
+  // ── assignments
   for (const a of state.collectionAssignments) {
     if (!ASSIGNMENT_STATUSES.includes(a.status)) p.push(`assignment ${a.id}: unknown status "${a.status}"`);
     if (!has(state.travelers, a.traveler_id)) p.push(`assignment ${a.id}: unknown traveler ${a.traveler_id}`);
-    const slot = state.collectionSlots.find((s) => s.id === a.slot_id);
-    const flight = state.flights.find((f) => f.id === a.flight_id);
-    if (a.slot_id && !slot) p.push(`assignment ${a.id}: unknown slot ${a.slot_id}`);
-    if (slot && flight?.cut_off_at && !slotInsideCollectionWindow(slot, flight.cut_off_at) && !a.slot_outside_window) {
-      p.push(`assignment ${a.id}: its slot is outside ${flight.code}'s 8 h collection window`);
-    }
   }
 
   // ── trips and exceptions
@@ -130,7 +117,6 @@ export function summarise(state) {
     travelers: state.travelers.length,
     residences: state.residences.length,
     areas: state.collectionAreas.length,
-    slots: state.collectionSlots.length,
     assignments: state.collectionAssignments.length,
     bags: state.bags.length,
     bagsByStatus: byStatus,

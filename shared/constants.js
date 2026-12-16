@@ -96,7 +96,6 @@ export const WINDOW = Object.freeze({
   collectionHours: 8,
   warehouseHours: 2,
   driveHours: 2,
-  slotHours: 2,
   redBeforeCutoffMin: 30,
   forecastHours: 24,
   forecastRefreshMin: 5,

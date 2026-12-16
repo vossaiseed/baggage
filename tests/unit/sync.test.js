@@ -256,41 +256,35 @@ describe('two devices creating records before either has seen the other', () => 
     return { db, a, b, settle };
   }
   const live = (s, t) => s.flights.find((f) => f.id === t.flight_id)?.status !== 'Cancelled';
-  /** Two travelers with no booking who can both take the same slot. */
-  function twoForOneSlot(s) {
-    const free = s.travelers.filter((t) => live(s, t) && !s.collectionAssignments.some((x) => x.traveler_id === t.id));
-    for (const x of free) {
-      for (const y of free) {
-        const slot = tv.availableSlots(s, x.id, {})[0];
-        if (x !== y && slot && tv.availableSlots(s, y.id, {}).some((z) => z.id === slot.id)) return { first: x.id, second: y.id, slotId: slot.id };
-      }
-    }
-    throw new Error('the seed has no two travelers for one slot');
+  /** Two travelers with nothing booked yet. */
+  function twoUnbooked(s) {
+    const free = s.travelers.filter((t) => live(s, t) && t.residence_id && s.residences.find((r) => r.id === t.residence_id)?.collection_area_id
+      && !s.collectionAssignments.some((x) => x.traveler_id === t.id) && tv.collectionOpenFor(s.flights.find((f) => f.id === t.flight_id)));
+    if (free.length < 2) throw new Error('the seed has no two unbooked travelers');
+    return { first: free[0].id, second: free[1].id };
   }
-  const book = (d, travelerId, slotId, bags) => {
-    tv.availableSlots(d.state, travelerId, {});
-    tv.bookCollection(d.state, travelerId, { bags, slotId }, {});
+  const book = (d, travelerId, bags) => {
+    tv.bookCollection(d.state, travelerId, { bags }, {});
     d.store.save();
   };
   const bagsOf = (d, travelerId) => d.state.bags.filter((x) => x.traveler_id === travelerId);
   const repeated = (values) => values.filter((v, i) => v && values.indexOf(v) !== i);
   const byId = (list) => [...list].sort((x, y) => x.id.localeCompare(y.id));
   const expectSameData = (a, b) => {
-    for (const k of ['bags', 'bagTags', 'collectionAssignments', 'collectionSlots']) expect(deepEqual(byId(a.state[k]), byId(b.state[k])), k).toBe(true);
+    for (const k of ['bags', 'bagTags', 'collectionAssignments']) expect(deepEqual(byId(a.state[k]), byId(b.state[k])), k).toBe(true);
   };
 
-  it('keeps both bookings, under different numbers, and counts both in the slot', async () => {
+  it('keeps both bookings, under different numbers', async () => {
     const { db, a, b, settle } = await pair();
-    const { first, second, slotId } = twoForOneSlot(a.state);
-    book(a, first, slotId, 2);
-    book(b, second, slotId, 1);
+    const { first, second } = twoUnbooked(a.state);
+    book(a, first, 2);
+    book(b, second, 1);
     await settle();
 
     expect([bagsOf(a, first).length, bagsOf(a, second).length]).toEqual([2, 1]);
     expect(repeated(a.state.bags.map((x) => x.id))).toEqual([]);
-    const mine = a.state.collectionAssignments.filter((x) => x.slot_id === slotId);
-    expect(mine.map((x) => x.traveler_id).sort()).toEqual([first, second].sort());
-    expect(a.state.collectionSlots.find((x) => x.id === slotId).booked_count).toBe(2);
+    expect(a.state.collectionAssignments.filter((x) => [first, second].includes(x.traveler_id))).toHaveLength(2);
+    expect(repeated(a.state.collectionAssignments.map((x) => x.id))).toEqual([]);
     expectSameData(a, b);
 
     const writes = db.writes; // settled: nothing left to say
@@ -303,7 +297,7 @@ describe('two devices creating records before either has seen the other', () => 
     const desk = (d) => ({ user: d.state.users.find((u) => u.id === 'BE-001') });
     const [first, second] = a.state.travelers
       .filter((t) => live(a.state, t) && !t.data_verified && t.residence_id && be.matchStatus(t).status === 'matched').map((t) => t.id);
-    for (const id of [first, second]) if (!bagsOf(a, id).length) book(a, id, tv.availableSlots(a.state, id, {})[0].id, 1);
+    for (const id of [first, second]) if (!bagsOf(a, id).length) book(a, id, 1);
     await settle();
 
     be.matchAndVerify(a.state, first, desk(a));
@@ -326,33 +320,32 @@ describe('two devices creating records before either has seen the other', () => 
 
   it('does the same for a booking made with no signal and sent after a reload', async () => {
     const { db, a, b, settle } = await pair();
-    const { first, second, slotId } = twoForOneSlot(a.state);
+    const { first, second } = twoUnbooked(a.state);
     b.net.offline = true;
-    book(b, second, slotId, 1);
+    book(b, second, 1);
     await b.sync.syncNow();
     b.sync.stop(); // the tab is closed
-    book(a, first, slotId, 2);
+    book(a, first, 2);
     await a.sync.syncNow();
 
     const reopened = device(db, { storage: b.storage });
     await reopened.sync.syncNow();
     await a.sync.syncNow();
     expect([bagsOf(a, first).length, bagsOf(a, second).length]).toEqual([2, 1]);
-    expect(a.state.collectionSlots.find((x) => x.id === slotId).booked_count).toBe(2);
     expectSameData(a, reopened);
     await settle();
   });
 
   it('does not copy a booking whose save was answered too late to hear', async () => {
     const { db, a } = await pair();
-    const { first, slotId } = twoForOneSlot(a.state);
-    book(a, first, slotId, 2);
+    const { first } = twoUnbooked(a.state);
+    book(a, first, 2);
     a.net.loseAnswer = true;
     await a.sync.syncNow();
     a.net.loseAnswer = false;
     await a.sync.syncNow();
     expect(db.table('bags').filter((x) => x.traveler_id === first)).toHaveLength(2);
-    expect(db.table('collection_slots').find((x) => x.id === slotId).booked_count).toBe(1);
+    expect(db.table('collection_assignments').filter((x) => x.traveler_id === first)).toHaveLength(1);
   });
 });
 

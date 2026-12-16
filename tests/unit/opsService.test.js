@@ -26,7 +26,7 @@ beforeEach(() => {
 });
 
 describe('collection areas', () => {
-  it('lists each area with its staff, residences, slots and open collections', () => {
+  it('lists each area with its staff, residences and open collections', () => {
     const rows = ar.listAreas(s, OPS, { now: NOW });
     expect(rows).toHaveLength(3);
     const az = rows.find((r) => r.area.id === AZIZIYAH);
@@ -37,15 +37,11 @@ describe('collection areas', () => {
     expect(az.transportStaff).toBeUndefined();
     expect(az.staff.map((u) => u.id)).toEqual(['CHK-001']);
     expect(az.residences).toBeGreaterThan(0);
-    expect(az.slots.total).toBeGreaterThan(0);
-    expect(az.slots.capacity).toBeGreaterThanOrEqual(az.slots.booked);
   });
 
-  it('creates an area with the id format the rest of the system uses, and its live flights’ slots', () => {
-    const live = s.flights.filter((f) => f.cut_off_at && !['Cancelled', 'Completed'].includes(f.status)).length;
-    const { area, slotsCreated } = ar.createArea(s, { name: 'Al Kakiyah', warehouse_id: 'WH-MAKKAH', lat: 21.41, lng: 39.85 }, ctx(OPS));
+  it('creates an area with the id format the rest of the system uses', () => {
+    const { area } = ar.createArea(s, { name: 'Al Kakiyah', warehouse_id: 'WH-MAKKAH', lat: 21.41, lng: 39.85 }, ctx(OPS));
     expect(area.id).toBe('AREA-AL-KAKIYAH');
-    expect(slotsCreated).toBe(live * 4); // 4 two-hour slots per 8 h collection window
     expect(ar.listAreas(s, OPS, { now: NOW }).some((r) => r.area.id === area.id)).toBe(true);
   });
 
@@ -61,44 +57,6 @@ describe('collection areas', () => {
     expect(area.name).toBe('Aziziyah North');
     expect(area.lat).toBe(21.43);
     expect(s.users.find((u) => u.id === 'CHK-001').area_id).toBe(AZIZIYAH);
-  });
-});
-
-describe('collection slots', () => {
-  it('lists future slots for an area, with what is booked into them', () => {
-    const rows = ar.listSlots(s, OPS, { areaId: AZIZIYAH, flightId: SV, now: NOW });
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.every((r) => r.slot.collection_area_id === AZIZIYAH)).toBe(true);
-    expect(rows.every((r) => !r.past)).toBe(true);
-    const booked = rows.find((r) => r.booked > 0);
-    expect(booked.assignments.length).toBe(booked.booked);
-    expect(booked.remaining).toBe(booked.slot.capacity_travelers - booked.booked);
-  });
-
-  it('capacity can be raised and lowered, but never below what is already booked', () => {
-    const booked = ar.listSlots(s, OPS, { areaId: AZIZIYAH, now: NOW }).find((r) => r.booked > 0);
-    const id = booked.slot.id;
-    expect(ar.setSlotCapacity(s, id, 10, ctx(OPS)).capacity_travelers).toBe(10);
-    expect(() => ar.setSlotCapacity(s, id, booked.booked - 1, ctx(OPS))).toThrowError(expect.objectContaining({ code: 'BELOW_BOOKED' }));
-    expect(() => ar.setSlotCapacity(s, id, 2.5, ctx(OPS))).toThrowError(expect.objectContaining({ code: 'INVALID' }));
-    expect(() => ar.setSlotCapacity(s, id, 8, ctx(WM))).toThrow(PermissionError);
-  });
-
-  it('generateSlots only adds what is missing and never shrinks a slot', () => {
-    const area = ar.createArea(s, { name: 'Raised Capacity' }, ctx(OPS)).area;
-    const first = ar.generateSlots(s, { flightId: SV, areaId: area.id, capacity: 12 }, ctx(OPS));
-    expect(first.created).toBe(0); // createArea already made them
-    const svSlots = () => ar.listSlots(s, OPS, { areaId: area.id, flightId: SV, now: NOW, includePast: true });
-    expect(svSlots()).toHaveLength(4);
-    expect(svSlots().every((r) => r.slot.capacity_travelers === 12)).toBe(true);
-    const again = ar.generateSlots(s, { flightId: SV, areaId: area.id, capacity: 6 }, ctx(OPS));
-    expect(again.created).toBe(0);
-    expect(svSlots().every((r) => r.slot.capacity_travelers === 12)).toBe(true); // never shrunk
-  });
-
-  it('refuses slots for a cancelled flight or one without a cut-off', () => {
-    expect(() => ar.generateSlots(s, { flightId: 'FLT-SV-1944' }, ctx(OPS))).toThrowError(expect.objectContaining({ code: 'FLIGHT_CLOSED' }));
-    expect(() => ar.generateSlots(s, { flightId: 'NOPE' }, ctx(OPS))).toThrowError(expect.objectContaining({ code: 'NOT_FOUND' }));
   });
 });
 

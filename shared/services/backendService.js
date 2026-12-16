@@ -198,7 +198,6 @@ export function travelerDetail(state, user, travelerId) {
   const res = state.residences.find((r) => r.id === t.residence_id) || null;
   const area = state.collectionAreas.find((a) => a.id === (res?.collection_area_id || t.collection_area_id)) || null;
   const asg = [...state.collectionAssignments].reverse().find((a) => a.traveler_id === t.id && a.status !== 'Cancelled') || null;
-  const slot = asg ? state.collectionSlots.find((x) => x.id === asg.slot_id) || null : null;
   const resolved = t.mismatch_resolved?.fields || [];
 
   // name / passport are held by all three sources; the flight only by Nusuk and the airline (the mission carries none)
@@ -230,7 +229,7 @@ export function travelerDetail(state, user, travelerId) {
       changes: (res.change_log || []).slice(-5).reverse().map((c) => ({ at: c.at, field: c.field, from: c.from, to: c.to })),
     } : null,
     booking: asg ? {
-      id: asg.id, status: asg.status, slot: slot ? { start: slot.start, end: slot.end } : null, bags_declared: asg.bags_declared, extra_bags: asg.extra_bags || 0,
+      id: asg.id, status: asg.status, bags_declared: asg.bags_declared, extra_bags: asg.extra_bags || 0,
       extra_approval: asg.extra_approval || null, collector: state.users.find((u) => u.id === asg.check_in_staff_id)?.name || null,
     } : null,
     bags: state.bags.filter((b) => b.traveler_id === t.id && !b.legacy && !b.withdrawn).sort((a, b) => a.id.localeCompare(b.id))

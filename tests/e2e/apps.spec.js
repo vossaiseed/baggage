@@ -323,7 +323,6 @@ test.describe('Supabase sync between devices', () => {
     };
     const book = async (page) => {
       await page.getByText('Book bag collection').first().click();
-      await page.locator('input[type="radio"][name="slot"], [data-slot]').first().click({ force: true });
       await page.getByRole('button', { name: 'Confirm booking' }).click();
       await expect(page.getByText('Booking confirmed').first()).toBeVisible();
     };
@@ -517,8 +516,7 @@ test.describe('nothing made up', () => {
       const tv = await import('/shared/services/travelerService.js');
       const store = getStore();
       const s = store.get();
-      const slot = tv.availableSlots(s, 'TRV-3000000002', { now: Date.now() })[0];
-      tv.bookCollection(s, 'TRV-3000000002', { bags: 2, slotId: slot.id }, { now: Date.now() });
+      tv.bookCollection(s, 'TRV-3000000002', { bags: 2 }, { now: Date.now() });
       store.save();
     });
     await page.reload(); // same URL + hash would be a fragment navigation, and the store is read on load

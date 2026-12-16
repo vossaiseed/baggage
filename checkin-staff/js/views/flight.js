@@ -1,10 +1,10 @@
 /**
- * One flight's customers in my area: who to collect from, where, how many bags, what is ready. Grouped by 2 h slot,
- * still-to-collect first in route order. Tap a customer to start the collection (`#/a/:id`).
+ * One flight's customers in my area: who to collect from, where, how many bags, what is ready. Still-to-collect
+ * first in route order. Tap a customer to start the collection (`#/a/:id`).
  */
 import { S, me } from '../v7.js';
 import { flightCustomers } from '../../../shared/services/checkinService.js';
-import { esc, icon, fmtTime, fmtDate, fmtCountdown } from '../ui.js';
+import { esc, icon, fmtTime, fmtCountdown } from '../ui.js';
 import { navigate } from '../router.js';
 
 let el = null;
@@ -60,13 +60,11 @@ function draw() {
         <div title="${plural(data.customers, 'customer')}"><b>${data.customers}</b><span>Total</span></div>
         <div class="warn" title="${data.toCollect} still to collect"><b>${data.toCollect}</b><span>To do</span></div>
         <div class="ok" title="${data.done} collected"><b>${data.done}</b><span>Done</span></div>
-        ${data.absent ? `<div class="bad" title="${data.absent} not at home — needs a new slot"><b>${data.absent}</b><span>Absent</span></div>` : ''}
+        ${data.absent ? `<div class="bad" title="${data.absent} not at home — needs another visit"><b>${data.absent}</b><span>Absent</span></div>` : ''}
         <div title="${plural(data.bags, 'bag')}"><b>${data.bags}</b><span>${data.bags === 1 ? 'Bag' : 'Bags'}</span></div>
       </div>
     </div>
-    ${data.groups.map((g) => `
-      <div class="slot-head"><h2>${g.slot ? `${esc(fmtDate(g.slot.start))}, ${esc(fmtTime(g.slot.start))}–${esc(fmtTime(g.slot.end))}` : 'No slot'}</h2><span class="fs-sm muted">${plural(g.items.length, 'customer')}</span></div>
-      <ul class="cust-list">${g.items.map(customerRow).join('')}</ul>`).join('')}
+    <ul class="cust-list">${data.items.map(customerRow).join('')}</ul>
     </div>`;
   el.querySelectorAll('[data-open]').forEach((c) => {
     const open = () => navigate(`#/a/${c.dataset.open}`);

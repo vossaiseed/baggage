@@ -45,8 +45,8 @@ Do the steps in order. Each role's own steps, with more detail, are in sections 
 | --- | --- | --- | --- |
 | 1 | Admin | imports the airline policy | SV and GA appear in the airline list |
 | 2 | Backend | imports Nusuk → airline → Hajj Mission | flights SV 1821 / GA 981 now exist |
-| 3 | Ops | sets the real cut-offs | flights re-rank P1 / P2; slots follow the new window |
-| 4 | Traveler (Siti) | books a collection slot | booking appears in Backend |
+| 3 | Ops | sets the real cut-offs | flights re-rank P1 / P2; the collection window follows |
+| 4 | Traveler (Siti) | books a bag collection | booking appears in Backend |
 | 5 | Backend | **Verify all** | Transport gets "Pickup verified — building" |
 | 6 | Traveler (Dewi) | books **after** the verify (the late-bag path) | her row shows "2 bag(s) to tag" |
 | 7 | Backend | tags the late bags | all 4 bags are `Tag Assigned` |
@@ -184,33 +184,33 @@ end. You are the only role that may work an exception off.
 
 | Step | Do | You should see |
 | --- | --- | --- |
-| OP-1 | **Flights** → SV 1821 card **⋯ → Edit** → set the cut-off (Riyadh time) to **now + 10 h** → Save; GA 981 → **now + 14 h** *(flow 3)* | "Saved." SV is **P1**, GA **P2**. **Do this before anyone books** — slots are cut from this window |
+| OP-1 | **Flights** → SV 1821 card **⋯ → Edit** → set the cut-off (Riyadh time) to **now + 10 h** → Save; GA 981 → **now + 14 h** *(flow 3)* | "Saved." SV is **P1**, GA **P2**. **Do this before anyone books** — residence collection closes 4 h before the cut-off |
 | OP-2 | *(any time)* **Exceptions** | everything the other roles raised; empty on a clean run |
 | OP-3 | After the flight is **Loaded on Aircraft**: **Flights** → SV 1821 card → **Closure** | the checklist: every bag accounted for, no High/Critical exception open |
 | OP-4 | **Close flight** → note → confirm *(flow 27)* | "SV 1821 closed." All operational roles are notified |
 
-**Hands on:** OP-1 → Traveler (slots to book); OP-4 → everyone.
+**Hands on:** OP-1 → Traveler (booking is open); OP-4 → everyone.
 **Branches:** cancel a flight → rebook → re-tag from Backend → release in Warehouse (by-role O15–O16d); exceptions
-lifecycle (O2–O7); areas and slot capacity (O8, O9); staff accounts (O10–O14); reports and CSV (O17).
+lifecycle (O2–O7); staff accounts (O10–O14); reports and CSV (O17).
 
 ---
 
 ## 6 · Traveler (`/pilgrim/`)
 
-**Your part:** confirm your contact details, book a 2-hour collection slot, and follow your bags.
+**Your part:** confirm your contact details, book your bag collection (bags only, no time to choose), and follow your bags.
 **You can start when:** Backend has imported the Nusuk file **and** Ops has set the cut-off (otherwise there are
-no slots to offer).
+the flight may still carry its provisional cut-off).
 
 | Step | Do | You should see |
 | --- | --- | --- |
 | TR-1 | Sign in: Nusuk ID `2000000001` + passport `A1234567` → OTP `123456` | signed in; Home offers **Book bag collection / Track my bags / Booking details** |
 | TR-2 | *(optional)* edit contact | only **Flat no., Landmark, Contact phone** are editable → "3 changes saved." |
-| TR-3 | **Book bag collection** → pick a slot → **Confirm booking** *(flow 4)* | 3 slots, "6 left" each → "Booking confirmed" (collection ASG-000001). Log out |
+| TR-3 | **Book bag collection** → **Confirm booking** *(flow 4)* | only the number of bags is asked → "Booking confirmed" (collection ASG-000001). Log out |
 | TR-4 | **Dewi** (`2000000002` + `B2345678`), in a **private window**, books **after** Backend has verified *(flow 6)* | "Booking confirmed" |
 | TR-5 | **Track my bags** at any time *(flow 28)* | **three stages** — Preparing · On the way · At the airport — and each bag with its Check In label and exact status chip. At the end: **Loaded on Aircraft** |
 
 **You are told:** "Your collector is on the way" and "Bags checked in — digital receipt" (each with a simulated SMS).
-**Branches:** wrong passport / wrong OTP, contact editing, support message, absent → choose a new slot → by-role T1–T15.
+**Branches:** wrong passport / wrong OTP, contact editing, support message, absent → **Visit me again** → by-role T1–T15.
 
 ---
 

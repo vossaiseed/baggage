@@ -107,7 +107,7 @@ Sign in `OPS-001` / `1234`.
 | --- | --- | --- |
 | 3.1 | **Flights** | 5 flights. SV 1944 **Cancelled** (8 bags), GA 7005 flagged **No airline tag**. Counts exclude pre-v7 "Legacy" bags. |
 | 3.2 | **Forecast** | Cut-offs inside 24 h, earliest first; SV 1821 at the top. Amber/red only once a stage is late. |
-| 3.3 | **Areas & slots** | Aziziyah / Al-Awali / Shisha, 2-hour slots sitting inside each flight's 8 h collection window. |
+| 3.3 | **Areas** | Aziziyah / Al-Awali / Shisha, each with its staff and collections to do. |
 | 3.4 | **Exceptions** | Queue (probably empty on a fresh seed) — this is the only console that can resolve one. |
 
 Leave this tab open: everything you break later should surface here.
@@ -123,7 +123,7 @@ click the demo chip **"Ahmad — to book, GA 981"** (`2000000004` / `BX0987654`)
 | --- | --- | --- |
 | 4.1 | Home | Flight GA 981, cut-off, residence, "Book bag collection". |
 | 4.2 | **Profile** → change flat no. / landmark / phone | Saves; name, passport, flight, residence building are read-only. |
-| 4.3 | **Book bag collection** → 2 bags → pick a slot → *Confirm booking* | Only 2-hour slots inside the 8 h window, future only. Booking confirmed, SMS in the notification list, bags created as **Declared**. |
+| 4.3 | **Book bag collection** → 2 bags → *Confirm booking* | No time to choose. Booking confirmed, SMS in the notification list, bags created as **Declared**. |
 | 4.4 | Try 5 bags | Refused: GA allows at most 3 (2 + 1 extra). 3 bags would be accepted with the extra marked **Pending approval**. |
 | 4.5 | **Track my bags** | Per-bag status chips (Declared) with the Check In label once it exists. |
 
@@ -155,7 +155,7 @@ Sign in `CHK-001` / `1234` (Omar, Aziziyah). Nav: Assignments · Exceptions · H
 
 | # | Do | Expect |
 | --- | --- | --- |
-| 6.1 | **Assignments** | Grouped by slot, SV 1821 first (flight priority), stop order nearest-first. Siti's card shows *Boarding pass: Verified* and 2 bags. No counters, no appointments anywhere. |
+| 6.1 | **Assignments** | Grouped by flight, SV 1821 first (flight priority), stop order nearest-first. Siti's card shows *Boarding pass: Verified* and 2 bags. No counters, no appointments anywhere. |
 | 6.2 | Open Siti → **Start route** | Status **En Route**, ETA set; the traveler gets an in-app + SMS notice (check her tab). |
 | 6.3 | **Arrived — capture location** | Status **Arrived**, GPS recorded (simulated if the browser blocks it). |
 | 6.4 | **Confirm identity**: last 4 = `4567`, tick *Photo / ID matches* | Green "Verified by Backend ✓". A traveler Backend has **not** verified would instead show **Call supervisor — stop**. |
@@ -268,7 +268,7 @@ Each is independent; most need a fresh traveler rather than a reset.
 
 | # | Case | Who / where | Steps | Expect |
 | --- | --- | --- | --- | --- |
-| 15.1 | **Traveler absent** | `CHK-003` Bilal (Shisha) | Fatima Noor (`2000000003`) is seeded absent: *Start route* → *Traveler not at residence* | **Traveler Absent** exception + a new slot offered inside the window; if no slot is left, Ops is notified instead. |
+| 15.1 | **Traveler absent** | `CHK-003` Bilal (Shisha) | Fatima Noor (`2000000003`) is seeded absent: *Start route* → *Traveler not at residence* | **Traveler Absent** exception + **Visit again** offered while collection is open; if no slot is left, Ops is notified instead. |
 | 15.2 | **Not verified by Backend** | `CHK-002` Yusuf | Reach a traveler Backend has not verified, *Confirm identity* | **Call supervisor — stop**, check-in cannot continue, Ops notified. |
 | 15.3 | **Extra bag at the residence** | Check-in → Backend | Presented count one above the booking (within the airline's extra limit) → *Check count* | Extra bag created + tag request → *Backend → Tags → Extra-bag tag requests → Issue tag(s)*. |
 | 15.4 | **Over the airline limit** | Traveler `PKT9S2` / `PK4455667` (Mariam, PK 760) | Book 3 bags | Refused — PK allows 2 + 0. At the residence the surplus stays with the traveler as **Over Airline Limit**. |
@@ -284,7 +284,7 @@ Each is independent; most need a fresh traveler rather than a reset.
 | 15.14 | **Cancelled flight** | `WM-001` → Holding | SV 1944's 8 seeded bags are at the warehouse → select → *Hold the selected bags* (rack required) | Bags **Held – Cancelled Flight** in the separate holding area. Only cancelled-flight bags may be held. |
 | 15.15 | **Return to traveler** | `WM-001` → Holding | *Return to traveler* with ID check + signature | **Returned to Traveler**. |
 | 15.16 | **Rebook** | `OPS-001` → Flights → SV 1944 → *Rebook selected* → SV 1821 | Then Backend issues a **new** tag; warehouse *Release back to the line* | Bag re-enters at **Tag Assigned** with a new tag and rejoins at the stage it was held from. |
-| 15.17 | **Cancel fan-out** | `OPS-001` → Flights → *Cancel flight* on a live flight (do this last) | — | No bag moves. Future collections **Cancelled** and their slots freed; all seven operational roles + every affected traveler notified (in-app + SMS); bags already in the line appear in the warehouse/airport holding queue. |
+| 15.17 | **Cancel fan-out** | `OPS-001` → Flights → *Cancel flight* on a live flight (do this last) | — | No bag moves. Future collections **Cancelled**; all seven operational roles + every affected traveler notified (in-app + SMS); bags already in the line appear in the warehouse/airport holding queue. |
 | 15.18 | **Broken seal** | `APC-001` → Seal check | Mark the seal broken | **Seal Broken** exception, offload blocked; Ops resolves it before you can continue. |
 | 15.19 | **Voucher mismatch** | console + `APC-001` | Before *Hand over*: set the drop, then run the handover and accept | Voucher **Mismatch**, **SGS Voucher Mismatch** exception, only matching bags advance. |
 | 15.20 | **Manifest gap** | console + `BE-001` | Set `manifestDrops` the same way, then **Manifest** | Gap shown; *Confirm loaded (manual)* demands a reason, or *Notify Ops* raises a High **Manifest Gap**. |
@@ -321,7 +321,7 @@ order, who may set each status, scan methods) — run that first when triaging.
 | Pass | Role | Covered |
 | --- | --- | --- |
 | §2 | System Admin | accounts · roles · integrations · airline policy · audit |
-| §3 | Ops Manager | flights · forecast · areas & slots · exceptions |
+| §3 | Ops Manager | flights · forecast · areas · exceptions |
 | §4 | Traveler | login (Nusuk / booking ref + OTP) · profile · booking · tracking · receipt |
 | §5 | Backend Team | Nusuk + airline sync · verify · tag import/assign/release · label sheet · boarding pass |
 | §6 | Check-in Staff | route · identity · count · weights · 2 scans per bag · receipt · hand-off |
