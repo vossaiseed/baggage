@@ -963,8 +963,7 @@ test.describe('transport: one console does the whole leg', () => {
       const bags = ck.activeBags(s, a);
       ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, 20])), CHK);
       for (const b of bags) {
-        if (b.airline_tag_no) ck.scanTag(s, a.id, b.id, 'AIRLINE', { value: b.airline_tag_no, method: 'MANUAL', symbology: 'ITF' }, CHK);
-        ck.scanTag(s, a.id, b.id, 'INTERNAL', { value: b.tag_no, method: 'MANUAL', symbology: 'CODE128' }, CHK);
+        if (b.airline_tag_no) ck.scanTag(s, a.id, b.id, { value: b.airline_tag_no, method: 'MANUAL', symbology: 'ITF' }, CHK);
       }
       ck.completeCheckin(s, a.id, CHK);
       ck.handToTransport(s, a.id, CHK);
@@ -1165,8 +1164,8 @@ test.describe('check-in: attach & scan tags', () => {
     await expect(row.getByText('to scan').first()).toBeVisible();
 
     await row.locator('[data-peek]').click();
-    await expect(row.locator('.demo-code')).toHaveCount(2); // the airline tag and the Check In label
-    const lpn = (await row.locator('.demo-code').first().innerText()).trim();
+    await expect(row.locator('.demo-code')).toHaveCount(1); // the airline tag, the only tag there is
+    const lpn = (await row.locator('.demo-code').innerText()).trim();
     expect(lpn).toMatch(/^\d{10}$/);
 
     // only that bag's codes are revealed

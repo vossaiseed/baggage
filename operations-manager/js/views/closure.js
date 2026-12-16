@@ -48,7 +48,7 @@ function checklistHtml(c) {
       ${blockers.length ? `<ul class="stack gap-1">${blockers.map((b) => `<li class="level-red fs-sm">${esc(b)}</li>`).join('')}</ul>` : ''}
       ${c.alerts.map((a) => `<div class="fs-sm level-${a.level}">${esc(a.message)}</div>`).join('')}
       ${c.outstanding.length ? `<div class="table-wrap"><table><thead><tr><th>Bag</th><th>Traveler</th><th>Status</th></tr></thead>
-        <tbody>${c.outstanding.map((o) => `<tr><td class="mono">${esc(o.bag.tag_no || o.bag.id)}</td><td>${esc(o.traveler?.name || '—')}</td><td>${esc(o.bag.status)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        <tbody>${c.outstanding.map((o) => `<tr><td class="mono">${esc(o.bag.airline_tag_no || o.bag.id)}</td><td>${esc(o.traveler?.name || '—')}</td><td>${esc(o.bag.status)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${c.exceptions.length ? `<div class="stack gap-1">${c.exceptions.map((e) => `<div class="fs-sm">${chip(e.severity, severityColor(e.severity))} ${esc(e.type)} <span class="mono fs-xs muted">${esc(e.id)}</span> ${esc(e.notes || '')}</div>`).join('')}
         <a class="fs-sm" href="#/exceptions">Work the exceptions</a></div>` : ''}
     </div>`;

@@ -77,7 +77,7 @@ watching its bags, messaging support. **Needs:** step 2 of the flow guide (Nusuk
 | T8 | Change all three → **Save changes** | "3 changes saved." Reload: the new values are still there | ✅ run |
 | T9 | **Save changes** again without editing | "Nothing changed." | ✅ run |
 | T10 | Book bag collection | Only the number of bags is asked, no time → "Booking confirmed". After cut-off − 4 h: "Residence collection for your flight has closed. Please contact support." | ✅ run (booking); closed case 🤖 auto |
-| T11 | Track my bags | **Three stages only** — Preparing · On the way · At the airport — and each bag with its Check In label and current status chip (`Tag Assigned`…). Never 13 steps | ✅ run |
+| T11 | Track my bags | **Three stages only** — Preparing · On the way · At the airport — and each bag with its current status chip (`Tag Assigned`…). Never 13 steps | ✅ run |
 | T12 | Track my bags → **Contact support** → type a message → send | "Message sent to support." | ✅ run |
 | T13 | After Check-in marks you absent: Track my bags | "We missed you — ask us to visit again" → **Visit me again** → toast "We will visit you again.", status back to **Assigned**. Once collection has closed there is no button: "please contact support" | ✅ run; closed case 🤖 auto |
 | T14 | After Check-in: **View digital receipt** | receipt `RCPT-ASG-…` | 📖 code (flow step 12 creates it) |
@@ -102,7 +102,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Tags · Boarding p
 | B4 | Verify all **with a flight or airline filter on** | verifies only that filter's rows | 🤖 auto (`apps.spec.js`) |
 | B4b | Verify a traveler who has **not booked** | no error and no tags: toast "Verified — no bags yet. Tags are created once the traveler books a collection."; the row shows the amber chip **No bags yet — waiting for booking**; Verify all adds "N of them have no bags yet — tags are created once they book."; Tags says bags appear after booking | ✅ run |
 | B5 | A traveler books **after** verifying → row chip "2 bag(s) to tag" → bulk **Tag N bag(s) booked since verifying** | "N bag(s) tagged across 1 traveler(s)." — only the late bags, nobody newly verified | ✅ run (flow steps 6–7) |
-| B6 | Tags | every tagged bag: Check In label `RBL-D-…`, airline tag (10 digits, issuer in the airline's codes), status; flight filter; **Print** | ✅ run |
+| B6 | Tags | every tagged bag: airline tag (10 digits, issuer in the airline's codes), status; flight filter; **Print** | ✅ run |
 | B7 | Tags page has **no** import box or label generator | correct — do not report as missing | 🤖 auto (`apps.spec.js` pins it) |
 | B8 | A traveler whose name differs between files | **mismatch**; ⋯ → **Traveler details** shows all three sources side by side | ✅ run (guide C3) |
 | B9 | **Apply fix** needs a reason and one choice per field | refused until both are given | ✅ run (guide C3) |
@@ -125,8 +125,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Tags · Boarding p
 
 ## 3 · Check-in Staff (`/checkin-staff/`)
 
-**Owns:** going to the traveler's residence, identity, count, weights, scanning each bag once (airline tag +
-Check In label), receipt, hand-over to Transport. **May set bag status:** Checked-in only.
+**Owns:** going to the traveler's residence, identity, count, weights, scanning each bag's airline tag once, receipt, hand-over to Transport. **May set bag status:** Checked-in only.
 **Menu:** Assignments · Exceptions · Handover. **Needs:** flow step 9 (a bag is booked and verified).
 
 | # | Do | You should see | |
@@ -139,9 +138,9 @@ Check In label), receipt, hand-over to Transport. **May set bag status:** Checke
 | C6 | Open the assignment of a traveler Backend has **not verified** (after **Arrived**) | The screen already says **"Call supervisor — stop. This traveler has not been verified by Backend. Do not continue check-in."** There is no passport box and none of Bag count / Weigh / Scan. **Call supervisor** → "This traveler has not been verified by Backend. Call your supervisor — check-in is stopped." Ops receives a **critical** "Supervisor needed: <name>" — saved at once, even though the step was refused (was Finding F1, fixed) | ✅ run |
 | C7 | Count: fewer bags than booked (2 declared, 1 presented) | "1 bag(s) not presented — left out." and a **Count Mismatch · Medium** "2 bag(s) declared, 1 presented." | ✅ run |
 | C7b | Passport last 4 wrong | "The last 4 characters of the passport do not match." Third wrong try also raises a **High Data Mismatch**; the right digits still work afterwards | ✅ run (saved at once — was Finding F1, fixed) |
-| C8 | Count: extra bag within the airline's limit (SV allows 4; presented 3) | "1 extra bag(s) accepted — tag request sent to Backend." The bag appears as "Bag 3 · Extra · no label yet"; Backend gets "Extra tag request: <name>" | ✅ run |
+| C8 | Count: extra bag within the airline's limit (SV allows 4; presented 3) | "1 extra bag(s) accepted — tag request sent to Backend." The bag appears as "Bag 3 · Extra · no tag yet"; Backend gets "Extra tag request: <name>" | ✅ run |
 | C8b | Count beyond the limit (GA allows 3; presented 5) | "1 extra bag(s) accepted — tag request sent to Backend. 2 stay with the traveler (over the limit)." and **Over Airline Limit · Medium** "5 bags presented; GA allows 3. 2 stay with the traveler." | ✅ run |
-| C8c | Backend → Tags → **Extra-bag tag requests** → **Issue tag(s)** | "1 extra bag(s) tagged." per traveler; the extra bag gets a `RBL-D-` label and an airline tag, status Tag Assigned | ✅ run |
+| C8c | Backend → Tags → **Extra-bag tag requests** → **Issue tag(s)** | "1 extra bag(s) tagged." per traveler; the extra bag gets an airline tag, status Tag Assigned | ✅ run |
 | C9 | Weights: a bag over the airline's kg | row shows "Meets airline criteria ✗ (max X kg)"; repack only on ✗ rows | ✅ run (guide C4) |
 | C10 | Scan: a wrong or duplicate tag | the exact reason (Invalid format / Duplicate / Wrong flight …) and a Problem scan on Backend → Tags | ✅ run (guide C4) |
 | C11 | **Complete check-in** → **Hand bags to Transport** | receipt `RCPT-ASG-…` → "2 bag(s) handed to Transport." | ✅ run |
@@ -185,20 +184,20 @@ Airport. **Menu:** Dispatch · Collection trips · Airport trips · Drivers · T
 ## 5 · Warehouse Manager (`/warehouse-staff/`)
 
 **Owns:** receiving a truck (**one truck scan, no per-bag scan**), screening, loading the airport truck (one
-label scan per bag), the holding rack for cancelled flights. **May set bag status:** Received at Warehouse ·
+tag scan per bag), the holding rack for cancelled flights. **May set bag status:** Received at Warehouse ·
 Screened · Loaded to Airport Truck. **Menu:** Monitor · Upcoming · Receiving · Screening · Loading · Holding ·
 Exceptions. **Needs:** flow step 15.
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
 | W1 | Upcoming | the inbound collection trip, most urgent flight first | ✅ run |
-| W2 | Receiving → **Start receiving** → Manual entry `TRK-001` (the id or the plate) | after the scan **every bag on the truck is listed** (label, airline tag, traveler, flight, weight) | ✅ run |
+| W2 | Receiving → **Start receiving** → Manual entry `TRK-001` (the id or the plate) | after the scan **every bag on the truck is listed** (airline tag, traveler, flight, weight) | ✅ run |
 | W3 | Scan something that is not the truck | refused | 🤖 auto (`warehouseService` tests) |
 | W4 | **Receive the bags** | "4 bag(s) received." and the 2-hour clock starts (amber 90 min, red 120 min) | ✅ run |
 | W5 | A bag that is no longer on the truck / an empty truck | High **Count Mismatch** naming it; receipt **blocked** | ✅ run, with one artificial step: a bag was set to `Held – Cancelled Flight` by editing the saved copy (it stands in for a bag moved off the truck after loading). The list says "1 can't be received"; **Receive the bags** → "1 of the 4 bag(s) on TRK-001 cannot be received: RBL-D-000004 (Held – Cancelled Flight). Sort them out before receiving."; a High Count Mismatch is open, no bag moved, the trip stays Arrived. With all 4 bags moved off: "4 of the 4 bag(s) … cannot be received", same block. |
 | W6 | Screening → **Select all** per flight → **Mark screened** | 4 bags Screened; cancelled-flight bags are excluded; with an airport truck there the page says "Airport truck TRK-001 is at the screening area." | ✅ run |
 | W7 | Loading with no airport truck | **no request button** — "No airport truck here yet. Transport sends one to the screening area — there is nothing to request." | ✅ run |
-| W8 | Scan each label onto the airport truck | accepted once each; a second scan of the same label is refused as Duplicate | ✅ run (flow step 20); duplicate 🤖 auto |
+| W8 | Scan each airline tag onto the airport truck | accepted once each; a second scan of the same tag is refused as Duplicate | ✅ run (flow step 20); duplicate 🤖 auto |
 | W9 | **Close the load** | "N bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told. With bags still waiting it first asks "Close the load and leave N bag(s) behind?" | ✅ run |
 | W10 | Cancel a flight whose bags are already at the warehouse → Holding | "Cancelled flights only · 0 stored · 2 to move in". **Select all → Move to holding** with the rack empty: "Record which rack the bags are stored on."; rack `R-04`: "2 bag(s) moved to holding." (the bags leave Screening/Loading) | ✅ run |
 | W10b | **Return to traveler** | nothing ticked, or ID ticked without a signature: "Traveler ID check and signature are required."; both: "Bag returned to the traveler." (status `Returned to Traveler`) | ✅ run |
@@ -218,7 +217,7 @@ handover · Voucher · Exceptions · Handover. **Needs:** flow step 21.
 | A1 | **Airport isolation.** Truck at the **JED** gate: `APC-001` Seal check shows "1 truck(s) waiting to be opened"; `APC-002` (MED) shows "0 truck(s) waiting … No sealed truck is waiting" and Incoming "Nothing inbound … for MED" | | ✅ run |
 | A2 | Seal check → type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." | ✅ run |
 | A3 | Seal check → a **different** seal | High **Seal Broken** exception, trip flagged, Ops told. The offload is **not** blocked, but the flight cannot close while it is open | ✅ run (guide C6) |
-| A4 | Offload → **Offload this truck** → scan the labels → **Receive the bags at the airport** | 4 bags Received at Airport; fewer scanned than expected → count mismatch | ✅ run |
+| A4 | Offload → **Offload this truck** → scan the airline tags → **Receive the bags at the airport** | 4 bags Received at Airport; fewer scanned than expected → count mismatch | ✅ run |
 | A5 | SGS handover → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** | vouchers `SGS-000001`, `SGS-000002` | ✅ run |
 | A6 | SGS handover → **Start the handover** → **Dispute** a bag | A prompt "What does the Authority dispute about this bag?" → "Dispute recorded."; row "Disputed — <reason>". **Hand over** with the bag still disputed: "1 bag(s) handed over — voucher SGS-… issued." and the disputed bag **stays with Check In** | ✅ run |
 | A6b | Same, but first **scan the disputed airline tag** (scanner → Manual entry) | wrong code: "Not accepted — \"0000000000\" is not a tag Check In knows."; right tag: **Dispute cleared**, and **Hand over** now takes both bags ("2 bag(s) handed over — voucher SGS-… issued.") | ✅ run |
@@ -265,8 +264,8 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | O15 | Flights → card ⋯ → **Cancel flight** → reason → **Cancel flight** → type the flight code in the confirm box | The confirm button stays disabled until the code is typed exactly (`GA 981`; `GA 98` is not enough). Empty reason → "Record why the flight was cancelled." Then "GA 981 cancelled — 0 collection(s) called off, 2 bag(s) to move to holding, 1 traveler(s) notified." Notified: Backend, Check-in, Transport, Warehouse, Airport, Window Monitor, Ops, and the traveler. The cancelled card leaves the **Live** filter (use **Cancelled**) | ✅ run |
 | O16 | **Cancelled** filter → **Rebook N held bag(s)** | The target list shows **Same airline (GA)** flights first (default) and **Different airline — new tags come from that airline** separately; choosing another airline shows a warning | ✅ run (was Finding F4, fixed) |
 | O16b | **Rebook selected** | "2 bag(s) rebooked. Backend has been asked for new tags." Status `Rebooked` | ✅ run |
-| O16c | Backend → Tags → **Rebooked bags — new tag needed** → **Issue new tag(s)** | "2 rebooked bag(s) re-tagged." New `RBL-D-` labels and new airline tags for the new flight; bags `Tag Assigned`; the Warehouse Manager is told | ✅ run (was Finding F2, fixed) |
-| O16d | Warehouse → Holding → **Release back to the line** | "RBL-D-… is back on the line at “Screened”." (the stage the bag was held from) | ✅ run |
+| O16c | Backend → Tags → **Rebooked bags — new tag needed** → **Issue new tag(s)** | "2 rebooked bag(s) re-tagged." New airline tags for the new flight; bags `Tag Assigned`; the Warehouse Manager is told | ✅ run (was Finding F2, fixed) |
+| O16d | Warehouse → Holding → **Release back to the line** | "<airline tag> is back on the line at “Screened”." (the stage the bag was held from) | ✅ run |
 | O17 | Reports → **Export bags / exceptions / scans CSV** | Three downloads `check-in-<kind>-<date-time>.csv`. Bags: `bag_id,tag_no,airline_tag_no,status,traveler,nusuk_id,flight,flight_status,area,weight_kg,extra,checked_in_at,received_at_warehouse_at,screened_at,received_at_airport_at,loaded_on_aircraft_at,updated_at`. Exceptions: `id,type,severity,status,raised_at,raised_by,owner,bag_id,flight_id,area_id,value,notes,resolution,resolved_at,closed_at`. Scans: `id,at,step,method,symbology,result,raw_value,user_id,bag_id,flight_id,device_id`. Row counts matched the data (4 bags, 2 exceptions, 17 scans); no PIN or secret in any file | ✅ run |
 | O18 | Reports → **Reset demo data** | empties the data for **everyone** on a shared database — tell the other testers first | ✅ run (live reset done) |
 
@@ -308,7 +307,7 @@ The notifications below were seen arriving in a full run; the "within ~4 s" timi
 | R7 | Airport accepts the voucher | Backend Manifest enables **Confirm loaded**; Backend notified |
 | R8 | Ops closes the flight | all seven operational roles get "Flight SV 1821 closed" |
 | R9 | Window Monitor **Raise to Ops** | Ops notification + (Ops can raise it as an exception) |
-| R10 | Two tabs or two devices write at once | see `testing-guide.md` Part E (no booking lost, labels renumbered, tabs follow each other) |
+| R10 | Two tabs or two devices write at once | see `testing-guide.md` Part E (no booking lost, tags renumbered, tabs follow each other) |
 
 ---
 
@@ -320,7 +319,7 @@ re-run in a browser; each row says what was wrong and what you should see now.
 | # | Where | What was wrong | Now |
 | --- | --- | --- | --- |
 | **F1** | Check-in → identity step | A refused step (unverified traveler, wrong passport digits) changed state in memory — the **critical "Supervisor needed" alert to Ops, the attempt counter and the High Data Mismatch after the 3rd wrong try** — but the screen only saved on success, so they surfaced after the tab's next action (or never). | Those refusals carry `persist: true` and every app's `run()` saves them at once. Checked: notifications 1 → 2 straight after the click; Data Mismatch 1 → 1 → 1 → 2 across three wrong tries. |
-| **F2** | Ops rebook → Backend | After **Rebook** the bag stayed `Rebooked` for ever: Warehouse said Backend issues a new tag, but **no screen did**. | Backend → Tags → **Rebooked bags — new tag needed** → **Issue new tag(s)** (new label + new airline tag, old ones voided). Checked end to end through Warehouse **Release back to the line**. |
+| **F2** | Ops rebook → Backend | After **Rebook** the bag stayed `Rebooked` for ever: Warehouse said Backend issues a new tag, but **no screen did**. | Backend → Tags → **Rebooked bags — new tag needed** → **Issue new tag(s)** (a new airline tag, old ones voided). Checked end to end through Warehouse **Release back to the line**. |
 | **F3** | Backend → Nusuk file import | An airline-only traveler verified during an outage was not matched when Nusuk returned them: a **second traveler** was created and `recheck` was never reached. | The Nusuk row attaches to the existing record by passport; the row shows **Re-check against Nusuk**. Re-importing the same file updates it. |
 | **F4** | Ops → Rebook | Every live flight was offered, other airlines included, with no warning. | **Same airline** first (and the default); other airlines in their own group with a warning about that airline's tags and policy. |
 
@@ -333,8 +332,8 @@ back to Available** (only a replaced truck goes Off duty).
 Offload short count (A4), holding a cancelled flight's bags at the airport (A9), Send the empty truck back (A10),
 manual manifest confirmation (B12), Link area (B14), boarding-pass verify/fix (B15), Busy driver/truck refusals (X9),
 a Blocked stop after the traveler is marked absent (X2), the warehouse missing-bag block (W5), and Ops-only resolution (O6) were all run in a real browser against this code (no console errors).
-Short counts: A4 refused with "4 bag(s) were loaded but 3 came off TRK-001. Find RBL-D-000004 before closing the
-offload." plus a High Count Mismatch, and scanning the 4th label let it close.
+Short counts: A4 refused with "4 bag(s) were loaded but 3 came off TRK-001. Find <airline tag> before closing the
+offload." plus a High Count Mismatch, and scanning the 4th tag let it close.
 
 Two cases used a demo switch or a saved-copy edit to create the situation (B12's manifest gap, W5's bag moved off
 the truck); both say so in their rows. Observations, not defects: the Transport screen hides **Set off duty** for a

@@ -20,7 +20,7 @@ const ctx = (user, now = NOW) => ({ user, now });
 const trav = (nid) => s.travelers.find((t) => t.nusuk_id === nid);
 const asg = (nid) => s.collectionAssignments.find((a) => a.traveler_id === trav(nid).id);
 const csv = (id) => SAMPLE_TAG_FILES.find((f) => f.id === id).csv;
-const label = (bag) => ({ value: bag.tag_no, method: 'HANDHELD', symbology: 'CODE128' });
+const label = (bag) => ({ value: bag.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' });
 const bagById = (id) => s.bags.find((b) => b.id === id);
 
 function prepare(code, file) {
@@ -40,8 +40,7 @@ function fullCheckin(nid, user) {
   const bags = ck.activeBags(s, a);
   ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, 20])), ctx(user));
   for (const b of bags) {
-    if (b.airline_tag_no) ck.scanTag(s, a.id, b.id, 'AIRLINE', { value: b.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' }, ctx(user));
-    ck.scanTag(s, a.id, b.id, 'INTERNAL', label(b), ctx(user));
+    if (b.airline_tag_no) ck.scanTag(s, a.id, b.id, { value: b.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' }, ctx(user));
   }
   ck.completeCheckin(s, a.id, ctx(user));
   ck.handToTransport(s, a.id, ctx(user));
@@ -150,7 +149,7 @@ describe('receiving: the truck QR once, then every bag on the truck is listed', 
     expect(load.blocked.map((b) => b.id)).toEqual([gone.id]);
     const r = wh.completeReceiving(s, trip.id, ctx(WM));
     expect(r).toMatchObject({ ok: false, expected: 2 });
-    expect(r.blocked[0]).toContain(gone.tag_no);
+    expect(r.blocked[0]).toContain(gone.airline_tag_no);
     expect(s.exceptions.some((e) => e.type === 'Count Mismatch' && e.severity === 'High')).toBe(true);
     expect(bagById(trip.bag_ids[0]).status).toBe('Loaded to Collection Truck'); // nothing moved
   });
@@ -363,7 +362,7 @@ describe('holding area (cancelled flights only)', () => {
     expect(wh.holdingQueue(s, WM).awaitingRetag.map((b) => b.id)).toContain(bagId);
     expect(() => wh.releaseRebooked(s, bagId, ctx(WM))).toThrow(BagStateError); // not re-tagged yet
 
-    retagRebooked(s, bagId, { tagNo: 'RBL-D-900001', airlineTagNo: '1260029999' }, { user: BE, now: NOW });
+    retagRebooked(s, bagId, { airlineTagNo: '1260029999' }, { user: BE, now: NOW });
     expect(bagById(bagId).status).toBe('Tag Assigned');
     expect(wh.holdingQueue(s, WM).readyToRelease.map((b) => b.id)).toContain(bagId);
 
@@ -386,7 +385,7 @@ describe('holding area (cancelled flights only)', () => {
     s.flights.find((f) => f.id === bagById(bagId).flight_id).status = 'Cancelled'; // flight cancelled after screening
     wh.holdBags(s, [bagId], { rack: 'R-09' }, ctx(WM));
     markRebooked(s, bagId, 'FLT-GA-981', { user: OPS, now: NOW });
-    retagRebooked(s, bagId, { tagNo: 'RBL-D-900003' }, { user: BE, now: NOW });
+    retagRebooked(s, bagId, { airlineTagNo: '1260029003' }, { user: BE, now: NOW });
     expect(wh.releaseRebooked(s, bagId, ctx(WM)).status).toBe('Screened');
   });
 
@@ -396,7 +395,7 @@ describe('holding area (cancelled flights only)', () => {
     s.flights.find((f) => f.id === bag.flight_id).status = 'Cancelled';
     wh.holdBags(s, [bag.id], { rack: 'R-01' }, ctx(WM));
     markRebooked(s, bag.id, 'FLT-GA-981', { user: OPS, now: NOW });
-    retagRebooked(s, bag.id, { tagNo: 'RBL-D-900002' }, { user: BE, now: NOW });
+    retagRebooked(s, bag.id, { airlineTagNo: '1260029002' }, { user: BE, now: NOW });
     expect(() => wh.releaseRebooked(s, bag.id, ctx(WM))).toThrow(/normal steps/);
   });
 

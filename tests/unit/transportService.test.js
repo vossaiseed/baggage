@@ -33,8 +33,7 @@ function fullCheckin(nid, user) {
   const bags = ck.activeBags(s, a);
   ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, 20])), ctx(user));
   for (const b of bags) {
-    if (b.airline_tag_no) expect(ck.scanTag(s, a.id, b.id, 'AIRLINE', { value: b.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' }, ctx(user)).ok).toBe(true);
-    expect(ck.scanTag(s, a.id, b.id, 'INTERNAL', { value: b.tag_no, method: 'HANDHELD', symbology: 'CODE128' }, ctx(user)).ok).toBe(true);
+    if (b.airline_tag_no) expect(ck.scanTag(s, a.id, b.id, { value: b.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' }, ctx(user)).ok).toBe(true);
   }
   ck.completeCheckin(s, a.id, ctx(user));
   ck.handToTransport(s, a.id, ctx(user));

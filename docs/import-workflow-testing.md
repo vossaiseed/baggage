@@ -1,5 +1,7 @@
 # Testing the changed workflow — imports first, flights made by the upload
 
+> **The Check In label (`RBL-D-…`) has been removed.** The airline's tag is now the only tag scanned or printed, so ignore the label steps below.
+
 > **Superseded by [`docs/testing-guide.md`](testing-guide.md)**, the current guide (adds the late-bag path, failure cases and the two-device database checks). Kept for history.
 
 What changed on `main` (merged into `feat/address-stops` on 2026-12-14) is **how a day starts**. Nobody

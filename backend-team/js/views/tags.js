@@ -1,4 +1,4 @@
-/** Tags: every tagged bag's QR label + airline tag (made by Match & verify — nothing to import), flight filter, print, extra-bag requests, damaged tag void/replace, problem scans. */
+/** Tags: every bag's airline tag (made by Match & verify — nothing to import), flight filter, print, bags waiting for a tag, extra-bag requests, damaged tag void/replace, problem scans. */
 import { S, run, chip, flightOptions } from '../data.js';
 import * as tags from '../../../shared/services/tagService.js';
 import { esc, toast, fmtDateTime } from '../ui.js';
@@ -13,11 +13,12 @@ function draw() {
   const rows = tags.taggedBags(S(), { flightId: flightId || null });
   const extra = tags.extraBagRequests(S());
   const rebooked = tags.rebookedAwaitingTag(S());
+  const waiting = tags.waitingForTag(S());
   const damaged = S().exceptions.filter((e) => e.type === 'Damaged Tag' && e.status === 'Open');
   const bad = tags.problemScans(S());
   const typed = { lpn: el.querySelector('#void-lpn')?.value || '', why: el.querySelector('#void-why')?.value || '' }; // the page refreshes itself: keep a half-typed void form
   el.innerHTML = `
-    <div class="page-header"><div><h1 class="page-title">Tags</h1><p class="page-subtitle">Match &amp; verify gives every bag its QR label and the airline’s tag — there is nothing to import. A bag exists only after its traveler books a collection</p></div></div>
+    <div class="page-header"><div><h1 class="page-title">Tags</h1><p class="page-subtitle">Match &amp; verify gives every bag the airline’s tag — there is nothing to import. A bag exists only after its traveler books a collection</p></div></div>
     <div class="toolbar">
       <button type="button" class="btn btn-primary" id="print-all" ${rows.length ? '' : 'disabled'}>Print tags${flightId ? ' for this flight' : ''}</button>
       <select id="flt" aria-label="Flight"><option value="">All flights</option>${flightOptions(flightId)}</select>
@@ -25,23 +26,26 @@ function draw() {
     </div>
 
     ${extra.length ? `<h2 class="section-title">Extra-bag tag requests <span class="chip chip-amber">${extra.length}</span></h2>
-    <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Check-in staff accepted extra bag(s) at the residence (within the airline's extra-bag limit). Issue the tag(s) — the airline supplies them (a QR label only if the flight has no airline tags).</p>
+    <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Check-in staff accepted extra bag(s) at the residence (within the airline's extra-bag limit). Issue the tag(s) — the airline supplies them.</p>
       ${extra.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(x.flight?.code || '')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-extra="${esc(x.traveler.id)}">Issue tag(s)</button></div>`).join('')}</div>` : ''}
 
     ${rebooked.length ? `<h2 class="section-title">Rebooked bags — new tag needed <span class="chip chip-amber">${rebooked.length}</span></h2>
-    <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Ops moved these held bags to another flight. Each needs a <strong>new</strong> Check In label and a new airline tag for that flight (the old ones are voided) before the Warehouse Manager can release it back onto the line.</p>
+    <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Ops moved these held bags to another flight. Each needs a <strong>new</strong> airline tag for that flight (the old ones are voided) before the Warehouse Manager can release it back onto the line.</p>
       ${rebooked.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(x.fromFlight?.code || '—')} → ${esc(x.flight?.code || '—')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-rebook-tag="${esc(x.traveler.id)}">Issue new tag(s)</button></div>`).join('')}</div>` : ''}
 
+    ${waiting.length ? `<h2 class="section-title">Waiting for an airline tag <span class="chip chip-amber">${waiting.length}</span></h2>
+    <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Verified, but the airline gave no tag — check its tag code under Admin → Airline policy. These bags cannot be checked in until they have one.</p>
+      ${waiting.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(x.flight?.code || '')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-waiting="${esc(x.traveler.id)}">Issue tag(s)</button></div>`).join('')}</div>` : ''}
+
     <div class="table-wrap"><table class="data-table">
-      <thead><tr><th>Traveler</th><th>Flight</th><th>Bag</th><th>QR label</th><th>Airline tag</th><th>Status</th><th>Print</th></tr></thead>
+      <thead><tr><th>Traveler</th><th>Flight</th><th>Bag</th><th>Airline tag</th><th>Status</th><th>Print</th></tr></thead>
       <tbody>${rows.map((r) => `<tr>
         <td><strong>${esc(r.traveler?.name || '—')}</strong></td>
         <td data-label="Flight">${esc(r.flight?.code || '—')}</td>
         <td data-label="Bag">Bag ${r.bag_no}</td>
-        <td data-label="QR label"><div class="tag-qr"><div class="qr" data-qr="${esc(r.tag_no)}"></div><span class="mono fs-xs">${esc(r.tag_no)}</span></div></td>
-        <td data-label="Airline tag">${r.airline_tag_no ? `<span class="mono">${esc(r.airline_tag_no)}</span>` : r.qr_only ? chip('QR only', 'amber') : r.bag.status === 'Data Verified' ? chip('Waiting', 'amber') : '—'}</td>
+        <td data-label="Airline tag"><span class="mono">${esc(r.airline_tag_no)}</span></td>
         <td data-label="Status">${chip(r.bag.status, 'blue')}</td>
-        <td><button type="button" class="btn btn-secondary" data-print="${esc(r.bag.id)}" aria-label="Print the tag for ${esc(r.traveler?.name || 'this traveler')}, bag ${r.bag_no}">Print</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No tagged bags yet. A bag exists only once its traveler has <strong>booked a collection</strong>; then <strong>Match &amp; verify</strong> on Data collection tags it and it appears here. A verified traveler who shows <em>No bags yet — waiting for booking</em> has not booked.</td></tr>'}</tbody></table></div>
+        <td><button type="button" class="btn btn-secondary" data-print="${esc(r.bag.id)}" aria-label="Print the tag for ${esc(r.traveler?.name || 'this traveler')}, bag ${r.bag_no}">Print</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No tagged bags yet. A bag exists only once its traveler has <strong>booked a collection</strong>; then <strong>Match &amp; verify</strong> on Data collection tags it and it appears here. A verified traveler who shows <em>No bags yet — waiting for booking</em> has not booked.</td></tr>'}</tbody></table></div>
 
     <h2 class="section-title mt">Damaged tag — void &amp; replace</h2>
     <div class="card stack gap-3">
@@ -59,13 +63,11 @@ function draw() {
   el.querySelector('#void-lpn').value = typed.lpn;
   el.querySelector('#void-why').value = typed.why;
 
-  el.querySelectorAll('[data-qr]').forEach((n) => {
-    try { if (window.QRCode) new window.QRCode(n, { text: n.dataset.qr, width: 56, height: 56 }); } catch { /* library unavailable offline: the label text under it still shows */ }
-  });
   el.querySelector('#flt').addEventListener('change', (e) => { flightId = e.target.value; draw(); });
   el.querySelector('#print-all').addEventListener('click', () => printTags(rows));
   el.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => printTags(rows.filter((r) => r.bag.id === b.dataset.print))));
   el.querySelectorAll('[data-rebook-tag]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.issueRebookTags(s, b.dataset.rebookTag, c), (r) => `${r.issued} rebooked bag(s) re-tagged${r.waiting ? `, ${r.waiting} waiting for an airline tag` : ''}.`, draw)));
+  el.querySelectorAll('[data-waiting]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.tagVerifiedTraveler(s, b.dataset.waiting, c), (r) => `${r.tagged} bag(s) tagged${r.waiting ? `, ${r.waiting} still waiting for an airline tag` : ''}.`, draw)));
   el.querySelectorAll('[data-extra]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.issueExtraBagTags(s, b.dataset.extra, c), (r) => `${r.issued} extra bag(s) tagged${r.waiting ? `, ${r.waiting} waiting for an airline tag` : ''}.`, draw)));
   el.querySelectorAll('[data-void-exc]').forEach((b) => b.addEventListener('click', () => {
     const e = S().exceptions.find((x) => x.id === b.dataset.voidExc);
@@ -80,12 +82,11 @@ function draw() {
   });
 }
 
-/** One cut-out label: the QR and a Code 128 barcode of the QR label's number, who the bag belongs to, and the airline tag. */
+/** One cut-out tag: the airline tag as an ITF barcode (what every hand-off scans), and who the bag belongs to. */
 function labelHtml(r) {
-  return `<div class="label"><strong class="label-no">${esc(r.tag_no)}</strong>
-    <svg class="bc" data-bc="${esc(r.tag_no)}"></svg><div class="qr" data-pqr="${esc(r.tag_no)}"></div>
-    <span class="fs-sm">${esc(r.traveler?.name || '')} · ${esc(r.flight?.code || '')} · Bag ${r.bag_no}</span>
-    ${r.airline_tag_no ? `<span class="fs-xs mono">Airline tag ${esc(r.airline_tag_no)}</span>` : ''}</div>`;
+  return `<div class="label"><strong class="label-no">${esc(r.airline_tag_no)}</strong>
+    <svg class="bc" data-bc="${esc(r.airline_tag_no)}"></svg>
+    <span class="fs-sm">${esc(r.traveler?.name || '')} · ${esc(r.flight?.code || '')} · Bag ${r.bag_no}</span></div>`;
 }
 
 /** Print these tags: a sheet of labels is built off-screen, shown only to the printer, then removed. */
@@ -96,12 +97,9 @@ function printTags(rows) {
   root.innerHTML = `<div class="label-sheet">${rows.map(labelHtml).join('')}</div>`;
   document.body.appendChild(root);
   root.querySelectorAll('[data-bc]').forEach((n) => {
-    try { window.JsBarcode?.(n, n.dataset.bc, { format: 'CODE128', displayValue: false, height: 40, margin: 0 }); } catch { /* library unavailable offline: the QR and the number still print */ }
-  });
-  root.querySelectorAll('[data-pqr]').forEach((n) => {
-    try { if (window.QRCode) new window.QRCode(n, { text: n.dataset.pqr, width: 72, height: 72 }); } catch { /* library unavailable offline: the number still prints */ }
+    try { window.JsBarcode?.(n, n.dataset.bc, { format: 'ITF', displayValue: false, height: 60, margin: 0 }); } catch { /* library unavailable offline: the number still prints */ }
   });
   const cleanup = () => { root.remove(); window.removeEventListener('afterprint', cleanup); };
   window.addEventListener('afterprint', cleanup);
-  setTimeout(() => window.print(), 150); // let the QR images settle
+  setTimeout(() => window.print(), 150); // let the barcodes settle
 }

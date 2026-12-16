@@ -35,7 +35,7 @@ const ctx = (user, now = NOW) => ({ user, now });
 const trav = (nid) => s.travelers.find((t) => t.nusuk_id === nid);
 const asg = (nid) => s.collectionAssignments.find((a) => a.traveler_id === trav(nid).id);
 const bagById = (id) => s.bags.find((b) => b.id === id);
-const label = (bag) => ({ value: bag.tag_no, method: 'HANDHELD', symbology: 'CODE128' });
+const label = (bag) => ({ value: bag.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' });
 
 beforeEach(() => {
   s = createStore({ storage: null, baseAccounts: false }).get();
@@ -51,7 +51,7 @@ function runTheLine() {
   const t = trav(nid);
   const a = asg(nid);
 
-  // 1 · Backend presses Match & verify → Data Verified (+ QR label), then the airline's tag is requested,
+  // 1 · Backend presses Match & verify → Data Verified, then the airline's tag is requested,
   //     assigned and released on its own → Tag Assigned. There is no import step.
   be.matchAndVerify(s, t.id, ctx(U['BE-001']));
 
@@ -62,8 +62,7 @@ function runTheLine() {
   const bags = ck.activeBags(s, a);
   ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, 20])), ctx(U['CHK-001']));
   for (const b of bags) {
-    ck.scanTag(s, a.id, b.id, 'AIRLINE', { value: b.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' }, ctx(U['CHK-001']));
-    ck.scanTag(s, a.id, b.id, 'INTERNAL', label(b), ctx(U['CHK-001']));
+    ck.scanTag(s, a.id, b.id, { value: b.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' }, ctx(U['CHK-001']));
   }
   ck.completeCheckin(s, a.id, ctx(U['CHK-001']));
   ck.handToTransport(s, a.id, ctx(U['CHK-001']));

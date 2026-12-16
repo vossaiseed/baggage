@@ -147,7 +147,7 @@ export function bagLedger(state, user, filters = {}) {
       const t = (state.travelers || []).find((x) => x.id === b.traveler_id) || null;
       const f = (state.flights || []).find((x) => x.id === b.flight_id) || null;
       return {
-        bag_id: b.id, tag_no: b.tag_no || '', airline_tag_no: b.airline_tag_no || '', status: b.status,
+        bag_id: b.id, airline_tag_no: b.airline_tag_no || '', status: b.status,
         traveler: t?.name || '', nusuk_id: t?.nusuk_id || '', flight: f?.code || '', flight_status: f?.status || '',
         area: b.collection_area_id || '', weight_kg: b.weight_kg ?? '', extra: b.extra ? 'yes' : 'no',
         checked_in_at: reachedAt(b, 'Checked-in') || '', received_at_warehouse_at: reachedAt(b, 'Received at Warehouse') || '',

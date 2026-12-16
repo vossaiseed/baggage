@@ -30,7 +30,7 @@ export class BagStateError extends Error {
  * @type {Record<string, (bag: any, ctx: any, state: any) => string|null>}
  */
 export const STATUS_GUARDS = {
-  'Tag Assigned': (bag) => (bag.tag_no ? null : 'A Check In internal tag (tag_no) must be issued first.'),
+  'Tag Assigned': (bag) => (bag.airline_tag_no ? null : 'The bag needs its airline tag first.'),
   'Checked-in': (bag, ctx) => {
     if (!(bag.weight_kg > 0)) return 'Bag must be weighed before check-in.';
     if (bag.meets_airline_criteria !== true) return 'Bag does not meet the airline weight criteria.';
@@ -43,6 +43,9 @@ export const STATUS_GUARDS = {
   'Received at Airport': (_b, ctx) => (ctx.countMatch === true ? null : 'Offloaded count must match the loaded count.'),
   'SGS Voucher Accepted': (_b, ctx) => (ctx.voucherCountMatch === true ? null : 'Voucher count must match the handed-over count.'),
 };
+
+/** What a bag is called on screen and in messages: its airline tag, or its id while it has none. */
+export const tagOf = (bag) => bag.airline_tag_no || bag.id;
 
 /** @param {string} status @returns {number} -1 when not a main-line status */
 export function statusIndex(status) { return BAG_STATUSES.indexOf(status); }
@@ -173,25 +176,24 @@ export function markRebooked(state, bagId, newFlightId, ctx = {}) {
 
 /**
  * Rebooked bag re-enters the line at "Tag Assigned" with a NEW tag.
- * @param {object} state @param {string} bagId @param {{tagNo:string, airlineTagNo?:string|null}} tag @param {object} ctx
+ * @param {object} state @param {string} bagId @param {{airlineTagNo:string}} tag @param {object} ctx
  */
 export function retagRebooked(state, bagId, tag, ctx = {}) {
   const bag = getBag(state, bagId);
   authorize(ctx, 'bag:rebook_retag', bag);
   if (bag.status !== SIDE_STATUSES.REBOOKED) throw new BagStateError('INVALID_TRANSITION', 'Only a rebooked bag can be re-tagged.');
-  if (!tag?.tagNo) throw new BagStateError('GUARD_FAILED', 'A new tag number is required.');
-  if (tag.tagNo === bag.tag_no) throw new BagStateError('GUARD_FAILED', 'The bag must receive a NEW tag, not the old one.');
+  if (!tag?.airlineTagNo) throw new BagStateError('GUARD_FAILED', 'A new airline tag is required.');
+  if (String(tag.airlineTagNo) === bag.airline_tag_no) throw new BagStateError('GUARD_FAILED', 'The bag must receive a NEW tag, not the old one.');
   const at = nowIso(ctx);
   const before = bag.status;
-  bag.previous_tags = [...(bag.previous_tags || []), { tag_no: bag.tag_no, airline_tag_no: bag.airline_tag_no ?? null }];
-  bag.tag_no = tag.tagNo;
-  bag.airline_tag_no = tag.airlineTagNo != null ? String(tag.airlineTagNo) : null;
+  bag.previous_tags = [...(bag.previous_tags || []), { airline_tag_no: bag.airline_tag_no ?? null }];
+  bag.airline_tag_no = String(tag.airlineTagNo);
   bag.tag_verified = false;
   bag.retag_required = false;
   bag.holding_area = null;
   bag.holding_rack = null;
   record(bag, 'Tag Assigned', ctx, at);
-  audit(state, ctx, { action: 'bag.retag', entity: 'Bag', entityId: bag.id, before: { status: before }, after: { status: bag.status, tag_no: bag.tag_no }, note: ctx.note });
+  audit(state, ctx, { action: 'bag.retag', entity: 'Bag', entityId: bag.id, before: { status: before }, after: { status: bag.status, airline_tag_no: bag.airline_tag_no }, note: ctx.note });
   return bag;
 }
 

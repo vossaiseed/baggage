@@ -1,5 +1,7 @@
 # Demo testing guide — A to Z, role by role
 
+> **The Check In label (`RBL-D-…`) has been removed.** The airline's tag is now the only tag scanned or printed, so ignore the label steps below.
+
 > **Out of date for stops 1–5** (it assumes seeded sample data). Use [`docs/testing-guide.md`](testing-guide.md), the current guide.
 
 A single guided run of the Check In departure demo. You follow **one traveler's two bags** from the

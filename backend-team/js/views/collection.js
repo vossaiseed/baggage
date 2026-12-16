@@ -207,7 +207,7 @@ function draw() {
     const n = sum.matchedToVerify;
     if (!(await confirmDialog({
       title: `Verify all ${n} matched traveler(s)?`,
-      body: 'Each one\u2019s bags advance to "Data Verified" and are issued an internal label. This cannot be undone from here.',
+      body: 'Each one\u2019s bags advance to "Data Verified" and are given their airline tags. This cannot be undone from here.',
       confirmLabel: `Verify all ${n}`,
     }))) return;
     run((s, c) => cd.verifyAllMatched(s, filters, c), (r) => `${r.verified} traveler(s) verified.${r.withoutBags ? ` ${r.withoutBags} of them have no bags yet — tags are created once they book.` : ''}`, draw);
@@ -291,8 +291,8 @@ function groupSub(g) {
 /** What Match & verify did: bags are tagged and ready for check-in, with no separate tag step. */
 function verifiedMessage(r) {
   if (r.tagMode === 'none') return 'Verified — these bags already have their tags.';
-  if (r.tagMode === 'internal') return `Verified — ${r.tagged} bag(s) tagged with the QR label only (the airline has no tags for this flight; Ops told).`;
-  const base = `Verified — ${r.tagged} bag(s) tagged (QR label + airline tag) and ready for check-in. See them on Tags.`;
+  if (r.tagMode === 'waiting') return `Verified — ${r.waiting} bag(s) are waiting for an airline tag (Ops told). See Tags.`;
+  const base = `Verified — ${r.tagged} bag(s) tagged with airline tags and ready for check-in. See them on Tags.`;
   return r.waiting ? `${base} ${r.waiting} bag(s) are still waiting for an airline tag.` : base;
 }
 
@@ -367,8 +367,8 @@ function openDetails(id) {
       + (r.changes.length ? `<p class="fs-sm muted">Changed by the traveler: ${r.changes.map((c) => `${esc(c.field.replace(/_/g, ' '))} “${esc(c.from ?? '')}” → “${esc(c.to ?? '')}” (${esc(fmtDateTime(c.at))})`).join('; ')}</p>` : '') : '<p class="muted fs-sm">No residence on file.</p>'),
     section('Collection booking', b ? kv([['Status', chip(b.status, 'blue')], ['Bags declared', esc(b.bags_declared)],
       ['Extra bags', b.extra_bags ? `${esc(b.extra_bags)} — approval ${esc(String(b.extra_approval || '').toLowerCase())}` : '0'], ['Collector', val(b.collector)]]) : '<p class="muted fs-sm">Has not booked a collection yet.</p>'),
-    section('Bags', d.bags.length ? `<table class="data-table"><thead><tr><th>Bag</th><th>Status</th><th>QR label</th><th>Airline tag</th><th>Weight</th></tr></thead><tbody>
-      ${d.bags.map((x) => `<tr><td>Bag ${x.bag_no}${x.extra ? ` ${chip('Extra', 'amber')}` : ''}</td><td>${chip(x.status, 'blue')}</td><td>${val(x.tag_no, true)}</td><td>${val(x.airline_tag_no, true)}</td><td>${x.weight_kg != null ? `${esc(x.weight_kg)} kg` : dash}</td></tr>`).join('')}</tbody></table>` : '<p class="muted fs-sm">No bags yet — they appear when the traveler books a collection.</p>'),
+    section('Bags', d.bags.length ? `<table class="data-table"><thead><tr><th>Bag</th><th>Status</th><th>Airline tag</th><th>Weight</th></tr></thead><tbody>
+      ${d.bags.map((x) => `<tr><td>Bag ${x.bag_no}${x.extra ? ` ${chip('Extra', 'amber')}` : ''}</td><td>${chip(x.status, 'blue')}</td><td>${val(x.airline_tag_no, true)}</td><td>${x.weight_kg != null ? `${esc(x.weight_kg)} kg` : dash}</td></tr>`).join('')}</tbody></table>` : '<p class="muted fs-sm">No bags yet — they appear when the traveler books a collection.</p>'),
   ].join('');
   openDrawer({ title: `${i.name} — details`, large: true, bodyHtml: `<div class="detail">${body}</div>` });
 }
@@ -436,7 +436,6 @@ function openDetail(id) {
     <td>${esc(f.label)}</td><td>${cell(f.nusuk)}</td><td>${cell(f.airline)}</td><td>${cell(f.mission)}</td><td>${verdict(f)}</td></tr>`).join('');
 
   const bagRows = d.bags.map((b) => `<tr>
-    <td class="mono">${cell(b.tagNo)}</td>
     <td class="mono">${b.airlineTagNo ? esc(b.airlineTagNo) : chip('No airline tag', 'amber')}</td>
     <td>${b.weightKg != null ? `${esc(b.weightKg)} kg` : `<span class="muted">${dash}</span>`}
       ${b.meetsAirlineCriteria === false ? ` ${chip('over limit', 'red')}` : ''}</td>
@@ -482,7 +481,7 @@ function openDetail(id) {
       </ul>
 
       <h3 class="section-title">Bags &amp; tags <span class="chip chip-grey">${d.bagCount}</span></h3>
-      ${d.bagCount ? `<div class="table-wrap"><table><thead><tr><th>Check In label</th><th>Airline tag</th><th>Weight</th><th>Status</th></tr></thead>
+      ${d.bagCount ? `<div class="table-wrap"><table><thead><tr><th>Airline tag</th><th>Weight</th><th>Status</th></tr></thead>
         <tbody>${bagRows}</tbody></table></div>`
       : '<p class="fs-sm muted">No bags declared yet.</p>'}`,
   });

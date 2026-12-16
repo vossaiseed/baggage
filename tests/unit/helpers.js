@@ -23,7 +23,7 @@ export function stateWithBag(over = {}) {
   s.flights.push({ id: 'F1', status: 'Scheduled' }, { id: 'F2', status: 'Scheduled' }, { id: 'FC', status: 'Cancelled' });
   s.bags.push(makeBag({
     id: 'B1', traveler_id: 'TRV-1', flight_id: 'F1', collection_area_id: 'AREA-A', warehouse_id: 'WH-1', airport_id: 'JED',
-    tag_no: 'RBL-D-000001', weight_kg: 20, meets_airline_criteria: true, tag_verified: true, ...over,
+    airline_tag_no: '0650000001', weight_kg: 20, meets_airline_criteria: true, tag_verified: true, ...over,
   }));
   return s;
 }

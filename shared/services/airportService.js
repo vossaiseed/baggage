@@ -14,7 +14,7 @@
 import { assertCan, scopeFilter } from '../rbac.js';
 import { SIDE_STATUSES } from '../constants.js';
 import { forecast, computeAlerts } from '../time/window.js';
-import { advanceBag, holdForCancelledFlight } from './bagService.js';
+import { advanceBag, holdForCancelledFlight, tagOf } from './bagService.js';
 import { releaseTripResources } from './transportService.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
@@ -46,9 +46,6 @@ function findTrip(state, id, user, permission = 'trip:read') {
 
 const flightOf = (state, bag) => state.flights.find((f) => f.id === bag.flight_id) || null;
 const isCancelled = (state, bag) => flightOf(state, bag)?.status === 'Cancelled';
-
-/** The tag SGS reconciles a bag by: its airline tag, or the Check In label when the flight has no airline list. */
-const manifestTag = (bag) => bag.airline_tag_no || bag.tag_no;
 
 /** flight id → priority rank (1 = most urgent) for the next 24 h. */
 function ranks(state, now) {
@@ -195,9 +192,9 @@ export function scanBagAtAirport(state, tripId, scan, ctx) {
   trip.offload = trip.offload || { started_at: nowIso(ctx), scanned_bag_ids: [], completed_at: null };
   const expected = trip.bag_ids.length;
   const value = norm(scan.value);
-  const bag = state.bags.find((b) => norm(b.tag_no) === value);
+  const bag = state.bags.find((b) => norm(b.airline_tag_no) === value);
   const base = {
-    step: 'AIRPORT_OFFLOAD_LABEL', method: scan.method, symbology: scan.symbology || 'CODE128', device_id: scan.device_id,
+    step: 'AIRPORT_OFFLOAD_LABEL', method: scan.method, symbology: scan.symbology || 'ITF', device_id: scan.device_id,
     raw_value: scan.value, bag_id: bag?.id ?? null, flight_id: bag?.flight_id ?? null, traveler_id: bag?.traveler_id ?? null,
   };
   const fail = (result, message, exception) => {
@@ -208,15 +205,15 @@ export function scanBagAtAirport(state, tripId, scan, ctx) {
     return { ok: false, result, message, bag, scanned: trip.offload.scanned_bag_ids.length, expected };
   };
 
-  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not a Check In label.`, null);
-  if (!trip.bag_ids.includes(bag.id)) return fail('WRONG_STEP', `${bag.tag_no} did not travel on ${trip.truck_id} — it belongs to another truck.`, 'Count Mismatch');
-  if (trip.offload.scanned_bag_ids.includes(bag.id)) return fail('DUPLICATE', `${bag.tag_no} has already been scanned off this truck.`, null);
-  if (bag.status !== 'In Transit to Airport') return fail('WRONG_STEP', `${bag.tag_no} is "${bag.status}" — it cannot be offloaded here.`, null);
+  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not an airline tag Check In knows.`, null);
+  if (!trip.bag_ids.includes(bag.id)) return fail('WRONG_STEP', `${tagOf(bag)} did not travel on ${trip.truck_id} — it belongs to another truck.`, 'Count Mismatch');
+  if (trip.offload.scanned_bag_ids.includes(bag.id)) return fail('DUPLICATE', `${tagOf(bag)} has already been scanned off this truck.`, null);
+  if (bag.status !== 'In Transit to Airport') return fail('WRONG_STEP', `${tagOf(bag)} is "${bag.status}" — it cannot be offloaded here.`, null);
 
   trip.offload.scanned_bag_ids.push(bag.id);
   recordScan(state, { ...base, result: 'OK' }, ctx);
   const scanned = trip.offload.scanned_bag_ids.length;
-  return { ok: true, result: 'OK', message: `${bag.tag_no} offloaded (${scanned}/${expected}).`, bag, scanned, expected };
+  return { ok: true, result: 'OK', message: `${tagOf(bag)} offloaded (${scanned}/${expected}).`, bag, scanned, expected };
 }
 
 /** Loaded vs scanned for the open offload. @returns {{ expected: object[], scanned: object[], missing: object[], ok: boolean }} */
@@ -239,7 +236,7 @@ export function completeOffload(state, tripId, ctx) {
   const trip = offloadableTrip(state, tripId, ctx.user);
   const { expected, scanned, missing } = offloadProgress(state, tripId, ctx.user);
   if (missing.length || !expected.length) {
-    const labels = missing.map((b) => b.tag_no || b.id);
+    const labels = missing.map(tagOf);
     raiseException(state, {
       type: 'Count Mismatch', severity: 'High', flight_id: missing[0]?.flight_id ?? null, bag_id: missing[0]?.id ?? null,
       notes: `Airport offload ${trip.truck_id}: ${expected.length} bag(s) left the warehouse, ${scanned.length} came off. Missing: ${labels.join(', ') || 'none — nothing was loaded'}.`,
@@ -364,7 +361,7 @@ export function startHandover(state, flightId, ctx) {
   state.handovers = state.handovers || [];
   const handover = makeHandover({
     id: `HOV-${String(nextCounter(state, 'handover')).padStart(6, '0')}`, flight_id: flightId, airport_id: myAirportId(ctx.user),
-    bag_ids: bags.map((b) => b.id), tags: bags.map(manifestTag), created_at: nowIso(ctx), by: ctx.user?.id ?? null,
+    bag_ids: bags.map((b) => b.id), tags: bags.map(tagOf), created_at: nowIso(ctx), by: ctx.user?.id ?? null,
   });
   state.handovers.push(handover);
   audit(state, ctx, { action: 'airport.handover_start', entity: 'Handover', entityId: handover.id, after: { flight: flight.code, bags: bags.length } });
@@ -387,7 +384,7 @@ export function disputeBag(state, handoverId, bagId, { reason = '' } = {}, ctx) 
 }
 
 /**
- * Scan a disputed bag's airline tag (or its Check In label) to clear the dispute. This is the ONLY
+ * Scan a disputed bag's airline tag to clear the dispute. This is the ONLY
  * per-bag scan at the handover — the rest of the manifest is reconciled as a list.
  * @returns {{ ok: boolean, result: string, message: string, bag?: object }}
  */
@@ -395,7 +392,7 @@ export function scanDisputedTag(state, handoverId, scan, ctx) {
   const h = getHandover(state, handoverId, ctx.user);
   if (h.status !== 'Open') throw new ServiceError('INVALID_STATE', 'This handover is closed.');
   const value = norm(scan.value);
-  const bag = state.bags.find((b) => norm(b.airline_tag_no) === value || norm(b.tag_no) === value);
+  const bag = state.bags.find((b) => norm(b.airline_tag_no) === value);
   const base = {
     step: 'SGS_AIRLINE_TAG', method: scan.method, symbology: scan.symbology || 'ITF', device_id: scan.device_id,
     raw_value: scan.value, bag_id: bag?.id ?? null, flight_id: bag?.flight_id ?? h.flight_id, traveler_id: bag?.traveler_id ?? null,
@@ -404,14 +401,14 @@ export function scanDisputedTag(state, handoverId, scan, ctx) {
 
   if (!bag) return fail('UNKNOWN', `"${scan.value}" is not a tag Check In knows.`);
   if (!h.bag_ids.includes(bag.id)) {
-    return fail(bag.flight_id === h.flight_id ? 'WRONG_STEP' : 'WRONG_FLIGHT', `${manifestTag(bag)} is not on this manifest.`);
+    return fail(bag.flight_id === h.flight_id ? 'WRONG_STEP' : 'WRONG_FLIGHT', `${tagOf(bag)} is not on this manifest.`);
   }
   const dispute = h.disputed.find((d) => d.bag_id === bag.id && !d.resolved_at);
-  if (!dispute) return fail('DUPLICATE', `${manifestTag(bag)} is not disputed — no need to scan it.`);
+  if (!dispute) return fail('DUPLICATE', `${tagOf(bag)} is not disputed — no need to scan it.`);
   dispute.resolved_at = nowIso(ctx);
   recordScan(state, { ...base, result: 'OK' }, ctx);
   audit(state, ctx, { action: 'airport.dispute_resolved', entity: 'Handover', entityId: h.id, after: { bag_id: bag.id } });
-  return { ok: true, result: 'OK', message: `${manifestTag(bag)} confirmed — dispute cleared.`, bag };
+  return { ok: true, result: 'OK', message: `${tagOf(bag)} confirmed — dispute cleared.`, bag };
 }
 
 /**
@@ -443,13 +440,13 @@ export function completeHandover(state, handoverId, proof, ctx) {
   // `withdrawn` with the status it left in, and reported with the disputed bags.
   const withdrawn = notDisputed
     .filter((b) => b.status !== 'Received at Airport')
-    .map((b) => ({ bag_id: b.id, tag: manifestTag(b), status: b.status, at }));
+    .map((b) => ({ bag_id: b.id, tag: tagOf(b), status: b.status, at }));
   const handedBags = notDisputed.filter((b) => b.status === 'Received at Airport');
   if (!handedBags.length) throw new ServiceError('NOTHING_TO_HAND_OVER', 'Every bag on this manifest is disputed or has already moved on.');
 
   for (const b of handedBags) advanceBag(state, b.id, 'Handed to Airport Authority', { user: ctx.user, now: ctx.now, note: `Handover ${h.id} — ${officer}` });
   h.handed_bag_ids = handedBags.map((b) => b.id);
-  h.handed_tags = handedBags.map(manifestTag);
+  h.handed_tags = handedBags.map(tagOf);
   h.withdrawn = withdrawn;
   h.officer = officer;
   h.signature = signature;
@@ -466,7 +463,7 @@ export function completeHandover(state, handoverId, proof, ctx) {
   if (unresolved.length || withdrawn.length) {
     const why = [];
     if (unresolved.length) {
-      const labels = state.bags.filter((b) => unresolved.includes(b.id)).map((b) => manifestTag(b));
+      const labels = state.bags.filter((b) => unresolved.includes(b.id)).map((b) => tagOf(b));
       why.push(`${labels.join(', ')} were disputed by the Authority and withheld`);
     }
     if (withdrawn.length) why.push(`${withdrawn.map((w) => `${w.tag} (${w.status})`).join(', ')} left the manifest before it was signed`);
@@ -508,9 +505,9 @@ export function acceptVoucher(state, voucherId, ctx) {
 
   const bags = state.bags.filter((b) => voucher.bag_ids.includes(b.id) && b.status === 'Handed to Airport Authority');
   const counted = new Set((voucher.counted_tags || []).map(norm));
-  const missing = bags.filter((b) => !counted.has(norm(manifestTag(b))));
+  const missing = bags.filter((b) => !counted.has(norm(tagOf(b))));
   if (missing.length || !bags.length) {
-    const labels = missing.map(manifestTag);
+    const labels = missing.map(tagOf);
     voucher.status = 'Mismatch';
     voucher.missing_tags = labels;
     raiseException(state, {

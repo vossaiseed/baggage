@@ -31,7 +31,7 @@ role, the step number and the exact message.
 | Two sources matched a traveler | **Three sources must agree:** Nusuk, the airline file and the Hajj Mission roster |
 | Travelers went to a check-in counter | **No counter.** Check-in Staff go to the traveler's residence, check in and tag the bags there, and hand them to Transport |
 | A truck was sent to a district | A truck is sent to **buildings** (address stops), and can go as soon as Backend has verified the traveler |
-| The bags were tagged by hand | **Match & verify tags the bags on its own** (internal label + the airline's 10-digit tag) |
+| The bags were tagged by hand | **Match & verify tags the bags on its own** (the airline's 10-digit tag, the only tag on the bag) |
 | 13 statuses shown to everyone | The Traveler sees **3 stages** (Preparing · On the way · At the airport); staff see the exact status |
 | Times were device time in some places | **Riyadh time** everywhere |
 
@@ -58,11 +58,11 @@ Do the steps in order. Each role's own steps, with more detail, are in sections 
 | 16 | Warehouse | receives the truck (one truck scan) | bags `Received at Warehouse`, 2-hour clock starts |
 | 17 | Transport | sends the airport truck to the screening area | Warehouse sees it on Screening |
 | 18 | Warehouse | screens the bags | bags `Screened` |
-| 19 | Warehouse | scans each label onto the truck | bags `Loaded to Airport Truck` |
+| 19 | Warehouse | scans each airline tag onto the truck | bags `Loaded to Airport Truck` |
 | 20 | Warehouse | closes the load | Transport **and** the Airport Coordinator are told |
 | 21 | Transport | seals, departs, arrives at the airport | Airport Seal check lists the truck |
 | 22 | Airport | records the seal check | offload may start |
-| 23 | Airport | offloads (scan each label) | bags `Received at Airport` |
+| 23 | Airport | offloads (scan each airline tag) | bags `Received at Airport` |
 | 24–25 | Airport | SGS handover, accepts the vouchers | bags `SGS Voucher Accepted`; Backend is told |
 | 26 | Backend | confirms loaded per flight | bags `Loaded on Aircraft` |
 | 27 | Ops | closes the flight | all operational roles get "Flight SV 1821 closed" |
@@ -165,7 +165,7 @@ work at the start, in the middle (late bags) and at the very end.
 | BE-4 | Wait for **Ops (flow 3)** to set the cut-offs and for **Siti (flow 4)** to book | — |
 | BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**; Siti's bags go Declared → Data Verified → Tag Assigned on their own. The Transport Manager is told "Pickup verified — <building>" |
 | BE-6 | After **Dewi books (flow 6)**: her row shows **"2 bag(s) to tag"** and a button **"Verify & tag 2 new bag(s)"**. Use the bulk button **"Tag 2 bag(s) booked since verifying"** → confirm *(flow 7)* | "2 bag(s) tagged across 1 traveler(s)." — **only** Dewi's late bags |
-| BE-7 | **Tags** *(flow 8)* | "4 tagged bag(s)". Labels `RBL-D-000001`…`04`; airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section. **Print** is on each row |
+| BE-7 | **Tags** *(flow 8)* | "4 tagged bag(s)". Airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section. **Print** is on each row (the tag number with its barcode) |
 | BE-8 | Much later — after the Airport has accepted the vouchers: **Manifest** → **Confirm loaded** per flight *(flow 26)* | "2 bag(s) → Loaded on Aircraft." (twice) |
 
 **Hands on:** BE-5 → Transport (a building is now dispatchable); BE-8 → Ops (the flight can be closed).
@@ -207,7 +207,7 @@ the flight may still carry its provisional cut-off).
 | TR-2 | *(optional)* edit contact | only **Flat no., Landmark, Contact phone** are editable → "3 changes saved." |
 | TR-3 | **Book bag collection** → **Confirm booking** *(flow 4)* | only the number of bags is asked → "Booking confirmed" (collection ASG-000001). Log out |
 | TR-4 | **Dewi** (`2000000002` + `B2345678`), in a **private window**, books **after** Backend has verified *(flow 6)* | "Booking confirmed" |
-| TR-5 | **Track my bags** at any time *(flow 28)* | **three stages** — Preparing · On the way · At the airport — and each bag with its Check In label and exact status chip. At the end: **Loaded on Aircraft** |
+| TR-5 | **Track my bags** at any time *(flow 28)* | **three stages** — Preparing · On the way · At the airport — and each bag with its exact status chip. At the end: **Loaded on Aircraft** |
 
 **You are told:** "Your collector is on the way" and "Bags checked in — digital receipt" (each with a simulated SMS).
 **Branches:** wrong passport / wrong OTP, contact editing, support message, absent → **Visit me again** → by-role T1–T15.
@@ -238,7 +238,7 @@ traveler is absent; retired Transport Staff login → by-role section 4 (X1–X1
 ## 8 · Check-in Staff (`/checkin-staff/`, `CHK-001`)
 
 **Your part:** go to the traveler's residence and do the whole check-in there: confirm who they are, count and
-weigh the bags, scan the airline tag and the internal label on each bag, hand the bags to the truck. There is no
+weigh the bags, scan the airline tag on each bag, hand the bags to the truck. There is no
 check-in counter.
 **You can start when:** the traveler has booked **and** Backend has verified them (so the bags are tagged and
 `Tag Assigned`). You only see your own collection area (Aziziyah for `CHK-001`).
@@ -248,7 +248,7 @@ check-in counter.
 | CI-1 | **Assignments** home: flight cards in priority order *(flow 10)* | **P1 SV 1821**, **P2 GA 981**, each with customers, bags to collect |
 | CI-2 | Open **SV 1821** → **Siti** → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
 | CI-3 | Passport last 4 `4567` + tick **Photo / ID matches the traveler** → **Confirm identity** → **Check count** → weights `19` each → **Save weights** *(flow 11)* | "Identity confirmed." → "Weights saved." (each row says "Meets airline criteria ✓") |
-| CI-4 | For each bag: **Manual entry**, type the **airline tag** (Enter), then the **Check In label**. **Show codes (demo)** reveals them *(flow 12)* | each scan is accepted |
+| CI-4 | For each bag: **Manual entry**, type the **airline tag** (Enter). **Show codes (demo)** reveals it *(flow 12)* | each scan is accepted |
 | CI-5 | **Complete check-in** | receipt `RCPT-ASG-000001`; bags `Checked-in`; the traveler is told |
 | CI-6 | **Hand bags to Transport** | "2 bag(s) handed to Transport." |
 | CI-7 | Repeat CI-2 to CI-6 for **Dewi** (flight GA 981, passport last 4 `5678`) *(flow 13)* | same results |
@@ -270,7 +270,7 @@ per bag to load.
 | --- | --- | --- |
 | WH-1 | **Receiving** → **Start receiving** → Manual entry `TRK-001` → **Receive the bags** *(flow 16)* | "4 bag(s) received." The 2-hour warehouse clock starts. **No per-bag scan** here — after the truck scan every bag on it is listed |
 | WH-2 | **Screening** → **Select all** per flight → **Mark screened** *(flow 18)*. With the truck there, the page says it is at the screening area | 4 bags `Screened` |
-| WH-3 | **Loading** → scan each of the 4 labels onto the truck *(flow 19)*. There is nothing to request | "RBL-D-… loaded (4 on board)." |
+| WH-3 | **Loading** → scan each of the 4 airline tags onto the truck *(flow 19)*. There is nothing to request | "<airline tag> loaded (4 on board)." |
 | WH-4 | **Close the load (4)** *(flow 20)* | "4 bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told |
 
 **Hands on:** WH-1 → Transport (send the airport truck); WH-4 → Transport + Airport.
@@ -287,7 +287,7 @@ bags of a cancelled flight; releasing a rebooked bag; exceptions list (read-only
 | Step | Do | You should see |
 | --- | --- | --- |
 | AP-1 | **Seal check** → type `SEAL-4471` → **Record the seal check** *(flow 22)* | "Seal SEAL-4471 matches — start the offload." |
-| AP-2 | **Offload** → **Offload this truck** → scan the 4 labels → **Receive the bags at the airport** *(flow 23)* | 4 bags `Received at Airport` |
+| AP-2 | **Offload** → **Offload this truck** → scan the 4 airline tags → **Receive the bags at the airport** *(flow 23)* | 4 bags `Received at Airport` |
 | AP-3 | **SGS handover** → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** *(flow 24)* | vouchers `SGS-000001`, `SGS-000002` |
 | AP-4 | **Voucher** → **Accept the voucher** (each) *(flow 25)* | "Voucher SGS-000001 accepted — 2 bag(s) cleared." Bags are `SGS Voucher Accepted`; Backend is told |
 

@@ -4,7 +4,7 @@
  *
  * Each check returns a list of human-readable problems; an empty list means the state is sound.
  */
-import { BAG_STATUSES, SIDE_STATUS_LIST, FLIGHT_STATUSES, ASSIGNMENT_STATUSES, EXCEPTION_STATUSES, LPN_REGEX, INTERNAL_TAG_PREFIX } from '../constants.js';
+import { BAG_STATUSES, SIDE_STATUS_LIST, FLIGHT_STATUSES, ASSIGNMENT_STATUSES, EXCEPTION_STATUSES, LPN_REGEX } from '../constants.js';
 import { ROLE_PRESETS } from '../rbac.js';
 import { COLLECTIONS } from '../models.js';
 
@@ -55,30 +55,24 @@ export function validateState(state) {
   }
 
   // ── bags
-  const tagNos = [];
   const airlineTags = [];
   for (const b of state.bags) {
     if (![...BAG_STATUSES, ...SIDE_STATUS_LIST].includes(b.status)) p.push(`bag ${b.id}: unknown status "${b.status}"`);
     if (b.flight_id && !has(state.flights, b.flight_id)) p.push(`bag ${b.id}: unknown flight ${b.flight_id}`);
     if (b.traveler_id && !has(state.travelers, b.traveler_id)) p.push(`bag ${b.id}: unknown traveler ${b.traveler_id}`);
-    if (b.tag_no) {
-      if (!String(b.tag_no).startsWith(INTERNAL_TAG_PREFIX)) p.push(`bag ${b.id}: internal tag "${b.tag_no}" is not ${INTERNAL_TAG_PREFIX}xxxxxx`);
-      tagNos.push(b.tag_no);
-    }
     if (b.airline_tag_no) {
       if (typeof b.airline_tag_no !== 'string') p.push(`bag ${b.id}: airline tag must stay a string (leading zeros)`);
       else if (!LPN_REGEX.test(b.airline_tag_no)) p.push(`bag ${b.id}: airline tag "${b.airline_tag_no}" is not 10 digits`);
       airlineTags.push(b.airline_tag_no);
     }
-    if (BAG_STATUSES.indexOf(b.status) >= BAG_STATUSES.indexOf('Tag Assigned') && !b.tag_no) {
-      p.push(`bag ${b.id}: is "${b.status}" without an internal tag`);
+    if (BAG_STATUSES.indexOf(b.status) >= BAG_STATUSES.indexOf('Tag Assigned') && !b.airline_tag_no) {
+      p.push(`bag ${b.id}: is "${b.status}" without an airline tag`);
     }
     if (b.status === 'Held – Cancelled Flight') {
       const f = state.flights.find((x) => x.id === b.flight_id);
       if (f && f.status !== 'Cancelled') p.push(`bag ${b.id}: held, but ${f.code} is not cancelled`);
     }
   }
-  if (new Set(tagNos).size !== tagNos.length) p.push('two bags share an internal tag');
   if (new Set(airlineTags).size !== airlineTags.length) p.push('two bags share an airline tag');
 
   // ── tags

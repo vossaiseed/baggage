@@ -309,7 +309,7 @@ export function trackingFor(state, travelerId, ctx = {}) {
     traveler: t, flight, rebookedTo, assignment, canRevisit, residence, bags, timeline, stages, side, banners, airline: state.airlines.find((a) => a.code === flight?.airline_code) || null,
     collector: assignment && assignment.status === 'En Route'
       ? { name: state.users.find((u) => u.id === assignment.check_in_staff_id)?.name || 'Collector', eta: assignment.eta } : null,
-    receipt: checkedIn && bags.length ? { no: `RCPT-${assignment?.id || t.id}`, bags: bags.map((b) => ({ tag_no: b.tag_no, airline_tag_no: b.airline_tag_no, weight_kg: b.weight_kg })) } : null,
+    receipt: checkedIn && bags.length ? { no: `RCPT-${assignment?.id || t.id}`, bags: bags.map((b) => ({ airline_tag_no: b.airline_tag_no, weight_kg: b.weight_kg })) } : null,
     now: nowIso(ctx),
   };
 }

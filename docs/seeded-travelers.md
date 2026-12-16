@@ -1,5 +1,7 @@
 # Seeded travelers — Departure v7 demo data
 
+> **The Check In label (`RBL-D-…`) has been removed.** The airline's tag is now the only tag scanned or printed, so ignore the label steps below.
+
 Every row below is built by `shared/seed/departure.js` from the simulated external feeds in
 `shared/integrations/simulatedData.js` (`NUSUK_RECORDS`, `AIRLINE_RECORDS`, `BOARDING_PASS_OVERRIDES`)
 plus the areas/staff in `shared/seed/baseAccounts.js`.

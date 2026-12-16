@@ -40,7 +40,7 @@ function row(r) {
 /**
  * Travelers whose airline code has no policy row (or no airline at all). Until it is added, every
  * one of that airline's 10-digit tags fails `validateLpn` on its issuer code, so the flight falls
- * back to internal labels only.
+ * without airline tags, so its bags cannot be checked in.
  */
 function gapCard(gaps) {
   if (!gaps.length) return '';
@@ -92,7 +92,7 @@ const fields = (a = {}) => `
       <option ${a.data_feed_status === 'Connected' ? 'selected' : ''}>Connected</option>
       <option ${a.data_feed_status !== 'Connected' ? 'selected' : ''}>Not connected</option>
     </select>
-    <div class="fs-xs muted">"Not connected" means Backend cannot pull this airline's manifest — the flight falls back to internal tags only.</div></div>`;
+    <div class="fs-xs muted">"Not connected" means Backend cannot pull this airline's manifest — its bags wait for airline tags.</div></div>`;
 
 const readFields = (d) => ({
   bags_allowed: Number(/** @type {HTMLInputElement} */ (d.el.querySelector('#p-bags')).value),

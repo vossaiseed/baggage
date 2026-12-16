@@ -10,7 +10,7 @@ import { advanceBag, bagsAwaitingVerify } from './bagService.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
-import { issueInternalLabel, findFlight, tagVerifiedTraveler } from './tagService.js';
+import { findFlight, tagVerifiedTraveler } from './tagService.js';
 import { upsertFromNusuk, upsertFromAirline, upsertFromMission, areaForDistrict } from './travelerService.js';
 import { parseCsv } from '../tags/csv.js';
 import { canonicalFlightCode, createFlightsNamedByImport } from './flightService.js';
@@ -233,7 +233,7 @@ export function travelerDetail(state, user, travelerId) {
       extra_approval: asg.extra_approval || null, collector: state.users.find((u) => u.id === asg.check_in_staff_id)?.name || null,
     } : null,
     bags: state.bags.filter((b) => b.traveler_id === t.id && !b.legacy && !b.withdrawn).sort((a, b) => a.id.localeCompare(b.id))
-      .map((b, i) => ({ id: b.id, bag_no: i + 1, status: b.status, tag_no: b.tag_no || null, airline_tag_no: b.airline_tag_no || null, weight_kg: b.weight_kg ?? null, extra: !!b.extra })),
+      .map((b, i) => ({ id: b.id, bag_no: i + 1, status: b.status, airline_tag_no: b.airline_tag_no || null, weight_kg: b.weight_kg ?? null, extra: !!b.extra })),
   };
 }
 
@@ -241,7 +241,7 @@ export function travelerDetail(state, user, travelerId) {
  * "Match & verify": matched → data_verified, bags Declared → Data Verified, QR (internal) labels issued, and the bags
  * tagged with no further step — the airline's tag is requested, assigned and released (QR only if the airline has none),
  * so the bags arrive at "Tag Assigned" ready for check-in.
- * @returns {{ traveler: any, bagsVerified: number, tagged: number, waiting: number, tagMode: 'airline'|'internal'|'none' }}
+ * @returns {{ traveler: any, bagsVerified: number, tagged: number, waiting: number, tagMode: 'airline'|'waiting'|'none' }}
  */
 export function matchAndVerify(state, travelerId, ctx) {
   assertCan(ctx.user, 'traveler:verify');
@@ -254,7 +254,6 @@ export function matchAndVerify(state, travelerId, ctx) {
   let advanced = 0;
   for (const bag of bagsAwaitingVerify(state, t.id)) {
     advanceBag(state, bag.id, 'Data Verified', { user: ctx.user, now: ctx.now, note: 'Nusuk + airline + Hajj Mission data matched' });
-    issueInternalLabel(state, bag);
     advanced++;
   }
   const tagging = tagVerifiedTraveler(state, t.id, ctx);

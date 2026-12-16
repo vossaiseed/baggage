@@ -341,19 +341,16 @@ export function recordWeights(state, id, weights, ctx) {
 
 const swap = (x, y, key) => { const t = x[key]; x[key] = y[key]; y[key] = t; };
 
-/** Does this bag need the airline tag scan? (A bag with no LPN runs on the internal label only.) */
-export function needsAirlineScan(bag) { return !!bag.airline_tag_no; }
-
 /**
- * One scan at the residence: the airline tag (ITF, once) or the Check In internal label (once) for ONE bag.
- * The app binds the scanned tag/label to that bag (swapping with the traveler's other bag if needed).
- * Every scan is saved as a ScanEvent with its method. Failures return { ok:false } with the exact error
- * (Invalid format / Duplicate / Not released / Wrong flight …) and raise the matching exception.
+ * One scan at the residence: the bag's airline tag (ITF), once per bag. The app binds the scanned tag to that bag
+ * (swapping with the traveler's other bag if needed). Every scan is saved as a ScanEvent with its method. Failures
+ * return { ok:false } with the exact error (Invalid format / Duplicate / Not released / Wrong flight …) and raise the
+ * matching exception.
  *
  * @param {{ value: string, method: 'HANDHELD'|'CAMERA'|'MANUAL', symbology?: string, device_id?: string }} scan
  * @returns {{ ok: boolean, result: string, message: string, bag: any, exception?: any }}
  */
-export function scanTag(state, assignmentId, bagId, kind, scan, ctx) {
+export function scanTag(state, assignmentId, bagId, scan, ctx) {
   const a = getAssignment(state, assignmentId, ctx.user);
   assertCan(ctx.user, 'tag:attach', state.bags.find((b) => b.id === bagId) || a);
   if (a.status !== 'Arrived' || !a.identity?.verified) throw new ServiceError('INVALID_STATE', 'Verify the traveler’s identity before attaching tags.');
@@ -361,8 +358,7 @@ export function scanTag(state, assignmentId, bagId, kind, scan, ctx) {
   const bag = bags.find((b) => b.id === bagId);
   if (!bag) throw new ServiceError('NOT_FOUND', 'Bag not found on this assignment.');
   const t = travelerOf(state, a);
-  const step = kind === 'AIRLINE' ? 'RESIDENCE_AIRLINE_TAG' : 'RESIDENCE_INTERNAL_LABEL';
-  const base = { step, method: scan.method, symbology: scan.symbology, device_id: scan.device_id, raw_value: scan.value, flight_id: a.flight_id, traveler_id: t.id, bag_id: bag.id, assignment_id: a.id };
+  const base = { step: 'RESIDENCE_AIRLINE_TAG', method: scan.method, symbology: scan.symbology, device_id: scan.device_id, raw_value: scan.value, flight_id: a.flight_id, traveler_id: t.id, bag_id: bag.id, assignment_id: a.id };
   const fail = (result, message, exceptionType, code) => {
     recordScan(state, { ...base, result, note: message }, ctx);
     const exception = exceptionType ? raiseException(state, { type: exceptionType, severity: 'Medium', assignment_id: a.id, traveler_id: t.id, flight_id: a.flight_id, bag_id: bag.id, value: String(scan.value), area_id: a.collection_area_id, notes: message }, ctx) : undefined;
@@ -373,50 +369,26 @@ export function scanTag(state, assignmentId, bagId, kind, scan, ctx) {
     return fail('WRONG_STEP', bag.status === 'Checked-in' ? 'This bag is already checked in.' : 'Tags for this bag have not been released by Backend yet.', 'Tag Not Released', 'NOT_RELEASED');
   }
 
-  if (kind === 'AIRLINE') {
-    if (!needsAirlineScan(bag)) return fail('WRONG_STEP', 'This bag runs on the internal label only — no airline tag to scan.', null, 'NO_AIRLINE_TAG');
-    const airline = state.airlines.find((x) => x.code === state.flights.find((f) => f.id === a.flight_id)?.airline_code);
-    const v = validateLpn(scan.value, { mode: 'scan', airline, tags: state.bagTags, flightId: a.flight_id, travelerId: t.id });
-    if (!v.ok) {
-      // Scanning the bag's own Check In label here is an ordering slip, not a bad tag — say which code is wanted.
-      const own = bags.find((b) => norm(b.tag_no) === norm(scan.value));
-      const hint = own ? ` That is the Check In label — scan the airline tag first, then ${own.tag_no}.` : '';
-      return fail(v.result, v.message + hint, v.exception_type, v.code);
-    }
-    const tag = v.tag;
-    // the tag must be one of THIS traveler's bags' tags; swap with whichever bag currently holds it
-    const holder = bags.find((b) => b.id === tag.bag_id);
-    if (!holder) return fail('UNKNOWN', 'That tag is not assigned to any of this traveler’s bags.', 'Wrong Flight Tag', 'NOT_THIS_TRAVELER');
-    if (holder.id !== bag.id) {
-      const mine = state.bagTags.find((x) => x.tag_type === 'IATA_LPN' && x.bag_id === bag.id && x.status !== 'Void');
-      swap(bag, holder, 'airline_tag_no');
-      tag.bag_id = bag.id;
-      if (mine) mine.bag_id = holder.id;
-      if (holder.airline_scanned) { holder.airline_scanned = false; holder.tag_verified = false; }
-    }
-    tag.status = 'Attached';
-    bag.airline_scanned = true;
-    recordScan(state, { ...base, result: 'OK' }, ctx);
-  } else {
-    const value = norm(scan.value);
-    const owner = state.bags.find((b) => norm(b.tag_no) === value);
-    if (!owner) return fail('UNKNOWN', `"${scan.value}" is not a Check In label.`, null, 'UNKNOWN_LABEL');
-    if (owner.traveler_id !== a.traveler_id) return fail('UNKNOWN', 'That label belongs to another traveler.', null, 'OTHER_TRAVELER');
-    const holder = bags.find((b) => b.id === owner.id);
-    if (!holder) return fail('UNKNOWN', 'That label belongs to a bag that is not part of this collection.', null, 'NOT_ACTIVE');
-    if (holder.internal_scanned) return fail('DUPLICATE', `Label ${holder.tag_no} was already scanned.`, null, 'DUPLICATE_LABEL');
-    if (holder.id !== bag.id) {
-      const rows = state.bagTags.filter((x) => x.tag_type === 'INTERNAL' && (x.bag_id === bag.id || x.bag_id === holder.id));
-      swap(bag, holder, 'tag_no');
-      for (const r of rows) r.bag_id = r.bag_id === bag.id ? holder.id : bag.id;
-      if (holder.internal_scanned) { holder.internal_scanned = false; holder.tag_verified = false; }
-    }
-    bag.internal_scanned = true;
-    recordScan(state, { ...base, result: 'OK' }, ctx);
+  const airline = state.airlines.find((x) => x.code === state.flights.find((f) => f.id === a.flight_id)?.airline_code);
+  const v = validateLpn(scan.value, { mode: 'scan', airline, tags: state.bagTags, flightId: a.flight_id, travelerId: t.id });
+  if (!v.ok) return fail(v.result, v.message, v.exception_type, v.code);
+  const tag = v.tag;
+  // the tag must be one of THIS traveler's bags' tags; swap with whichever bag currently holds it
+  const holder = bags.find((b) => b.id === tag.bag_id);
+  if (!holder) return fail('UNKNOWN', 'That tag is not assigned to any of this traveler’s bags.', 'Wrong Flight Tag', 'NOT_THIS_TRAVELER');
+  if (holder.id !== bag.id) {
+    const mine = state.bagTags.find((x) => x.tag_type === 'IATA_LPN' && x.bag_id === bag.id && x.status !== 'Void');
+    swap(bag, holder, 'airline_tag_no');
+    tag.bag_id = bag.id;
+    if (mine) mine.bag_id = holder.id;
+    if (holder.airline_scanned) { holder.airline_scanned = false; holder.tag_verified = false; }
   }
-  bag.tag_verified = !!bag.internal_scanned && (!needsAirlineScan(bag) || !!bag.airline_scanned);
-  audit(state, ctx, { action: 'tag.scan', entity: 'Bag', entityId: bag.id, after: { kind, verified: bag.tag_verified } });
-  return { ok: true, result: 'OK', message: kind === 'AIRLINE' ? `Airline tag ${bag.airline_tag_no} bound.` : `Label ${bag.tag_no} bound.`, bag };
+  tag.status = 'Attached';
+  bag.airline_scanned = true;
+  bag.tag_verified = true;
+  recordScan(state, { ...base, result: 'OK' }, ctx);
+  audit(state, ctx, { action: 'tag.scan', entity: 'Bag', entityId: bag.id, after: { verified: true } });
+  return { ok: true, result: 'OK', message: `Airline tag ${bag.airline_tag_no} bound.`, bag };
 }
 
 /** "Damaged tag": ask Backend for a replacement (Backend voids the LPN and releases a spare). */
@@ -471,11 +443,11 @@ export function completeCheckin(state, id, ctx) {
   a.collected_at = nowIso(ctx);
   a.receipt = {
     no: `RCPT-${a.id}`, at: a.collected_at,
-    bags: bags.map((b) => ({ bag_id: b.id, tag_no: b.tag_no, airline_tag_no: b.airline_tag_no, weight_kg: b.weight_kg })),
+    bags: bags.map((b) => ({ bag_id: b.id, airline_tag_no: b.airline_tag_no, weight_kg: b.weight_kg })),
   };
   const t = travelerOf(state, a);
   const res = state.residences.find((r) => r.id === a.residence_id);
-  const list = a.receipt.bags.map((b) => b.airline_tag_no || b.tag_no).join(', ');
+  const list = a.receipt.bags.map((b) => b.airline_tag_no).join(', ');
   notify(state, { traveler_id: t.id, title: 'Bags checked in — digital receipt', body: `Tags: ${list}` }, ctx);
   integrations().sms.send(state, { traveler_id: t.id, phone: res?.contact_phone, text: `Check In: ${bags.length} bag(s) checked in. Tags: ${list}. Receipt ${a.receipt.no}.` }, ctx);
   audit(state, ctx, { action: 'checkin.complete', entity: 'CollectionAssignment', entityId: a.id, after: { bags: bags.length, receipt: a.receipt.no } });
