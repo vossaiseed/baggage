@@ -2,8 +2,8 @@
  * warehouseService — everything the Warehouse Manager does at the Check In warehouse, between the
  * collection truck and the airport truck:
  *
- *   upcoming trucks → receiving (truck QR once + every internal label once, count match)
- *   → screening → loading onto the airport truck (internal label once) → close the load
+ *   upcoming trucks → receiving (truck QR once, the whole load at once)
+ *   → screening → loading onto the airport truck (airline tag once) → close the load
  *   and, for cancelled flights only, the holding area (hold / return to traveler / release a
  *   rebooked bag back to loading).
  *
@@ -14,7 +14,7 @@
 import { assertCan, scopeFilter } from '../rbac.js';
 import { WINDOW, SIDE_STATUSES } from '../constants.js';
 import { forecast, computeAlerts } from '../time/window.js';
-import { advanceBag, holdForCancelledFlight, returnToTraveler, releaseRebookedToLoading, statusIndex } from './bagService.js';
+import { advanceBag, holdForCancelledFlight, returnToTraveler, releaseRebookedToLoading, statusIndex, tagOf } from './bagService.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { raiseException } from './exceptionService.js';
@@ -188,7 +188,7 @@ export function completeReceiving(state, tripId, ctx) {
   if (!trip.receiving?.truck_scan_at) throw new ServiceError('SCAN_TRUCK_FIRST', 'Scan the truck QR code before receiving.');
   const { bags, ready, blocked } = truckLoad(state, tripId, ctx.user);
   if (blocked.length || !bags.length) {
-    const labels = blocked.map((b) => `${b.tag_no || b.id} (${b.status})`);
+    const labels = blocked.map((b) => `${tagOf(b)} (${b.status})`);
     raiseException(state, {
       type: 'Count Mismatch', severity: 'High', flight_id: blocked[0]?.flight_id ?? null, bag_id: blocked[0]?.id ?? null,
       notes: `Warehouse receiving ${trip.truck_id}: ${bags.length} bag(s) on the load, ${ready.length} can be received. Not receivable: ${labels.join(', ') || 'none — nothing was loaded'}.`,
@@ -326,9 +326,9 @@ function loadableTrip(state, tripId, user) {
 export function scanBagToAirportTruck(state, tripId, scan, ctx) {
   const trip = loadableTrip(state, tripId, ctx.user);
   const value = norm(scan.value);
-  const bag = state.bags.find((b) => norm(b.tag_no) === value);
+  const bag = state.bags.find((b) => norm(b.airline_tag_no) === value);
   const base = {
-    step: 'WAREHOUSE_LOAD_LABEL', method: scan.method, symbology: scan.symbology || 'CODE128', device_id: scan.device_id,
+    step: 'WAREHOUSE_LOAD_LABEL', method: scan.method, symbology: scan.symbology || 'ITF', device_id: scan.device_id,
     raw_value: scan.value, bag_id: bag?.id ?? null, flight_id: bag?.flight_id ?? null, traveler_id: bag?.traveler_id ?? null,
   };
   const fail = (result, message, exception) => {
@@ -337,10 +337,10 @@ export function scanBagToAirportTruck(state, tripId, scan, ctx) {
     return { ok: false, result, message, bag, loaded: trip.bag_ids.length };
   };
 
-  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not a Check In label.`, null);
-  if (trip.bag_ids.includes(bag.id)) return fail('DUPLICATE', `${bag.tag_no} is already on ${trip.truck_id}.`, null);
-  if (isCancelled(state, bag)) return fail('WRONG_FLIGHT', `${bag.tag_no} belongs to cancelled flight ${flightOf(state, bag)?.code} — move it to holding.`, null);
-  if (bag.status !== 'Screened') return fail('WRONG_STEP', `${bag.tag_no} is "${bag.status}" — only a screened bag goes on the airport truck.`, null);
+  if (!bag) return fail('UNKNOWN', `"${scan.value}" is not an airline tag Check In knows.`, null);
+  if (trip.bag_ids.includes(bag.id)) return fail('DUPLICATE', `${tagOf(bag)} is already on ${trip.truck_id}.`, null);
+  if (isCancelled(state, bag)) return fail('WRONG_FLIGHT', `${tagOf(bag)} belongs to cancelled flight ${flightOf(state, bag)?.code} — move it to holding.`, null);
+  if (bag.status !== 'Screened') return fail('WRONG_STEP', `${tagOf(bag)} is "${bag.status}" — only a screened bag goes on the airport truck.`, null);
 
   advanceBag(state, bag.id, 'Loaded to Airport Truck', { user: ctx.user, now: ctx.now, note: `Airport truck ${trip.truck_id}` });
   bag.airport_trip_id = trip.id;
@@ -349,7 +349,7 @@ export function scanBagToAirportTruck(state, tripId, scan, ctx) {
   if (trip.airport_id) bag.airport_id = trip.airport_id;
   trip.bag_ids.push(bag.id);
   recordScan(state, { ...base, result: 'OK' }, ctx);
-  return { ok: true, result: 'OK', message: `${bag.tag_no} loaded (${trip.bag_ids.length} on board).`, bag, loaded: trip.bag_ids.length };
+  return { ok: true, result: 'OK', message: `${tagOf(bag)} loaded (${trip.bag_ids.length} on board).`, bag, loaded: trip.bag_ids.length };
 }
 
 /**
@@ -421,7 +421,7 @@ export function holdBags(state, bagIds, place, ctx) {
 export function returnBag(state, bagId, proof, ctx) {
   const { idChecked, signature, note } = proof || {};
   const bag = returnToTraveler(state, bagId, { user: ctx.user, now: ctx.now, idChecked, signature, note });
-  notify(state, { traveler_id: bag.traveler_id, title: 'Bag returned', body: `Bag ${bag.tag_no} was handed back to you at the warehouse.` }, ctx);
+  notify(state, { traveler_id: bag.traveler_id, title: 'Bag returned', body: `Bag ${tagOf(bag)} was handed back to you at the warehouse.` }, ctx);
   return bag;
 }
 
@@ -430,7 +430,7 @@ export function releaseRebooked(state, bagId, ctx) {
   const bag = releaseRebookedToLoading(state, bagId, { user: ctx.user, now: ctx.now, note: 'Released after rebooking' });
   notify(state, {
     role: 'transport_manager', title: 'Rebooked bag back on the line',
-    body: bag.status === 'Screened' ? `${bag.tag_no} is screened and waiting for the next airport truck.` : `${bag.tag_no} is back in the warehouse and needs screening.`,
+    body: bag.status === 'Screened' ? `${tagOf(bag)} is screened and waiting for the next airport truck.` : `${tagOf(bag)} is back in the warehouse and needs screening.`,
   }, ctx);
   return bag;
 }

@@ -1,5 +1,5 @@
 /**
- * Departure — Offload: one Check In internal-label scan per bag as it comes off the airport truck.
+ * Departure — Offload: one airline-tag scan per bag as it comes off the airport truck.
  * Nothing changes status until the count matches what the warehouse loaded; a short count raises a
  * High Count Mismatch and blocks the receipt. Cancelled-flight bags that reached the airport are
  * held here instead of being handed to the Authority.
@@ -55,10 +55,10 @@ function holdingHtml(bags) {
     <div class="card stack gap-3">
       <p class="fs-sm muted">These bags belong to a cancelled flight, so they are never handed to the Authority. Hold them together and record where, so they can go back on the return truck.</p>
       <div class="table-wrap"><table>
-        <thead><tr><th><input type="checkbox" id="hold-all" aria-label="Select all" /></th><th>Check In label</th><th>Airline tag</th><th>Flight</th></tr></thead>
+        <thead><tr><th><input type="checkbox" id="hold-all" aria-label="Select all" /></th><th>Airline tag</th><th>Flight</th></tr></thead>
         <tbody>${bags.map((b) => `<tr>
-          <td><input type="checkbox" class="hold-pick" value="${esc(b.id)}" aria-label="Hold ${esc(b.tag_no)}" /></td>
-          <td class="mono fs-sm">${esc(b.tag_no || '—')}</td><td class="mono fs-sm">${esc(b.airline_tag_no || 'No airline tag')}</td>
+          <td><input type="checkbox" class="hold-pick" value="${esc(b.id)}" aria-label="Hold ${esc(b.airline_tag_no)}" /></td>
+          <td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td>
           <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td></tr>`).join('')}</tbody></table></div>
       <div class="row gap-2 wrap">
         <input type="text" id="hold-rack" placeholder="Where are they held? e.g. Bay A rack 12" />
@@ -84,14 +84,14 @@ function progressHtml() {
   return `
     <div class="row gap-3 wrap mb">
       <strong class="fs-lg">${p.scanned.length} / ${p.expected.length}</strong>
-      <span class="fs-sm muted">labels scanned off the truck</span>
+      <span class="fs-sm muted">tags scanned off the truck</span>
       ${p.missing.length ? chip(`${p.missing.length} still on board`, 'amber') : chip('Count matches', 'green')}
     </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Check In label</th><th>Airline tag</th><th>Flight</th><th>Status</th></tr></thead>
+      <thead><tr><th>Airline tag</th><th>Flight</th><th>Status</th></tr></thead>
       <tbody>${p.expected.map((b) => {
     const done = p.scanned.some((x) => x.id === b.id);
-    return `<tr><td class="mono fs-sm">${esc(b.tag_no || '—')}</td><td class="mono fs-sm">${esc(b.airline_tag_no || 'No airline tag')}</td>
+    return `<tr><td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td>
       <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td>
       <td>${done ? chip('Off the truck', 'green') : chip('Not scanned', 'grey')}</td></tr>`;
   }).join('')}</tbody></table></div>`;
@@ -120,8 +120,8 @@ function drawTruck() {
           <strong>Seal problem recorded${t.seal_check.exception_id ? ` (${esc(t.seal_check.exception_id)})` : ''}</strong>
           <span class="fs-sm">Ops has been told. Unload anyway, keep these bags together and do not mix them with another truck.</span></div>` : ''}
       <div class="card stack gap-3">
-        <h2 class="section-title">Scan each Check In label</h2>
-        <p class="fs-sm muted">One scan per bag as it comes off. Duplicates and labels from another truck are refused.</p>
+        <h2 class="section-title">Scan each airline tag</h2>
+        <p class="fs-sm muted">One scan per bag as it comes off. Duplicates and tags from another truck are refused.</p>
         <div id="scanner-host"></div>
       </div>
       <div class="card stack gap-2" style="margin-block-start:var(--s4)">
@@ -135,7 +135,7 @@ function drawTruck() {
   if (done || !t.seal_check) return;
 
   scanner = createScanner(el.querySelector('#scanner-host'), {
-    hint: 'Scan Check In label',
+    hint: 'Scan airline tag',
     onScan: (scan) => {
       const r = runScan((s, c) => ap.scanBagAtAirport(s, tripId, scan, c));
       const host = el?.querySelector('#progress-host');

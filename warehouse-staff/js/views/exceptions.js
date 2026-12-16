@@ -32,7 +32,7 @@ function draw() {
         <td class="fs-xs muted">${esc(fmtDateTime(e.time))}</td>
         <td><strong class="fs-sm">${esc(e.type)}</strong></td>
         <td>${chip(e.severity, SEV[e.severity] || 'grey')}</td>
-        <td class="mono fs-sm">${esc(e.bag?.tag_no || e.value || '—')}</td>
+        <td class="mono fs-sm">${esc(e.bag?.airline_tag_no || e.value || '—')}</td>
         <td>${esc(e.flight?.code || '—')}</td>
         <td class="fs-sm">${esc(e.notes)}</td>
         <td>${chip(e.status, e.status === 'Open' ? 'amber' : 'green')}</td>

@@ -18,7 +18,6 @@ const ctx = (user) => ({ user, now: NOW });
 const trav = (nid) => s.travelers.find((t) => t.nusuk_id === nid);
 const csv = (id) => SAMPLE_TAG_FILES.find((f) => f.id === id).csv;
 const asg = (nid) => s.collectionAssignments.find((a) => a.traveler_id === trav(nid).id);
-const bagsOf = (nid) => s.bags.filter((b) => b.traveler_id === trav(nid).id && !b.withdrawn).sort((a, b) => a.id.localeCompare(b.id));
 const hand = (value, method = 'HANDHELD', symbology) => ({ value, method, symbology, device_id: 'DEV-TEST' });
 
 /** Backend prepares a flight: Match & verify tags its bags (QR + airline tag, released). The CSV import only adds spare, unreleased tags. */
@@ -39,13 +38,12 @@ function arrive(a, user, last4) {
   ck.markArrived(s, a.id, { gps: { lat: 21.4, lng: 39.8 } }, ctx(user));
   ck.confirmIdentity(s, a.id, { last4: last4 ?? s.travelers.find((t) => t.id === a.traveler_id).passport.slice(-4), photoOk: true }, ctx(user));
 }
-/** Weigh all + scan airline tag & internal label for every bag. */
+/** Weigh all + scan the airline tag of every bag. */
 function weighAndTag(a, user, kg = 20) {
   const bags = ck.activeBags(s, a);
   ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, kg])), ctx(user));
   for (const b of bags) {
-    if (b.airline_tag_no) expect(ck.scanTag(s, a.id, b.id, 'AIRLINE', hand(b.airline_tag_no, 'HANDHELD', 'ITF'), ctx(user)).ok).toBe(true);
-    expect(ck.scanTag(s, a.id, b.id, 'INTERNAL', hand(b.tag_no, 'HANDHELD', 'CODE128'), ctx(user)).ok).toBe(true);
+    if (b.airline_tag_no) expect(ck.scanTag(s, a.id, b.id, hand(b.airline_tag_no, 'HANDHELD', 'ITF'), ctx(user)).ok).toBe(true);
   }
 }
 
@@ -219,7 +217,7 @@ describe('attach & scan tags', () => {
     const a = asg('2000000001'); arrive(a, CHK1);
     const [b] = ck.activeBags(s, a);
     const gaTag = s.bagTags.find((t) => t.lpn === '1260020001');
-    const r = ck.scanTag(s, a.id, b.id, 'AIRLINE', hand(gaTag.lpn, 'CAMERA', 'ITF'), ctx(CHK1));
+    const r = ck.scanTag(s, a.id, b.id, hand(gaTag.lpn, 'CAMERA', 'ITF'), ctx(CHK1));
     expect(r).toMatchObject({ ok: false, result: 'WRONG_FLIGHT' });
     expect(r.message).toMatch(/different flight/);
     expect(r.exception.type).toBe('Wrong Flight Tag');
@@ -230,14 +228,14 @@ describe('attach & scan tags', () => {
     prepare('SV 1821', 'sv');
     const a = asg('2000000001'); arrive(a, CHK1);
     const [b1, b2] = ck.activeBags(s, a);
-    expect(ck.scanTag(s, a.id, b1.id, 'AIRLINE', hand('12345', 'MANUAL'), ctx(CHK1))).toMatchObject({ ok: false, result: 'INVALID_FORMAT', code: 'INVALID_FORMAT' });
-    expect(ck.scanTag(s, a.id, b1.id, 'AIRLINE', hand('0659999999'), ctx(CHK1))).toMatchObject({ ok: false, result: 'UNKNOWN' });
+    expect(ck.scanTag(s, a.id, b1.id, hand('12345', 'MANUAL'), ctx(CHK1))).toMatchObject({ ok: false, result: 'INVALID_FORMAT', code: 'INVALID_FORMAT' });
+    expect(ck.scanTag(s, a.id, b1.id, hand('0659999999'), ctx(CHK1))).toMatchObject({ ok: false, result: 'UNKNOWN' });
     // spare tag from the same file is Imported (not released)
-    expect(ck.scanTag(s, a.id, b1.id, 'AIRLINE', hand('0650012351'), ctx(CHK1))).toMatchObject({ ok: false, result: 'WRONG_STEP', code: 'NOT_RELEASED' });
+    expect(ck.scanTag(s, a.id, b1.id, hand('0650012351'), ctx(CHK1))).toMatchObject({ ok: false, result: 'WRONG_STEP', code: 'NOT_RELEASED' });
     expect(s.exceptions.some((e) => e.type === 'Tag Not Released')).toBe(true);
-    expect(ck.scanTag(s, a.id, b1.id, 'AIRLINE', hand(b1.airline_tag_no), ctx(CHK1)).ok).toBe(true);
+    expect(ck.scanTag(s, a.id, b1.id, hand(b1.airline_tag_no), ctx(CHK1)).ok).toBe(true);
     // scanning the same tag onto the other bag again → duplicate
-    expect(ck.scanTag(s, a.id, b2.id, 'AIRLINE', hand(b1.airline_tag_no), ctx(CHK1))).toMatchObject({ ok: false, result: 'DUPLICATE' });
+    expect(ck.scanTag(s, a.id, b2.id, hand(b1.airline_tag_no), ctx(CHK1))).toMatchObject({ ok: false, result: 'DUPLICATE' });
     expect(s.exceptions.some((e) => e.type === 'Duplicate Tag')).toBe(true);
     expect(s.exceptions.some((e) => e.type === 'Invalid Tag Format')).toBe(true);
     // the same failures, as Backend's "Problem scans" list: newest first, nothing that went through
@@ -246,27 +244,27 @@ describe('attach & scan tags', () => {
     expect(bad[0]).toMatchObject({ raw_value: b1.airline_tag_no, step: 'RESIDENCE_AIRLINE_TAG' });
     expect(tags.problemScans(s, { limit: 2 })).toHaveLength(2);
   });
-  it('binds tag + label to the bag being processed, swapping with the other bag when needed (no duplicates)', () => {
+  it('binds the tag to the bag being processed, swapping with the other bag when needed (no duplicates)', () => {
     prepare('SV 1821', 'sv');
     const a = asg('2000000001'); arrive(a, CHK1);
     const [b1, b2] = ck.activeBags(s, a);
-    const t2 = b2.airline_tag_no; const l2 = b2.tag_no; const t1 = b1.airline_tag_no; const l1 = b1.tag_no;
-    ck.scanTag(s, a.id, b1.id, 'AIRLINE', hand(t2), ctx(CHK1)); // row 1 gets bag 2's tag → swap
-    ck.scanTag(s, a.id, b1.id, 'INTERNAL', hand(l2), ctx(CHK1));
-    expect([b1.airline_tag_no, b1.tag_no, b2.airline_tag_no, b2.tag_no]).toEqual([t2, l2, t1, l1]);
+    const t1 = b1.airline_tag_no; const t2 = b2.airline_tag_no;
+    ck.scanTag(s, a.id, b1.id, hand(t2), ctx(CHK1)); // row 1 gets bag 2's tag → swap
+    expect([b1.airline_tag_no, b2.airline_tag_no]).toEqual([t2, t1]);
     expect(b1.tag_verified).toBe(true);
     expect(s.bagTags.find((t) => t.lpn === t2).bag_id).toBe(b1.id);
-    expect(s.bagTags.find((t) => t.tag_type === 'INTERNAL' && t.tag_no === l2).bag_id).toBe(b1.id);
-    expect(ck.scanTag(s, a.id, b2.id, 'INTERNAL', hand(l2), ctx(CHK1))).toMatchObject({ ok: false, result: 'DUPLICATE' });
+    expect(s.bagTags.find((t) => t.lpn === t1).bag_id).toBe(b2.id);
+    expect(ck.scanTag(s, a.id, b2.id, hand(t2), ctx(CHK1))).toMatchObject({ ok: false, result: 'DUPLICATE' });
   });
-  it('another traveler’s label is refused; a non-Check In code is unknown', () => {
+  it('another traveler’s tag is refused', () => {
     prepare('SV 1821', 'sv');
     const a = asg('2000000001'); arrive(a, CHK1);
     const [b] = ck.activeBags(s, a);
-    const other = bagsOf('2000000002')[0];
-    other.tag_no ||= 'RBL-D-999999';
-    expect(ck.scanTag(s, a.id, b.id, 'INTERNAL', hand(other.tag_no), ctx(CHK1)).message).toMatch(/another traveler/);
-    expect(ck.scanTag(s, a.id, b.id, 'INTERNAL', hand('HELLO'), ctx(CHK1)).message).toMatch(/not a Check In label/);
+    const other = s.bagTags.find((t) => t.tag_type === 'IATA_LPN' && t.flight_id === a.flight_id && t.traveler_id !== a.traveler_id && t.bag_id);
+    const r = ck.scanTag(s, a.id, b.id, hand(other.lpn), ctx(CHK1));
+    expect(r).toMatchObject({ ok: false });
+    expect(r.message).toMatch(/another traveler|this traveler/);
+    expect(b.tag_verified).toBeFalsy();
   });
   it('Match & verify has already released the bags, so check-in never waits for a tag', () => {
     const a = asg('2000000001');
@@ -274,22 +272,18 @@ describe('attach & scan tags', () => {
     arrive(a, CHK1);
     const [b] = ck.activeBags(s, a);
     expect(b.status).toBe('Tag Assigned');
-    expect(ck.scanTag(s, a.id, b.id, 'AIRLINE', hand(b.airline_tag_no, 'HANDHELD', 'ITF'), ctx(CHK1)).ok).toBe(true);
+    expect(ck.scanTag(s, a.id, b.id, hand(b.airline_tag_no, 'HANDHELD', 'ITF'), ctx(CHK1)).ok).toBe(true);
   });
-  it('a flight with no airline tags runs on the internal label only', () => {
-    const t = trav('2000000014'); // GA 7005: no airline list
+  it('a bag the airline has no tag for waits at "Data Verified" and cannot be scanned', () => {
+    const t = trav('2000000014'); // GA 7005
     be.mapResidence(s, t.id, 'AREA-AL-AWALI', ctx(BE));
     const a = tv.bookCollection(s, t.id, { bags: 1 }, { now: NOW }).assignment;
-    be.matchAndVerify(s, t.id, ctx(BE));
-    tags.issueInternalOnly(s, 'GA 7005', ctx(BE));
+    s.airlines.find((x) => x.code === 'GA').btic_codes = [];
+    expect(be.matchAndVerify(s, t.id, ctx(BE))).toMatchObject({ tagMode: 'waiting', tagged: 0, waiting: 1 });
     arrive(a, CHK2);
     const [b] = ck.activeBags(s, a);
-    expect(ck.needsAirlineScan(b)).toBe(false);
-    expect(ck.scanTag(s, a.id, b.id, 'AIRLINE', hand('1260020001'), ctx(CHK2))).toMatchObject({ ok: false, code: 'NO_AIRLINE_TAG' });
-    ck.recordWeights(s, a.id, { [b.id]: 15 }, ctx(CHK2));
-    expect(ck.scanTag(s, a.id, b.id, 'INTERNAL', hand(b.tag_no), ctx(CHK2)).ok).toBe(true);
-    expect(b.tag_verified).toBe(true);
-    expect(ck.countMatch(s, a.id).ok).toBe(true);
+    expect(b.status).toBe('Data Verified');
+    expect(ck.scanTag(s, a.id, b.id, hand('1260020001'), ctx(CHK2))).toMatchObject({ ok: false, code: 'NOT_RELEASED' });
   });
   it('damaged tag → request to Backend → void & replace closes the request', () => {
     prepare('SV 1821', 'sv');
@@ -302,7 +296,7 @@ describe('attach & scan tags', () => {
     const { replacement } = tags.voidAndReplace(s, exc.tag_id, 'Torn handle', ctx(BE));
     expect(s.exceptions.find((e) => e.id === exc.id).status).toBe('Resolved');
     expect(b.airline_tag_no).toBe(replacement.lpn);
-    expect(ck.scanTag(s, a.id, b.id, 'AIRLINE', hand(replacement.lpn), ctx(CHK1)).ok).toBe(true);
+    expect(ck.scanTag(s, a.id, b.id, hand(replacement.lpn), ctx(CHK1)).ok).toBe(true);
   });
 });
 
@@ -314,12 +308,10 @@ describe('count match → complete → receipt → hand to transport', () => {
     expect(() => ck.completeCheckin(s, a.id, ctx(CHK1))).toThrowError(/not weighed/);
     const [b1, b2] = ck.activeBags(s, a);
     ck.recordWeights(s, a.id, { [b1.id]: 20, [b2.id]: 20 }, ctx(CHK1));
-    ck.scanTag(s, a.id, b1.id, 'AIRLINE', hand(b1.airline_tag_no), ctx(CHK1));
-    ck.scanTag(s, a.id, b1.id, 'INTERNAL', hand(b1.tag_no), ctx(CHK1));
+    ck.scanTag(s, a.id, b1.id, hand(b1.airline_tag_no), ctx(CHK1));
     expect(ck.countMatch(s, a.id)).toMatchObject({ weighed: 2, tagged: 1, ok: false });
     expect(() => ck.completeCheckin(s, a.id, ctx(CHK1))).toThrowError(/without tags scanned/);
-    ck.scanTag(s, a.id, b2.id, 'AIRLINE', hand(b2.airline_tag_no), ctx(CHK1));
-    ck.scanTag(s, a.id, b2.id, 'INTERNAL', hand(b2.tag_no), ctx(CHK1));
+    ck.scanTag(s, a.id, b2.id, hand(b2.airline_tag_no), ctx(CHK1));
     expect(ck.countMatch(s, a.id)).toMatchObject({ declared: 2, weighed: 2, tagged: 2, ok: true, blockers: [] });
   });
   it('complete check-in → every bag Checked-in via advanceBag, tags Scanned, receipt + SMS, assignment Collected; then hand-off', () => {
@@ -357,7 +349,7 @@ describe('count match → complete → receipt → hand to transport', () => {
     arrive(a, CHK1);
     const bags = ck.activeBags(s, a);
     ck.recordWeights(s, a.id, { [bags[0].id]: 21, [bags[1].id]: 19 }, ctx(CHK1));
-    for (const b of bags) { ck.scanTag(s, a.id, b.id, 'AIRLINE', hand(b.airline_tag_no), ctx(CHK1)); ck.scanTag(s, a.id, b.id, 'INTERNAL', hand(b.tag_no), ctx(CHK1)); }
+    for (const b of bags) { ck.scanTag(s, a.id, b.id, hand(b.airline_tag_no), ctx(CHK1)); }
     expect(() => ck.completeCheckin(s, a.id, ctx(CHK1))).toThrowError(/repacking/);
     ck.recordWeights(s, a.id, { [bags[0].id]: 19.9 }, ctx(CHK1));
     ck.completeCheckin(s, a.id, ctx(CHK1));
@@ -385,7 +377,7 @@ describe('bag count vs allowance', () => {
     expect(tags.extraBagRequests(s)).toHaveLength(1);
     const extra = ck.activeBags(s, a).find((b) => b.extra);
     expect(extra.status).toBe('Declared');
-    expect(ck.scanTag(s, a.id, extra.id, 'INTERNAL', hand('RBL-D-000001'), ctx(CHK1)).code).toBe('NOT_RELEASED');
+    expect(ck.scanTag(s, a.id, extra.id, hand('0650000000'), ctx(CHK1)).code).toBe('NOT_RELEASED');
     expect(tags.issueExtraBagTags(s, a.traveler_id, ctx(BE))).toEqual({ issued: 1, waiting: 0 });
     expect(extra).toMatchObject({ status: 'Tag Assigned' });
     expect(extra.airline_tag_no).toMatch(/^\d{10}$/);
@@ -422,8 +414,8 @@ describe('scanService + scan filter', () => {
     expect(() => recordScan(s, { step: 'X', method: 'MANUAL', raw_value: '1', result: 'OK' }, ctx(ops))).toThrow(PermissionError);
     prepare('SV 1821', 'sv');
     const a = asg('2000000001'); arrive(a, CHK1); weighAndTag(a, CHK1);
-    ck.scanTag(s, a.id, ck.activeBags(s, a)[0].id, 'INTERNAL', hand('nope', 'MANUAL'), ctx(CHK1));
-    expect(s.scanEvents.length).toBeGreaterThan(4);
+    ck.scanTag(s, a.id, ck.activeBags(s, a)[0].id, hand('0659999999', 'MANUAL'), ctx(CHK1));
+    expect(s.scanEvents.length).toBeGreaterThan(2);
     expect(s.scanEvents.every((e) => ['HANDHELD', 'CAMERA', 'MANUAL'].includes(e.method) && e.device_id !== undefined)).toBe(true);
     expect(s.scanEvents.at(-1)).toMatchObject({ method: 'MANUAL', result: 'UNKNOWN' });
   });

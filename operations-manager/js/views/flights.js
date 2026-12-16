@@ -224,7 +224,7 @@ function openRebook(id) {
         <th><input type="checkbox" id="r-all" aria-label="Select every bag" checked /></th><th>Bag</th><th>Traveler</th><th>Rack</th></tr></thead>
         <tbody>${held.map((b) => `<tr>
           <td><input type="checkbox" data-bag="${esc(b.id)}" checked /></td>
-          <td class="mono">${esc(b.tag_no || b.id)}</td><td>${esc(nameOf(b))}</td><td>${esc(b.holding_rack || '—')}</td></tr>`).join('')}</tbody></table></div>`,
+          <td class="mono">${esc(b.airline_tag_no || b.id)}</td><td>${esc(nameOf(b))}</td><td>${esc(b.holding_rack || '—')}</td></tr>`).join('')}</tbody></table></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="r-go">Rebook selected</button>',
   });
   const pick = /** @type {HTMLSelectElement} */ (d.el.querySelector('#r-flight'));
@@ -259,13 +259,12 @@ function openDetail(id) {
         ${d.alerts.map((a) => `<div class="fs-sm level-${a.level}">${esc(a.message)}</div>`).join('')}
         ${d.exceptions.length ? `<div class="fs-sm">${chip(`${d.exceptions.length} open exception(s)`, 'red')} <a href="#/exceptions">Work them</a></div>` : ''}
       </div>
-      <div class="table-wrap mt"><table><thead><tr><th>Bag</th><th>Airline tag</th><th>Traveler</th><th>Area</th><th>Status</th></tr></thead>
+      <div class="table-wrap mt"><table><thead><tr><th>Airline tag</th><th>Traveler</th><th>Area</th><th>Status</th></tr></thead>
         <tbody>${d.bags.map((b) => `<tr>
-          <td class="mono">${esc(b.bag.tag_no || b.bag.id)}</td>
-          <td class="mono">${esc(b.bag.airline_tag_no || '—')}</td>
+          <td class="mono">${esc(b.bag.airline_tag_no || b.bag.id)}</td>
           <td>${esc(b.traveler?.name || '—')}</td>
           <td>${esc(b.area?.name || '—')}</td>
-          <td>${esc(b.bag.status)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No bags declared yet.</td></tr>'}</tbody></table></div>`,
+          <td>${esc(b.bag.status)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No bags declared yet.</td></tr>'}</tbody></table></div>`,
     footerHtml: `<a class="btn btn-secondary" href="#/closure/${esc(f.id)}">Closure checklist</a>`,
     onClose: () => { if ((location.hash || '').startsWith('#/flights/')) navigate('#/'); return true; },
   });

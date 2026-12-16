@@ -1,15 +1,13 @@
 /**
- * tagService — airline tag (LPN) import / assign / release / void, internal Check In labels,
- * "internal tags only" flights and the list of problem scans.
+ * tagService — airline tag (LPN) import / assign / release / void and the list of problem scans.
  *
- * Check In cannot create IATA tags: the airline supplies them. Pressing "Match & verify" tags the bags
- * with no manual step (`tagVerifiedTraveler`): the airline feed issues one number per bag, which is
- * imported, assigned to the traveler + flight and RELEASED to check-in staff. A tag list can still be
- * imported from CSV (`importTagBatch`, same validation) — it just has no screen. Every bag also gets an
- * internal label `tag_no` = RBL-D-xxxxxx (shown as a QR) used for every internal hand-off.
+ * The airline tag is the ONLY tag on a bag, scanned at every hand-off. Check In cannot create IATA tags: the airline
+ * supplies them. Pressing "Match & verify" tags the bags with no manual step (`tagVerifiedTraveler`): the airline feed
+ * issues one number per bag, which is imported, assigned to the traveler + flight and RELEASED to check-in staff. A tag
+ * list can still be imported from CSV (`importTagBatch`, same validation) — it just has no screen. An airline with no tags
+ * to give leaves the bags waiting at "Data Verified" until it has (`waitingForTag`).
  */
 import { assertCan } from '../rbac.js';
-import { INTERNAL_TAG_PREFIX } from '../constants.js';
 import { integrations } from '../integrations/index.js';
 import { advanceBag, retagRebooked } from './bagService.js';
 import { audit, nextCounter, nowIso } from './audit.js';
@@ -25,18 +23,6 @@ const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
 export function findFlight(state, flightRef) {
   const r = norm(flightRef);
   return state.flights.find((f) => norm(f.id) === r || norm(f.code) === r) || null;
-}
-
-/** Issue (once) the internal Check In label for a bag. @returns {string} tag_no */
-export function issueInternalLabel(state, bag) {
-  if (bag.tag_no) return bag.tag_no;
-  bag.tag_no = `${INTERNAL_TAG_PREFIX}${pad(nextCounter(state, 'internalTag'), 6)}`;
-  state.bagTags.push({
-    id: `BTAG-${pad(nextCounter(state, 'bagTag'), 6)}`, bag_id: bag.id, tag_type: 'INTERNAL', lpn: null, tag_no: bag.tag_no,
-    issuer_code: null, serial: null, source: 'Internal', airline_code: null, flight_id: bag.flight_id, traveler_id: bag.traveler_id,
-    collection_area_id: bag.collection_area_id ?? null, status: 'Assigned', void_reason: null, batch_id: null,
-  });
-  return bag.tag_no;
 }
 
 /**
@@ -112,7 +98,6 @@ export function assignTags(state, flightId, ctx) {
     const free = pool();
     const tag = free.find((t) => t.traveler_id === bag.traveler_id) || free.find((t) => !t.traveler_id);
     if (!tag) continue;
-    issueInternalLabel(state, bag);
     tag.bag_id = bag.id;
     tag.traveler_id = bag.traveler_id;
     tag.collection_area_id = bag.collection_area_id ?? null;
@@ -135,46 +120,19 @@ export function releaseTags(state, flightId, ctx) {
     if (!bag || bag.status !== 'Data Verified') continue;
     advanceBag(state, bag.id, 'Tag Assigned', { user: ctx.user, now: ctx.now, note: `Airline tag ${tag.lpn} released` });
     tag.status = 'Released';
-    const internal = state.bagTags.find((t) => t.tag_type === 'INTERNAL' && t.bag_id === bag.id);
-    if (internal) internal.status = 'Released';
     released++;
   }
   audit(state, ctx, { action: 'tag.release', entity: 'Flight', entityId: flight.id, after: { released } });
   return { released };
 }
 
-/** Bags run on the INTERNAL tag only (→ Tag Assigned). The flight is flagged "No airline tag" and Ops told (once). */
-function tagInternalOnly(state, flight, bags, ctx) {
-  let issued = 0;
-  for (const bag of bags) {
-    issueInternalLabel(state, bag);
-    advanceBag(state, bag.id, 'Tag Assigned', { user: ctx.user, now: ctx.now, note: 'Internal tag only (no airline tag list)' });
-    const internal = state.bagTags.find((t) => t.tag_type === 'INTERNAL' && t.bag_id === bag.id);
-    if (internal) internal.status = 'Released';
-    issued++;
-  }
+/** The airline could not tag these bags: the flight is flagged "No airline tag" and Ops told (once per flight). */
+function flagNoAirlineTag(state, flight, ctx) {
   flight.no_airline_tag = true;
   const title = `No airline tags for ${flight.code}`;
   if (!state.notifications.some((n) => n.title === title)) {
-    notify(state, { role: 'ops_manager', title, body: 'Bags run on the Check In internal tag only. Please follow up with the airline.', severity: 'warning', link: null }, ctx);
+    notify(state, { role: 'ops_manager', title, body: 'Its bags cannot be checked in until they have airline tags. Please follow up with the airline.', severity: 'warning', link: null }, ctx);
   }
-  return issued;
-}
-
-/**
- * Flight without an airline tag list: bags run on the INTERNAL tag only (→ Tag Assigned),
- * the flight is flagged "No airline tag" and Ops is notified.
- */
-export function issueInternalOnly(state, flightId, ctx) {
-  assertCan(ctx.user, 'tag:issue_internal');
-  const flight = findFlight(state, flightId);
-  if (!flight) throw new ServiceError('FLIGHT_NOT_FOUND', 'Flight not found.');
-  if (state.bagTags.some((t) => t.tag_type === 'IATA_LPN' && t.flight_id === flight.id && t.status !== 'Void')) {
-    throw new ServiceError('HAS_AIRLINE_TAGS', 'This flight has an airline tag list — assign and release those instead.');
-  }
-  const issued = tagInternalOnly(state, flight, untaggedBags(state, flight.id), ctx);
-  audit(state, ctx, { action: 'tag.issue_internal_only', entity: 'Flight', entityId: flight.id, after: { issued } });
-  return { issued };
 }
 
 /** Ask the airline feed for one tag per booking ref and store them as an Imported batch (same validation as a CSV import). */
@@ -185,11 +143,10 @@ function requestAirlineTags(state, flight, bookingRefs, ctx) {
 }
 
 /**
- * Tag a verified traveler's bags with no manual step — called by Match & verify. Each bag already has its
- * QR label (issued at Data Verified); now the airline's own tag is requested from the airline feed, assigned
- * to the bag and released, so the bag becomes Tag Assigned and check-in can scan it. A flight the airline has
- * no tags for falls back to the QR label alone: the flight is flagged and Ops is told.
- * @returns {{ mode: 'airline'|'internal'|'none', tagged: number, waiting: number }} `waiting` = bags the airline could not tag
+ * Tag a verified traveler's bags with no manual step — called by Match & verify. The airline's tag is requested from the
+ * airline feed, assigned to the bag and released, so the bag becomes Tag Assigned and check-in can scan it. A bag the
+ * airline has no tag for stays "Data Verified": the flight is flagged and Ops is told.
+ * @returns {{ mode: 'airline'|'waiting'|'none', tagged: number, waiting: number }} `waiting` = bags the airline could not tag
  */
 export function tagVerifiedTraveler(state, travelerId, ctx) {
   const t = state.travelers.find((x) => x.id === travelerId);
@@ -199,18 +156,16 @@ export function tagVerifiedTraveler(state, travelerId, ctx) {
   const bags = flight ? untaggedBags(state, flight.id).filter((b) => b.traveler_id === t.id) : [];
   if (!bags.length) return { mode: 'none', tagged: 0, waiting: 0 };
 
-  if (!integrations().airlineFeed.canIssueTags(state, flight)) {
-    assertCan(ctx.user, 'tag:issue_internal');
-    const tagged = tagInternalOnly(state, flight, bags, ctx);
-    audit(state, ctx, { action: 'tag.issue_internal_only', entity: 'Traveler', entityId: t.id, after: { issued: tagged } });
-    return { mode: 'internal', tagged, waiting: 0 };
+  if (integrations().airlineFeed.canIssueTags(state, flight)) {
+    const have = state.bagTags.filter((x) => x.tag_type === 'IATA_LPN' && x.flight_id === flight.id && x.status === 'Imported' && !x.bag_id && x.traveler_id === t.id).length;
+    if (bags.length > have) requestAirlineTags(state, flight, Array(bags.length - have).fill(t.booking_ref), ctx);
   }
-  const have = state.bagTags.filter((x) => x.tag_type === 'IATA_LPN' && x.flight_id === flight.id && x.status === 'Imported' && !x.bag_id && x.traveler_id === t.id).length;
-  if (bags.length > have) requestAirlineTags(state, flight, Array(bags.length - have).fill(t.booking_ref), ctx);
   assignTags(state, flight.id, ctx);
   releaseTags(state, flight.id, ctx);
   const tagged = bags.filter((b) => b.status === 'Tag Assigned' && b.airline_tag_no).length;
-  return { mode: 'airline', tagged, waiting: bags.length - tagged };
+  const waiting = bags.length - tagged;
+  if (waiting) flagNoAirlineTag(state, flight, ctx);
+  return { mode: waiting ? 'waiting' : 'airline', tagged, waiting };
 }
 
 /**
@@ -253,34 +208,29 @@ export function voidAndReplace(state, tagId, reason, ctx) {
   return { voided: tag, replacement: spare };
 }
 
-/** Printable internal-label sheet rows for one collection area. */
-export function labelSheet(state, { areaId }, ctx) {
-  assertCan(ctx.user, 'tag:print_labels');
-  const assignments = state.collectionAssignments.filter((a) => a.collection_area_id === areaId);
-  const rows = [];
-  for (const a of assignments) {
-    const traveler = state.travelers.find((t) => t.id === a.traveler_id);
-    for (const bag of state.bags.filter((b) => b.traveler_id === a.traveler_id && b.tag_no)) {
-      rows.push({ tag_no: bag.tag_no, airline_tag_no: bag.airline_tag_no, traveler: traveler?.name || '', flight: state.flights.find((f) => f.id === bag.flight_id)?.code || '' });
-    }
-  }
-  return rows;
-}
-
 /**
- * One row per bag that has been tagged: the QR label (`tag_no`), the airline's tag when it has one, and where the
- * bag is now. What the Backend Tags page lists.
+ * One row per bag that has an airline tag: the tag and where the bag is now. What the Backend Tags page lists.
  * @param {any} state @param {{ flightId?: string|null }} [opts]
  */
 export function taggedBags(state, { flightId = null } = {}) {
   const rows = [];
-  for (const bag of state.bags.filter((b) => b.tag_no && !b.legacy && !b.withdrawn && (!flightId || b.flight_id === flightId))) {
+  for (const bag of state.bags.filter((b) => b.airline_tag_no && !b.legacy && !b.withdrawn && (!flightId || b.flight_id === flightId))) {
     const traveler = state.travelers.find((t) => t.id === bag.traveler_id) || null;
     const flight = state.flights.find((f) => f.id === bag.flight_id) || null;
     const mine = state.bags.filter((b) => b.traveler_id === bag.traveler_id && !b.withdrawn).sort((a, b) => a.id.localeCompare(b.id));
-    rows.push({ bag, traveler, flight, bag_no: mine.findIndex((b) => b.id === bag.id) + 1, tag_no: bag.tag_no, airline_tag_no: bag.airline_tag_no || null, qr_only: !bag.airline_tag_no && !!flight?.no_airline_tag });
+    rows.push({ bag, traveler, flight, bag_no: mine.findIndex((b) => b.id === bag.id) + 1, airline_tag_no: bag.airline_tag_no });
   }
   return rows.sort((a, b) => (a.flight?.code || '').localeCompare(b.flight?.code || '') || (a.traveler?.name || '').localeCompare(b.traveler?.name || '') || a.bag.id.localeCompare(b.bag.id));
+}
+
+/** Verified travelers with bags the airline could not tag yet. Backend issues them once it can. */
+export function waitingForTag(state) {
+  const rows = [];
+  for (const t of state.travelers.filter((x) => x.data_verified && !x.legacy)) {
+    const bags = state.bags.filter((b) => b.traveler_id === t.id && b.status === 'Data Verified' && !b.airline_tag_no && !b.withdrawn && !b.legacy);
+    if (bags.length) rows.push({ traveler: t, bags, flight: state.flights.find((f) => f.id === t.flight_id) });
+  }
+  return rows;
 }
 
 /**
@@ -321,10 +271,9 @@ export function rebookedAwaitingTag(state) {
 }
 
 /**
- * Backend answers a rebooking: every `Rebooked` bag of the traveler gets a NEW Check In label and a NEW airline
- * tag for the flight it now belongs to (requested from the airline feed; a QR label alone when that airline has
- * no tags — the flight is flagged and Ops told), the old tags are voided, and the bag re-enters the line at
- * "Tag Assigned" through `bagService.retagRebooked`. The warehouse then releases it back onto the line.
+ * Backend answers a rebooking: every `Rebooked` bag of the traveler gets a NEW airline tag for the flight it now
+ * belongs to (requested from the airline feed; a bag the airline cannot tag stays `Rebooked` and Ops is told), the
+ * old tags are voided, and the bag re-enters the line at "Tag Assigned" through `bagService.retagRebooked`. The warehouse then releases it back onto the line.
  * @returns {{ issued: number, waiting: number }} `waiting` = bags the airline could not tag yet (still `Rebooked`)
  */
 export function issueRebookTags(state, travelerId, ctx) {
@@ -347,30 +296,15 @@ export function issueRebookTags(state, travelerId, ctx) {
       if (group.length > free) requestAirlineTags(state, flight, Array(group.length - free).fill(t.booking_ref), ctx);
     }
     for (const bag of group) {
-      let lpnTag = null;
-      if (feedOk) {
-        const free = freeTags();
-        lpnTag = free.find((x) => x.traveler_id === t.id) || free.find((x) => !x.traveler_id) || null;
-        if (!lpnTag) { waiting++; continue; }
-      }
-      const tagNo = `${INTERNAL_TAG_PREFIX}${pad(nextCounter(state, 'internalTag'), 6)}`;
+      const free = freeTags();
+      const lpnTag = free.find((x) => x.traveler_id === t.id) || free.find((x) => !x.traveler_id) || null;
+      if (!lpnTag) { waiting++; continue; }
       for (const old of state.bagTags.filter((x) => x.bag_id === bag.id && x.status !== 'Void')) { old.status = 'Void'; old.void_reason = 'Flight rebooked — new tag issued'; }
-      retagRebooked(state, bag.id, { tagNo, airlineTagNo: lpnTag ? lpnTag.lpn : null }, { user: ctx.user, now: ctx.now, note: lpnTag ? `New airline tag ${lpnTag.lpn} for ${flight.code}` : `New internal tag for ${flight.code} (no airline tags)` });
-      state.bagTags.push({
-        id: `BTAG-${pad(nextCounter(state, 'bagTag'), 6)}`, bag_id: bag.id, tag_type: 'INTERNAL', lpn: null, tag_no: tagNo,
-        issuer_code: null, serial: null, source: 'Internal', airline_code: null, flight_id: flight.id, traveler_id: t.id,
-        collection_area_id: bag.collection_area_id ?? null, status: 'Released', void_reason: null, batch_id: null,
-      });
-      if (lpnTag) { lpnTag.bag_id = bag.id; lpnTag.traveler_id = t.id; lpnTag.collection_area_id = bag.collection_area_id ?? null; lpnTag.status = 'Released'; }
+      retagRebooked(state, bag.id, { airlineTagNo: lpnTag.lpn }, { user: ctx.user, now: ctx.now, note: `New airline tag ${lpnTag.lpn} for ${flight.code}` });
+      Object.assign(lpnTag, { bag_id: bag.id, traveler_id: t.id, collection_area_id: bag.collection_area_id ?? null, status: 'Released' });
       issued++;
     }
-    if (!feedOk && group.length) {
-      flight.no_airline_tag = true;
-      const title = `No airline tags for ${flight.code}`;
-      if (!state.notifications.some((n) => n.title === title)) {
-        notify(state, { role: 'ops_manager', title, body: 'Bags run on the Check In internal tag only. Please follow up with the airline.', severity: 'warning', link: null }, ctx);
-      }
-    }
+    if (waiting) flagNoAirlineTag(state, flight, ctx);
   }
   if (issued) notify(state, { role: 'warehouse_manager', title: `${issued} rebooked bag(s) re-tagged`, body: `${t.name}'s bag(s) have a new tag and can be released back onto the line.`, severity: 'info' }, ctx);
   audit(state, ctx, { action: 'tag.rebook_retag', entity: 'Traveler', entityId: t.id, after: { issued, waiting } });
@@ -378,8 +312,8 @@ export function issueRebookTags(state, travelerId, ctx) {
 }
 
 /**
- * Backend answers an extra-bag tag request: Declared → Data Verified (+ internal label), an airline LPN
- * (from the pool, else requested from the airline feed; internal only when the airline has none), released → Tag Assigned.
+ * Backend answers an extra-bag tag request: Declared → Data Verified, then the airline's tag (from the pool, else
+ * requested from the airline feed), released → Tag Assigned.
  * @returns {{ issued: number, waiting: number }}
  */
 export function issueExtraBagTags(state, travelerId, ctx) {
@@ -388,32 +322,11 @@ export function issueExtraBagTags(state, travelerId, ctx) {
   const t = state.travelers.find((x) => x.id === travelerId);
   if (!t) throw new ServiceError('NOT_FOUND', 'Traveler not found.');
   if (!t.data_verified) throw new ServiceError('NOT_VERIFIED', 'Verify the traveler’s data first.');
-  const flight = state.flights.find((f) => f.id === t.flight_id);
-  const feedOk = integrations().airlineFeed.canIssueTags(state, flight);
-  const hasList = feedOk || state.bagTags.some((x) => x.tag_type === 'IATA_LPN' && x.flight_id === flight.id && x.status !== 'Void');
   const extraBags = state.bags.filter((b) => b.traveler_id === t.id && b.status === 'Declared' && !b.withdrawn && !b.legacy);
-  if (feedOk) {
-    const free = state.bagTags.filter((x) => x.tag_type === 'IATA_LPN' && x.flight_id === flight.id && x.status === 'Imported' && !x.bag_id && (x.traveler_id === t.id || !x.traveler_id)).length;
-    if (extraBags.length > free) requestAirlineTags(state, flight, Array(extraBags.length - free).fill(t.booking_ref), ctx);
-  }
-  let issued = 0;
-  let waiting = 0;
-  for (const bag of extraBags) {
-    advanceBag(state, bag.id, 'Data Verified', { user: ctx.user, now: ctx.now, note: 'Extra bag requested at the residence' });
-    issueInternalLabel(state, bag);
-    let lpnTag = null;
-    if (hasList) {
-      const free = state.bagTags.filter((x) => x.tag_type === 'IATA_LPN' && x.flight_id === flight.id && x.status === 'Imported' && !x.bag_id);
-      lpnTag = free.find((x) => x.traveler_id === t.id) || free.find((x) => !x.traveler_id) || null;
-      if (!lpnTag) { waiting++; continue; }
-      lpnTag.bag_id = bag.id; lpnTag.traveler_id = t.id; lpnTag.collection_area_id = bag.collection_area_id ?? null; lpnTag.status = 'Released';
-      bag.airline_tag_no = lpnTag.lpn;
-    }
-    advanceBag(state, bag.id, 'Tag Assigned', { user: ctx.user, now: ctx.now, note: lpnTag ? `Extra bag tag ${lpnTag.lpn} released` : 'Extra bag — internal tag only' });
-    const internal = state.bagTags.find((x) => x.tag_type === 'INTERNAL' && x.bag_id === bag.id);
-    if (internal) internal.status = 'Released';
-    issued++;
-  }
+  for (const bag of extraBags) advanceBag(state, bag.id, 'Data Verified', { user: ctx.user, now: ctx.now, note: 'Extra bag requested at the residence' });
+  tagVerifiedTraveler(state, t.id, ctx);
+  const issued = extraBags.filter((b) => b.airline_tag_no).length;
+  const waiting = extraBags.length - issued;
   audit(state, ctx, { action: 'tag.extra_bag', entity: 'Traveler', entityId: t.id, after: { issued, waiting } });
   return { issued, waiting };
 }

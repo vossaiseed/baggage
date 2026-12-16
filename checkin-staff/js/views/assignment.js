@@ -177,7 +177,7 @@ function drawWeigh() {
   host.innerHTML = `${isCurrent ? `<span class="step-hint">${icon('scale', 14)} Do this now</span>` : ''}
     <h2>${icon('scale', 18)} Weigh all bags</h2>
     ${bags.map((b, i) => { const w = weightDraft[b.id] ?? (b.weight_kg ?? ''); const n = Number(w);
-      return `<div class="bag-row ${n > max ? 'bad' : ''}" data-row="${esc(b.id)}"><div><strong>Bag ${i + 1}</strong>${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}<div class="fs-xs muted">${esc(b.tag_no || 'no label yet')}</div></div>
+      return `<div class="bag-row ${n > max ? 'bad' : ''}" data-row="${esc(b.id)}"><div><strong>Bag ${i + 1}</strong>${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}<div class="fs-xs muted">${esc(b.airline_tag_no || 'no tag yet')}</div></div>
         <input class="weigh-input" type="number" step="0.1" min="0" inputmode="decimal" data-w="${esc(b.id)}" value="${esc(String(w))}" placeholder="kg" aria-label="Weight of bag ${i + 1} in kg" />
         <div class="fs-sm">${crit(n)}</div></div>`; }).join('')}
     <div class="action-bar"><button type="button" class="${stepBtn(isCurrent)}" data-act="weigh">Save weights</button></div>`;
@@ -196,15 +196,11 @@ function drawWeigh() {
 }
 
 /* ───────── attach & scan ───────── */
-/** The next pending scan: first bag still missing a scan, airline tag first. */
+/** The next pending scan: the first bag whose airline tag is not scanned yet. */
 function nextTarget() {
   const bags = ck.activeBags(S(), asg());
-  for (const b of bags) {
-    if (b.status !== 'Tag Assigned') continue;
-    if (ck.needsAirlineScan(b) && !b.airline_scanned) return { bag: b, kind: 'AIRLINE', n: bags.indexOf(b) + 1 };
-    if (!b.internal_scanned) return { bag: b, kind: 'INTERNAL', n: bags.indexOf(b) + 1 };
-  }
-  return null;
+  const b = bags.find((x) => x.status === 'Tag Assigned' && !x.airline_scanned);
+  return b ? { bag: b, n: bags.indexOf(b) + 1 } : null;
 }
 let forced = null; // bag the staff tapped to re-scan
 const peeked = new Set(); // demo only: bag ids whose printed codes the staff asked to see on screen
@@ -215,18 +211,18 @@ function drawBags(mountScanner) {
   const a = asg();
   const bags = ck.activeBags(S(), a);
   const t = forced && bags.find((b) => b.id === forced.bagId) ? forced : null;
-  const target = t ? { bag: bags.find((b) => b.id === t.bagId), kind: t.kind, n: bags.findIndex((b) => b.id === t.bagId) + 1 } : nextTarget();
+  const target = t ? { bag: bags.find((b) => b.id === t.bagId), n: bags.findIndex((b) => b.id === t.bagId) + 1 } : nextTarget();
   if (mountScanner) {
     scanner = createScanner(el.querySelector('#scanner-host'), {
       hint: hintFor(target),
       onScan: async (scan) => {
-        const tg = forced ? { bag: ck.activeBags(S(), asg()).find((b) => b.id === forced.bagId), kind: forced.kind } : nextTarget();
+        const tg = forced ? { bag: ck.activeBags(S(), asg()).find((b) => b.id === forced.bagId) } : nextTarget();
         if (!tg?.bag) return { ok: false, message: 'Nothing left to scan — check the count below.' };
-        const r = run((s, c) => ck.scanTag(s, a.id, tg.bag.id, tg.kind, scan, c));
+        const r = run((s, c) => ck.scanTag(s, a.id, tg.bag.id, scan, c));
         if (!r) return { ok: false, message: 'Scan could not be processed.' };
         if (r.ok) forced = null;
         drawBags(false); drawMatch();
-        scanner?.setHint(hintFor(forced ? { bag: tg.bag, kind: forced.kind, n: 0 } : nextTarget()));
+        scanner?.setHint(hintFor(forced ? { bag: tg.bag, n: 0 } : nextTarget()));
         return { ok: r.ok, message: r.message };
       },
     });
@@ -234,16 +230,14 @@ function drawBags(mountScanner) {
   host.innerHTML = bags.map((b, i) => {
     const ready = b.status === 'Tag Assigned';
     const isCur = target?.bag?.id === b.id;
-    const airline = ck.needsAirlineScan(b);
     // Demo only: on a real round the codes are printed on the tag in the staff member's hand,
     // so a pending scan shows "to scan". "Show codes" reveals them for a demo with no paper.
     const shown = peeked.has(b.id);
     const pending = (code) => (shown ? `<span class="mono demo-code">${esc(code)}</span>` : '<span class="muted">to scan</span>');
-    const canPeek = ready && (!b.internal_scanned || (airline && !b.airline_scanned));
+    const canPeek = ready && !b.airline_scanned;
     return `<div class="bag-row ${isCur ? 'current' : ''}">
       <div><strong>Bag ${i + 1}</strong>${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}<div class="fs-xs muted">${esc(b.status)}</div></div>
-      <div class="fs-sm">${airline ? `Airline tag: ${b.airline_scanned ? `<span class="crit-ok">✓ ${esc(b.airline_tag_no)}</span>` : pending(b.airline_tag_no)}` : '<span class="chip chip-grey">No airline tag</span>'}<br>
-        Check In label: ${b.internal_scanned ? `<span class="crit-ok">✓ ${esc(b.tag_no)}</span>` : pending(b.tag_no)}</div>
+      <div class="fs-sm">Airline tag: ${b.airline_scanned ? `<span class="crit-ok">✓ ${esc(b.airline_tag_no)}</span>` : b.airline_tag_no ? pending(b.airline_tag_no) : '<span class="chip chip-grey">Not issued</span>'}</div>
       <div class="row gap-2 wrap">
         ${ready ? '' : '<span class="chip chip-amber">Waiting for Backend tag</span>'}
         ${canPeek ? `<button type="button" class="btn btn-ghost demo-peek" data-peek="${esc(b.id)}" aria-pressed="${shown}">${icon('flask-conical', 14)} ${shown ? 'Hide' : 'Show'} codes <span class="chip chip-grey">demo</span></button>` : ''}
@@ -251,8 +245,8 @@ function drawBags(mountScanner) {
           label: `More actions for bag ${i + 1}`,
           items: ready
             ? [
-              airline && b.airline_scanned && { label: 'Re-scan airline tag', data: { rescan: `${b.id}|AIRLINE` }, iconName: 'rotate-ccw' },
-              airline && { label: 'Report damaged tag', data: { damaged: b.id }, iconName: 'alert-triangle', danger: true },
+              b.airline_scanned && { label: 'Re-scan airline tag', data: { rescan: b.id }, iconName: 'rotate-ccw' },
+              { label: 'Report damaged tag', data: { damaged: b.id }, iconName: 'alert-triangle', danger: true },
             ]
             : [{ label: 'Leave with traveler', data: { leave: b.id }, iconName: 'user-x', danger: true }],
         })}</span>
@@ -272,17 +266,17 @@ function drawBags(mountScanner) {
     run((s, c) => ck.withdrawBag(s, btn.dataset.leave, 'Tag not issued by Backend yet', c), 'Bag left with the traveler.');
     draw();
   }));
-  host.querySelectorAll('[data-rescan]').forEach((btn) => btn.addEventListener('click', () => { const [bagId, kind] = btn.dataset.rescan.split('|'); forced = { bagId, kind }; drawBags(false); }));
+  host.querySelectorAll('[data-rescan]').forEach((btn) => btn.addEventListener('click', () => { forced = { bagId: btn.dataset.rescan }; drawBags(false); }));
 }
 /**
  * The scanner's hint. `nextTarget()` returning null means two different things — every tag is
  * scanned, or no bag is ready to be scanned yet because Backend has not released its tags — and
  * saying "All tags scanned ✓" over a list of `Waiting for Backend tag` rows is simply untrue.
- * @param {{n: number, kind: string}|null} target
+ * @param {{n: number}|null} target
  * @returns {string}
  */
 function hintFor(target) {
-  if (target) return `Bag ${target.n} — ${target.kind === 'AIRLINE' ? 'Scan airline tag (10 digits)' : 'Scan Check In label (RBL-D-…)'}`;
+  if (target) return `Bag ${target.n} — Scan airline tag (10 digits)`;
   const bags = ck.activeBags(S(), asg());
   if (bags.some((b) => b.status !== 'Tag Assigned')) return 'Nothing to scan yet — Backend has not released these tags.';
   return 'All tags scanned ✓';

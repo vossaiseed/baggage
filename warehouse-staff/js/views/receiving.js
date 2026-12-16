@@ -54,10 +54,10 @@ function loadHtml() {
       ${!p.bags.length ? chip('Nothing was loaded', 'red') : p.blocked.length ? chip(`${p.blocked.length} can't be received`, 'red') : chip('All on board', 'green')}
     </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Check In label</th><th>Airline tag</th><th>Traveler</th><th>Flight</th><th>Weight</th><th>Status</th></tr></thead>
+      <thead><tr><th>Airline tag</th><th>Traveler</th><th>Flight</th><th>Weight</th><th>Status</th></tr></thead>
       <tbody>${p.bags.map((b) => {
     const onBoard = b.status === 'Loaded to Collection Truck';
-    return `<tr><td class="mono fs-sm">${esc(b.tag_no || '—')}</td><td class="mono fs-sm">${esc(b.airline_tag_no || 'No airline tag')}</td>
+    return `<tr><td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td>
       <td>${esc(S().travelers.find((t) => t.id === b.traveler_id)?.name || '—')}</td>
       <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td>
       <td>${b.weight_kg != null ? `${esc(b.weight_kg)} kg` : '—'}</td>

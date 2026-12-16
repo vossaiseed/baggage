@@ -24,8 +24,7 @@ const ctx = (user, now = NOW) => ({ user, now });
 const trav = (nid) => s.travelers.find((t) => t.nusuk_id === nid);
 const asg = (nid) => s.collectionAssignments.find((a) => a.traveler_id === trav(nid).id);
 const csv = (id) => SAMPLE_TAG_FILES.find((f) => f.id === id).csv;
-const label = (bag) => ({ value: bag.tag_no, method: 'HANDHELD', symbology: 'CODE128' });
-const airlineTag = (bag) => ({ value: bag.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' });
+const label = (bag) => ({ value: bag.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' });
 const bagById = (id) => s.bags.find((b) => b.id === id);
 
 function prepare(code, file) {
@@ -44,8 +43,7 @@ function fullCheckin(nid, user) {
   const bags = ck.activeBags(s, a);
   ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, 20])), ctx(user));
   for (const b of bags) {
-    if (b.airline_tag_no) ck.scanTag(s, a.id, b.id, 'AIRLINE', airlineTag(b), ctx(user));
-    ck.scanTag(s, a.id, b.id, 'INTERNAL', label(b), ctx(user));
+    if (b.airline_tag_no) ck.scanTag(s, a.id, b.id, label(b), ctx(user));
   }
   ck.completeCheckin(s, a.id, ctx(user));
   ck.handToTransport(s, a.id, ctx(user));
@@ -213,13 +211,13 @@ describe('offload (one label scan per bag, count match)', () => {
     expect(() => ap.scanBagAtAirport(s, trip.id, label(bagById(trip.bag_ids[0])), ctx(APC))).toThrow(/Check the seal/);
   });
 
-  it('scans each Check In label once and refuses unknown, duplicate and wrong-truck labels', () => {
+  it('scans each airline tag once and refuses unknown, duplicate and wrong-truck tags', () => {
     const trip = truckAtAirport();
     ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
     const first = bagById(trip.bag_ids[0]);
     expect(ap.scanBagAtAirport(s, trip.id, label(first), ctx(APC))).toMatchObject({ ok: true, scanned: 1, expected: 2 });
     expect(ap.scanBagAtAirport(s, trip.id, label(first), ctx(APC))).toMatchObject({ ok: false, result: 'DUPLICATE' });
-    expect(ap.scanBagAtAirport(s, trip.id, { value: 'RBL-D-999999', method: 'MANUAL' }, ctx(APC))).toMatchObject({ ok: false, result: 'UNKNOWN' });
+    expect(ap.scanBagAtAirport(s, trip.id, { value: '0659999999', method: 'MANUAL' }, ctx(APC))).toMatchObject({ ok: false, result: 'UNKNOWN' });
     const other = s.bags.find((b) => !trip.bag_ids.includes(b.id));
     const wrong = ap.scanBagAtAirport(s, trip.id, label(other), ctx(APC));
     expect(wrong).toMatchObject({ ok: false, result: 'WRONG_STEP' });
@@ -228,13 +226,13 @@ describe('offload (one label scan per bag, count match)', () => {
     expect(s.scanEvents.filter((e) => e.step === 'AIRPORT_OFFLOAD_LABEL').every((e) => e.method)).toBe(true);
   });
 
-  it('a short count raises a High Count Mismatch naming the labels and blocks the receipt', () => {
+  it('a short count raises a High Count Mismatch naming the tags and blocks the receipt', () => {
     const trip = truckAtAirport();
     ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
     ap.scanBagAtAirport(s, trip.id, label(bagById(trip.bag_ids[0])), ctx(APC));
     const r = ap.completeOffload(s, trip.id, ctx(APC));
     expect(r).toMatchObject({ ok: false, expected: 2, scanned: 1 });
-    expect(r.missing).toEqual([bagById(trip.bag_ids[1]).tag_no]);
+    expect(r.missing).toEqual([bagById(trip.bag_ids[1]).airline_tag_no]);
     expect(s.exceptions.some((e) => e.type === 'Count Mismatch' && e.severity === 'High')).toBe(true);
     expect(bagById(trip.bag_ids[0]).status).toBe('In Transit to Airport');
   });
@@ -286,8 +284,8 @@ describe('SGS handover', () => {
     const bag = bagById(trip.bag_ids[0]);
     expect(() => ap.disputeBag(s, h.id, bag.id, { reason: '' }, ctx(APC))).toThrow(/disputes/);
     ap.disputeBag(s, h.id, bag.id, { reason: 'Not on the Authority count' }, ctx(APC));
-    expect(ap.scanDisputedTag(s, h.id, airlineTag(bagById(trip.bag_ids[1])), ctx(APC))).toMatchObject({ ok: false, result: 'DUPLICATE' });
-    const ok = ap.scanDisputedTag(s, h.id, airlineTag(bag), ctx(APC));
+    expect(ap.scanDisputedTag(s, h.id, label(bagById(trip.bag_ids[1])), ctx(APC))).toMatchObject({ ok: false, result: 'DUPLICATE' });
+    const ok = ap.scanDisputedTag(s, h.id, label(bag), ctx(APC));
     expect(ok.ok).toBe(true);
     expect(h.disputed[0].resolved_at).toBeTruthy();
     expect(s.scanEvents.filter((e) => e.step === 'SGS_AIRLINE_TAG')).toHaveLength(2);

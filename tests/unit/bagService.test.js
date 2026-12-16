@@ -85,8 +85,8 @@ describe('advanceBag — forward only, one step at a time', () => {
       expect(run({}, {})).toThrowError(expect.objectContaining({ code: 'GUARD_FAILED' }));
       expect(run({})).not.toThrow();
     });
-    it('Tag Assigned needs an internal tag; SGS voucher needs a count match', () => {
-      const s = stateWithBag({ status: 'Data Verified', tag_no: null });
+    it('Tag Assigned needs an airline tag; SGS voucher needs a count match', () => {
+      const s = stateWithBag({ status: 'Data Verified', airline_tag_no: null });
       expect(() => advanceBag(s, 'B1', 'Tag Assigned', { user: users.backend })).toThrowError(expect.objectContaining({ code: 'GUARD_FAILED' }));
       const t = stateWithBag({ status: 'Handed to Airport Authority' });
       expect(() => advanceBag(t, 'B1', 'SGS Voucher Accepted', { user: users.apc })).toThrowError(expect.objectContaining({ code: 'GUARD_FAILED' }));
@@ -120,9 +120,9 @@ describe('named side-status helpers', () => {
     const s = stateWithBag({ status: SIDE_STATUSES.HELD, flight_id: 'FC' });
     markRebooked(s, 'B1', 'F2', { user: users.ops });
     expect(s.bags[0]).toMatchObject({ status: SIDE_STATUSES.REBOOKED, flight_id: 'F2', previous_flight_id: 'FC', retag_required: true });
-    expect(() => retagRebooked(s, 'B1', { tagNo: 'RBL-D-000001' }, { user: users.backend })).toThrowError(expect.objectContaining({ code: 'GUARD_FAILED' }));
-    retagRebooked(s, 'B1', { tagNo: 'RBL-D-000002', airlineTagNo: '0650012345' }, { user: users.backend });
-    expect(s.bags[0]).toMatchObject({ status: 'Tag Assigned', tag_no: 'RBL-D-000002', airline_tag_no: '0650012345', tag_verified: false, retag_required: false });
+    expect(() => retagRebooked(s, 'B1', { airlineTagNo: '0650000001' }, { user: users.backend })).toThrowError(expect.objectContaining({ code: 'GUARD_FAILED' }));
+    retagRebooked(s, 'B1', { airlineTagNo: '0650012345' }, { user: users.backend });
+    expect(s.bags[0]).toMatchObject({ status: 'Tag Assigned', airline_tag_no: '0650012345', tag_verified: false, retag_required: false });
     expect(s.bags[0].previous_tags).toHaveLength(1);
     // and it then continues forward normally
     expect(() => advanceBag(s, 'B1', 'Checked-in', { user: { ...users.checkin }, countMatch: true })).toThrowError(expect.objectContaining({ code: 'GUARD_FAILED' }));

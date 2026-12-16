@@ -28,12 +28,12 @@ beforeEach(() => {
 });
 
 describe('seed', () => {
-  it('has 3 airlines, 5 flights (1 cancelled with 8 bags, 1 New without airline tags), 14 travelers with residences', () => {
+  it('has 3 airlines, 5 flights (1 cancelled with 8 bags, 1 New), 14 travelers with residences', () => {
     expect(state.airlines.map((a) => [a.code, a.bags_allowed, a.extra_bags_max, a.max_bag_weight_kg, a.btic_codes[0]])).toEqual([['SV', 2, 2, 23, '065'], ['GA', 2, 1, 20, '126'], ['PK', 2, 0, 23, '214']]);
     expect(state.flights).toHaveLength(5);
     const cancelled = state.flights.find((f) => f.status === 'Cancelled');
     expect(state.bags.filter((b) => b.flight_id === cancelled.id)).toHaveLength(8);
-    expect(state.flights.find((f) => f.status === 'New').no_airline_tag).toBe(true);
+    expect(state.flights.find((f) => f.status === 'New')).toBeTruthy();
     expect(state.travelers).toHaveLength(14);
     expect(state.travelers.every((t) => t.nusuk_id && t.residence_id)).toBe(true);
   });
@@ -212,13 +212,13 @@ describe('Backend — data collection', () => {
     expect(() => be.travelerDetail(state, BE, 'TRV-NOPE')).toThrowError(/not found/i);
     expect(() => be.travelerDetail(state, CHK, siti.traveler.id)).toThrow(PermissionError);
   });
-  it('match & verify: only matched travelers; bags get a QR label AND the airline tag and arrive at Tag Assigned', () => {
+  it('match & verify: only matched travelers; bags get the airline tag and arrive at Tag Assigned', () => {
     const t = trav('2000000001');
     const r = be.matchAndVerify(state, t.id, ctx(BE));
     expect(r).toMatchObject({ bagsVerified: 2, tagged: 2, waiting: 0, tagMode: 'airline' });
     const bags = state.bags.filter((b) => b.traveler_id === t.id);
-    expect(bags.every((b) => b.status === 'Tag Assigned' && /^RBL-D-\d{6}$/.test(b.tag_no) && /^065\d{7}$/.test(b.airline_tag_no))).toBe(true);
-    expect(new Set(state.bags.map((b) => b.tag_no).filter(Boolean)).size).toBe(state.bags.filter((b) => b.tag_no).length);
+    expect(bags.every((b) => b.status === 'Tag Assigned' && /^065\d{7}$/.test(b.airline_tag_no))).toBe(true);
+    expect(new Set(state.bags.map((b) => b.airline_tag_no).filter(Boolean)).size).toBe(state.bags.filter((b) => b.airline_tag_no).length);
     expect(() => be.matchAndVerify(state, trav('2000000005').id, ctx(BE))).toThrowError(/mismatch on name/);
     expect(() => be.matchAndVerify(state, trav('2000000013').id, ctx(BE))).toThrowError(/missing from airline/);
     expect(() => be.matchAndVerify(state, t.id, ctx(CHK))).toThrow(PermissionError);
@@ -264,14 +264,13 @@ describe('Backend — tags', () => {
   function verifyFlight(code) {
     for (const r of be.dataRows(state)) if (r.flight === code && r.match.status === 'matched') be.matchAndVerify(state, r.traveler.id, ctx(BE));
   }
-  /** What Match & verify did before it tagged automatically: bags Data Verified with a QR label, no airline tag yet. */
+  /** What Match & verify did before it tagged automatically: bags Data Verified, no airline tag yet. */
   function verifyWithoutTags(code) {
     for (const r of be.dataRows(state)) {
       if (r.flight !== code || r.match.status !== 'matched') continue;
       r.traveler.data_verified = true;
       for (const b of state.bags.filter((x) => x.traveler_id === r.traveler.id && x.status === 'Declared')) {
         advanceBag(state, b.id, 'Data Verified', { user: BE, now: NOW });
-        tags.issueInternalLabel(state, b);
       }
     }
   }
@@ -295,23 +294,22 @@ describe('Backend — tags', () => {
     expect(() => tags.importTagBatch(state, { csv: csv('sv') }, ctx(CHK))).toThrow(PermissionError);
     expect(() => tags.importTagBatch(state, { csv: csv('sv') }, ctx(OPS))).toThrow(PermissionError);
   });
-  it('Match & verify tags every bag by itself: a QR label plus the airline’s tag from the feed, released → Tag Assigned, nothing to import', () => {
+  it('Match & verify tags every bag by itself: the airline’s tag from the feed, released → Tag Assigned, nothing to import', () => {
     verifyFlight('SV 1821');
     const svBags = state.bags.filter((b) => b.flight_id === 'FLT-SV-1821');
     expect(svBags).toHaveLength(6);
-    expect(svBags.every((b) => b.status === 'Tag Assigned' && /^RBL-D-\d{6}$/.test(b.tag_no) && /^065\d{7}$/.test(b.airline_tag_no))).toBe(true);
+    expect(svBags.every((b) => b.status === 'Tag Assigned' && /^065\d{7}$/.test(b.airline_tag_no))).toBe(true);
     expect(new Set(svBags.map((b) => b.airline_tag_no)).size).toBe(6);
-    // each tag is bound to its own traveler's bag and Released; the QR labels are Released too
+    // each tag is bound to its own traveler's bag and Released
     const lpnTags = state.bagTags.filter((t) => t.tag_type === 'IATA_LPN' && t.flight_id === 'FLT-SV-1821');
     expect(lpnTags).toHaveLength(6);
     expect(lpnTags.every((t) => t.status === 'Released' && t.source === 'Airline DCS' && svBags.find((b) => b.id === t.bag_id)?.traveler_id === t.traveler_id)).toBe(true);
-    expect(state.bagTags.filter((t) => t.tag_type === 'INTERNAL' && svBags.some((b) => b.id === t.bag_id)).every((t) => t.status === 'Released')).toBe(true);
     expect(state.tagImportBatches).toHaveLength(3); // one airline-feed request per traveler
     // pressing it again changes nothing
     expect(be.matchAndVerify(state, trav('2000000001').id, ctx(BE))).toMatchObject({ tagged: 0, tagMode: 'none' });
     expect(state.bagTags.filter((t) => t.tag_type === 'IATA_LPN' && t.flight_id === 'FLT-SV-1821')).toHaveLength(6);
   });
-  it('the airline feed issues unique 10-digit tags, continuing from the last serial, and has none for the flagged flight', () => {
+  it('the airline feed issues unique 10-digit tags, continuing from the last serial, and has none for an airline without a tag code', () => {
     const feed = integrations().airlineFeed;
     const sv = state.flights.find((f) => f.id === 'FLT-SV-1821');
     const first = feed.issueTags(state, sv, ['A', 'B']);
@@ -321,6 +319,7 @@ describe('Backend — tags', () => {
     expect(new Set(all).size).toBe(3);
     expect(Number(all[2].slice(3, 9))).toBe(Number(all[1].slice(3, 9)) + 1);
     expect(feed.canIssueTags(state, sv)).toBe(true);
+    state.airlines.find((a) => a.code === 'GA').btic_codes = [];
     expect(feed.canIssueTags(state, state.flights.find((f) => f.id === 'FLT-GA-7005'))).toBe(false);
   });
   it('assign + release (manual CSV path): LPNs go to the right travelers, bags Data Verified → Tag Assigned, tags Released', () => {
@@ -339,20 +338,27 @@ describe('Backend — tags', () => {
     tags.importTagBatch(state, { csv: 'booking_ref,flight,lpn\nPKT9S1,PK 760,2140030001' }, ctx(BE));
     expect(tags.assignTags(state, 'PK 760', ctx(BE))).toEqual({ assigned: 1, shortage: 1 }); // 2 verified PK bags (one booked traveler), 1 tag in the file
   });
-  it('a flight the airline has no tags for runs on the QR label only: tagged that way, flagged, and Ops is told once', () => {
-    const t2 = trav('2000000014'); // GA 7005 — no airline tag list
-    be.mapResidence(state, t2.id, 'AREA-AL-AWALI', ctx(BE));
-    tv.bookCollection(state, t2.id, { bags: 2 }, { now: NOW });
-    expect(be.matchAndVerify(state, t2.id, ctx(BE))).toMatchObject({ tagMode: 'internal', tagged: 2, waiting: 0 });
-    const bags = state.bags.filter((b) => b.traveler_id === t2.id);
-    expect(bags.every((b) => b.status === 'Tag Assigned' && b.tag_no && !b.airline_tag_no)).toBe(true);
-    expect(state.flights.find((f) => f.id === 'FLT-GA-7005').no_airline_tag).toBe(true);
+  it('an airline with no tag code: bags wait at Data Verified, Ops is told once, and Backend tags them once it can', () => {
+    const t = trav('2000000014'); // GA 7005
+    be.mapResidence(state, t.id, 'AREA-AL-AWALI', ctx(BE));
+    tv.bookCollection(state, t.id, { bags: 2 }, { now: NOW });
+    const ga = state.airlines.find((a) => a.code === 'GA');
+    const codes = ga.btic_codes;
+    ga.btic_codes = [];
+    expect(be.matchAndVerify(state, t.id, ctx(BE))).toMatchObject({ tagMode: 'waiting', tagged: 0, waiting: 2 });
+    const bags = state.bags.filter((b) => b.traveler_id === t.id);
+    expect(bags.every((b) => b.status === 'Data Verified' && !b.airline_tag_no)).toBe(true);
+    const flight = () => state.flights.find((f) => f.id === 'FLT-GA-7005');
+    expect(flight().no_airline_tag).toBe(true);
+    expect(tags.waitingForTag(state).map((x) => [x.traveler.id, x.bags.length])).toContainEqual([t.id, 2]);
+    expect(tags.tagVerifiedTraveler(state, t.id, ctx(BE))).toMatchObject({ mode: 'waiting', waiting: 2 });
     expect(state.notifications.filter((n) => /No airline tags/.test(n.title))).toHaveLength(1);
-    expect(tags.issueInternalOnly(state, 'GA 7005', ctx(BE))).toEqual({ issued: 0 }); // nothing left to tag, and Ops is not told twice
-    expect(state.notifications.filter((n) => /No airline tags/.test(n.title))).toHaveLength(1);
-    // but a flight that has an airline list cannot be switched to internal-only
-    tags.importTagBatch(state, { csv: csv('sv') }, ctx(BE));
-    expect(() => tags.issueInternalOnly(state, 'SV 1821', ctx(BE))).toThrowError(/airline tag list/);
+
+    ga.btic_codes = codes;
+    expect(tags.tagVerifiedTraveler(state, t.id, ctx(BE))).toMatchObject({ mode: 'airline', tagged: 2, waiting: 0 });
+    expect(bags.every((b) => b.status === 'Tag Assigned' && b.airline_tag_no)).toBe(true);
+    expect(flight().no_airline_tag).toBe(false);
+    expect(tags.waitingForTag(state).map((x) => x.traveler.id)).not.toContain(t.id);
   });
   it('damaged tag: void the airline tag; a replacement is requested from the airline and released to the same bag', () => {
     verifyFlight('SV 1821');
@@ -376,11 +382,11 @@ describe('Backend — tags', () => {
     expect(replacement).toMatchObject({ status: 'Released', bag_id: old.bag_id, batch_id: old.batch_id });
     expect(['0650012351', '0650012352']).toContain(replacement.lpn);
   });
-  it('the Tags page list: one row per tagged bag with its QR label and airline tag, filterable by flight', () => {
+  it('the Tags page list: one row per tagged bag with its airline tag, filterable by flight', () => {
     verifyFlight('SV 1821');
     const sv = tags.taggedBags(state, { flightId: 'FLT-SV-1821' });
     expect(sv).toHaveLength(6);
-    expect(sv.every((r) => r.flight.code === 'SV 1821' && /^RBL-D-\d{6}$/.test(r.tag_no) && r.airline_tag_no && !r.qr_only)).toBe(true);
+    expect(sv.every((r) => r.flight.code === 'SV 1821' && /^065\d{7}$/.test(r.airline_tag_no))).toBe(true);
     expect(sv.filter((r) => r.traveler.id === trav('2000000001').id).map((r) => r.bag_no)).toEqual([1, 2]);
     expect(tags.taggedBags(state).length).toBeGreaterThan(sv.length); // plus the cancelled flight's 8 bags
     expect(tags.taggedBags(state, { flightId: 'FLT-PK-760' })).toHaveLength(0);
@@ -395,7 +401,7 @@ describe('Backend — manifest', () => {
         b.weight_kg = 20; b.meets_airline_criteria = true; b.tag_verified = true;
         while (b.status !== 'SGS Voucher Accepted') {
           const next = ['Declared', 'Data Verified', 'Tag Assigned', 'Checked-in', 'Loaded to Collection Truck', 'Received at Warehouse', 'Screened', 'Loaded to Airport Truck', 'In Transit to Airport', 'Received at Airport', 'Handed to Airport Authority', 'SGS Voucher Accepted'];
-          if (!b.tag_no) b.tag_no = `RBL-D-9${b.id.slice(-5)}`;
+          if (!b.airline_tag_no) b.airline_tag_no = `0659${b.id.slice(-6)}`;
           advanceBag(state, b.id, next[next.indexOf(b.status) + 1], { system: true, countMatch: true, voucherCountMatch: true });
         }
       }

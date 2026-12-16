@@ -35,7 +35,6 @@ import { ROLE } from '../constants.js';
 import { integrations } from '../integrations/index.js';
 import { matchAndVerify, matchStatus } from './backendService.js';
 import { advanceBag, bagsAwaitingVerify } from './bagService.js';
-import { issueInternalLabel } from './tagService.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
@@ -397,7 +396,6 @@ export function travelerDetail(state, user, travelerId) {
   const bags = (state.bags || []).filter((b) => b.traveler_id === t.id && !b.legacy)
     .map((b) => ({
       bag: b,
-      tagNo: b.tag_no || null,
       airlineTagNo: b.airline_tag_no || null,
       status: b.status,
       weightKg: b.weight_kg ?? null,
@@ -496,7 +494,6 @@ export function verifyFromFlightData(state, travelerId, reason, ctx) {
   let advanced = 0;
   for (const bag of (state.bags || []).filter((b) => b.traveler_id === t.id && b.status === 'Declared')) {
     advanceBag(state, bag.id, 'Data Verified', { user: ctx.user, now: ctx.now, note: `Airline flight data only (Nusuk unavailable): ${String(reason).trim()}` });
-    issueInternalLabel(state, bag);
     advanced++;
   }
   audit(state, ctx, { action: 'traveler.verify_flight_data_only', entity: 'Traveler', entityId: t.id, after: { flight: flight?.code ?? null, bags: advanced, verified_source: 'airline_only' }, note: String(reason).trim() });

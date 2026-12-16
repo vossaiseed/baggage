@@ -292,7 +292,7 @@ describe('two devices creating records before either has seen the other', () => 
     expect(db.writes).toBe(writes);
   });
 
-  it('two Backend desks verifying at once never share a label or an airline tag', async () => {
+  it('two Backend desks verifying at once never share an airline tag', async () => {
     const { a, b, settle } = await pair();
     const desk = (d) => ({ user: d.state.users.find((u) => u.id === 'BE-001') });
     const [first, second] = a.state.travelers
@@ -307,13 +307,12 @@ describe('two devices creating records before either has seen the other', () => 
     await settle();
 
     const verified = [...bagsOf(a, first), ...bagsOf(a, second)];
-    expect(verified.every((x) => x.tag_no && x.airline_tag_no)).toBe(true);
-    expect(repeated(a.state.bags.map((x) => x.tag_no))).toEqual([]);
+    expect(verified.every((x) => x.airline_tag_no)).toBe(true);
     expect(repeated(a.state.bags.map((x) => x.airline_tag_no))).toEqual([]);
     // every tag record still says what its bag says
     for (const tag of a.state.bagTags.filter((t) => verified.some((x) => x.id === t.bag_id))) {
       const bag = verified.find((x) => x.id === tag.bag_id);
-      expect(tag.tag_type === 'INTERNAL' ? bag.tag_no : bag.airline_tag_no).toBe(tag.tag_type === 'INTERNAL' ? tag.tag_no : tag.lpn);
+      expect(bag.airline_tag_no).toBe(tag.lpn);
     }
     expectSameData(a, b);
   });

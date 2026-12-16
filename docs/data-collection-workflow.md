@@ -37,7 +37,7 @@ never disagree about a traveler.
                     └───────────────────────────────┬───────────────────────────────┘
                                                     │
                                         bags Declared → Data Verified
-                                        (internal label RBL-D-xxxxxx issued)
+                                        (waits for an airline tag on Backend → Tags)
 ```
 
 **Rule:** a traveler is verified from the airline's flight data alone **only** while Nusuk is not
@@ -107,7 +107,7 @@ one classifier without a System Admin gaining `traveler:read`.
   `boarding_pass_no`, which only the airline record carries (`airlineOnly: true`).
 * **`policy`** and **`allowance`** — the airline's limits, and this traveler's declared bags
   against them (`overLimit` is bags beyond `bags_allowed + extra_bags_max`).
-* **`bags`** — each bag's Check In label, airline tag, weight, airline verdict and status.
+* **`bags`** — each bag's airline tag, weight, airline verdict and status.
 * **`boarding`** — the boarding-pass number, whether it is verified, and any flag.
 
 It decides nothing: `disputed` is whatever `matchStatus` still counts as unresolved, `resolved`

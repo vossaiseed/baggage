@@ -24,10 +24,10 @@ function toHoldSection(bags) {
     </div>
     <p class="fs-sm muted">These bags belong to a cancelled flight. Store them on a rack in the holding area — they must not be screened or loaded.</p>
     <div class="table-wrap"><table>
-      <thead><tr><th style="width:40px"></th><th>Check In label</th><th>Flight</th><th>Traveler</th><th>Status</th></tr></thead>
+      <thead><tr><th style="width:40px"></th><th>Airline tag</th><th>Flight</th><th>Traveler</th><th>Status</th></tr></thead>
       <tbody>${bags.map((b) => `<tr>
-        <td><input type="checkbox" data-bag="${esc(b.id)}" aria-label="Hold ${esc(b.tag_no || b.id)}" /></td>
-        <td class="mono fs-sm">${esc(b.tag_no || '—')}</td><td>${esc(flightCode(b))}</td>
+        <td><input type="checkbox" data-bag="${esc(b.id)}" aria-label="Hold ${esc(b.airline_tag_no || b.id)}" /></td>
+        <td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td><td>${esc(flightCode(b))}</td>
         <td class="fs-sm">${esc(travelerName(b))}</td><td class="fs-sm">${esc(b.status)}</td></tr>`).join('')}</tbody></table></div>
     <div class="row gap-2 wrap"><button type="button" class="btn btn-primary" id="hold-btn" disabled>Move to holding</button>
       <span class="fs-xs muted" id="sel-count">0 selected</span></div>
@@ -39,10 +39,10 @@ function heldSection(bags) {
   return `<section class="card stack gap-3">
     <div class="row gap-2" style="align-items:center"><h2 class="section-title" style="margin:0">In holding</h2>${chip(`${bags.length} bag(s)`, 'blue')}</div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Rack</th><th>Check In label</th><th>Flight</th><th>Traveler</th><th>Held</th><th></th></tr></thead>
+      <thead><tr><th>Rack</th><th>Airline tag</th><th>Flight</th><th>Traveler</th><th>Held</th><th></th></tr></thead>
       <tbody>${bags.map((b) => `<tr>
         <td><strong>${esc(b.holding_rack || '—')}</strong><div class="fs-xs muted">${esc(b.holding_area || '')}</div></td>
-        <td class="mono fs-sm">${esc(b.tag_no || '—')}</td><td>${esc(flightCode(b))}</td>
+        <td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td><td>${esc(flightCode(b))}</td>
         <td class="fs-sm">${esc(travelerName(b))}</td><td class="fs-xs muted">${esc(fmtDateTime(b.held_at))}</td>
         <td><button type="button" class="btn btn-secondary" data-return="${esc(b.id)}">Return to traveler</button></td></tr>`).join('')}</tbody></table></div>
     <p class="fs-xs muted">Rebooking a held bag onto another flight is the Operations Manager's call; Backend then issues the new tag.</p>
@@ -54,10 +54,10 @@ function rebookedSection(awaiting, ready) {
   return `<section class="card stack gap-3">
     <h2 class="section-title" style="margin:0">Rebooked</h2>
     ${awaiting.length ? `<div><p class="fs-sm">${awaiting.length} bag(s) have been rebooked by Ops and are waiting for Backend to issue a new tag.</p>
-      <div class="fs-xs mono muted">${awaiting.map((b) => esc(b.tag_no || b.id)).join(' · ')}</div></div>` : ''}
+      <div class="fs-xs mono muted">${awaiting.map((b) => esc(b.airline_tag_no || b.id)).join(' · ')}</div></div>` : ''}
     ${ready.length ? `<div class="table-wrap"><table>
-      <thead><tr><th>Check In label</th><th>New flight</th><th>Held from</th><th></th></tr></thead>
-      <tbody>${ready.map((b) => `<tr><td class="mono fs-sm">${esc(b.tag_no)}</td><td>${esc(flightCode(b))}</td>
+      <thead><tr><th>Airline tag</th><th>New flight</th><th>Held from</th><th></th></tr></thead>
+      <tbody>${ready.map((b) => `<tr><td class="mono fs-sm">${esc(b.airline_tag_no)}</td><td>${esc(flightCode(b))}</td>
         <td class="fs-sm">${esc(b.held_from_status || '—')}</td>
         <td><button type="button" class="btn btn-secondary" data-release="${esc(b.id)}">Release back to the line</button></td></tr>`).join('')}</tbody></table></div>`
     : ''}
@@ -101,7 +101,7 @@ function wire() {
   el.querySelectorAll('[data-return]').forEach((b) => b.addEventListener('click', () => askReturn(/** @type {HTMLElement} */ (b).dataset.return)));
   el.querySelectorAll('[data-release]').forEach((b) => b.addEventListener('click', () => {
     const bagId = /** @type {HTMLElement} */ (b).dataset.release;
-    run((s, c) => wh.releaseRebooked(s, bagId, c), (bag) => `${bag.tag_no} is back on the line at “${bag.status}”.`, draw);
+    run((s, c) => wh.releaseRebooked(s, bagId, c), (bag) => `${bag.airline_tag_no} is back on the line at “${bag.status}”.`, draw);
   }));
 }
 
@@ -131,7 +131,7 @@ function askRack(ids) {
 function askReturn(bagId) {
   const bag = S().bags.find((b) => b.id === bagId);
   const close = openModal({
-    title: `Return ${bag?.tag_no || 'bag'} to the traveler`,
+    title: `Return ${bag?.airline_tag_no || 'bag'} to the traveler`,
     bodyHtml: `<p class="fs-sm">${esc(travelerName(bag))} — check their ID and take a signature. Both are required.</p>
       <label class="checkbox-row"><input type="checkbox" id="id-checked" /> <span>I have checked the traveler's ID</span></label>
       <div class="field" style="margin-block-start:var(--s4)"><label for="sig">Signature (type the traveler's name) <span class="req">*</span></label>

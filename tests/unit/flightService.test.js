@@ -26,7 +26,6 @@ const ctx = (user, now = NOW) => ({ user, now });
 const trav = (nid) => s.travelers.find((t) => t.nusuk_id === nid);
 const asg = (nid) => s.collectionAssignments.find((a) => a.traveler_id === trav(nid).id);
 const csv = (id) => SAMPLE_TAG_FILES.find((f) => f.id === id).csv;
-const label = (bag) => ({ value: bag.tag_no, method: 'HANDHELD', symbology: 'CODE128' });
 const flight = (id) => s.flights.find((f) => f.id === id);
 const row = (rows, id) => rows.find((r) => r.flight.id === id);
 
@@ -47,8 +46,7 @@ function fullCheckin(nid, user = CHK1) {
   const bags = ck.activeBags(s, a);
   ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, 20])), ctx(user));
   for (const b of bags) {
-    if (b.airline_tag_no) ck.scanTag(s, a.id, b.id, 'AIRLINE', { value: b.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' }, ctx(user));
-    ck.scanTag(s, a.id, b.id, 'INTERNAL', label(b), ctx(user));
+    if (b.airline_tag_no) ck.scanTag(s, a.id, b.id, { value: b.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' }, ctx(user));
   }
   ck.completeCheckin(s, a.id, ctx(user));
   ck.handToTransport(s, a.id, ctx(user));
@@ -245,18 +243,17 @@ describe('rebookBags', () => {
   it('a rebooked bag re-enters the line once Backend re-tags it', () => {
     const ids = heldBags();
     fl.rebookBags(s, { bagIds: [ids[0]], newFlightId: PK }, ctx(OPS));
-    retagRebooked(s, ids[0], { tagNo: 'RBL-D-900001', airlineTagNo: '2140030099' }, ctx(BE));
+    retagRebooked(s, ids[0], { airlineTagNo: '2140030099' }, ctx(BE));
     expect(s.bags.find((b) => b.id === ids[0]).status).toBe('Tag Assigned');
     expect(wh.holdingQueue(s, WM).readyToRelease.map((b) => b.id)).toContain(ids[0]);
   });
 });
 
 describe('rebooked bags get a NEW tag from Backend (issueRebookTags)', () => {
-  it('lists the bag for Backend, then re-tags it with a new label and a new airline tag for the new flight', () => {
+  it('lists the bag for Backend, then re-tags it with a new airline tag for the new flight', () => {
     const ids = s.bags.filter((b) => b.flight_id === CANCELLED).map((b) => b.id);
     wh.holdBags(s, ids, { rack: 'R1' }, ctx(WM));
     const bag = s.bags.find((b) => b.id === ids[0]);
-    const oldLabel = bag.tag_no;
     const oldAirline = bag.airline_tag_no;
     fl.rebookBags(s, { bagIds: [bag.id], newFlightId: PK }, ctx(OPS));
     const queue = tags.rebookedAwaitingTag(s);
@@ -268,11 +265,9 @@ describe('rebooked bags get a NEW tag from Backend (issueRebookTags)', () => {
     const r = tags.issueRebookTags(s, bag.traveler_id, ctx(BE));
     expect(r.issued).toBe(1);
     expect(bag.status).toBe('Tag Assigned');
-    expect(bag.tag_no).not.toBe(oldLabel);
-    expect(bag.tag_no).toMatch(/^RBL-D-\d{6}$/);
     expect(bag.airline_tag_no).toMatch(/^214\d{7}$/); // PK's BTIC code
     expect(bag.airline_tag_no).not.toBe(oldAirline);
-    expect(bag.previous_tags.at(-1)).toMatchObject({ tag_no: oldLabel, airline_tag_no: oldAirline });
+    expect(bag.previous_tags.at(-1)).toMatchObject({ airline_tag_no: oldAirline });
     expect(s.bagTags.filter((t) => t.bag_id === bag.id && t.status === 'Void').length).toBeGreaterThan(0);
     expect(tags.rebookedAwaitingTag(s)).toHaveLength(0);
     expect(wh.holdingQueue(s, WM).readyToRelease.map((b) => b.id)).toContain(bag.id);

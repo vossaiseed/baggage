@@ -33,7 +33,7 @@ function draw() {
     </div>
     <div class="card stack gap-2">
       <h2 class="section-title" style="margin:0">Your bags</h2>
-      ${tr.bags.map((b, i) => `<div class="row" style="justify-content:space-between;gap:var(--s2)"><span>Bag ${i + 1}${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}${b.tag_no ? ` <span class="fs-xs muted">${esc(b.tag_no)}</span>` : ''}</span>${statusChip(b.status)}</div>`).join('')}
+      ${tr.bags.map((b, i) => `<div class="row" style="justify-content:space-between;gap:var(--s2)"><span>Bag ${i + 1}${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}${b.airline_tag_no ? ` <span class="fs-xs muted">${esc(b.airline_tag_no)}</span>` : ''}</span>${statusChip(b.status)}</div>`).join('')}
       ${tr.receipt ? '<button type="button" class="btn btn-secondary" id="receipt-btn">View digital receipt</button>' : ''}
     </div>` : ''}
     <button type="button" class="btn btn-ghost btn-block" id="support-btn" style="margin-block-start:var(--s4)">Contact support</button>`;

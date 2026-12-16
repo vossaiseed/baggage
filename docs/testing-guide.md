@@ -15,7 +15,7 @@ What changed, and so what this guide covers:
 | Verify all | ignored the screen's filters | stays inside the flight and airline filter |
 | Trucks | sent to a district | sent to **buildings** (address stops) |
 | Times | device time in some fields | **Riyadh time** everywhere, including the cut-off field |
-| Database | two devices could draw the same booking/bag/label number and one booking vanished; tabs of one browser could overwrite each other | **fixed** — see Part E |
+| Database | two devices could draw the same booking/bag/tag number and one booking vanished; tabs of one browser could overwrite each other | **fixed** — see Part E |
 
 **Testing one role at a time?** Use [`testing-guide-by-role.md`](testing-guide-by-role.md).
 
@@ -120,22 +120,22 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | 5 | Backend | Data collection → **Verify all 2 matched** → confirm | Both **Verified**. Siti's bags go Declared → Data Verified → Tag Assigned on their own |
 | 6 | Traveler (Dewi) | Book **after** the verify: `2000000002` + `B2345678` | Booking confirmed |
 | 7 | Backend | Dewi's row now shows the chip **"2 bag(s) to tag"** and a row button **"Verify & tag 2 new bag(s)"**. Use the bulk button **"Tag 2 bag(s) booked since verifying"** → confirm **Tag 2 bag(s)** | "2 bag(s) tagged across 1 traveler(s)." It tags **only** Dewi's late bags |
-| 8 | Backend | **Tags** | "4 tagged bag(s)". Labels `RBL-D-000001`…`04`; airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section |
+| 8 | Backend | **Tags** | "4 tagged bag(s)". Airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section |
 | 9 | Transport | Dispatch → tick **both buildings** → **Send truck to selected** | Both stops read **Verified**, "0 of 2 bag(s) handed over" → "Truck on its way to 2 building(s)." (TRIP-000001). The truck can go **before** check-in has finished |
 | 10 | Check-in | Home shows flight cards (**P1 SV 1821**, **P2 GA 981**). Open SV 1821 → Siti → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
 | 11 | Check-in | Passport last 4 `4567` + tick **Photo / ID matches the traveler** → **Confirm identity** → **Check count** → weights `19` each → **Save weights** | "Identity confirmed." → "Weights saved." |
-| 12 | Check-in | For each bag: **Manual entry**, type the **airline tag** (Enter), then the **Check In label**. (**Show codes (demo)** reveals them.) | Each scan is accepted. Then **Complete check-in** (receipt `RCPT-ASG-000001`) → **Hand bags to Transport** → "2 bag(s) handed to Transport." |
+| 12 | Check-in | For each bag: **Manual entry**, type the **airline tag** (Enter). (**Show codes (demo)** reveals it.) | Each scan is accepted. Then **Complete check-in** (receipt `RCPT-ASG-000001`) → **Hand bags to Transport** → "2 bag(s) handed to Transport." |
 | 13 | Check-in | Repeat 10–12 for Dewi (flight GA 981, passport last 4 `5678`) | Same results |
 | 14 | Transport | Collection trips → open the trip card → per building **Confirm count & load** | "2 bag(s) loaded." twice |
 | 15 | Transport | **Depart for warehouse** → **Arrived at warehouse** | "Trip complete — 4 bag(s) from 2 building(s)" |
 | 16 | Warehouse | Receiving → **Start receiving** → Manual entry `TRK-001` → **Receive the bags** | "4 bag(s) received." The 2-hour warehouse clock starts. No per-bag scan here |
 | 17 | Transport | Dispatch → Airport runs ("4 bag(s) waiting… 4 to screen, 0 screened") → pick driver and truck → **Dispatch airport truck**. No request from the warehouse; Transport is notified when the load is received | "Airport truck dispatched to the warehouse." (TRIP-000002) |
 | 18 | Warehouse | Screening → it says the airport truck is at the screening area → **Select all** per flight → **Mark screened** | 4 bags Screened |
-| 19 | Warehouse | Loading → scan each of the 4 labels onto the truck (unscreened bags are refused) | "RBL-D-… loaded (4 on board)." |
+| 19 | Warehouse | Loading → scan each of the 4 airline tags onto the truck (unscreened bags are refused) | "<airline tag> loaded (4 on board)." |
 | 20 | Warehouse | **Close the load (4)** (with bags still waiting it first asks before leaving them behind) | "4 bag(s) on their way to the airport." |
 | 21 | Transport | Airport trips → open the run → seal `SEAL-4471` → **Seal & depart** → **Arrived at the airport** | "Sealed SEAL-4471 — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." |
 | 22 | Airport | Seal check → type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." |
-| 23 | Airport | Offload → **Offload this truck** → scan the 4 labels → **Receive the bags at the airport** | 4 bags Received at Airport |
+| 23 | Airport | Offload → **Offload this truck** → scan the 4 airline tags → **Receive the bags at the airport** | 4 bags Received at Airport |
 | 24 | Airport | SGS handover → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** | Vouchers `SGS-000001`, `SGS-000002` |
 | 25 | Airport | Voucher → **Accept the voucher** (each) | "Voucher SGS-000001 accepted — 2 bag(s) cleared." |
 | 26 | Backend | Manifest → **Confirm loaded** per flight | "2 bag(s) → Loaded on Aircraft." |
@@ -199,7 +199,7 @@ C3456789,Ahmad Yusuf,G-12
 | passport last 4 `0000` | "The last 4 characters of the passport do not match." |
 | a weight over the limit (30 kg on SV) | "Meets airline criteria ✗ (max 23 kg) — Repack required" and "2 bag(s) over the limit — repack required." |
 | scan `12345` as the airline tag | "Not accepted — "12345" is not a 10-digit tag number." An **Invalid Tag Format** exception appears in Ops → Exceptions and a Problem scan in Backend → Tags |
-| scan the airline tag where the label is asked | "Not accepted — "0651000013" is not a Check In label." |
+| scan bag 1’s tag again for bag 2 | refused as a duplicate; a **Duplicate Tag** exception |
 
 ### C5 · At the truck — Transport → Collection trips → open the trip
 | Do | You should see |
@@ -227,7 +227,7 @@ This is the fix users asked for. After step 5 (everyone verified) have one more 
 2. The bulk button **"Tag N bag(s) booked since verifying"** appears and counts **only** late bags — not
    anyone already tagged and not an unverified traveler.
 3. With a flight or airline filter on, it tags only inside the filter.
-4. After it runs, the chip and the bulk button disappear and **Backend → Tags** lists the new labels.
+4. After it runs, the chip and the bulk button disappear and **Backend → Tags** lists the new tags.
 
 ---
 
@@ -252,17 +252,16 @@ the first booking.*
 3. Book in window 2 (offline), then in window 1.
 4. Window 2 back **Online**; wait about 10 seconds.
 5. **You should see:** Backend → Data collection shows **both** travelers with "2 bag(s) to tag" — four bags,
-   not two. Tag them: **Tags** lists 4 bags with **four different** `RBL-D-` labels and four different airline
-   tags. Ops → **Areas** shows **2** collection(s) to do for Aziziyah, not 1. Both windows agree.
+   not two. Tag them: **Tags** lists 4 bags with **four different** airline tags. Ops → **Areas** shows **2** collection(s) to do for Aziziyah, not 1. Both windows agree.
 
-### E2 · Two devices verify while apart — **no duplicate labels or tags**
+### E2 · Two devices verify while apart — **no duplicate tags**
 1. Both travelers booked and **not** verified. Both windows on Backend → Data collection, then window 2 goes
    **Offline**.
 2. Window 1: **Match & verify** Siti. Window 2 (offline): **Match & verify** Dewi.
-3. Window 2 **Online**. **You should see:** 4 bags with four distinct labels (`RBL-D-000001`…`04`) and four distinct
-   airline tags. The second device's labels are **renumbered** to follow the first's.
+3. Window 2 **Online**. **You should see:** 4 bags with four distinct airline tags. The second device's
+   tags are **renumbered** to follow the first's.
 
-> A label printed or a tag handed out while a device was offline can be renumbered when it reconnects. In the
+> A tag printed or handed out while a device was offline can be renumbered when it reconnects. In the
 > demo that is harmless; in real use, reprint after a reconnect.
 
 ### E3 · Several tabs of one browser — **nothing is overwritten**

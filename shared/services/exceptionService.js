@@ -84,7 +84,7 @@ export function exceptionQueue(state, user, filters = {}) {
       ageMinutes: ageMinutes(e, now),
     }))
     .filter((r) => (q
-      ? [r.exception.id, r.exception.type, r.exception.value, r.exception.notes, r.traveler?.name, r.flight?.code, r.bag?.tag_no]
+      ? [r.exception.id, r.exception.type, r.exception.value, r.exception.notes, r.traveler?.name, r.flight?.code, r.bag?.airline_tag_no]
         .some((v) => String(v || '').toLowerCase().includes(q))
       : true))
     .sort((a, b) => Number(isOpenException(b.exception)) - Number(isOpenException(a.exception))

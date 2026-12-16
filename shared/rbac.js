@@ -47,7 +47,7 @@ export const ROLE_PRESETS = Object.freeze({
     id: ROLE.BACKEND, label: 'Backend Team', prefix: 'BE', home: '/backend', folder: 'backend-team', scope: 'all',
     permissions: [
       'traveler:read', 'traveler:verify', 'traveler:fix', 'nusuk:sync', 'airline_file:import', 'hajj_mission:sync',
-      'tag:read', 'tag:import', 'tag:assign', 'tag:release', 'tag:void', 'tag:issue_internal', 'tag:print_labels',
+      'tag:read', 'tag:import', 'tag:assign', 'tag:release', 'tag:void', 'tag:print_labels',
       'boarding_pass:verify', 'manifest:read', 'manifest:confirm', 'manifest:notify_ops',
       'flight:read', 'bag:read', 'exception:create', 'exception:read', 'residence:read', 'assignment:read',
       ...adv('Data Verified', 'Tag Assigned', 'Loaded on Aircraft'),

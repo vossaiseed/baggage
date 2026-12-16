@@ -35,12 +35,12 @@ export const simulatedAirlineFeed = {
   mode: 'simulated',
   fetchReservations() { return sampleRecordsOn() ? structuredClone([...AIRLINE_RECORDS]) : []; },
   /**
-   * The simulated airline has tags for every flight except one flagged `no_airline_tag`
+   * The simulated airline has tags for every flight except one whose airline has no tag code
    * (the demo's "airline has not sent a tag list" flight), as long as it has an issuer (BTIC) code.
-   * @param {any} state @param {{airline_code?:string, no_airline_tag?:boolean}|null} flight
+   * @param {any} state @param {{airline_code?:string}|null} flight
    */
   canIssueTags(state, flight) {
-    if (!flight || flight.no_airline_tag) return false;
+    if (!flight) return false;
     return !!state.airlines.find((a) => a.code === flight.airline_code)?.btic_codes?.length;
   },
   /**

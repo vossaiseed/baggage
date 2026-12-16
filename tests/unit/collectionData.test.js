@@ -236,7 +236,7 @@ describe('verify from flight data (Nusuk unavailable)', () => {
     expect(t.verified_from_flight_data).toMatchObject({ by: BE.id, flight_code: 'GA 7005' });
     expect(t.verified_from_flight_data.reason).toMatch(/Nusuk outage/);
     expect(s.bags.find((b) => b.id === 'BAG-AO-1').status).toBe('Data Verified');
-    expect(s.bags.find((b) => b.id === 'BAG-AO-1').tag_no).toMatch(/^RBL-D-\d{6}$/);
+    expect(s.bags.find((b) => b.id === 'BAG-AO-1').airline_tag_no).toBeFalsy(); // it waits on Backend → Tags for the airline’s tag
     expect(rowFor(BE, t.id)).toMatchObject({ stage: 'verified', verifiedSource: 'airline_only' });
     expect(cd.collectionSummary(s, BE).airlineOnlyVerified).toBe(1);
   });
@@ -334,7 +334,6 @@ describe('traveler detail — Nusuk beside the airline company\'s record', () =>
     expect(d.policy).toMatchObject({ bags_allowed: 2, extra_bags_max: 2, max_bag_weight_kg: 23, data_feed_status: 'Connected' });
     expect(d.allowance).toMatchObject({ allowed: 2, extraMax: 2, declared: 2, overLimit: 0 });
     expect(d.bagCount).toBe(2);
-    expect(d.bags.every((b) => /^RBL-D-\d{6}$/.test(b.tagNo))).toBe(true);
     expect(d.bags.every((b) => typeof b.airlineTagNo === 'string')).toBe(true);
     expect(d.boarding).toMatchObject({ verified: true });
     // it is a collectionRows row too, so the drawer can reuse every chip the table uses

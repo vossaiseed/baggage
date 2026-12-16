@@ -11,7 +11,6 @@ import { ensureBaseAccounts } from './baseAccounts.js';
 import { upsertFromNusuk, upsertFromAirline, upsertFromMission, bookCollection, collectionOpenFor } from '../services/travelerService.js';
 import { verifyBoardingPass } from '../services/backendService.js';
 import { advanceBag } from '../services/bagService.js';
-import { issueInternalLabel } from '../services/tagService.js';
 import { nextCounter } from '../services/audit.js';
 
 export const SEED_VERSION = 7; // 7: pickups are per building — no stored area.pending_pickups
@@ -71,7 +70,6 @@ export function seedDeparture(state, opts = {}) {
     const next = makeFlight({
       id: f.id, code: f.code, airline_code: f.airline_code, route: f.route, status: f.status, cut_off_at: new Date(now + f.cut_off_h * H).toISOString(),
       cancelled_at: f.status === 'Cancelled' ? new Date(now - 1 * H).toISOString() : null, cancel_reason: f.cancel_reason ?? null,
-      no_airline_tag: f.id === 'FLT-GA-7005',
     });
     if (existing) Object.assign(existing, next, { legacy: false }); else state.flights.push(next);
   }
@@ -127,7 +125,6 @@ function seedCancelledFlightBags(state, now) {
         warehouse_id: wh, airport_id: 'JED', weight_kg: 19 + i, meets_airline_criteria: true, tag_verified: true, created_at: new Date(now - 9 * H).toISOString(),
       });
       state.bags.push(bag);
-      issueInternalLabel(state, bag);
       const lpn = `06599${String(lpnSerial++).padStart(5, '0')}`;
       bag.airline_tag_no = lpn;
       state.bagTags.push({ id: `BTAG-${String(nextCounter(state, 'bagTag')).padStart(6, '0')}`, bag_id: bag.id, tag_type: 'IATA_LPN', lpn, tag_no: null, issuer_code: '065', serial: lpn.slice(3, 9),

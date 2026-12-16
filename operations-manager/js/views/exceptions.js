@@ -33,7 +33,7 @@ function row(r) {
         <strong>${esc(e.type)}</strong> <span class="mono fs-xs muted">${esc(e.id)}</span>
         <div class="fs-sm muted">${[
     r.flight?.code, r.area?.name, r.traveler?.name,
-    r.bag ? `bag ${r.bag.tag_no || r.bag.id}` : null, e.value,
+    r.bag ? `bag ${r.bag.airline_tag_no || r.bag.id}` : null, e.value,
   ].filter(Boolean).map(esc).join(' · ') || 'No bag or flight attached'}</div>
         ${e.notes ? `<div class="fs-sm">${esc(e.notes)}</div>` : ''}
       </div>

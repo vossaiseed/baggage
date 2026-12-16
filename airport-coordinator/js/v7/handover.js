@@ -72,8 +72,7 @@ function manifestRows(h) {
     const cleared = h.disputed.find((d) => d.bag_id === id && d.resolved_at);
     const gone = h.withdrawn.find((w) => w.bag_id === id);
     return `<tr>
-      <td class="mono fs-sm">${esc(bag.airline_tag_no || `${bag.tag_no} (no airline tag)`)}</td>
-      <td class="mono fs-sm">${esc(bag.tag_no || '—')}</td>
+      <td class="mono fs-sm">${esc(bag.airline_tag_no || '—')}</td>
       <td>${esc(bag.status)}</td>
       <td>${dispute ? chip(`Disputed — ${dispute.reason}`, 'red')
         : gone ? chip(`Left the manifest — ${gone.status}`, 'amber')
@@ -104,7 +103,7 @@ function drawManifest() {
           ${scanOpen ? '<div id="scanner-host" style="margin-block-start:var(--s3)"></div>' : ''}` : ''}
       </div>` : ''}
     <div class="table-wrap"><table>
-      <thead><tr><th>Airline tag</th><th>Check In label</th><th>Status</th><th>Reconciliation</th><th></th></tr></thead>
+      <thead><tr><th>Airline tag</th><th>Status</th><th>Reconciliation</th><th></th></tr></thead>
       <tbody>${manifestRows(h)}</tbody></table></div>
     ${open ? `<div class="card stack gap-3" style="margin-block-start:var(--s4)">
         <h2 class="section-title">Hand over</h2>

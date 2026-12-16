@@ -1,5 +1,7 @@
 # Manual test walkthrough — Departure v7
 
+> **The Check In label (`RBL-D-…`) has been removed.** The airline's tag is now the only tag scanned or printed, so ignore the label steps below.
+
 One ordered pass through **every role**, in the order the system actually works: a traveler's bags go
 from *Declared* to *Loaded on Aircraft*, and each role only does its own step. Follow §2–§14 in order
 for the golden path, then §15 for the branch/negative cases and §16 for the automated gates.
