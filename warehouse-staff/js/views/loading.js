@@ -1,12 +1,12 @@
 /**
  * Loading — screened bags onto the airport truck. One scan per hand-off: the Check In internal label,
- * once, as each bag goes on. The truck itself is dispatched by the Transport Manager; the warehouse
- * asks for one here and closes the load when the truck is full.
+ * once, as each bag goes on. The Transport Manager sends the truck to the screening area on their own
+ * (there is no request from here); the warehouse loads it and closes the load.
  */
 import { S, user, run, runScan, chip, esc } from '../data.js';
 import * as wh from '../../../shared/services/warehouseService.js';
 import { createScanner } from '../../../shared/ui/scanner.js';
-import { fmtCountdown, fmtDateTime, openModal, toast } from '../ui.js';
+import { confirmDialog, fmtCountdown, fmtDateTime } from '../ui.js';
 
 let el = null;
 let scanner = null;
@@ -66,13 +66,10 @@ function draw() {
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Loading</h1><p class="page-subtitle" id="waiting-count">${q.waiting} screened bag(s) waiting for the airport</p></div>
-      ${trip ? '' : '<button type="button" class="btn btn-primary" id="request-truck">Request an airport truck</button>'}
     </div>
-    ${trip ? truckHtml(trip) : ''}
+    ${trip ? truckHtml(trip) : '<div class="card"><p class="fs-sm">No airport truck here yet. Transport sends one to the screening area — there is nothing to request.</p></div>'}
     <h2 class="section-title" style="margin-block-start:var(--s6)">Waiting for the airport</h2>
     <div id="waiting-host">${waitingHtml(q.groups)}</div>`;
-
-  el.querySelector('#request-truck')?.addEventListener('click', askForTruck);
 
   if (tripId) {
     scanner = createScanner(el.querySelector('#scanner-host'), {
@@ -93,28 +90,16 @@ function draw() {
         return { ok: r.ok, message: r.message };
       },
     });
-    el.querySelector('#close-load')?.addEventListener('click', () => {
+    el.querySelector('#close-load')?.addEventListener('click', async () => {
+      // the truck can arrive before screening, so closing early is easy: say what would be left behind
+      const toScreen = wh.screeningQueue(S(), user(), { now: Date.now() }).reduce((n, g) => n + g.bags.length, 0);
+      const screened = wh.loadingQueue(S(), user(), { now: Date.now() }).waiting;
+      if (toScreen + screened && !(await confirmDialog({
+        title: `Close the load and leave ${toScreen + screened} bag(s) behind?`,
+        body: `${toScreen} still to screen, ${screened} screened but not on the truck. They will need another airport truck.`,
+        confirmLabel: 'Close the load',
+      }))) return;
       run((s, c) => wh.closeAirportLoad(s, tripId, c), (t) => `${t.bag_ids.length} bag(s) on their way to the airport.`, draw);
     });
   }
-}
-
-function askForTruck() {
-  const close = openModal({
-    title: 'Request an airport truck',
-    bodyHtml: `<p class="fs-sm">Transport will dispatch a driver and truck to the dock. Add anything they need to know.</p>
-      <div class="field"><label for="truck-note">Note (optional)</label><input id="truck-note" type="text" placeholder="e.g. Bay 2, 40 bags" /></div>
-      <div class="modal-actions"><button type="button" class="btn btn-secondary" data-act="close">Cancel</button>
-        <button type="button" class="btn btn-primary" id="send-request">Send the request</button></div>`,
-    onMount: (overlay) => {
-      overlay.querySelector('#send-request').addEventListener('click', () => {
-        const note = /** @type {HTMLInputElement} */ (overlay.querySelector('#truck-note')).value;
-        close();
-        const r = run((s, c) => wh.requestAirportTruck(s, { note }, c));
-        if (r) toast(`Transport notified — ${r.bags} bag(s) ready.`, 'success');
-        draw();
-      });
-      /** @type {HTMLElement} */ (overlay.querySelector('#truck-note')).focus();
-    },
-  });
 }

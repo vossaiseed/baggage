@@ -256,11 +256,22 @@ describe('loading onto the airport truck', () => {
     return trip;
   }
 
-  it('asks Transport for a truck once bags are screened', () => {
-    expect(() => wh.requestAirportTruck(s, {}, ctx(WM))).toThrow(/No screened bags/);
-    screened();
-    expect(wh.requestAirportTruck(s, { note: 'Bay 2' }, ctx(WM))).toEqual({ bags: 2 });
-    expect(s.notifications.some((n) => n.roles.includes('transport_manager') && /Airport truck needed/.test(n.title))).toBe(true);
+  it('tells Transport a load is in, and the truck can be sent before anything is screened', () => {
+    receive(truckAtGate());
+    expect(s.notifications.some((n) => n.roles.includes('transport_manager') && /Airport truck can go to/.test(n.title))).toBe(true);
+    const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
+    expect(trip).toMatchObject({ type: 'Airport', status: 'Dispatched', expected_count: 2 });
+    expect(s.notifications.some((n) => n.roles.includes('warehouse_manager') && /screening area/.test(n.title) && n.link === '#/screening')).toBe(true);
+  });
+
+  it('a truck already waiting takes the bags once they are screened, not before', () => {
+    const collection = truckAtGate();
+    receive(collection);
+    const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
+    const first = bagById(collection.bag_ids[0]);
+    expect(wh.scanBagToAirportTruck(s, trip.id, label(first), ctx(WM))).toMatchObject({ ok: false, result: 'WRONG_STEP' });
+    wh.screenBags(s, collection.bag_ids, ctx(WM));
+    expect(wh.scanBagToAirportTruck(s, trip.id, label(first), ctx(WM))).toMatchObject({ ok: true, loaded: 1 });
   });
 
   it('the Transport Manager dispatches an airport truck, and only one per warehouse at a time', () => {
@@ -272,8 +283,8 @@ describe('loading onto the airport truck', () => {
     expect(() => tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-003', truckId: 'TRK-003' }, ctx(WM))).toThrow(PermissionError);
   });
 
-  it('refuses to dispatch an airport truck with nothing screened', () => {
-    expect(() => tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM))).toThrow(/No screened bags/);
+  it('refuses to dispatch an airport truck with no bags at the warehouse', () => {
+    expect(() => tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM))).toThrow(/No bags are waiting/);
   });
 
   it('loads a screened bag per label scan and refuses duplicates, unscreened and cancelled bags', () => {

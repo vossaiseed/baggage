@@ -206,7 +206,7 @@ Sign in `WM-001` / `1234`. Nav: Monitor · Upcoming · Receiving · Screening ·
 | 9.4 | **Receive the bags** | Count matches → bags **Loaded to Collection Truck → Received at Warehouse**, arrival stamped. (Short count = High **Count Mismatch** naming the missing labels, and the receipt is blocked.) |
 | 9.5 | **Monitor** | Per-flight stage counts and the 2 h warehouse timer (amber 90 min, red 120 min). |
 | 9.6 | **Screening** → select both bags → *Mark screened* | Bags **Received at Warehouse → Screened**. Cancelled-flight bags are excluded with a reason — screening is a bulk step, not a scan point. |
-| 9.7 | **Loading** → *Request an airport truck* | The Transport Manager is notified; no loading queue until a truck is dispatched. |
+| 9.7 | *Transport* → Dispatch → Airport runs → **Dispatch airport truck** | Possible as soon as bags are received; there is no request from the warehouse |
 
 ---
 

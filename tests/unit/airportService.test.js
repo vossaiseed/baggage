@@ -124,7 +124,7 @@ describe('dispatching the airport run', () => {
     const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
     expect(trip.staff_id).toBe(null);
     expect(s.notifications.some((n) => n.roles.includes('transport_manager') && /Airport run/.test(n.title))).toBe(true);
-    expect(s.notifications.some((n) => n.roles.includes('warehouse_manager') && /at the dock/.test(n.title))).toBe(true);
+    expect(s.notifications.some((n) => n.roles.includes('warehouse_manager') && /at the screening area/.test(n.title))).toBe(true);
   });
 
   it('shows the run on the Manager’s airport list, separate from the collection list', () => {

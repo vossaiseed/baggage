@@ -89,17 +89,21 @@ function row(r) {
 }
 
 /**
- * Airport runs: the warehouse screens bags and asks for a truck; the Manager assigns a driver and
- * a truck. The warehouse loads it and closes the load; the Manager then seals it and drives it to
- * the airport (Airport trips screen).
+ * Airport runs: once bags are received at the warehouse the Manager sends a driver and truck to the
+ * screening area — no request needed, and screening need not be done. The warehouse screens, loads
+ * it and closes the load; the Manager then seals it and drives it to the airport (Airport trips screen).
  */
 function airportRow(wh) {
-  const waiting = S().bags.filter((b) => b.warehouse_id === wh.id && b.status === 'Screened').length;
+  const cancelled = new Set(S().flights.filter((f) => f.status === 'Cancelled').map((f) => f.id));
+  const here = S().bags.filter((b) => b.warehouse_id === wh.id && !cancelled.has(b.flight_id));
+  const toScreen = here.filter((b) => b.status === 'Received at Warehouse').length;
+  const screened = here.filter((b) => b.status === 'Screened').length;
+  const waiting = toScreen + screened;
   const open = S().trips.filter((t) => t.type === 'Airport' && t.warehouse_id === wh.id && ['Dispatched', 'Loaded', 'En Route'].includes(t.status));
   if (!waiting && !open.length) return '';
   return `<div class="board-row">
     <div class="board-top"><strong>${esc(wh.name)}</strong>
-      <span class="row gap-2 wrap"><span class="fs-sm muted">${waiting} screened bag(s) waiting for the airport</span></span></div>
+      <span class="row gap-2 wrap"><span class="fs-sm muted">${waiting} bag(s) waiting for the airport — ${toScreen} to screen, ${screened} screened</span></span></div>
     ${open.length ? `<ul class="stack gap-2">${open.map(tripLine).join('')}</ul>` : ''}
     ${waiting > 0 && !open.length ? `
       <form class="row gap-2 wrap" data-airport="${esc(wh.id)}">

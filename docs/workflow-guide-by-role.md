@@ -56,10 +56,10 @@ Do the steps in order. Each role's own steps, with more detail, are in sections 
 | 14 | Transport | confirms the count and loads each building | bags `Loaded to Collection Truck` |
 | 15 | Transport | departs, arrives at the warehouse | Warehouse sees the truck under Receiving |
 | 16 | Warehouse | receives the truck (one truck scan) | bags `Received at Warehouse`, 2-hour clock starts |
-| 17 | Warehouse | screens the bags | bags `Screened` |
-| 18 | Warehouse | requests an airport truck | Transport is notified |
-| 19 | Transport | dispatches the airport truck | Warehouse can load |
-| 20 | Warehouse | scans each label onto the truck, closes the load | Transport **and** the Airport Coordinator are told |
+| 17 | Transport | sends the airport truck to the screening area | Warehouse sees it on Screening |
+| 18 | Warehouse | screens the bags | bags `Screened` |
+| 19 | Warehouse | scans each label onto the truck | bags `Loaded to Airport Truck` |
+| 20 | Warehouse | closes the load | Transport **and** the Airport Coordinator are told |
 | 21 | Transport | seals, departs, arrives at the airport | Airport Seal check lists the truck |
 | 22 | Airport | records the seal check | offload may start |
 | 23 | Airport | offloads (scan each label) | bags `Received at Airport` |
@@ -226,7 +226,7 @@ truck to the airport. You dispatch **and** run the trip — there is no separate
 | TM-2 | Wait for Check-in to hand the bags over (CI-6 / CI-7). A stop then reads **Ready — 2 bag(s) handed over** | — |
 | TM-3 | **Collection trips** → open the trip card → per building **Confirm count & load** *(flow 14)* | "2 bag(s) loaded." twice. A count that does not match Check-in's hand-over is refused for that stop only |
 | TM-4 | **Depart for warehouse** → **Arrived at warehouse** *(flow 15)* | "Trip complete — 4 bag(s) from 2 building(s)". The Warehouse Manager is told |
-| TM-5 | When the Warehouse has asked for an airport truck: **Dispatch** → Airport runs → **Dispatch airport truck** *(flow 19)* | "Airport truck dispatched to the warehouse." (TRIP-000002) |
+| TM-5 | As soon as the Warehouse has received the load (you are told "Airport truck can go to …"): **Dispatch** → Airport runs → **Dispatch airport truck** *(flow 17)*. Do not wait for screening | "Airport truck dispatched to the warehouse." (TRIP-000002) |
 | TM-6 | After the Warehouse closes the load: **Airport trips** → open the run → seal `SEAL-4471` → **Seal & depart** → **Arrived at the airport** *(flow 21)* | "Sealed SEAL-4471 — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." |
 
 **Hands on:** TM-4 → Warehouse; TM-6 → Airport.
@@ -269,12 +269,11 @@ per bag to load.
 | Step | Do | You should see |
 | --- | --- | --- |
 | WH-1 | **Receiving** → **Start receiving** → Manual entry `TRK-001` → **Receive the bags** *(flow 16)* | "4 bag(s) received." The 2-hour warehouse clock starts. **No per-bag scan** here — after the truck scan every bag on it is listed |
-| WH-2 | **Screening** → **Select all** per flight → **Mark screened** *(flow 17)* | 4 bags `Screened` |
-| WH-3 | **Loading** → **Request an airport truck** → **Send the request** *(flow 18)* | "Transport notified — 4 bag(s) ready." |
-| WH-4 | Wait for Transport to dispatch the airport truck (TM-5) | — |
-| WH-5 | **Loading** → scan each of the 4 labels → **Close the load (4)** *(flow 20)* | "4 bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told |
+| WH-2 | **Screening** → **Select all** per flight → **Mark screened** *(flow 18)*. With the truck there, the page says it is at the screening area | 4 bags `Screened` |
+| WH-3 | **Loading** → scan each of the 4 labels onto the truck *(flow 19)*. There is nothing to request | "RBL-D-… loaded (4 on board)." |
+| WH-4 | **Close the load (4)** *(flow 20)* | "4 bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told |
 
-**Hands on:** WH-3 → Transport; WH-5 → Transport + Airport.
+**Hands on:** WH-1 → Transport (send the airport truck); WH-4 → Transport + Airport.
 **Branches:** a bag no longer on the truck blocks the receipt with a High Count Mismatch; holding and returning
 bags of a cancelled flight; releasing a rebooked bag; exceptions list (read-only) → by-role section 5 (W1–W12).
 
@@ -323,6 +322,8 @@ What each role should see appear **by itself** (within a few seconds on a shared
 | Transport dispatches the truck | Check-in: the customer on its flight card; Transport's own trip lists the stop |
 | Check-in hands bags to Transport | Transport: stop reads **Ready — 2 bag(s) handed over** |
 | Transport arrives at the warehouse | Warehouse: the truck under Upcoming → Receiving |
+| Warehouse receives the collection truck | Transport: "Airport truck can go to Check In Central Warehouse — Makkah" |
+| Transport dispatches the airport truck | Warehouse: "Airport truck TRK-001 is at the screening area" |
 | Warehouse closes the airport load | Transport: "TRK-001 loaded for the airport"; Airport: "TRK-001 on its way" |
 | Transport arrives at the airport | Airport: Seal check lists the truck (right airport only) |
 | Airport accepts the voucher | Backend: **Confirm loaded** enabled; notification |

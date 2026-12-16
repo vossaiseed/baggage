@@ -80,7 +80,7 @@ export const ROLE_PRESETS = Object.freeze({
     id: ROLE.WAREHOUSE_MANAGER, label: 'Warehouse Manager', prefix: 'WM', home: '/warehouse', folder: 'warehouse-staff', scope: 'warehouse',
     permissions: [
       'trip:read', 'trip:update', 'bag:read', 'bag:update', 'bag:hold', 'bag:return_to_traveler', 'bag:release_to_loading',
-      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'truck:request', 'handover:write',
+      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'handover:write',
       ...adv('Received at Warehouse', 'Screened', 'Loaded to Airport Truck'),
     ],
     manages: [],

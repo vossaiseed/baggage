@@ -215,7 +215,22 @@ export function completeReceiving(state, tripId, ctx) {
     notify(state, { role: 'warehouse_manager', title: `${cancelled} bag(s) belong to a cancelled flight`, body: 'Move them to the holding area instead of screening.', severity: 'warning', link: '#/holding' }, ctx);
   }
   audit(state, ctx, { action: 'warehouse.receiving_complete', entity: 'Trip', entityId: trip.id, after: { received: ready.length, cancelled } });
+  tellTransportBagsAreIn(state, warehouseId, trip.truck_id, ctx);
   return { ok: true, expected: bags.length, received: ready.length };
+}
+
+/**
+ * A received load is Transport's cue to send the airport truck: the Manager may dispatch it to the
+ * screening area before anything is screened, and nobody has to ask. Quiet while one is already open.
+ */
+function tellTransportBagsAreIn(state, warehouseId, offTruckId, ctx) {
+  const open = state.trips.some((t) => t.type === 'Airport' && t.warehouse_id === warehouseId && ['Dispatched', 'Loaded', 'En Route'].includes(t.status));
+  const waiting = state.bags.filter((b) => b.warehouse_id === warehouseId && ['Received at Warehouse', 'Screened'].includes(b.status) && !isCancelled(state, b)).length;
+  if (open || !waiting) return;
+  notify(state, {
+    role: 'transport_manager', title: `Airport truck can go to ${state.warehouses.find((w) => w.id === warehouseId)?.name || 'the warehouse'}`,
+    body: `${waiting} bag(s) are waiting for the airport run (${offTruckId} has just been received). Send a truck to the screening area.`, link: '#/',
+  }, ctx);
 }
 
 /* ───────────────────────── Monitor (the 2 h warehouse stage) ───────────────────────── */
@@ -282,20 +297,6 @@ export function screenBags(state, bagIds, ctx) {
 }
 
 /* ───────────────────────── Loading onto the airport truck ───────────────────────── */
-
-/** Ask Transport for a truck for the airport run (the Manager dispatches it). */
-export function requestAirportTruck(state, { note = '' } = {}, ctx) {
-  assertCan(ctx.user, 'truck:request');
-  const waiting = myBags(state, ctx.user).filter((b) => b.status === 'Screened').length;
-  if (!waiting) throw new ServiceError('NOTHING_TO_LOAD', 'No screened bags are waiting for the airport.');
-  const warehouseId = myWarehouseId(ctx.user);
-  notify(state, {
-    role: 'transport_manager', title: `Airport truck needed at ${state.warehouses.find((w) => w.id === warehouseId)?.name || 'the warehouse'}`,
-    body: `${waiting} screened bag(s) are ready for the airport run.${note ? ` ${String(note).trim()}` : ''}`, severity: 'warning', link: '#/',
-  }, ctx);
-  audit(state, ctx, { action: 'warehouse.request_truck', entity: 'Warehouse', entityId: warehouseId || 'unknown', after: { bags: waiting }, note: String(note || '').trim() || null });
-  return { bags: waiting };
-}
 
 /**
  * Screened bags waiting for the airport, plus the airport truck(s) open at my warehouse.

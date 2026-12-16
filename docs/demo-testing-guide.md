@@ -247,7 +247,7 @@ in there, and hands them to Transport at the pickup point.
 | 8.4 | **Receive the bags** | Count matches → bags **Loaded to Collection Truck → Received at Warehouse**, arrival time stamped. A short count instead raises a High **Count Mismatch** naming the missing labels and blocks the receipt. |
 | 8.5 | **Monitor** | Per-flight stage counts and the 2 h warehouse timer — amber at 90 min, red at 120 min. |
 | 8.6 | **Screening** → select both bags → **Mark screened** | Bags **Received at Warehouse → Screened**. Screening is a bulk step, not a scan point — bags are scanned in and scanned out again. Cancelled-flight bags are excluded with a reason. |
-| 8.7 | **Loading** → **Request an airport truck** → **Send the request** | The Transport Manager is notified. There is no loading queue until a truck is actually dispatched — that is stop 9. |
+| 8.7 | **Transport** → Dispatch → Airport runs | The airport truck can be dispatched as soon as the load is received (no request from the warehouse) |
 
 ### Stop 9 · Transport Manager — dispatch the airport run
 

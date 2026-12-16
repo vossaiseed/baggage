@@ -132,7 +132,7 @@ function airportBody(trip) {
   if (trip.status === 'Dispatched') {
     return `<div class="card stack gap-2">
       <h2 class="section-title">Waiting for the warehouse</h2>
-      <p class="fs-sm muted">The Warehouse Manager is scanning screened bags onto ${esc(trip.truck_id)} (${trip.bag_ids.length} on board so far, ${trip.expected_count} expected). Seal the truck once they close the load.</p>
+      <p class="fs-sm muted">${esc(trip.truck_id)} is at the warehouse screening area. The Warehouse Manager screens the bags and scans them on (${trip.bag_ids.length} on board so far). Seal the truck once they close the load.</p>
     </div>`;
   }
   if (trip.status === 'Loaded') {

@@ -312,18 +312,21 @@ export function dispatchCollectionTrip(state, input, ctx) {
 }
 
 /**
- * Assign a driver + truck to the warehouse → airport leg. The Warehouse Manager asks for a truck
- * (`warehouseService.requestAirportTruck`); the Manager dispatches it here, the warehouse loads
- * screened bags onto it ("Loaded to Airport Truck"), then the Manager seals and drives it
- * (`departForAirport`).
+ * Assign a driver + truck to the warehouse → airport leg. The Manager may send it to the screening
+ * area as soon as bags are received — screening need not have happened, and the warehouse does not
+ * ask for it. The warehouse screens, loads screened bags onto it ("Loaded to Airport Truck") and
+ * closes the load; then the Manager seals and drives it (`departForAirport`).
  * @param {object} state @param {{warehouseId:string, driverId:string, truckId:string, airportId?:string}} input @param {object} ctx
  */
 export function dispatchAirportTrip(state, input, ctx) {
   assertCan(ctx.user, 'dispatch:assign');
   const warehouseId = input?.warehouseId;
   if (!state.warehouses.some((w) => w.id === warehouseId)) throw new ServiceError('NOT_FOUND', `Warehouse ${warehouseId} not found.`);
-  const waiting = state.bags.filter((b) => b.warehouse_id === warehouseId && b.status === 'Screened').length;
-  if (waiting === 0) throw new ServiceError('NOTHING_TO_LOAD', 'No screened bags are waiting at this warehouse.');
+  const cancelled = new Set(state.flights.filter((f) => f.status === 'Cancelled').map((f) => f.id));
+  const here = state.bags.filter((b) => b.warehouse_id === warehouseId && !cancelled.has(b.flight_id));
+  const unscreened = here.filter((b) => b.status === 'Received at Warehouse').length;
+  const waiting = unscreened + here.filter((b) => b.status === 'Screened').length;
+  if (waiting === 0) throw new ServiceError('NOTHING_TO_LOAD', 'No bags are waiting at this warehouse for the airport run.');
   if (state.trips.some((t) => t.type === 'Airport' && t.warehouse_id === warehouseId && ACTIVE_TRIP_STATUSES.includes(t.status))) {
     throw new ServiceError('ALREADY_DISPATCHED', 'An airport truck is already open at this warehouse.');
   }
@@ -341,7 +344,11 @@ export function dispatchAirportTrip(state, input, ctx) {
   state.trips.push(trip);
   driver.status = 'Busy'; driver.truck_id = truck.id;
   truck.status = 'Busy'; truck.driver_id = driver.id;
-  notify(state, { role: 'warehouse_manager', title: `Airport truck ${truck.id} is at the dock`, body: `${driver.name} is ready to load for the airport run.`, link: '#/loading' }, ctx);
+  notify(state, {
+    role: 'warehouse_manager', title: `Airport truck ${truck.id} is at the screening area`,
+    body: unscreened ? `${driver.name} is waiting. ${unscreened} bag(s) to screen, then scan them onto the truck.` : `${driver.name} is ready to load for the airport run.`,
+    link: unscreened ? '#/screening' : '#/loading',
+  }, ctx);
   notify(state, { role: 'transport_manager', title: `Airport run — ${truck.id}`, body: `${driver.name} is loading at the warehouse. Seal and drive it once the load is closed.`, link: `#/airport-trips` }, ctx);
   audit(state, ctx, { action: 'trip.dispatch_airport', entity: 'Trip', entityId: trip.id, after: { warehouse_id: warehouseId, driver_id: driver.id, truck_id: truck.id, expected_count: waiting } });
   return trip;

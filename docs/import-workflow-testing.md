@@ -256,7 +256,7 @@ closed **Completed**, 9 scans recorded. Condensed, one line per screen:
 | 9 | Transport | Dispatch → tick both stops, `DRV-001`, `TRK-001` → **Send truck to selected** | Trip created, driver + truck `Busy` |
 | 10 | Transport | Collection trips → the trip → **Confirm count & load** per building (presented 2) → **Depart for warehouse** → **Arrived at warehouse** | Bags `Loaded to Collection Truck`; trip `Arrived`; a wrong count blocks that stop only |
 | 11 | Warehouse | Receiving → **Start receiving**, scan truck QR `TRK-001` (or plate `RBL 1001`) → the whole load is listed, **no per-bag scan** → **Receive the bags** | Bags `Received at Warehouse`, the 2 h timer starts (amber 90 min, red 120) |
-| 12 | Warehouse | Screening → select both → **Mark screened** · Loading → **Request an airport truck** → **Send the request** | Bags `Screened`; Transport notified |
+| 12 | Warehouse | Screening → select both → **Mark screened** (Transport may already have sent the airport truck; there is no request) | Bags `Screened` |
 | 13 | Transport | Dispatch → Airport runs → **Dispatch airport truck** (`DRV-002`, `TRK-002`) | Airport trip open for WH-MAKKAH |
 | 14 | Warehouse | Loading → scan each internal label → **Close the load (2)** | Bags `Loaded to Airport Truck`; Transport **and** the Coordinator told what is coming |
 | 15 | Transport | Airport trips → **Seal & depart**, seal `SEAL-4471` → **Arrived at the airport** | Bags `In Transit to Airport` |

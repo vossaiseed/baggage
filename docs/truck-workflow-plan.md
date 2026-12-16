@@ -176,6 +176,10 @@ One mutable field deleted, one source of truth. `migrations/005` drops the stale
 
 ## 3 · Phase B — warehouse zones and the second truck
 
+> **⌁ Partly built (16 Dec 2026):** the airport truck is now sent **before screening**, and `requestAirportTruck`
+> is **gone** — receiving a load tells Transport. **Not built:** zones, and rule 3's gate (screening is *not*
+> blocked while there is no truck). The rest of this section is the original plan.
+
 ### 3.1 A zone is a string, not a collection
 
 ```js
