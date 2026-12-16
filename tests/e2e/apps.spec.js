@@ -584,6 +584,53 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
   });
 });
 
+// The scan field takes focus back for the handheld scanner. It used to take it back from the weight
+// boxes too, so a typed weight landed in the scan field and only the spinner arrows worked. Real
+// clicks and keys on purpose: `fill()` sets a value without focus and would never see it.
+test('Check-in: weights can be typed beside the scanner, and the scanner still gets focus back', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('/checkin-staff/index.html?seed=departure#/login');
+  await page.waitForLoadState('networkidle');
+  await signIn(page, 'checkin-staff', 'CHK-001');
+  const stop = await page.evaluate(async () => {
+    const { getStore } = await import('/shared/store.js');
+    const backend = await import('/shared/services/backendService.js');
+    const store = getStore();
+    const state = store.get();
+    const user = state.users.find((u) => u.id === 'BE-001');
+    for (const a of state.collectionAssignments.filter((x) => x.collection_area_id === 'AREA-AZIZIYAH' && x.status === 'Assigned')) {
+      try {
+        backend.matchAndVerify(state, a.traveler_id, { user, now: Date.now() });
+        store.save();
+        return { id: a.id, last4: state.travelers.find((t) => t.id === a.traveler_id).passport.slice(-4) };
+      } catch { /* this demo traveler does not match on all three lists: try the next */ }
+    }
+    return null;
+  });
+  expect(stop).not.toBeNull();
+  await page.reload();
+  await page.goto(`/checkin-staff/index.html#/a/${stop.id}`);
+  await page.locator('[data-act="start"]').click();
+  await page.locator('[data-act="arrived"]').click();
+  await page.fill('#last4', stop.last4);
+  await page.check('#photo-ok');
+  await page.locator('[data-act="identity"]').click();
+
+  const weight = page.locator('[data-w]').first();
+  await weight.click();
+  await page.waitForTimeout(400); // longer than the scanner's refocus delay
+  await expect(weight).toBeFocused();
+  await page.keyboard.type('19.5');
+  await expect(weight).toHaveValue('19.5');
+  await weight.click(); // tapping it again selects the figure, so typing replaces it
+  await page.keyboard.type('21');
+  await expect(weight).toHaveValue('21');
+
+  await page.locator('#weigh-card h2').click(); // done with the box
+  await expect(page.locator('.rs-input')).toBeFocused(); // the handheld scanner types here again
+  expect(errors).toEqual([]);
+});
+
 // Every screen in the suite shows times in Riyadh. The two fields that let someone edit a time used
 // to be filled from `toISOString()` (UTC) and read back in the device's zone — so on a machine that is
 // not on UTC, saving an untouched cut-off moved it. The device zone here is deliberately not Riyadh.
