@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { windowFor, stageAt, collectionSlotWindows, slotInsideCollectionWindow, forecast, computeAlerts } from '../../shared/time/window.js';
+import { windowFor, stageAt, collectionOpen, forecast, computeAlerts } from '../../shared/time/window.js';
 import { makeFlight } from '../../shared/models.js';
 
 const H = 3600e3;
@@ -22,11 +22,9 @@ describe('12-hour window', () => {
     const c = at(12);
     expect([stageAt(at(-1), c), stageAt(at(1), c), stageAt(at(9), c), stageAt(at(11), c), stageAt(at(13), c)]).toEqual(['before', 'collection', 'warehouse', 'drive', 'after']);
   });
-  it('offers four 2-hour slots, all inside the 8 h collection window', () => {
-    const slots = collectionSlotWindows(at(12));
-    expect(slots).toHaveLength(4);
-    expect(slots.every((s) => slotInsideCollectionWindow(s, at(12)))).toBe(true);
-    expect(slotInsideCollectionWindow({ start: at(7), end: at(9) }, at(12))).toBe(false);
+  it('residence collection is open until the 8 h collection window ends (cut-off − 4 h)', () => {
+    expect(collectionOpen(at(12), at(7))).toBe(true);
+    expect(collectionOpen(at(12), at(8))).toBe(false);
   });
 });
 

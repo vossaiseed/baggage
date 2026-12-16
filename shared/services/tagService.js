@@ -253,15 +253,15 @@ export function voidAndReplace(state, tagId, reason, ctx) {
   return { voided: tag, replacement: spare };
 }
 
-/** Printable internal-label sheet rows for one collection area (and optionally one slot). */
-export function labelSheet(state, { areaId, slotId = null }, ctx) {
+/** Printable internal-label sheet rows for one collection area. */
+export function labelSheet(state, { areaId }, ctx) {
   assertCan(ctx.user, 'tag:print_labels');
-  const assignments = state.collectionAssignments.filter((a) => a.collection_area_id === areaId && (!slotId || a.slot_id === slotId));
+  const assignments = state.collectionAssignments.filter((a) => a.collection_area_id === areaId);
   const rows = [];
   for (const a of assignments) {
     const traveler = state.travelers.find((t) => t.id === a.traveler_id);
     for (const bag of state.bags.filter((b) => b.traveler_id === a.traveler_id && b.tag_no)) {
-      rows.push({ tag_no: bag.tag_no, airline_tag_no: bag.airline_tag_no, traveler: traveler?.name || '', flight: state.flights.find((f) => f.id === bag.flight_id)?.code || '', slot_id: a.slot_id });
+      rows.push({ tag_no: bag.tag_no, airline_tag_no: bag.airline_tag_no, traveler: traveler?.name || '', flight: state.flights.find((f) => f.id === bag.flight_id)?.code || '' });
     }
   }
   return rows;

@@ -143,13 +143,13 @@ The 13 statuses move **forward only, one step at a time**. No screen anywhere ca
 ### Stop 2 · Ops Manager — read the day's picture
 
 **Tab:** `operations-manager/index.html` · **Sign in:** `OPS-001` / `1234`
-**Menu:** Flights · Forecast · Exceptions · Areas & slots · Staff · Reports · Closure
+**Menu:** Flights · Forecast · Exceptions · Areas · Staff · Reports · Closure
 
 | # | Do | Expect |
 | --- | --- | --- |
 | 2.1 | **Flights** | 5 flights. SV 1944 is **Cancelled** with 8 bags; GA 7005 is flagged **No airline tag**. Counts exclude pre-v7 "Legacy" bags. |
 | 2.2 | **Forecast** | Only cut-offs inside the next 24 h, earliest first — SV 1821 at the top. No amber or red yet; colour appears only once a stage runs late. |
-| 2.3 | **Areas & slots** | Aziziyah, Al-Awali, Shisha. Every 2-hour slot sits inside its flight's 8 h collection window. |
+| 2.3 | **Areas** | Aziziyah, Al-Awali, Shisha. Each card shows its staff, collections to do and bags waiting for pickup. |
 | 2.4 | **Exceptions** | Empty on fresh data. This is the **only** console that can resolve one. |
 
 Leave this tab open. Everything you break later should surface here.
@@ -166,7 +166,7 @@ On the login screen click the demo chip **"Ahmad — to book, GA 981"** (`200000
 | --- | --- | --- |
 | 3.1 | **Home** | Flight GA 981, its cut-off, the residence, and **Book bag collection**. |
 | 3.2 | Edit flat no. / landmark / phone → **Save changes** | Saves and is logged. Name, passport, flight and building are read-only — those come from Nusuk. |
-| 3.3 | **Book bag collection** → 2 bags → pick a slot → **Confirm booking** | Only 2-hour slots inside the 8 h window, future only. Booking confirmed, an SMS appears in notifications, and 2 bags are created as **Declared**. |
+| 3.3 | **Book bag collection** → 2 bags → **Confirm booking** | No time to choose. Booking confirmed, an SMS appears in notifications, and 2 bags are created as **Declared**. |
 | 3.4 | Try booking 5 bags | Refused — GA allows 2 + 1 extra. At 3 bags the extra is accepted and marked **Pending approval**. |
 | 3.5 | **Track my bags** | One chip per bag (Declared), with the Check In label once it exists. |
 
@@ -199,7 +199,7 @@ in there, and hands them to Transport at the pickup point.
 
 | # | Do | Expect |
 | --- | --- | --- |
-| 5.1 | **Assignments** | Grouped by slot, SV 1821 first (flight priority), stops in nearest-first order. Siti's card shows *Boarding pass: Verified* and 2 bags. |
+| 5.1 | **Assignments** | Grouped by flight, SV 1821 first (flight priority), stops in nearest-first order. Siti's card shows *Boarding pass: Verified* and 2 bags. |
 | 5.2 | Open Siti → **Start route** | **En Route** with an ETA; the traveler gets an in-app notice and an SMS — check her tab. |
 | 5.3 | **Arrived — capture location** | **Arrived**, GPS recorded (simulated if the browser blocks location). |
 | 5.4 | **Confirm identity** — last 4 digits `4567`, tick *Photo / ID matches* | **Identity confirmed · Verified by Backend ✓**. A traveler Backend has *not* verified would instead stop the round with *call supervisor*. |
@@ -326,7 +326,7 @@ fresh reset — the seed deliberately leaves one traveler set up for each case.
 | # | Case | Steps | Expect |
 | --- | --- | --- | --- |
 | C1 | Over the airline limit | Sign in as Mariam — chip *"Mariam — PK 760 (no extra bags)"* (`PKT9S2` / `PK4455667`) — and book 3 bags | Refused. PK allows 2 + 0. |
-| C2 | Reschedule | **Track** → **Confirm new slot** | Moves to another 2-hour slot inside the window. |
+| C2 | Visit again | After "Traveler Absent": **Track** → **Visit me again** | The collection goes back to **Assigned**. |
 
 ### Backend Team
 
@@ -348,7 +348,7 @@ fresh reset — the seed deliberately leaves one traveler set up for each case.
 | # | Case | Steps | Expect |
 | --- | --- | --- | --- |
 | C13 | Damaged tag at the residence | Bag row ⋯ → **Report damaged tag** | A request lands in Backend → Tags. Continue at C9. |
-| C14 | Traveler absent | Sign in `CHK-003` / `1234` (Bilal, Shisha) → Fatima Noor (seeded absent) → **Start route** → **Traveler not at residence** | **Traveler Absent** exception plus a new slot inside the window — or Ops is notified if no slot is left. |
+| C14 | Traveler absent | Sign in `CHK-003` / `1234` (Bilal, Shisha) → Fatima Noor (seeded absent) → **Start route** → **Traveler not at residence** | **Traveler Absent** exception plus **Visit again** while collection is open — or Ops is notified if no slot is left. |
 | C15 | Not verified by Backend | As `CHK-002` (Yusuf), reach a traveler Backend has not verified → **Confirm identity** | *Call supervisor* and a full stop. Check-in cannot continue; Ops is notified. |
 | C16 | Extra bag | Presented count one above the booking, within the airline's extra limit → **Check count** | An extra bag is created and a tag request goes to Backend → **Issue tag(s)**. |
 | C17 | Fewer bags | Presented count below the booking | The missing bags are withdrawn and a **Count Mismatch** is raised. |
@@ -382,7 +382,7 @@ fresh reset — the seed deliberately leaves one traveler set up for each case.
 | # | Case | Steps | Expect |
 | --- | --- | --- | --- |
 | C27 | Exception lifecycle | **Exceptions** → **Assign an owner** → **Add a note** → **Escalate** → **Resolve** → **Close** → **Reopen** | Severity climbs to a Critical ceiling. **Only Ops** can work an exception off; every other role can raise and read. |
-| C28 | Cancel fan-out *(do this last — it changes a live flight)* | **Flights** → **Cancel flight** on a live flight | No bag moves. Future collections go **Cancelled** and their slots are freed; all seven operational roles and every affected traveler are notified in-app and by SMS; bags already in the line appear in the warehouse or airport holding queue. |
+| C28 | Cancel fan-out *(do this last — it changes a live flight)* | **Flights** → **Cancel flight** on a live flight | No bag moves. Future collections go **Cancelled**; all seven operational roles and every affected traveler are notified in-app and by SMS; bags already in the line appear in the warehouse or airport holding queue. |
 | C29 | Move a cut-off | **Flights** → edit a cut-off → **Save** | The 12 h window is re-derived and any collection now outside it is reported. |
 | C30 | Permissions | Sign in as `MON-001` and hunt for a button; open `#/receiving` as `TM-001`; open `#/flights` as `WM-001`; try to sign in as `TS-001` | The Monitor can only **Raise to Ops**. Every out-of-role route redirects to that role's own home, and `TS-001` is refused with *Moved to Transport Manager*. |
 | C31 | Legacy routes | Visit `#/appointments` (check-in), `#/storage` (warehouse), `#/cutoffs` (ops), `#/users` (admin) | All redirect to `#/`. Old data stays visible only where it is labelled **Legacy**. |
@@ -419,8 +419,8 @@ the permission rules allow, and that every scan carries its method.
 | Stop | Role | Covered |
 | --- | --- | --- |
 | 1 | System Admin | accounts · roles · integrations · airline policy · audit |
-| 2 | Ops Manager | flights · forecast · areas & slots · exceptions |
-| 3 | Traveler | login · profile edit · booking · slots · limits · tracking |
+| 2 | Ops Manager | flights · forecast · areas · exceptions |
+| 3 | Traveler | login · profile edit · booking · limits · tracking |
 | 4 | Backend Team | Nusuk + airline sync · verify · tag import / assign / release · label sheet · boarding pass |
 | 5 | Check-in Staff | route · identity · count · weights · two scans per bag · receipt · hand-off |
 | 6, 7, 9, 11 | Transport Manager | dispatch · fleet · window board · load · depart · arrive · airport run · seal · drive · reroute |

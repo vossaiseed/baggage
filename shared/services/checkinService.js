@@ -17,10 +17,11 @@ import { recordScan } from './scanService.js';
 import { ServiceError } from './errors.js';
 import { validateLpn } from '../tags/validateLpn.js';
 import { integrations } from '../integrations/index.js';
-import { airlinePolicyFor, availableSlots, moveSlot } from './travelerService.js';
+import { airlinePolicyFor, collectionOpenFor } from './travelerService.js';
 
 const ms = (d) => new Date(d).getTime();
 const norm = (s) => String(s || '').trim().toUpperCase();
+const riyadhTime = (iso) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' }).format(new Date(iso));
 const MAX_SCALE_KG = 60;
 
 /* ───────────────────────── lookups ───────────────────────── */
@@ -68,9 +69,9 @@ export function routeOrder(origin, stops) {
 const OPEN_STATUSES = ['Assigned', 'Rescheduled', 'En Route', 'Arrived', 'Collected'];
 
 /**
- * My area's assignments, grouped by slot and sorted by flight priority (P1 first), with everything the
+ * My area's assignments, grouped by flight, most urgent flight first (P1), with everything the
  * staff card shows. Read-only.
- * @returns {{ slot: any, items: any[] }[]}
+ * @returns {{ flight: any, items: any[] }[]}
  */
 export function listAssignments(state, user, { now = Date.now(), includeDone = false } = {}) {
   const mine = scopeFilter(user, 'collectionAssignments', state.collectionAssignments)
@@ -80,29 +81,28 @@ export function listAssignments(state, user, { now = Date.now(), includeDone = f
     const traveler = state.travelers.find((t) => t.id === a.traveler_id);
     const residence = state.residences.find((r) => r.id === a.residence_id) || null;
     const flight = state.flights.find((f) => f.id === a.flight_id) || null;
-    const slot = state.collectionSlots.find((s) => s.id === a.slot_id) || null;
     const bags = activeBags(state, a);
     const releasedTags = state.bagTags.filter((t) => t.tag_type === 'IATA_LPN' && t.traveler_id === a.traveler_id && t.flight_id === a.flight_id && t.status === 'Released').length;
     return {
-      assignment: a, traveler, residence, flight, slot, bags, priority: ranks.get(a.flight_id) ?? 99, releasedTags,
+      assignment: a, traveler, residence, flight, bags, priority: ranks.get(a.flight_id) ?? 99, releasedTags,
       boardingPass: traveler?.boarding_pass_verified ? 'Verified' : (traveler?.boarding_pass_flag ? 'Flagged' : 'Not verified'),
       mapsUrl: residence?.lat != null ? `https://www.google.com/maps?q=${residence.lat},${residence.lng}` : null,
       routeOrder: a.route_order,
     };
   });
-  // route order per slot (nearest neighbour from the area centre) — computed, persisted when the route starts
+  // route order per flight (nearest neighbour from the area centre) — computed, persisted when the route starts
   const area = state.collectionAreas.find((x) => x.id === user.area_id);
-  const bySlot = new Map();
-  for (const it of items) { const k = it.slot?.id ?? 'none'; if (!bySlot.has(k)) bySlot.set(k, []); bySlot.get(k).push(it); }
-  const groups = [...bySlot.values()].map((arr) => {
+  const byFlight = new Map();
+  for (const it of items) { const k = it.assignment.flight_id; if (!byFlight.has(k)) byFlight.set(k, []); byFlight.get(k).push(it); }
+  const groups = [...byFlight.values()].map((arr) => {
     if (area?.lat != null) {
       const ord = routeOrder(area, arr.map((i) => ({ id: i.assignment.id, lat: i.residence?.lat, lng: i.residence?.lng })));
       arr.forEach((i) => { i.routeOrder = i.assignment.route_order ?? ord.indexOf(i.assignment.id) + 1; });
     }
-    arr.sort((x, y) => x.priority - y.priority || (x.routeOrder ?? 99) - (y.routeOrder ?? 99) || x.assignment.id.localeCompare(y.assignment.id));
-    return { slot: arr[0].slot, items: arr };
+    arr.sort((x, y) => (x.routeOrder ?? 99) - (y.routeOrder ?? 99) || x.assignment.id.localeCompare(y.assignment.id));
+    return { flight: arr[0].flight, items: arr };
   });
-  return groups.sort((a, b) => ms(a.slot?.start ?? 0) - ms(b.slot?.start ?? 0));
+  return groups.sort((a, b) => a.items[0].priority - b.items[0].priority || ms(a.flight?.cut_off_at ?? 0) - ms(b.flight?.cut_off_at ?? 0));
 }
 
 const TO_COLLECT = ['Assigned', 'Rescheduled', 'En Route', 'Arrived'];
@@ -134,22 +134,19 @@ export function listFlights(state, user, { now = Date.now() } = {}) {
 }
 
 /**
- * One flight's customers in my area, grouped by 2 h slot (earliest first). Inside a slot the ones still to collect come
- * first, in route order; collected ones follow. Same item shape as `listAssignments`. Read-only.
- * @returns {{ flight: any, priority: number, customers: number, toCollect: number, done: number, absent: number, bags: number, groups: { slot: any, items: any[] }[] } | null}
+ * One flight's customers in my area. The ones still to collect come first, in route order; collected ones follow.
+ * Same item shape as `listAssignments`. Read-only.
+ * @returns {{ flight: any, priority: number, customers: number, toCollect: number, done: number, absent: number, bags: number, items: any[] } | null}
  *   null when I have no collections for that flight
  */
 export function flightCustomers(state, user, flightId, { now = Date.now() } = {}) {
   const summary = listFlights(state, user, { now }).find((r) => r.flight.id === flightId);
   if (!summary) return null;
   const collected = (i) => (DONE.includes(i.assignment.status) ? 1 : 0);
-  const groups = listAssignments(state, user, { now, includeDone: true })
-    .map((g) => ({ slot: g.slot, items: g.items.filter((i) => i.assignment.flight_id === flightId && i.assignment.status !== 'Cancelled') }))
-    .filter((g) => g.items.length);
-  for (const g of groups) {
-    g.items.sort((x, y) => collected(x) - collected(y) || (x.routeOrder ?? 99) - (y.routeOrder ?? 99) || x.assignment.id.localeCompare(y.assignment.id));
-  }
-  return { ...summary, groups };
+  const items = listAssignments(state, user, { now, includeDone: true }).flatMap((g) => g.items)
+    .filter((i) => i.assignment.flight_id === flightId && i.assignment.status !== 'Cancelled')
+    .sort((x, y) => collected(x) - collected(y) || (x.routeOrder ?? 99) - (y.routeOrder ?? 99) || x.assignment.id.localeCompare(y.assignment.id));
+  return { ...summary, items };
 }
 
 /* ───────────────────────── route / arrival / absent ───────────────────────── */
@@ -157,10 +154,9 @@ export function flightCustomers(state, user, flightId, { now = Date.now() } = {}
 export function startRoute(state, id, { etaMinutes = 20 } = {}, ctx) {
   const a = getAssignment(state, id, ctx.user);
   if (!['Assigned', 'Rescheduled'].includes(a.status)) throw new ServiceError('INVALID_STATE', `A collection that is "${a.status}" cannot start a route.`);
-  const slot = state.collectionSlots.find((s) => s.id === a.slot_id);
   const area = state.collectionAreas.find((x) => x.id === a.collection_area_id);
   const res = state.residences.find((r) => r.id === a.residence_id);
-  const peers = state.collectionAssignments.filter((x) => x.slot_id === a.slot_id && x.collection_area_id === a.collection_area_id && OPEN_STATUSES.includes(x.status));
+  const peers = state.collectionAssignments.filter((x) => x.flight_id === a.flight_id && x.collection_area_id === a.collection_area_id && OPEN_STATUSES.includes(x.status));
   if (area?.lat != null) {
     const ord = routeOrder(area, peers.map((p) => { const r = state.residences.find((q) => q.id === p.residence_id); return { id: p.id, lat: r?.lat, lng: r?.lng }; }));
     a.route_order = ord.indexOf(a.id) + 1;
@@ -169,9 +165,9 @@ export function startRoute(state, id, { etaMinutes = 20 } = {}, ctx) {
   a.eta = new Date(ms(nowIso(ctx)) + etaMinutes * 60e3).toISOString();
   a.check_in_staff_id = ctx.user.id;
   const t = travelerOf(state, a);
-  notify(state, { traveler_id: t.id, title: 'Your collector is on the way', body: `${ctx.user.name} will arrive around ${a.eta.slice(11, 16)} UTC.` }, ctx);
+  notify(state, { traveler_id: t.id, title: 'Your collector is on the way', body: `${ctx.user.name} will arrive around ${riyadhTime(a.eta)} (Riyadh time).` }, ctx);
   integrations().sms.send(state, { traveler_id: t.id, phone: res?.contact_phone, text: `Check In: ${ctx.user.name} is on the way to collect your bags (ETA ${etaMinutes} min).` }, ctx);
-  audit(state, ctx, { action: 'assignment.start_route', entity: 'CollectionAssignment', entityId: a.id, after: { eta: a.eta, route_order: a.route_order, slot: slot?.id } });
+  audit(state, ctx, { action: 'assignment.start_route', entity: 'CollectionAssignment', entityId: a.id, after: { eta: a.eta, route_order: a.route_order } });
   return a;
 }
 
@@ -214,9 +210,9 @@ export function confirmIdentity(state, id, { last4, photoOk }, ctx) {
 }
 
 /**
- * Traveler not at the residence: exception + reschedule inside the window, or Ops is told if the
- * window is closing (no slot left).
- * @returns {{ assignment: any, rescheduleOffered: boolean, opsNotified: boolean, slots: any[] }}
+ * Traveler not at the residence: exception. While the flight's collection window is open the visit can be repeated;
+ * once it has closed Ops is told.
+ * @returns {{ assignment: any, revisitOffered: boolean, opsNotified: boolean }}
  */
 export function markAbsent(state, id, ctx) {
   const a = getAssignment(state, id, ctx.user);
@@ -225,29 +221,26 @@ export function markAbsent(state, id, ctx) {
   a.status = 'Traveler Absent';
   a.absent_at = nowIso(ctx);
   raiseException(state, { type: 'Traveler Absent', severity: 'Medium', assignment_id: a.id, traveler_id: t.id, flight_id: a.flight_id, area_id: a.collection_area_id, notes: `${t.name} was not at the residence.` }, ctx);
-  const slots = availableSlots(state, t.id, ctx).filter((s) => !s.full && s.id !== a.slot_id);
-  let opsNotified = false;
-  if (slots.length) {
-    notify(state, { traveler_id: t.id, title: 'We missed you', body: 'We missed you — choose a new collection slot in the app.', severity: 'warning' }, ctx);
-    integrations().sms.send(state, { traveler_id: t.id, text: 'Check In: We missed you — please choose a new collection slot in the app.' }, ctx);
+  const revisitOffered = collectionOpenFor(state.flights.find((f) => f.id === a.flight_id), ctx);
+  if (revisitOffered) {
+    notify(state, { traveler_id: t.id, title: 'We missed you', body: 'We missed you — open the app and ask us to visit again.', severity: 'warning' }, ctx);
+    integrations().sms.send(state, { traveler_id: t.id, text: 'Check In: We missed you — open the app and ask us to visit again.' }, ctx);
   } else {
-    opsNotified = true;
-    notify(state, { role: 'ops_manager', title: `Window closing: ${t.name} was absent`, body: 'No collection slot is left inside the flight window.', severity: 'critical' }, ctx);
+    notify(state, { role: 'ops_manager', title: `Window closing: ${t.name} was absent`, body: 'Residence collection for the flight has closed.', severity: 'critical' }, ctx);
   }
-  audit(state, ctx, { action: 'assignment.absent', entity: 'CollectionAssignment', entityId: a.id, after: { rescheduleOffered: slots.length > 0, opsNotified } });
-  return { assignment: a, rescheduleOffered: slots.length > 0, opsNotified, slots };
+  audit(state, ctx, { action: 'assignment.absent', entity: 'CollectionAssignment', entityId: a.id, after: { revisitOffered, opsNotified: !revisitOffered } });
+  return { assignment: a, revisitOffered, opsNotified: !revisitOffered };
 }
 
-/** Staff books the absent traveler a new slot right away (status "Rescheduled"). */
-export function offerSlot(state, id, slotId, ctx) {
+/** Staff put an absent traveler back on their list to visit again (status "Rescheduled"). */
+export function revisitAssignment(state, id, ctx) {
   const a = getAssignment(state, id, ctx.user);
-  if (a.status !== 'Traveler Absent') throw new ServiceError('INVALID_STATE', 'Only an absent traveler can be rescheduled here.');
+  if (a.status !== 'Traveler Absent') throw new ServiceError('INVALID_STATE', 'Only an absent traveler can be visited again.');
+  if (!collectionOpenFor(state.flights.find((f) => f.id === a.flight_id), ctx)) throw new ServiceError('COLLECTION_CLOSED', 'Residence collection for this flight has closed. Ask Operations.');
+  Object.assign(a, { status: 'Rescheduled', eta: null, route_order: null });
   const t = travelerOf(state, a);
-  const slot = availableSlots(state, t.id, ctx).find((s) => s.id === slotId);
-  if (!slot || slot.full) throw new ServiceError('SLOT_UNAVAILABLE', 'That slot is not available inside the flight window.');
-  const before = moveSlot(state, a, slotId, 'Rescheduled');
-  notify(state, { traveler_id: t.id, title: 'Collection rescheduled', body: 'Your bag collection has a new time. Open the app for details.' }, ctx);
-  audit(state, ctx, { action: 'assignment.offer_slot', entity: 'CollectionAssignment', entityId: a.id, before, after: { slot_id: slotId } });
+  notify(state, { traveler_id: t.id, title: 'We will visit again', body: 'Please stay at your residence. You will get a message when your collector is on the way.' }, ctx);
+  audit(state, ctx, { action: 'assignment.revisit', entity: 'CollectionAssignment', entityId: a.id, before: { status: 'Traveler Absent' }, after: { status: a.status } });
   return a;
 }
 

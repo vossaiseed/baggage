@@ -1,10 +1,4 @@
-import { fmtTime, fmtDate, esc } from '../ui.js';
-
-/** "Tue 3 Jun, 14:00–16:00" */
-export function slotLabel(slot) {
-  if (!slot) return '—';
-  return `${fmtDate(slot.start)}, ${fmtTime(slot.start)}–${fmtTime(slot.end)}`;
-}
+import { esc } from '../ui.js';
 
 export const maskPassport = (p) => (p ? `${'•'.repeat(Math.max(0, p.length - 3))}${p.slice(-3)}` : '—');
 

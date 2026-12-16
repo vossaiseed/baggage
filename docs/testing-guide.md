@@ -15,7 +15,7 @@ What changed, and so what this guide covers:
 | Verify all | ignored the screen's filters | stays inside the flight and airline filter |
 | Trucks | sent to a district | sent to **buildings** (address stops) |
 | Times | device time in some fields | **Riyadh time** everywhere, including the cut-off field |
-| Database | two devices could draw the same booking/bag/label number and one booking vanished; slot counts drifted; tabs of one browser could overwrite each other | **fixed** — see Part E |
+| Database | two devices could draw the same booking/bag/label number and one booking vanished; tabs of one browser could overwrite each other | **fixed** — see Part E |
 
 **Testing one role at a time?** Use [`testing-guide-by-role.md`](testing-guide-by-role.md).
 
@@ -116,7 +116,7 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | 1 | Admin | Airline policy → **Import policy file** → paste → **Import** | "Airline policy: 2 added, 0 updated." SV and GA listed |
 | 2 | Backend | Data collection → import **Nusuk**, then **airline**, then **Hajj Mission** | "Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 24 h ahead, Ops can change it." · "Airline data: 2 rows (0 new)." · "Hajj Mission: 2 rows, 2 new." Both travelers **matched · To verify** |
 | 3 | Ops | Flights → card **⋯ → Edit** on SV 1821: set the cut-off (Riyadh time) to **now + 10 h** → Save. GA 981 → **now + 14 h** | "Saved." SV is **P1**, GA **P2**. Do this before anyone books |
-| 4 | Traveler (Siti) | `/pilgrim/`: Nusuk ID `2000000001` + passport `A1234567` → OTP → **Book bag collection** → pick a slot → **Confirm booking** | 3 slots, "6 left" each → "Booking confirmed" (collection ASG-000001). Log out |
+| 4 | Traveler (Siti) | `/pilgrim/`: Nusuk ID `2000000001` + passport `A1234567` → OTP → **Book bag collection** → **Confirm booking** (no time to choose) | "Booking confirmed" (collection ASG-000001). Log out |
 | 5 | Backend | Data collection → **Verify all 2 matched** → confirm | Both **Verified**. Siti's bags go Declared → Data Verified → Tag Assigned on their own |
 | 6 | Traveler (Dewi) | Book **after** the verify: `2000000002` + `B2345678` | Booking confirmed |
 | 7 | Backend | Dewi's row now shows the chip **"2 bag(s) to tag"** and a row button **"Verify & tag 2 new bag(s)"**. Use the bulk button **"Tag 2 bag(s) booked since verifying"** → confirm **Tag 2 bag(s)** | "2 bag(s) tagged across 1 traveler(s)." It tags **only** Dewi's late bags |
@@ -253,7 +253,7 @@ the first booking.*
 4. Window 2 back **Online**; wait about 10 seconds.
 5. **You should see:** Backend → Data collection shows **both** travelers with "2 bag(s) to tag" — four bags,
    not two. Tag them: **Tags** lists 4 bags with **four different** `RBL-D-` labels and four different airline
-   tags. Ops → **Areas & slots** shows **2** booked for Aziziyah, not 1. Both windows agree.
+   tags. Ops → **Areas** shows **2** collection(s) to do for Aziziyah, not 1. Both windows agree.
 
 ### E2 · Two devices verify while apart — **no duplicate labels or tags**
 1. Both travelers booked and **not** verified. Both windows on Backend → Data collection, then window 2 goes
@@ -285,16 +285,12 @@ code can still overwrite bookings.
 
 ### E6 · Read-only checks in the SQL Editor (optional)
 ```sql
--- every record is unique, and slot counts match the real bookings
+-- every record is unique
 select count(*) as rows, count(distinct id) as ids from public.collection_assignments;
 select tag_no, count(*) from public.bags where tag_no is not null group by tag_no having count(*) > 1;
 select airline_tag_no, count(*) from public.bags where airline_tag_no is not null group by airline_tag_no having count(*) > 1;
-select s.id, s.booked_count as stored,
-       (select count(*) from public.collection_assignments a
-         where a.data->>'slot_id' = s.id and a.status <> 'Cancelled') as real
-from public.collection_slots s where s.booked_count::int <> 0;
 ```
-Expect: `rows = ids`, the two duplicate queries return **no rows**, and `stored = real` on every line.
+Expect: `rows = ids`, and the two duplicate queries return **no rows**.
 
 ---
 
@@ -315,7 +311,6 @@ two-tab case are covered by `tests/unit/sync.test.js` and `tests/e2e/apps.spec.j
 * Backend → Manifest: the **Confirm loaded** button stays after the flight is 2/2 loaded.
 * Ops → flight card still says stage "Residence collection" / status "New" after every bag is on the aircraft.
 * Traveler → Track my bags: the heading can still say "Handed to Transport" while the bags are Loaded on Aircraft.
-* Two travelers booking the **very same moment** can overfill a slot's last place (the count itself is corrected).
 * **Demo security only:** anyone with the site can read and change everything, staff PINs included. Use test data.
 * The arrival apps (delivery, driver, accommodation, `/arr/*`) have no way to create data, so their screens are
   empty by design.

@@ -63,7 +63,6 @@ function draw() {
   const t = state.travelers.find((x) => x.id === a.traveler_id);
   const res = state.residences.find((r) => r.id === a.residence_id);
   const flight = state.flights.find((f) => f.id === a.flight_id);
-  const slot = state.collectionSlots.find((s) => s.id === a.slot_id);
   const pol = airlinePolicyFor(state, t);
   const bags = ck.activeBags(state, a);
   const cm = ck.countMatch(state, a.id);
@@ -76,7 +75,7 @@ function draw() {
     <div class="step-card">
       <div class="asg-top"><strong class="fs-lg">${esc(t.name)}</strong><span class="chip chip-blue">${esc(a.status)}</span>
         ${res?.lat != null ? `<span class="row-actions"><a class="btn overflow-btn" href="https://www.google.com/maps?q=${res.lat},${res.lng}" target="_blank" rel="noopener" aria-label="Open this residence in Maps" title="Open in Maps">${icon('map-pin', 18)}</a></span>` : ''}</div>
-      <div class="asg-meta">${esc(flight?.code || '')} · ${esc(flight?.route || '')} · ${slot ? `${esc(fmtDate(slot.start))}, ${esc(fmtTime(slot.start))}–${esc(fmtTime(slot.end))}` : ''}</div>
+      <div class="asg-meta">${esc(flight?.code || '')} · ${esc(flight?.route || '')}</div>
       <div class="asg-meta" style="margin-block-start:var(--s2)"><strong>${esc(res?.building || '')}</strong>, flat ${esc(res?.flat_no || '')} · ${esc(res?.street || '')}, ${esc(res?.district || '')}${res?.landmark ? ` · ${esc(res.landmark)}` : ''}<br>${icon('phone', 14)} ${esc(res?.contact_phone || '')}</div>
       <div class="chips" style="margin-block-start:var(--s2)"><span class="chip chip-blue">${bags.length} bag(s)</span>
         <span class="chip chip-grey">Max ${pol.max_bag_weight_kg} kg / bag (${esc(pol.airline.code)})</span>
@@ -130,15 +129,20 @@ function routeSection(a, t) {
       <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="identity">Confirm identity</button>
         <span class="action-alt"><button type="button" class="btn is-danger" data-act="absent">${icon('user-x', 16)} Traveler not at residence</button></span></div></div>`;
   }
+  if (a.status === 'Traveler Absent') {
+    return `<div class="step-card"><h2>${icon('user-x', 18)} Not at home</h2>
+      <p class="fs-sm muted">Go again when the traveler is back.</p>
+      <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="revisit">Visit again</button></div></div>`;
+  }
   return '';
 }
 
 function absentSection() {
   if (!absent) return '';
   return `<div class="step-card"><h2>${icon('clock', 18)} Traveler absent</h2>
-    ${absent.rescheduleOffered ? `<p class="fs-sm">The traveler was told to choose a new slot. Or book one now:</p>
-      <div class="asg-list">${absent.slots.map((s) => `<button type="button" class="btn btn-secondary" data-slot="${esc(s.id)}">${esc(fmtDate(s.start))}, ${esc(fmtTime(s.start))}–${esc(fmtTime(s.end))} (${s.remaining} left)</button>`).join('')}</div>`
-      : '<p class="fs-sm"><strong>The flight window is closing.</strong> No slot is left, so Operations has been notified.</p>'}
+    ${absent.revisitOffered ? `<p class="fs-sm">The traveler was asked to tell us when they are back. You can also visit again yourself.</p>
+      <div class="action-bar"><button type="button" class="btn btn-secondary" data-act="revisit">Visit again</button></div>`
+      : '<p class="fs-sm"><strong>The flight window is closing.</strong> Residence collection has closed, so Operations has been notified.</p>'}
     <div class="action-bar"><a class="btn btn-primary big-btn" href="#/">Next assignment</a></div></div>`;
 }
 
@@ -329,17 +333,18 @@ function wire(a) {
   on('[data-act="identity-stop"]', () => { run((s, c) => ck.confirmIdentity(s, a.id, { last4: '', photoOk: true }, c)); draw(); });
   on('[data-act="count"]', () => { run((s, c) => ck.checkBagCount(s, a.id, { presented: el.querySelector('#presented').value }, c)); draw(); });
   on('[data-act="absent"]', async () => {
-    const ok = await confirmDialog({ title: 'Traveler not at residence?', body: 'This is recorded as an exception and the traveler is asked to choose a new slot.', confirmLabel: 'Mark absent', danger: true });
+    const ok = await confirmDialog({ title: 'Traveler not at residence?', body: 'This is recorded as an exception and the traveler is asked to request another visit.', confirmLabel: 'Mark absent', danger: true });
     if (!ok) return;
     const r = run((s, c) => ck.markAbsent(s, a.id, c));
     if (r) { absent = r; el.innerHTML = `<div class="page-wrap"><a href="#/" class="btn btn-ghost">${icon('arrow-left', 16)} Assignments</a>${absentSection()}</div>`; wireAbsent(a); }
   });
   on('[data-act="handoff"]', () => { const r = run((s, c) => ck.handToTransport(s, a.id, c), (x) => `${x.bags} bag(s) handed to Transport.`); if (r) draw(); });
   on('[data-act="next"]', () => navigate('#/'));
+  on('[data-act="revisit"]', () => { if (run((s, c) => ck.revisitAssignment(s, a.id, c), 'Back on your list.')) draw(); });
 }
 function wireAbsent(a) {
-  el.querySelectorAll('[data-slot]').forEach((b) => b.addEventListener('click', () => {
-    if (run((s, c) => ck.offerSlot(s, a.id, b.dataset.slot, c), 'New slot booked for the traveler.')) navigate('#/');
+  el.querySelectorAll('[data-act="revisit"]').forEach((b) => b.addEventListener('click', () => {
+    if (run((s, c) => ck.revisitAssignment(s, a.id, c), 'Back on your list.')) { absent = null; draw(); }
   }));
   void toast; void openModal;
 }

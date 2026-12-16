@@ -1,14 +1,14 @@
 /**
  * Departure v7 demo seed — IDEMPOTENT: every step upserts by stable id / skips what exists, so
  * running it twice never creates duplicates and never overwrites user edits.
- * Phase 2 content: airlines, flights, collection areas + slots, 14 travelers (Nusuk + airline + Hajj Mission data,
+ * Phase 2 content: airlines, flights, collection areas, 14 travelers (Nusuk + airline + Hajj Mission data,
  * residences), pre-booked collections, the cancelled flight's 8 bags, sample airline tag files.
  * Phase 7 extends this with staff/transport/trips/incidents and the "Reset demo data" action.
  */
 import { makeAirline, makeFlight, makeBag } from '../models.js';
 import { integrations } from '../integrations/index.js';
 import { ensureBaseAccounts } from './baseAccounts.js';
-import { upsertFromNusuk, upsertFromAirline, upsertFromMission, ensureSlots, bookCollection, availableSlots } from '../services/travelerService.js';
+import { upsertFromNusuk, upsertFromAirline, upsertFromMission, bookCollection, collectionOpenFor } from '../services/travelerService.js';
 import { verifyBoardingPass } from '../services/backendService.js';
 import { advanceBag } from '../services/bagService.js';
 import { issueInternalLabel } from '../services/tagService.js';
@@ -85,11 +85,6 @@ export function seedDeparture(state, opts = {}) {
   for (const rec of airlineFeed.fetchReservations()) upsertFromAirline(state, rec);
   for (const rec of hajjMission.fetchAll()) upsertFromMission(state, rec);
 
-  // Slots (2-hour, inside each live flight's 8 h collection window) for every area.
-  for (const f of state.flights.filter((x) => x.status !== 'Cancelled')) {
-    for (const area of state.collectionAreas) ensureSlots(state, area.id, f);
-  }
-
   // Boarding passes: verify every traveler whose number matches airline data; the 2 demo mismatches stay flagged/unverified.
   const be = state.users.find((u) => u.employee_id === 'BE-001');
   for (const t of state.travelers) {
@@ -104,9 +99,8 @@ export function seedDeparture(state, opts = {}) {
   for (const nid of prebooked) {
     const t = state.travelers.find((x) => x.nusuk_id === nid);
     if (!t || state.collectionAssignments.some((a) => a.traveler_id === t.id)) continue;
-    const slot = availableSlots(state, t.id, ctx).find((s) => !s.full);
-    if (!slot) continue;
-    const { assignment } = bookCollection(state, t.id, { bags: 2, slotId: slot.id }, ctx);
+    if (!collectionOpenFor(state.flights.find((f) => f.id === t.flight_id), ctx)) continue;
+    const { assignment } = bookCollection(state, t.id, { bags: 2 }, ctx);
     if (nid === '2000000003') assignment.demo_absent = true; // Phase 3 demo: this traveler will not be at home
   }
 

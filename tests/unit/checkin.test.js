@@ -31,8 +31,7 @@ function prepare(code, file) {
 /** Book Ahmad (GA 981) so we have a GA collection. */
 function bookAhmad(bags = 2) {
   const t = trav('2000000004');
-  const slot = tv.availableSlots(s, t.id, { now: NOW })[0];
-  return tv.bookCollection(s, t.id, { bags, slotId: slot.id }, { now: NOW }).assignment;
+  return tv.bookCollection(s, t.id, { bags }, { now: NOW }).assignment;
 }
 /** Walk an assignment to "Arrived + identity verified". */
 function arrive(a, user, last4) {
@@ -59,7 +58,7 @@ beforeEach(() => {
 });
 
 describe('assignment list', () => {
-  it('shows only my area, grouped by slot, with P-rank, boarding pass, address and a maps link', () => {
+  it('shows only my area, grouped by flight, with P-rank, boarding pass, address and a maps link', () => {
     const groups = ck.listAssignments(s, CHK1, { now: NOW });
     const items = groups.flatMap((g) => g.items);
     expect(items.map((i) => i.traveler.nusuk_id).sort()).toEqual(['2000000001', '2000000007']); // Siti (SV), Rizwan (PK) — Aziziyah
@@ -70,14 +69,9 @@ describe('assignment list', () => {
     expect(items.find((i) => i.traveler.nusuk_id === '2000000007').priority).toBe(3);
     expect(ck.listAssignments(s, CHK2, { now: NOW }).flatMap((g) => g.items).map((i) => i.traveler.nusuk_id)).toEqual(['2000000002']);
   });
-  it('sorts by flight priority within a slot and groups slots by time', () => {
-    const t7 = asg('2000000007');
-    const t1 = asg('2000000001');
-    // force both into the same slot: P1 (SV 1821) must come before P3 (PK 760)
-    t7.slot_id = t1.slot_id;
+  it('groups by flight, the most urgent flight first', () => {
     const g = ck.listAssignments(s, CHK1, { now: NOW });
-    expect(g).toHaveLength(1);
-    expect(g[0].items.map((i) => i.priority)).toEqual([1, 3]);
+    expect(g.map((x) => [x.flight.code, x.items.map((i) => i.priority)])).toEqual([['SV 1821', [1]], ['PK 760', [3]]]);
   });
   it('lists my flights most urgent first, with customers, bags and what is left to collect', () => {
     const rows = ck.listFlights(s, CHK1, { now: NOW });
@@ -89,24 +83,23 @@ describe('assignment list', () => {
     let rows = ck.listFlights(s, CHK1, { now: NOW });
     expect(rows.map((r) => r.flight.code)).toEqual(['PK 760', 'SV 1821']);
     expect(rows[1]).toMatchObject({ toCollect: 0, done: 1 });
-    asg('2000000007').status = 'Traveler Absent'; // Rizwan — PK 760 still needs attention (a new slot)
+    asg('2000000007').status = 'Traveler Absent'; // Rizwan — PK 760 still needs attention (another visit)
     rows = ck.listFlights(s, CHK1, { now: NOW });
     expect(rows[0]).toMatchObject({ flight: { code: 'PK 760' }, toCollect: 0, absent: 1 });
     asg('2000000007').status = 'Cancelled';
     expect(ck.listFlights(s, CHK1, { now: NOW }).map((r) => r.flight.code)).toEqual(['SV 1821']);
   });
-  it('shows one flight’s customers by slot, still-to-collect first; nothing for a flight I have no collections on', () => {
+  it('shows one flight’s customers, still-to-collect first; nothing for a flight I have no collections on', () => {
     const siti = asg('2000000001'); const asif = asg('2000000002');
-    asif.collection_area_id = siti.collection_area_id; asif.slot_id = siti.slot_id; // two SV 1821 customers in one slot of my area
+    asif.collection_area_id = siti.collection_area_id; // two SV 1821 customers in my area
     siti.status = 'Collected';
     const data = ck.flightCustomers(s, CHK1, 'FLT-SV-1821', { now: NOW });
     expect(data).toMatchObject({ customers: 2, toCollect: 1, done: 1, priority: 1 });
     expect(data.flight.code).toBe('SV 1821');
-    expect(data.groups).toHaveLength(1);
-    expect(data.groups[0].items.map((i) => i.traveler.nusuk_id)).toEqual(['2000000002', '2000000001']); // Asif still to collect, Siti collected
-    expect(data.groups[0].items[0]).toMatchObject({ mapsUrl: expect.stringMatching(/maps/), bags: expect.any(Array) });
+    expect(data.items.map((i) => i.traveler.nusuk_id)).toEqual(['2000000002', '2000000001']); // Asif still to collect, Siti collected
+    expect(data.items[0]).toMatchObject({ mapsUrl: expect.stringMatching(/maps/), bags: expect.any(Array) });
     expect(ck.flightCustomers(s, CHK1, 'FLT-GA-981', { now: NOW })).toBeNull();
-    expect(ck.flightCustomers(s, CHK1, 'FLT-PK-760', { now: NOW }).groups.flatMap((g) => g.items.map((i) => i.traveler.nusuk_id))).toEqual(['2000000007']);
+    expect(ck.flightCustomers(s, CHK1, 'FLT-PK-760', { now: NOW }).items.map((i) => i.traveler.nusuk_id)).toEqual(['2000000007']);
   });
   it('released tags ready are shown per traveler', () => {
     prepare('SV 1821', 'sv');
@@ -160,30 +153,28 @@ describe('route → arrived → identity', () => {
 });
 
 describe('traveler absent', () => {
-  it('marks Traveler Absent, raises the exception, tells the traveler, and the staff can offer a new slot in the window', () => {
+  it('marks Traveler Absent, raises the exception, tells the traveler, and the staff can visit again while collection is open', () => {
     const a = asg('2000000003'); // Fatima, SV 1821 (Shisha) — the demo absentee
     const chk3 = s.users.find((u) => u.id === 'CHK-003');
     expect(a.demo_absent).toBe(true);
     ck.startRoute(s, a.id, {}, ctx(chk3));
     const r = ck.markAbsent(s, a.id, ctx(chk3));
+    expect(r).toMatchObject({ revisitOffered: true, opsNotified: false });
     expect(a.status).toBe('Traveler Absent');
     expect(s.exceptions.some((e) => e.type === 'Traveler Absent' && e.assignment_id === a.id)).toBe(true);
-    expect(tv.trackingFor(s, a.traveler_id).banners.map((b) => b.kind)).toContain('absent');
-    if (r.rescheduleOffered) {
-      const slot = r.slots[0];
-      ck.offerSlot(s, a.id, slot.id, ctx(chk3));
-      expect(a).toMatchObject({ status: 'Rescheduled', slot_id: slot.id });
-      expect(s.notifications.some((n) => n.traveler_id === a.traveler_id && /rescheduled/i.test(n.title))).toBe(true);
-    }
-    expect(r.opsNotified).toBe(!r.rescheduleOffered);
+    expect(tv.trackingFor(s, a.traveler_id, { now: NOW })).toMatchObject({ canRevisit: true, banners: [expect.objectContaining({ kind: 'absent' })] });
+    ck.revisitAssignment(s, a.id, ctx(chk3));
+    expect(a).toMatchObject({ status: 'Rescheduled', eta: null });
+    expect(s.notifications.some((n) => n.traveler_id === a.traveler_id && /visit again/i.test(n.title))).toBe(true);
   });
-  it('window closing (no slot left) → Ops is notified instead', () => {
+  it('collection window over → no second visit, Ops is notified instead', () => {
     const a = asg('2000000001');
     ck.startRoute(s, a.id, {}, ctx(CHK1));
-    for (const sl of s.collectionSlots) sl.booked_count = sl.capacity_travelers;
-    const r = ck.markAbsent(s, a.id, ctx(CHK1));
-    expect(r).toMatchObject({ rescheduleOffered: false, opsNotified: true });
+    const late = { ...ctx(CHK1), now: NOW + 3 * 3600e3 }; // SV 1821 cut-off +6h → collection closes at +2h
+    const r = ck.markAbsent(s, a.id, late);
+    expect(r).toMatchObject({ revisitOffered: false, opsNotified: true });
     expect(s.notifications.some((n) => n.roles.includes('ops_manager') && /Window closing/.test(n.title))).toBe(true);
+    expect(() => ck.revisitAssignment(s, a.id, late)).toThrowError(expect.objectContaining({ code: 'COLLECTION_CLOSED' }));
   });
   it('only a collection in progress can be marked absent', () => {
     expect(() => ck.markAbsent(s, asg('2000000001').id, ctx(CHK1))).toThrow(ServiceError);
@@ -288,8 +279,7 @@ describe('attach & scan tags', () => {
   it('a flight with no airline tags runs on the internal label only', () => {
     const t = trav('2000000014'); // GA 7005: no airline list
     be.mapResidence(s, t.id, 'AREA-AL-AWALI', ctx(BE));
-    const slot = tv.availableSlots(s, t.id, { now: NOW })[0];
-    const a = tv.bookCollection(s, t.id, { bags: 1, slotId: slot.id }, { now: NOW }).assignment;
+    const a = tv.bookCollection(s, t.id, { bags: 1 }, { now: NOW }).assignment;
     be.matchAndVerify(s, t.id, ctx(BE));
     tags.issueInternalOnly(s, 'GA 7005', ctx(BE));
     arrive(a, CHK2);

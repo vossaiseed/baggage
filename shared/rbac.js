@@ -58,7 +58,7 @@ export const ROLE_PRESETS = Object.freeze({
   [ROLE.CHECKIN]: {
     id: ROLE.CHECKIN, label: 'Check-in Staff', prefix: 'CHK', home: '/staff', folder: 'checkin-staff', scope: 'area',
     permissions: [
-      'traveler:read', 'assignment:read', 'assignment:update', 'residence:read', 'collectionSlot:read',
+      'traveler:read', 'assignment:read', 'assignment:update', 'residence:read',
       'bag:read', 'bag:update', 'tag:read', 'tag:attach', 'tag:request_replacement', 'scan:record',
       'exception:create', 'exception:read', 'flight:read', 'handover:write',
       ...adv('Checked-in'),
@@ -102,7 +102,7 @@ export const ROLE_PRESETS = Object.freeze({
   [ROLE.OPS_MANAGER]: {
     id: ROLE.OPS_MANAGER, label: 'Operations Manager', prefix: 'OPS', home: '/ops', folder: 'operations-manager', scope: 'all',
     permissions: [
-      'flight:*', 'staff:manage', 'collectionArea:*', 'collectionSlot:*', 'exception:*', 'report:read', 'demo:reset',
+      'flight:*', 'staff:manage', 'collectionArea:*', 'exception:*', 'report:read', 'demo:reset',
       'bag:read', 'trip:read', 'traveler:read', 'assignment:read', 'tag:read', 'audit:read', 'seal:release', 'handover:write',
       'notification:send',
     ],

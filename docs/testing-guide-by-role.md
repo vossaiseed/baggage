@@ -62,7 +62,7 @@ A wrong PIN on any console is refused the same way as an unknown ID — it must 
 
 ## 1 · Traveler (`/pilgrim/`)
 
-**Owns:** its own contact details (flat no., landmark, phone — nothing else), booking one collection slot,
+**Owns:** its own contact details (flat no., landmark, phone — nothing else), booking one bag collection,
 watching its bags, messaging support. **Needs:** step 2 of the flow guide (Nusuk file imported).
 
 | # | Do | You should see | |
@@ -76,10 +76,10 @@ watching its bags, messaging support. **Needs:** step 2 of the flow guide (Nusuk
 | T7 | Home → edit contact | Only **three** fields are editable: Flat no., Landmark, Contact phone. Name, passport and flight are not editable | ✅ run |
 | T8 | Change all three → **Save changes** | "3 changes saved." Reload: the new values are still there | ✅ run |
 | T9 | **Save changes** again without editing | "Nothing changed." | ✅ run |
-| T10 | Book bag collection (after Backend has set the cut-off) | Only 2-hour slots inside the 8-hour window, future only, each "N left" → "Booking confirmed" | ✅ run (flow step 4) |
+| T10 | Book bag collection | Only the number of bags is asked, no time → "Booking confirmed". After cut-off − 4 h: "Residence collection for your flight has closed. Please contact support." | ✅ run (booking); closed case 🤖 auto |
 | T11 | Track my bags | **Three stages only** — Preparing · On the way · At the airport — and each bag with its Check In label and current status chip (`Tag Assigned`…). Never 13 steps | ✅ run |
 | T12 | Track my bags → **Contact support** → type a message → send | "Message sent to support." | ✅ run |
-| T13 | After Check-in marks you absent: Track my bags | "Choose a new slot" with the free slots inside your window; pick one → **Confirm new slot** | ✅ run for the screen; pick-and-confirm toast **"New slot booked."** 📖 code |
+| T13 | After Check-in marks you absent: Track my bags | "We missed you — ask us to visit again" → **Visit me again** → toast "We will visit you again.", status back to **Assigned**. Once collection has closed there is no button: "please contact support" | ✅ run; closed case 🤖 auto |
 | T14 | After Check-in: **View digital receipt** | receipt `RCPT-ASG-…` | 📖 code (flow step 12 creates it) |
 | T15 | Try to open another traveler's data (edit the URL / `#/track` of a different login) | impossible: a traveler is scoped `own` | 🤖 auto (`rbac` unit tests) |
 
@@ -132,7 +132,7 @@ Check In label), receipt, hand-over to Transport. **May set bag status:** Checke
 | # | Do | You should see | |
 | --- | --- | --- | --- |
 | C1 | Home | **Flight-first**: flight cards, most urgent first (P1 = earliest cut-off) with customers / to collect / done / absent / bags | ✅ run |
-| C2 | Open a flight → customer | that flight's customers by slot, still-to-collect first, with address, bags, tags ready, Maps + phone | ✅ run |
+| C2 | Open a flight → customer | that flight's customers, still-to-collect first, with address, bags, tags ready, Maps + phone | ✅ run |
 | C3 | **Start route** | "On the way — the traveler has your ETA." | ✅ run |
 | C4 | **Arrived — capture location** | "Arrived — location captured." | ✅ run |
 | C5 | Identity: passport last 4 + tick photo match → **Confirm identity** | "Identity confirmed." | ✅ run (flow step 11) |
@@ -145,7 +145,7 @@ Check In label), receipt, hand-over to Transport. **May set bag status:** Checke
 | C9 | Weights: a bag over the airline's kg | row shows "Meets airline criteria ✗ (max X kg)"; repack only on ✗ rows | ✅ run (guide C4) |
 | C10 | Scan: a wrong or duplicate tag | the exact reason (Invalid format / Duplicate / Wrong flight …) and a Problem scan on Backend → Tags | ✅ run (guide C4) |
 | C11 | **Complete check-in** → **Hand bags to Transport** | receipt `RCPT-ASG-…` → "2 bag(s) handed to Transport." | ✅ run |
-| C12 | **Traveler not at residence** (after **Arrived**) | Screen shows **"Traveler absent — The traveler was told to choose a new slot. Or book one now:"** with the free slots; exception **Traveler Absent · Medium** is raised ("<name> was not at the residence.") | ✅ run |
+| C12 | **Traveler not at residence** (after **Arrived**) | Screen shows **"Traveler absent — The traveler was asked to tell us when they are back. You can also visit again yourself."** with **Visit again**; exception **Traveler Absent · Medium** is raised ("<name> was not at the residence.") | ✅ run |
 | C13 | Exceptions tab | lists the Traveler Absent exception for your area, with raised-by and time | ✅ run |
 | C14 | Handover tab | shift summary (pilgrims checked in, bags, kg, overweight events, open exceptions, trucks loaded, bags awaiting truck) + notes + next-shift person | ✅ run (opens; counts 0 on an unused shift) |
 | C15 | **Area isolation.** With open collections in Aziziyah: `CHK-001` sees "Aziziyah · 2 flights · 2 to collect". `CHK-002` (Al-Awali) and `CHK-003` (Shisha) see "0 flights … No open collections in your area." | | ✅ run |
@@ -245,8 +245,8 @@ handover · Voucher · Exceptions · Handover. **Needs:** flow step 21.
 
 ## 8 · Ops Manager (`/operations-manager/`, `OPS-001`)
 
-**Owns:** flights (cut-offs, cancel, rebook, close), areas and slot capacity, staff accounts, **working every
-exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Areas & slots · Staff · Reports · Closure.
+**Owns:** flights (cut-offs, cancel, rebook, close), areas, staff accounts, **working every
+exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Areas · Staff · Reports · Closure.
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
@@ -257,8 +257,6 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | O5 | **Resolve** with text → (Show resolved & closed) **Close** → **Reopen** (needs a reason) | "Resolved." → "Closed." → "Reopened." | ✅ run |
 | O6 | Other roles try to resolve | they cannot — they can read and raise only | ✅ run — Check-in lists the exceptions of its area and Warehouse its warehouse with **no buttons** (Warehouse says "the Operations Manager resolves them"); Airport's list has only **Export CSV**; Ops has **Resolve** on every open row. Through the service, Check-in, Warehouse, Airport, Transport, Backend and Window Monitor are each refused `assign`, `escalate` and `resolve`: `FORBIDDEN — <role> is not allowed to exception:resolve` |
 | O7 | Closure: a flight with an open High/Critical exception | **Close flight** is disabled; the checklist reads "1 High/Critical exception(s) are still open." | ✅ run (guide C6) |
-| O8 | Areas & slots → **Slots** → set a slot's capacity **below what is booked** | "1 traveler(s) are already booked into this slot." (the field's own minimum is the booked number; the service refuses it even if bypassed) | ✅ run |
-| O9 | Areas → **Generate slots** | slots appear only inside each flight's 8-hour window | ✅ run — creating a flight already makes its slots ("12 collection slot(s)" = 4 × 3 areas), all 2 h long, the first starting exactly at cut-off − 12 h and the last ending at cut-off − 4 h. **Generate** only fills gaps or raises capacity: on that flight "0 new slot(s) across 3 area(s) for GA 987."; capacity 0 → "Capacity must be a whole number between 1 and 200." |
 | O10 | Staff → **New account** — role list | **Backend Team (BE-), Check-in Staff (CHK-), Warehouse Manager (WM-), Window Monitor (MON-)** only. Not Transport, Ops or Admin | ✅ run |
 | O11 | Create a Check-in account | "Test Collector created as CHK-004 (PIN 1234)." Needs an area | ✅ run |
 | O12 | Row ⋯ → **Disable account**; empty reason | "A reason is required to disable an account." | ✅ run |
@@ -334,8 +332,7 @@ back to Available** (only a replaced truck goes Off duty).
 
 Offload short count (A4), holding a cancelled flight's bags at the airport (A9), Send the empty truck back (A10),
 manual manifest confirmation (B12), Link area (B14), boarding-pass verify/fix (B15), Busy driver/truck refusals (X9),
-a Blocked stop after the traveler is marked absent (X2), the warehouse missing-bag block (W5), the generate-slots
-window (O9) and Ops-only resolution (O6) were all run in a real browser against this code (no console errors).
+a Blocked stop after the traveler is marked absent (X2), the warehouse missing-bag block (W5), and Ops-only resolution (O6) were all run in a real browser against this code (no console errors).
 Short counts: A4 refused with "4 bag(s) were loaded but 3 came off TRK-001. Find RBL-D-000004 before closing the
 offload." plus a High Count Mismatch, and scanning the 4th label let it close.
 

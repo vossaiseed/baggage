@@ -1,6 +1,6 @@
 /**
  * Operations Manager app shell (departure v7). Ops owns the schedule and the exceptions:
- * Flights · Forecast · Exceptions · Areas & slots · Staff · Reports · Closure.
+ * Flights · Forecast · Exceptions · Areas · Staff · Reports · Closure.
  * Pre-v7 screens (cut-offs, reconciliation, trucks, stakeholders, bags, handover) are hidden and
  * unreachable; their code stays on disk as `legacy-*.js` and their data is read-only.
  */
@@ -24,7 +24,7 @@ const NAV = [
   { hash: '#/', match: '/', label: 'Flights', iconName: 'plane' },
   { hash: '#/forecast', match: '/forecast', label: 'Forecast', iconName: 'clock' },
   { hash: '#/exceptions', match: '/exceptions', label: 'Exceptions', iconName: 'alert-triangle' },
-  { hash: '#/areas', match: '/areas', label: 'Areas & slots', iconName: 'map-pin' },
+  { hash: '#/areas', match: '/areas', label: 'Areas', iconName: 'map-pin' },
   { hash: '#/staff', match: '/staff', label: 'Staff', iconName: 'users' },
   { hash: '#/reports', match: '/reports', label: 'Reports', iconName: 'bar-chart-3' },
   { hash: '#/closure', match: '/closure', label: 'Closure', iconName: 'check-circle' },

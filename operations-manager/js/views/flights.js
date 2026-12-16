@@ -147,7 +147,7 @@ function openCreate() {
       airline_code: /** @type {HTMLSelectElement} */ (d.el.querySelector('#f-airline')).value,
       route: /** @type {HTMLInputElement} */ (d.el.querySelector('#f-route')).value,
       cut_off_at: fromDateTimeInput(cut),
-    }, c), (res) => `${res.flight.code} created with ${res.slotsCreated} collection slot(s).`, () => { closeDrawer(); draw(); });
+    }, c), (res) => `${res.flight.code} created.`, () => { closeDrawer(); draw(); });
   });
 }
 
@@ -161,7 +161,7 @@ function openEdit(id) {
     bodyHtml: `
       <div class="field"><label for="e-route">Route</label><input id="e-route" value="${esc(f.route || '')}" /></div>
       <div class="field"><label for="e-cut">Baggage cut-off (Riyadh time)</label><input id="e-cut" type="datetime-local" value="${esc(local)}" />
-        <div class="fs-xs muted">Moving this moves the whole window. Any booked slot left outside it is reported, and those travelers are asked to pick a new one.</div></div>`,
+        <div class="fs-xs muted">Moving this moves the whole 12 h window.</div></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="e-go">Save</button>',
   });
   d.el.querySelector('#e-go').addEventListener('click', () => {
@@ -169,8 +169,8 @@ function openEdit(id) {
     run((s, c) => fl.updateFlight(s, id, {
       route: /** @type {HTMLInputElement} */ (d.el.querySelector('#e-route')).value,
       ...(cut && fromDateTimeInput(cut) !== f.cut_off_at ? { cut_off_at: fromDateTimeInput(cut) } : {}),
-    }, c), (res) => (res.slotsOutsideWindow.length
-      ? `Saved. ${res.slotsOutsideWindow.length} collection(s) are outside the new window — those travelers were asked to re-pick.`
+    }, c), (res) => (res.collectionsPastWindow
+      ? `Saved. ${res.collectionsPastWindow} collection(s) are still to do, but the new collection window has already closed.`
       : 'Saved.'), () => { closeDrawer(); draw(); });
   });
 }
@@ -182,7 +182,7 @@ function openCancel(id) {
   const d = openDrawer({
     title: `Cancel ${f.code}`,
     bodyHtml: `
-      <p class="text-2">Cancelling calls off every collection that has not happened yet, frees those slots, and notifies every role and every affected traveler.
+      <p class="text-2">Cancelling calls off every collection that has not happened yet, and notifies every role and every affected traveler.
       Bags already in the line are <strong>not</strong> moved here — they appear in the Warehouse Manager's holding queue to be racked.</p>
       <div class="field"><label for="c-why">Reason <span class="req">*</span></label>
         <textarea id="c-why" rows="3" placeholder="Airline cancelled the departure (operational)."></textarea></div>`,

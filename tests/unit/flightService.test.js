@@ -108,14 +108,12 @@ describe('flight board', () => {
 });
 
 describe('createFlight', () => {
-  it('creates a "New" flight with a 12 h window and slots in every area', () => {
-    const areas = s.collectionAreas.length;
-    const { flight: f, slotsCreated } = fl.createFlight(s, { code: 'sv 7777', airline_code: 'sv', route: 'JED → KUL', cut_off_at: NOW + 18 * H }, ctx(OPS));
+  it('creates a "New" flight with a 12 h window', () => {
+    const { flight: f } = fl.createFlight(s, { code: 'sv 7777', airline_code: 'sv', route: 'JED → KUL', cut_off_at: NOW + 18 * H }, ctx(OPS));
     expect(f.id).toBe('FLT-SV-7777');
     expect(f.code).toBe('SV 7777');
     expect(f.status).toBe('New');
     expect(new Date(f.window_start_at).getTime()).toBe(new Date(f.cut_off_at).getTime() - 12 * H);
-    expect(slotsCreated).toBe(areas * 4); // 8 h collection window / 2 h slots
     expect(s.notifications.some((n) => n.title.includes('New flight SV 7777'))).toBe(true);
   });
 
@@ -129,13 +127,15 @@ describe('createFlight', () => {
 });
 
 describe('updateFlight', () => {
-  it('moving the cut-off re-derives the window and flags collections left outside it', () => {
-    const a = asg('2000000001'); // booked inside SV 1821's current collection window
+  it('moving the cut-off re-derives the window; nothing booked has a time to go stale', () => {
     const res = fl.updateFlight(s, SV, { cut_off_at: NOW + 20 * H }, ctx(OPS));
     expect(new Date(res.flight.window_start_at).getTime()).toBe(NOW + 8 * H);
-    expect(res.slotsOutsideWindow.map((x) => x.assignment_id)).toContain(a.id);
-    expect(s.collectionAssignments.find((x) => x.id === a.id).slot_outside_window).toBe(true);
-    expect(s.notifications.some((n) => n.traveler_id === a.traveler_id && /pick a new slot/i.test(n.body))).toBe(true);
+    expect(res.collectionsPastWindow).toBe(0);
+  });
+  it('a cut-off pulled so close that collection has closed tells Check-in and Ops', () => {
+    const res = fl.updateFlight(s, SV, { cut_off_at: NOW + 3 * H }, ctx(OPS));
+    expect(res.collectionsPastWindow).toBeGreaterThan(0);
+    expect(s.notifications.some((n) => /past the collection window/.test(n.title) && n.roles.includes('checkin'))).toBe(true);
   });
 
   it('refuses a cancelled or closed flight, and a cut-off in the past', () => {
@@ -145,10 +145,8 @@ describe('updateFlight', () => {
 });
 
 describe('cancelFlight', () => {
-  it('calls off the collections that have not happened, frees their slots and leaves the bags where they are', () => {
+  it('calls off the collections that have not happened and leaves the bags where they are', () => {
     const a = asg('2000000001');
-    const slot = s.collectionSlots.find((x) => x.id === a.slot_id);
-    const booked = slot.booked_count;
     const bagsBefore = s.bags.filter((b) => b.flight_id === SV).map((b) => b.status);
 
     const res = fl.cancelFlight(s, SV, { reason: 'Airline cancelled the departure.' }, ctx(OPS));
@@ -158,7 +156,6 @@ describe('cancelFlight', () => {
     expect(flight(SV).cancelled_at).toBeTruthy();
     expect(res.assignmentsCancelled).toContain(a.id);
     expect(s.collectionAssignments.find((x) => x.id === a.id).status).toBe('Cancelled');
-    expect(slot.booked_count).toBe(booked - 1);
     expect(s.bags.filter((b) => b.flight_id === SV).map((b) => b.status)).toEqual(bagsBefore); // no bag moved
     expect(res.bagsToHold).toHaveLength(0); // nothing was checked in yet
   });
@@ -336,13 +333,12 @@ describe('flights made from imported files', () => {
   const airlineFile = 'booking_ref,passport,name,flight\nSVD1,PA1,One,SV 1821\nSVD2,PA2,Two,SV1821';
   const policy = 'code,name,btic_codes\nSV,Saudia,065';
 
-  it('an upload creates the flight it names, with slots and a provisional cut-off, and links the pilgrims', () => {
+  it('an upload creates the flight it names, with a provisional cut-off, and links the pilgrims', () => {
     const s = fresh();
     importAirlinePolicyFile(s, policy, as(s, 'ADM-001'));
     const r = importNusukFile(s, nusuk, as(s, 'BE-001'));
     expect(r).toMatchObject({ rows: 3, flights_created: ['SV 1821'], unknown_airlines: ['EK'], no_flight: 1 });
     expect(s.flights.map((f) => [f.id, f.code, f.status, f.cut_off_at])).toEqual([['FLT-SV-1821', 'SV 1821', 'New', new Date(at + 24 * 3600e3).toISOString()]]);
-    expect(s.collectionSlots.length).toBeGreaterThan(0);
     expect(s.travelers.map((t) => t.flight_id)).toEqual(['FLT-SV-1821', 'FLT-SV-1821', null]);
     expect(s.notifications.some((n) => /provisional/.test(n.body) && n.roles.includes('ops_manager'))).toBe(true);
     const again = importAirlineFile(s, airlineFile, as(s, 'BE-001'));

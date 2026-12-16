@@ -14,7 +14,7 @@
  *   tagLateBookedBags              tag the bags booked after their traveler was verified
  *
  * The matching rule itself stays in backendService.matchStatus — this service only classifies and
- * groups, so the Backend desk, the Ops "Areas & slots" screen and the Admin airline-policy table
+ * groups, so the Backend desk, the Ops "Areas" screen and the Admin airline-policy table
  * can never disagree about a traveler. Pre-v7 (`legacy: true`) travelers never appear here.
  *
  * "The airline company" is the flight's `airline_code`, falling back to the code the traveler

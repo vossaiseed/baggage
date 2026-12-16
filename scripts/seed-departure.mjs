@@ -32,7 +32,7 @@ const s = summarise(state);
 
 console.log(`seed:departure — version ${SEED_VERSION}, built at ${new Date(now).toISOString()}`);
 console.log(`  ${s.airlines} airlines · ${s.flights} flights · ${s.travelers} travelers · ${s.residences} residences`);
-console.log(`  ${s.areas} collection areas · ${s.slots} slots · ${s.assignments} booked collections`);
+console.log(`  ${s.areas} collection areas · ${s.assignments} booked collections`);
 console.log(`  ${s.bags} bags · ${s.bagTags} tags · ${s.users} users · ${s.drivers} drivers · ${s.trucks} trucks`);
 for (const [status, n] of Object.entries(s.bagsByStatus)) console.log(`    ${String(n).padStart(3)} ${status}`);
 for (const f of state.flights.filter((x) => x.cut_off_at)) {
