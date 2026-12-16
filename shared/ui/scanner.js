@@ -79,7 +79,19 @@ export function createScanner(container, opts) {
     $('[data-rs-cam]').textContent = cameraOn ? 'Stop camera' : 'Use camera';
     $('[data-rs]').setAttribute('aria-busy', String(busy));
   }
-  function refocus() { if (!destroyed && !cameraOn && !document.querySelector('.overlay, .drawer-overlay')) input.focus({ preventScroll: true }); }
+  /**
+   * True for a box the person types or picks in. While they are in one, the scan field must not take
+   * focus back, or their keystrokes land in it instead — a weight typed next to the scanner vanished
+   * that way. Buttons and checkboxes are not typing, so the handheld still gets focus back after them.
+   */
+  const isTypingField = (node) => !!node && node !== input && (node.isContentEditable || ['TEXTAREA', 'SELECT'].includes(node.tagName)
+    || (node.tagName === 'INPUT' && !['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'range', 'color'].includes(node.type)));
+  function refocus() {
+    if (destroyed || cameraOn || isTypingField(document.activeElement) || document.querySelector('.overlay, .drawer-overlay')) return;
+    input.focus({ preventScroll: true });
+  }
+  /** They have finished with another box: give the focus back to the handheld scanner. */
+  const leftTypingField = (e) => { if (isTypingField(e.target)) setTimeout(refocus, 150); };
 
   function showResult(ok, message) {
     $('[data-rs-result]').innerHTML = `<div class="rs-result ${ok ? 'ok' : 'fail'}"><span aria-hidden="true">${ok ? '✓' : '✕'}</span><div><strong>${ok ? 'Accepted' : 'Not accepted'}</strong>${esc(message || '')}</div></div>`;
@@ -113,6 +125,7 @@ export function createScanner(container, opts) {
   });
   input.addEventListener('blur', () => setTimeout(refocus, 150)); // return focus to the field (handheld wedge)
   window.addEventListener('focus', refocus);
+  document.addEventListener('focusout', leftTypingField);
 
   $('[data-rs-manual]').addEventListener('click', () => { manual = !manual; if (manual && cameraOn) stopCamera(); paint(); input.focus(); });
   $('[data-rs-cam]').addEventListener('click', () => (cameraOn ? stopCamera() : startCamera()));
@@ -158,6 +171,6 @@ export function createScanner(container, opts) {
     setHint(text) { hint = text; paint(); },
     focus: refocus,
     clearResult() { $('[data-rs-result]').innerHTML = ''; },
-    destroy() { destroyed = true; window.removeEventListener('focus', refocus); stopCamera(); },
+    destroy() { destroyed = true; window.removeEventListener('focus', refocus); document.removeEventListener('focusout', leftTypingField); stopCamera(); },
   };
 }

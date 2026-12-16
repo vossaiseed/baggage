@@ -177,6 +177,8 @@ function drawWeigh() {
         <input class="weigh-input" type="number" step="0.1" min="0" inputmode="decimal" data-w="${esc(b.id)}" value="${esc(String(w))}" placeholder="kg" aria-label="Weight of bag ${i + 1} in kg" />
         <div class="fs-sm">${crit(n)}</div></div>`; }).join('')}
     <div class="action-bar"><button type="button" class="${stepBtn(isCurrent)}" data-act="weigh">Save weights</button></div>`;
+  // Tapping a box selects what is in it, so typing replaces the old weight instead of adding to it.
+  host.querySelectorAll('[data-w]').forEach((inp) => inp.addEventListener('click', () => inp.select()));
   host.querySelectorAll('[data-w]').forEach((inp) => inp.addEventListener('input', () => {
     weightDraft[inp.dataset.w] = inp.value;
     const row = inp.closest('.bag-row'); const n = Number(inp.value);
