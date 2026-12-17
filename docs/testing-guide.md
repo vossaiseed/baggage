@@ -126,7 +126,7 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | 11 | Check-in | Passport last 4 `4567` + tick **Photo / ID matches the traveler** → **Confirm identity** → **Check count** → weights `19` each → **Save weights** | "Identity confirmed." → "Weights saved." |
 | 12 | Check-in | For each bag: **Manual entry**, type the **airline tag** (Enter). (**Show codes (demo)** reveals it.) | Each scan is accepted. Then **Complete check-in** (receipt `RCPT-ASG-000001`) → **Hand bags to Transport** → "2 bag(s) handed to Transport." |
 | 13 | Check-in | Repeat 10–12 for Dewi (flight GA 981, passport last 4 `5678`) | Same results |
-| 14 | Transport | Collection trips → open the trip card → per building **Confirm count & load** | "2 bag(s) loaded." twice |
+| 14 | Transport | Collection trips → open the trip card → per building count the bags, type the number in the (empty) box, **Confirm count & load** | "2 bag(s) loaded." twice. Leaving the box empty is refused |
 | 15 | Transport | **Depart for warehouse** → **Arrived at warehouse** | "Trip complete — 4 bag(s) from 2 building(s)" |
 | 16 | Warehouse | Receiving → **Start receiving** → Manual entry `TRK-001` → **Receive the bags** | "4 bag(s) received." The 2-hour warehouse clock starts. No per-bag scan here |
 | 17 | Transport | Dispatch → Airport runs ("4 bag(s) waiting… 4 to screen, 0 screened") → pick driver and truck → **Dispatch airport truck**. No request from the warehouse; Transport is notified when the load is received | "Airport truck dispatched to the warehouse." (TRIP-000002) |
