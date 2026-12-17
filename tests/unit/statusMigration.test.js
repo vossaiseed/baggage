@@ -110,8 +110,9 @@ describe('legacy import (existing data)', () => {
   it('maps centres to areas, check-in staff to areas, bag statuses to v7, and tags to RBL-D-', () => {
     const state = createStore({ storage: memStorage(before) }).get();
     expect(state.collectionAreas.map((a) => a.id)).toEqual(['AREA-AZIZIYAH']);
-    expect(state.users.find((u) => u.id === 'CHK-001').area_id).toBe('AREA-AZIZIYAH');
-    expect(state.users.find((u) => u.id === 'CHK-003').area_id).toBeNull();
+    // migration 006 then merges the area accounts into one that works every area
+    expect(state.users.find((u) => u.id === 'CHK-001')).toMatchObject({ all_areas: true, area_id: null, status: 'Active' });
+    expect(state.users.find((u) => u.id === 'CHK-003')).toMatchObject({ status: 'Disabled', disabled_reason: 'Merged into CHK-001 for testing' });
     const b = state.bags.find((x) => x.id === 'BAG-1');
     expect(b.status).toBe('Checked-in');
     expect(b.tag_no).toBe('RBL-D-000001');

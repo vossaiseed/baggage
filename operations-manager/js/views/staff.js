@@ -11,6 +11,7 @@ import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
 let roleFilter = '';
+let showDisabled = false;
 
 /** The roles this Ops account may actually manage, in menu order. */
 const managed = () => Object.values(ROLE_PRESETS).filter((p) => canManageRole(user(), p.id));
@@ -19,6 +20,7 @@ export function render(params, app) { el = app; draw(); return { destroy, refres
 export function destroy() { el = null; }
 
 function scopeCell(u) {
+  if (u.all_areas) return 'All areas';
   if (u.area_id) return S().collectionAreas.find((a) => a.id === u.area_id)?.name || u.area_id;
   if (u.warehouse_id) return S().warehouses.find((w) => w.id === u.warehouse_id)?.name || u.warehouse_id;
   if (u.airport_id) return u.airport_id;
@@ -35,7 +37,7 @@ function row(u) {
     <td>${u.status === 'Disabled' ? chip(`Disabled${u.disabled_reason ? ` — ${u.disabled_reason}` : ''}`, 'red') : chip('Active', 'green')}</td>
     <td><div class="row gap-2 wrap" style="align-items:center">
       ${u.role === 'checkin' ? `<select data-move="${esc(u.id)}" aria-label="Move ${esc(u.name)} to another area">
-        ${S().collectionAreas.map((a) => `<option value="${esc(a.id)}" ${a.id === u.area_id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>` : ''}
+        <option value="*" ${u.all_areas ? 'selected' : ''}>All areas</option>${S().collectionAreas.map((a) => `<option value="${esc(a.id)}" ${a.id === u.area_id && !u.all_areas ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>` : ''}
       <span class="row-actions">${overflowHtml({
     label: `More actions for ${u.name}`,
     items: [
@@ -52,8 +54,9 @@ function draw() {
   if (!el) return;
   const roles = managed().map((p) => p.id);
   const rows = S().users
-    .filter((u) => roles.includes(u.role) && (roleFilter ? u.role === roleFilter : true))
+    .filter((u) => roles.includes(u.role) && (roleFilter ? u.role === roleFilter : true) && (showDisabled || u.status !== 'Disabled'))
     .sort((a, b) => String(a.employee_id).localeCompare(String(b.employee_id)));
+  const disabledCount = S().users.filter((u) => roles.includes(u.role) && u.status === 'Disabled').length;
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Staff</h1><p class="page-subtitle">Check-in, Warehouse, Backend and Monitor accounts · demo PIN 1234</p></div>
@@ -61,11 +64,13 @@ function draw() {
     </div>
     <div class="toolbar">
       <select id="f-role"><option value="">Every role I manage</option>${managed().map((p) => `<option value="${esc(p.id)}" ${roleFilter === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>
+      ${disabledCount ? `<label class="checkbox-row"><input type="checkbox" id="f-disabled" ${showDisabled ? 'checked' : ''} /> Show disabled (${disabledCount})</label>` : ''}
     </div>
     <div class="table-wrap"><table><thead><tr><th>ID</th><th>Name</th><th>Role</th><th>Area / site</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody>${rows.map(row).join('') || `<tr><td colspan="6">${emptyState({ message: 'No accounts in this view.' })}</td></tr>`}</tbody></table></div>`;
 
   el.querySelector('#f-role').addEventListener('change', (e) => { roleFilter = /** @type {HTMLSelectElement} */ (e.target).value; draw(); });
+  el.querySelector('#f-disabled')?.addEventListener('change', (e) => { showDisabled = /** @type {HTMLInputElement} */ (e.target).checked; draw(); });
   el.querySelector('#new').addEventListener('click', openCreate);
   el.querySelectorAll('[data-move]').forEach((sel) => sel.addEventListener('change', (e) => run(
     (s, c) => staff.moveArea(s, sel.getAttribute('data-move'), /** @type {HTMLSelectElement} */ (e.target).value, c), 'Area updated.', draw)));
@@ -86,7 +91,7 @@ function openCreate() {
       <div class="field"><label for="n-name">Name <span class="req">*</span></label><input id="n-name" /></div>
       <div class="field"><label for="n-phone">Phone</label><input id="n-phone" /></div>
       <div class="field" id="scope-area"><label for="n-area">Collection area <span class="req">*</span></label>
-        <select id="n-area">${S().collectionAreas.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></div>
+        <select id="n-area"><option value="*">All areas</option>${S().collectionAreas.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></div>
       <div class="field" id="scope-wh" hidden><label for="n-wh">Warehouse <span class="req">*</span></label>
         <select id="n-wh">${S().warehouses.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('')}</select></div>
       <p class="fs-xs muted">The employee ID is issued automatically from the role prefix. The account starts with PIN 1234.</p>`,

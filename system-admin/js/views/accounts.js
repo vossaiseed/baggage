@@ -11,6 +11,7 @@ import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
 let showAll = false;
+let showDisabled = false;
 
 const managed = () => Object.values(ROLE_PRESETS).filter((p) => canManageRole(user(), p.id));
 
@@ -18,6 +19,7 @@ export function render(params, app) { el = app; draw(); return { destroy, refres
 export function destroy() { el = null; }
 
 function scopeCell(u) {
+  if (u.all_areas) return 'All areas';
   if (u.area_id) return S().collectionAreas.find((a) => a.id === u.area_id)?.name || u.area_id;
   if (u.warehouse_id) return S().warehouses.find((w) => w.id === u.warehouse_id)?.name || u.warehouse_id;
   if (u.airport_id) return u.airport_id;
@@ -51,8 +53,9 @@ function draw() {
   if (!el) return;
   const mineRoles = managed().map((p) => p.id);
   const users = [...S().users]
-    .filter((u) => showAll || mineRoles.includes(u.role))
+    .filter((u) => (showAll || mineRoles.includes(u.role)) && (showDisabled || u.status !== 'Disabled'))
     .sort((a, b) => String(a.employee_id).localeCompare(String(b.employee_id)));
+  const disabledCount = S().users.filter((u) => (showAll || mineRoles.includes(u.role)) && u.status === 'Disabled').length;
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Accounts</h1>
@@ -61,11 +64,13 @@ function draw() {
     </div>
     <div class="toolbar">
       <label class="checkbox-row"><input type="checkbox" id="f-all" ${showAll ? 'checked' : ''} /> Show every account in the system</label>
+      ${disabledCount ? `<label class="checkbox-row"><input type="checkbox" id="f-disabled" ${showDisabled ? 'checked' : ''} /> Show disabled (${disabledCount})</label>` : ''}
     </div>
     <div class="table-wrap"><table><thead><tr><th>ID</th><th>Name</th><th>Role</th><th>Area / site</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
       <tbody>${users.map((u) => row(u, mineRoles.includes(u.role))).join('') || `<tr><td colspan="7">${emptyState({ message: 'No accounts.' })}</td></tr>`}</tbody></table></div>`;
 
   el.querySelector('#f-all').addEventListener('change', (e) => { showAll = /** @type {HTMLInputElement} */ (e.target).checked; draw(); });
+  el.querySelector('#f-disabled')?.addEventListener('change', (e) => { showDisabled = /** @type {HTMLInputElement} */ (e.target).checked; draw(); });
   el.querySelector('#new').addEventListener('click', openCreate);
   el.querySelectorAll('[data-pin]').forEach((b) => b.addEventListener('click', () => run(
     (s, c) => staff.resetPin(s, b.getAttribute('data-pin'), '1234', c), 'PIN reset to 1234.', draw)));

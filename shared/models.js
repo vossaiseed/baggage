@@ -144,7 +144,7 @@ export function makeUser(p = {}) {
   return {
     id: p.id, employee_id: p.employee_id, legacy_id: p.legacy_id ?? null, name: p.name, role: p.role,
     pin: p.pin ?? '1234', phone: p.phone ?? null,
-    area_id: p.area_id ?? null, warehouse_id: p.warehouse_id ?? null, airport_id: p.airport_id ?? null,
+    area_id: p.area_id ?? null, all_areas: !!p.all_areas, warehouse_id: p.warehouse_id ?? null, airport_id: p.airport_id ?? null,
     traveler_id: p.traveler_id ?? null, flight_id: p.flight_id ?? null,
     status: p.status || 'Active', disabled_reason: p.disabled_reason ?? null,
     created_at: p.created_at || new Date().toISOString(),

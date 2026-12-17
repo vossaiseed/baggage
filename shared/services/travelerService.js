@@ -233,7 +233,7 @@ export function bookCollection(state, travelerId, input, ctx = {}) {
   if (n > max) throw new ServiceError('OVER_LIMIT', `${policy.airline.code} allows at most ${max} bags (${policy.bags_allowed} + ${policy.extra_bags_max} extra).`);
 
   const area = state.collectionAreas.find((a) => a.id === res.collection_area_id);
-  const staff = state.users.filter((u) => u.role === ROLE.CHECKIN && u.area_id === area.id && u.status !== 'Disabled')
+  const staff = state.users.filter((u) => u.role === ROLE.CHECKIN && (u.all_areas || u.area_id === area.id) && u.status !== 'Disabled')
     .sort((a, b) => state.collectionAssignments.filter((x) => x.check_in_staff_id === a.id).length - state.collectionAssignments.filter((x) => x.check_in_staff_id === b.id).length)[0];
 
   const extraCount = Math.max(0, n - policy.bags_allowed);

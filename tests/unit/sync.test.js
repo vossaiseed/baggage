@@ -94,7 +94,7 @@ describe('starting empty', () => {
   it('without demo data there are staff, areas, drivers and trucks — and no pilgrims, flights or bags', () => {
     const s = createStore({ storage: memory(), baseAccounts: true, demoData: false }).get();
     expect([s.travelers, s.flights, s.airlines, s.bags, s.bagTags, s.residences, s.collectionAssignments, s.collectionSlots, s.notifications, s.auditLog].map((l) => l.length)).toEqual(Array(10).fill(0));
-    expect([s.users.length > 10, s.collectionAreas.length, s.drivers.length, s.trucks.length]).toEqual([true, 3, 3, 3]);
+    expect([s.users.filter((u) => u.status !== 'Disabled').length, s.collectionAreas.length, s.drivers.length, s.trucks.length]).toEqual([8, 3, 3, 3]); // one active account for each of the 8 login roles
   });
 
   it('a browser still holding the old demo set is cleared once, and “reset” stays empty', () => {

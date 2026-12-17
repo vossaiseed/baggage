@@ -42,7 +42,7 @@ function draw() {
   el.innerHTML = `
     <div class="page-wrap">
     <div class="page-header"><div><h1 class="page-title">Assignments</h1>
-      <p class="page-subtitle">${esc(area?.name || 'No area assigned')} · ${plural(flights.length, 'flight')} · ${left} to collect · ${done} done</p></div></div>
+      <p class="page-subtitle">${esc(user.all_areas ? 'All areas' : (area?.name || 'No area assigned'))} · ${plural(flights.length, 'flight')} · ${left} to collect · ${done} done</p></div></div>
     ${flights.length ? `<p class="fs-sm muted" style="margin-block-end:var(--s3)">Most urgent flight first. Tap a flight to see its customers.</p>
       <div class="asg-list">${flights.map(flightCard).join('')}</div>`
       : `<div class="state-block"><p>No open collections in your area. Travelers book a collection and appear here, flight by flight, most urgent first.</p></div>`}

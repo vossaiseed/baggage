@@ -6,6 +6,7 @@ import * as cd from '../../shared/services/collectionDataService.js';
 import * as be from '../../shared/services/backendService.js';
 import * as adm from '../../shared/services/adminService.js';
 import { PermissionError } from '../../shared/rbac.js';
+import { areaStaff } from './helpers.js';
 
 const NOW = new Date('2026-06-01T06:00:00Z').getTime();
 const GA7005 = 'FLT-GA-7005';
@@ -36,7 +37,7 @@ beforeEach(() => {
   seedDeparture(s, { now: NOW });
   BE = s.users.find((u) => u.id === 'BE-001');
   OPS = s.users.find((u) => u.id === 'OPS-001');
-  CHK1 = s.users.find((u) => u.id === 'CHK-001');
+  ({ CHK1 } = areaStaff(s)); // narrowed to Aziziyah: these tests check area scope
   ADM = s.users.find((u) => u.id === 'ADM-001');
 });
 

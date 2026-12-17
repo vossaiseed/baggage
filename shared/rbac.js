@@ -206,6 +206,9 @@ function scopePredicate(user, collection) {
   if (!preset) return null;
   if (preset.scope === 'all') return () => true;
   const rule = SCOPE_RULES[preset.scope]?.[collection];
+  // An area-scoped account marked `all_areas` works in every collection area. Only the collections the area scope
+  // already lists open up; anything else stays as hidden as it was.
+  if (rule && preset.scope === 'area' && user.all_areas) return () => true;
   if (rule) {
     const rules = (Array.isArray(rule) ? rule : [rule])
       .map((r) => ({ ...r, want: user[r.userKey] }))

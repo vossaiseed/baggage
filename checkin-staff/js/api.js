@@ -101,7 +101,7 @@ export async function staffLogin(employeeId, pin) {
   try { user = authenticate(v7, employeeId, pin); } catch (err) { return fail(err.message); }
   if (!user || user.role !== 'checkin') return fail('Invalid employee ID or PIN.');
   const legacyStaff = store.staff.find((s) => s.employeeId === user.employee_id) || null; // legacy shift-handover notes only
-  const areaName = v7.collectionAreas.find((a) => a.id === user.area_id)?.name || 'No area assigned';
+  const areaName = user.all_areas ? 'All areas' : (v7.collectionAreas.find((a) => a.id === user.area_id)?.name || 'No area assigned');
   let shift = store.shifts.find((sh) => !sh.endedAt && sh.staffId === (legacyStaff?.id || user.id));
   // A shift is a working day, not a session. An open shift older than MAX_SHIFT_MS was never
   // closed (the console was simply left open), so close it off and start today's — otherwise
@@ -116,7 +116,7 @@ export async function staffLogin(employeeId, pin) {
   }
   const session = {
     id: legacyStaff?.id || user.id, name: user.name, employeeId: user.employee_id, role: 'staff', centreId: legacyStaff?.homeCentre ?? null,
-    centreName: legacyStaff ? centreName(store, legacyStaff.homeCentre) : '', areaId: user.area_id, areaName, counterNo: null, shiftStartedAt: shift.startedAt,
+    centreName: legacyStaff ? centreName(store, legacyStaff.homeCentre) : '', areaId: user.all_areas ? null : user.area_id, areaName, counterNo: null, shiftStartedAt: shift.startedAt,
   };
   setSession(session);
   saveStore();

@@ -46,8 +46,8 @@ export function listAreas(state, user, { now = Date.now() } = {}) {
     return {
       area,
       warehouse: (state.warehouses || []).find((w) => w.id === area.warehouse_id) || null,
-      staff: (state.users || []).filter((u) => u.area_id === area.id && u.status !== 'Disabled'),
-      checkinStaff: (state.users || []).filter((u) => u.role === ROLE.CHECKIN && u.area_id === area.id && u.status !== 'Disabled').length,
+      staff: (state.users || []).filter((u) => (u.area_id === area.id || (u.all_areas && u.role === ROLE.CHECKIN)) && u.status !== 'Disabled'),
+      checkinStaff: (state.users || []).filter((u) => u.role === ROLE.CHECKIN && (u.all_areas || u.area_id === area.id) && u.status !== 'Disabled').length,
       residences: (state.residences || []).filter((r) => r.collection_area_id === area.id).length,
       assignmentsOpen: open.length,
       assignmentsTotal: assignments.length,

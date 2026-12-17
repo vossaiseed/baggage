@@ -34,10 +34,13 @@ export const BASE_TRUCKS = Object.freeze([
 
 const U = (id, name, role, extra = {}) => ({ id, employee_id: id, name, role, ...extra });
 
+/**
+ * One ACTIVE account per login role (`singleAccountPerRole`). Check-in works every collection area, so the one
+ * account is marked `all_areas`. The accounts that used to sit beside these — CHK-002, CHK-003, WM-002, APC-002 —
+ * are retired by migration 006 and are not seeded any more.
+ */
 export const BASE_USERS = Object.freeze([
-  U('CHK-001', 'Omar', ROLE.CHECKIN, { area_id: 'AREA-AZIZIYAH' }),
-  U('CHK-002', 'Yusuf', ROLE.CHECKIN, { area_id: 'AREA-AL-AWALI' }),
-  U('CHK-003', 'Bilal', ROLE.CHECKIN, { area_id: 'AREA-SHISHA' }),
+  U('CHK-001', 'Omar', ROLE.CHECKIN, { all_areas: true }),
   U('TM-001', 'Rashid', ROLE.TRANSPORT_MANAGER),
   // Transport Staff was retired (shared/migrations/004): the Manager dispatches a trip and runs
   // it. The two accounts stay as Disabled rows so old trips and scans keep a named actor — the
@@ -45,10 +48,8 @@ export const BASE_USERS = Object.freeze([
   U('TS-001', 'Hamza', 'transport_staff_legacy', { area_id: 'AREA-AZIZIYAH', status: 'Disabled', disabled_reason: 'Moved to Transport Manager' }),
   U('TS-002', 'Idris', 'transport_staff_legacy', { area_id: 'AREA-AL-AWALI', status: 'Disabled', disabled_reason: 'Moved to Transport Manager' }),
   U('WM-001', 'Faisal', ROLE.WAREHOUSE_MANAGER, { warehouse_id: 'WH-MAKKAH', legacy_id: 'WH-001' }),
-  U('WM-002', 'Imran', ROLE.WAREHOUSE_MANAGER, { warehouse_id: 'WH-MAKKAH', legacy_id: 'WH-002' }),
   U('BE-001', 'Khalid', ROLE.BACKEND),
   U('APC-001', 'Salman', ROLE.AIRPORT_COORDINATOR, { airport_id: 'JED' }),
-  U('APC-002', 'Mariam', ROLE.AIRPORT_COORDINATOR, { airport_id: 'MED' }),
   U('MON-001', 'Noor', ROLE.WINDOW_MONITOR),
   U('OPS-001', 'Layla Al-Harthi', ROLE.OPS_MANAGER),
   U('ADM-001', 'Zaid Al-Harbi', ROLE.SYSTEM_ADMIN),

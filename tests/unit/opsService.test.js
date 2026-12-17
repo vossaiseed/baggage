@@ -7,6 +7,7 @@ import * as rep from '../../shared/services/reportService.js';
 import * as mon from '../../shared/services/monitorService.js';
 import * as fl from '../../shared/services/flightService.js';
 import { PermissionError } from '../../shared/rbac.js';
+import { areaStaff } from './helpers.js';
 
 const NOW = new Date('2026-06-01T06:00:00Z').getTime();
 const H = 3600e3;
@@ -56,7 +57,7 @@ describe('collection areas', () => {
     expect(area.id).toBe(AZIZIYAH);
     expect(area.name).toBe('Aziziyah North');
     expect(area.lat).toBe(21.43);
-    expect(s.users.find((u) => u.id === 'CHK-001').area_id).toBe(AZIZIYAH);
+    expect(areaStaff(s).CHK1.area_id).toBe(AZIZIYAH);
   });
 });
 
