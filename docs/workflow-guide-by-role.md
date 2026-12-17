@@ -95,7 +95,7 @@ private window of another browser, not another tab.
 | System Admin | `/system-admin/` | `ADM-001`, PIN, then 2FA |
 | Backend Team | `/backend-team/` | `BE-001` |
 | Ops Manager | `/operations-manager/` | `OPS-001` |
-| Check-in Staff | `/checkin-staff/` | `CHK-001` (Aziziyah) |
+| Check-in Staff | `/checkin-staff/` | `CHK-001` (every area) |
 | Transport Manager | `/transport/` | `TM-001` |
 | Warehouse Manager | `/warehouse-staff/` | `WM-001` |
 | Airport Coordinator | `/airport-coordinator/` | `APC-001` (JED) |
@@ -241,7 +241,7 @@ traveler is absent; retired Transport Staff login → by-role section 4 (X1–X1
 weigh the bags, scan the airline tag on each bag, hand the bags to the truck. There is no
 check-in counter.
 **You can start when:** the traveler has booked **and** Backend has verified them (so the bags are tagged and
-`Tag Assigned`). You only see your own collection area (Aziziyah for `CHK-001`).
+`Tag Assigned`). `CHK-001` is the one Check-in account and works every collection area, so you see the whole list.
 
 | Step | Do | You should see |
 | --- | --- | --- |

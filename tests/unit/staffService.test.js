@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { createStaff, disableStaff, enableStaff, resetPin, moveArea, nextEmployeeId, authenticate, StaffError } from '../../shared/services/staffService.js';
+import { createStaff, disableStaff, enableStaff, resetPin, moveArea, nextEmployeeId, authenticate, StaffError, ALL_AREAS } from '../../shared/services/staffService.js';
 import { PermissionError } from '../../shared/rbac.js';
-import { freshState, users } from './helpers.js';
+import { freshState, users, withConfig } from './helpers.js';
 
 describe('staffService', () => {
-  it('generates the next id per prefix and creates audit-logged staff', () => {
+  it('generates the next id per prefix and creates audit-logged staff', () => withConfig({ singleAccountPerRole: false }, () => {
     const s = freshState();
     s.collectionAreas.push({ id: 'AREA-A' });
     const u1 = createStaff(s, { role: 'checkin', name: 'Omar', area_id: 'AREA-A' }, { user: users.ops });
@@ -13,7 +13,7 @@ describe('staffService', () => {
     expect(nextEmployeeId(s, 'checkin')).toBe('CHK-003');
     expect(createStaff(s, { role: 'backend', name: 'B' }, { user: users.ops }).employee_id).toBe('BE-001');
     expect(s.auditLog.filter((a) => a.action === 'staff.create')).toHaveLength(3);
-  });
+  }));
 
   it('enforces prefix, uniqueness, area for check-in staff, and who may manage whom', () => {
     const s = freshState();
@@ -84,5 +84,46 @@ describe('base accounts', () => {
     const again = createStore({ storage, baseAccounts: true }).get();
     expect(again.users).toHaveLength(n);
     expect(again.users.find((u) => u.id === 'CHK-001').name).toBe('Edited');
+  });
+
+  describe('one account per role (singleAccountPerRole, on by default)', () => {
+    it('refuses a second ACTIVE account in a role and names the one that exists', () => {
+      const s = freshState();
+      s.collectionAreas.push({ id: 'AREA-A' });
+      createStaff(s, { role: 'checkin', name: 'Omar', area_id: 'AREA-A' }, { user: users.ops });
+      expect(() => createStaff(s, { role: 'checkin', name: 'Yusuf', area_id: 'AREA-A' }, { user: users.ops }))
+        .toThrowError(expect.objectContaining({ code: 'ONE_PER_ROLE', message: expect.stringContaining('CHK-001') }));
+      expect(s.users).toHaveLength(1);
+    });
+    it('a Disabled account does not count, but switching it back on is refused while another is active', () => {
+      const s = freshState();
+      const first = createStaff(s, { role: 'backend', name: 'A' }, { user: users.ops });
+      disableStaff(s, first.id, 'Left', { user: users.ops });
+      const second = createStaff(s, { role: 'backend', name: 'B' }, { user: users.ops });
+      expect(second.employee_id).toBe('BE-002');
+      expect(() => enableStaff(s, first.id, { user: users.ops })).toThrowError(expect.objectContaining({ code: 'ONE_PER_ROLE' }));
+      expect(first.status).toBe('Disabled');
+      disableStaff(s, second.id, 'Swap', { user: users.ops });
+      expect(enableStaff(s, first.id, { user: users.ops }).status).toBe('Active');
+    });
+    it('is a setting: switched off, a role may have several accounts', () => withConfig({ singleAccountPerRole: false }, () => {
+      const s = freshState();
+      createStaff(s, { role: 'backend', name: 'A' }, { user: users.ops });
+      expect(createStaff(s, { role: 'backend', name: 'B' }, { user: users.ops }).employee_id).toBe('BE-002');
+    }));
+  });
+
+  describe('all areas', () => {
+    it('a check-in account can be created for every area, and moved between one area and all of them', () => {
+      const s = freshState();
+      s.collectionAreas.push({ id: 'AREA-A' });
+      const u = createStaff(s, { role: 'checkin', name: 'Omar', area_id: ALL_AREAS }, { user: users.ops });
+      expect(u).toMatchObject({ all_areas: true, area_id: null });
+      moveArea(s, u.id, 'AREA-A', { user: users.ops });
+      expect(u).toMatchObject({ all_areas: false, area_id: 'AREA-A' });
+      moveArea(s, u.id, ALL_AREAS, { user: users.ops });
+      expect(u).toMatchObject({ all_areas: true, area_id: null });
+      expect(() => createStaff(s, { role: 'checkin', name: 'X', area_id: 'AREA-NOPE', employee_id: 'CHK-009' }, { user: users.ops })).toThrow(StaffError);
+    });
   });
 });

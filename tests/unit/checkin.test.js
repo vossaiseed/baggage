@@ -11,6 +11,7 @@ import { recordScan } from '../../shared/services/scanService.js';
 import { createReadFilter, inferSymbology, symbologyFromFormat } from '../../shared/scan/readFilter.js';
 import { PermissionError } from '../../shared/rbac.js';
 import { ServiceError } from '../../shared/services/errors.js';
+import { areaStaff } from './helpers.js';
 
 const NOW = new Date('2026-06-01T06:00:00Z').getTime();
 let s; let BE; let CHK1; let CHK2;
@@ -51,8 +52,7 @@ beforeEach(() => {
   s = createStore({ storage: null, baseAccounts: false }).get();
   seedDeparture(s, { now: NOW });
   BE = s.users.find((u) => u.id === 'BE-001');
-  CHK1 = s.users.find((u) => u.id === 'CHK-001'); // Aziziyah
-  CHK2 = s.users.find((u) => u.id === 'CHK-002'); // Al-Awali
+  ({ CHK1, CHK2 } = areaStaff(s)); // Aziziyah, Al-Awali (and Shisha) — the demo's one account is narrowed to test area scope
 });
 
 describe('assignment list', () => {

@@ -386,7 +386,7 @@ test.describe('starting with no sample data', () => {
       }
       const counts = await page.evaluate(() => {
         const s = JSON.parse(localStorage.getItem('rabel_v7'));
-        return [s.travelers.length, s.flights.length, s.bags.length, s.users.length > 10];
+        return [s.travelers.length, s.flights.length, s.bags.length, s.users.filter((u) => u.status !== 'Disabled').length === 8]; // one active account per login role
       });
       expect(counts).toEqual([0, 0, 0, true]);
       expect(errors, `${app} console errors`).toEqual([]);
@@ -571,6 +571,7 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
     await page.goto('/checkin-staff/index.html#/');
     await expect(page.locator('.flt-card').first()).toBeVisible();
     await expect(page.locator('.flt-card').first()).toContainText('P1'); // most urgent flight first
+    await expect(page.locator('.page-subtitle')).toContainText('All areas'); // the one Check-in account works every area
     await expect(page.locator('.asg-card [data-step]')).toHaveCount(0); // not a list of stops
     await page.locator('.flt-card').first().click();
     await expect(page).toHaveURL(/#\/f\//);
@@ -1176,6 +1177,65 @@ test.describe('check-in: attach & scan tags', () => {
     await page.locator('#scanner-host input').fill(lpn);
     await page.keyboard.press('Enter');
     await expect(row.locator('.crit-ok')).toContainText(lpn);
+    expect(errors).toEqual([]);
+  });
+});
+
+// The demo has ONE active account per login role. Check-in's covers every collection area; the accounts that used to sit
+// beside it are Disabled (kept: bags, scans and the audit trail name them), and a second one is refused.
+/** Make the browser hold what it held before migration 006: schema version 5, three check-in accounts, two warehouse managers. */
+async function holdTheOldAccounts(page, app) {
+  await page.goto(`/${app}/index.html#/login`);
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(async () => {
+    const { getStore } = await import('/shared/store.js');
+    const store = getStore();
+    const s = store.get();
+    s.__v = 5;
+    // (the sample-data switch some tests turn on can already have put a disabled copy there: make it Active again instead of adding a twin)
+    const mk = (id, role, extra) => {
+      const u = s.users.find((x) => x.id === id) || s.users[s.users.push({ id, employee_id: id, name: id, role, pin: '1234' }) - 1];
+      return Object.assign(u, { status: 'Active', disabled_reason: null, area_id: null, warehouse_id: null, airport_id: null, ...extra });
+    };
+    const one = s.users.find((u) => u.id === 'CHK-001'); one.all_areas = false; one.area_id = 'AREA-AZIZIYAH';
+    mk('CHK-002', 'checkin', { area_id: 'AREA-AL-AWALI' }); mk('CHK-003', 'checkin', { area_id: 'AREA-SHISHA' }); mk('WM-002', 'warehouse_manager', { warehouse_id: 'WH-MAKKAH' });
+    store.save();
+  });
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+}
+
+test.describe('one account per role', () => {
+  test('an old saved copy (three check-in accounts, two warehouse managers) is merged on the next load', async ({ page }) => {
+    await holdTheOldAccounts(page, 'checkin-staff');
+    const users = await page.evaluate(async () => (await import('/shared/store.js')).getStore().get().users.filter((u) => ['CHK-001', 'CHK-002', 'CHK-003', 'WM-002'].includes(u.id)).map((u) => [u.id, u.status, !!u.all_areas]));
+    expect(users).toEqual([['CHK-001', 'Active', true], ['CHK-002', 'Disabled', false], ['CHK-003', 'Disabled', false], ['WM-002', 'Disabled', false]]);
+    await signIn(page, 'checkin-staff', 'CHK-001');
+    await expect(page.locator('.page-subtitle')).toContainText('All areas');
+  });
+
+  test('Ops → Staff: only the active accounts show, the disabled ones sit behind a switch, and a second Backend account is refused', async ({ page }) => {
+    const errors = watchErrors(page);
+    await holdTheOldAccounts(page, 'operations-manager');
+    await signIn(page, 'operations-manager', 'OPS-001');
+    await page.goto('/operations-manager/index.html#/staff');
+    await expect(page.locator('tbody tr').first()).toBeVisible();
+    const ids = async () => (await page.locator('tbody tr td.mono').allInnerTexts()).map((t) => t.trim());
+    const active = await ids();
+    expect(active).toContain('CHK-001');
+    expect(active).not.toContain('CHK-002');
+    expect(active).not.toContain('WM-002');
+    await expect(page.locator('tbody tr', { hasText: 'CHK-001' })).toContainText('All areas');
+
+    await page.getByLabel(/Show disabled/).check();
+    await expect.poll(ids).toEqual(expect.arrayContaining(['CHK-001', 'CHK-002', 'CHK-003', 'WM-002']));
+    await expect(page.locator('tbody tr', { hasText: 'CHK-003' })).toContainText('Merged into CHK-001 for testing');
+
+    await page.getByRole('button', { name: 'New account' }).click();
+    await page.locator('#n-role').selectOption('backend');
+    await page.locator('#n-name').fill('Second backend');
+    await page.locator('#n-go').click();
+    await expect(page.locator('body')).toContainText('already has an active account (BE-001)');
     expect(errors).toEqual([]);
   });
 });

@@ -7,6 +7,7 @@ import * as ck from '../../shared/services/checkinService.js';
 import * as tr from '../../shared/services/transportService.js';
 import { PermissionError } from '../../shared/rbac.js';
 import { ServiceError } from '../../shared/services/errors.js';
+import { areaStaff } from './helpers.js';
 
 const NOW = new Date('2026-06-01T06:00:00Z').getTime();
 let s; let BE; let CHK1; let CHK2; let TM; let OPS;
@@ -44,8 +45,7 @@ beforeEach(() => {
   s = createStore({ storage: null, baseAccounts: false }).get();
   seedDeparture(s, { now: NOW });
   BE = s.users.find((u) => u.id === 'BE-001');
-  CHK1 = s.users.find((u) => u.id === 'CHK-001'); // Aziziyah
-  CHK2 = s.users.find((u) => u.id === 'CHK-002'); // Al-Awali
+  ({ CHK1, CHK2 } = areaStaff(s)); // Aziziyah, Al-Awali
   TM = s.users.find((u) => u.id === 'TM-001');
   OPS = s.users.find((u) => u.id === 'OPS-001');
   prepare('SV 1821', 'sv'); // flight of traveler 2000000001 (Aziziyah, P1)

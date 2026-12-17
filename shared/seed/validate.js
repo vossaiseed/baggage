@@ -7,6 +7,7 @@
 import { BAG_STATUSES, SIDE_STATUS_LIST, FLIGHT_STATUSES, ASSIGNMENT_STATUSES, EXCEPTION_STATUSES, LPN_REGEX } from '../constants.js';
 import { ROLE_PRESETS } from '../rbac.js';
 import { COLLECTIONS } from '../models.js';
+import { getConfig } from '../config.js';
 
 /**
  * @param {object} state
@@ -29,6 +30,11 @@ export function validateState(state) {
     const prefix = ROLE_PRESETS[u.role]?.prefix;
     if (prefix && !String(u.employee_id || '').startsWith(`${prefix}-`)) p.push(`user ${u.id}: employee id does not use the ${prefix}- prefix`);
     if (u.area_id && !has(state.collectionAreas, u.area_id)) p.push(`user ${u.id}: unknown area ${u.area_id}`);
+  }
+  if (getConfig().singleAccountPerRole) {
+    const active = new Map();
+    for (const u of state.users) if (ROLE_PRESETS[u.role]?.prefix && u.status !== 'Disabled') active.set(u.role, [...(active.get(u.role) || []), u.employee_id]);
+    for (const [role, list] of active) if (list.length > 1) p.push(`role ${role} has ${list.length} active accounts (${list.join(', ')}); only one is allowed`);
   }
   const ids = state.users.map((u) => u.employee_id);
   if (new Set(ids).size !== ids.length) p.push('two users share an employee id');

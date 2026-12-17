@@ -27,3 +27,27 @@ export function stateWithBag(over = {}) {
   }));
   return s;
 }
+
+/** Run `fn` with `window.CHECKIN_CONFIG` set (the services read it through getConfig). */
+export function withConfig(over, fn) {
+  const prev = globalThis.window;
+  globalThis.window = { CHECKIN_CONFIG: over };
+  try { return fn(); } finally { if (prev === undefined) delete globalThis.window; else globalThis.window = prev; }
+}
+
+/**
+ * The demo ships ONE check-in account that works every area. The area scoping is still in the code (a real
+ * deployment can have one per area), so the tests that check it make those accounts here: CHK-001 is narrowed to
+ * Aziziyah and CHK-002 / CHK-003 are added for Al-Awali and Shisha.
+ */
+export function areaStaff(state) {
+  const one = state.users.find((u) => u.id === 'CHK-001');
+  one.all_areas = false;
+  one.area_id = 'AREA-AZIZIYAH';
+  const add = (id, name, area) => {
+    let u = state.users.find((x) => x.id === id);
+    if (!u) { u = makeUser({ id, employee_id: id, name, role: ROLE.CHECKIN, area_id: area }); state.users.push(u); }
+    return u;
+  };
+  return { CHK1: one, CHK2: add('CHK-002', 'Yusuf', 'AREA-AL-AWALI'), CHK3: add('CHK-003', 'Bilal', 'AREA-SHISHA') };
+}

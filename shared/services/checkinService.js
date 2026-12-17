@@ -91,13 +91,20 @@ export function listAssignments(state, user, { now = Date.now(), includeDone = f
     };
   });
   // route order per flight (nearest neighbour from the area centre) — computed, persisted when the route starts
-  const area = state.collectionAreas.find((x) => x.id === user.area_id);
   const byFlight = new Map();
   for (const it of items) { const k = it.assignment.flight_id; if (!byFlight.has(k)) byFlight.set(k, []); byFlight.get(k).push(it); }
   const groups = [...byFlight.values()].map((arr) => {
-    if (area?.lat != null) {
-      const ord = routeOrder(area, arr.map((i) => ({ id: i.assignment.id, lat: i.residence?.lat, lng: i.residence?.lng })));
-      arr.forEach((i) => { i.routeOrder = i.assignment.route_order ?? ord.indexOf(i.assignment.id) + 1; });
+    // A route starts from the centre of an area. One account may work several areas, so order each area's stops from
+    // its own centre and run the areas one after another.
+    let offset = 0;
+    for (const areaId of [...new Set(arr.map((i) => i.assignment.collection_area_id))].sort()) {
+      const part = arr.filter((i) => i.assignment.collection_area_id === areaId);
+      const area = state.collectionAreas.find((x) => x.id === areaId);
+      if (area?.lat != null) {
+        const ord = routeOrder(area, part.map((i) => ({ id: i.assignment.id, lat: i.residence?.lat, lng: i.residence?.lng })));
+        part.forEach((i) => { i.routeOrder = i.assignment.route_order ?? offset + ord.indexOf(i.assignment.id) + 1; });
+      }
+      offset += part.length;
     }
     arr.sort((x, y) => (x.routeOrder ?? 99) - (y.routeOrder ?? 99) || x.assignment.id.localeCompare(y.assignment.id));
     return { flight: arr[0].flight, items: arr };

@@ -33,13 +33,15 @@ If you see something else, stop and write down the role, the case number and the
 | --- | --- | --- | --- |
 | Traveler | `/pilgrim/` | Nusuk ID + passport → OTP | its own booking and bags only |
 | Backend Team | `/backend-team/` | `BE-001` | everything |
-| Check-in Staff | `/checkin-staff/` | `CHK-001` Aziziyah · `CHK-002` Al-Awali · `CHK-003` Shisha | **its own collection area** |
+| Check-in Staff | `/checkin-staff/` | `CHK-001` | **every collection area** (one account) |
 | Transport Manager | `/transport/` | `TM-001` | everything (every area's trips) |
-| Warehouse Manager | `/warehouse-staff/` | `WM-001`, `WM-002` (both Makkah warehouse) | **its own warehouse** |
-| Airport Coordinator | `/airport-coordinator/` | `APC-001` JED · `APC-002` MED | **its own airport** |
+| Warehouse Manager | `/warehouse-staff/` | `WM-001` | **its own warehouse** (Makkah) |
+| Airport Coordinator | `/airport-coordinator/` | `APC-001` | **its own airport** (JED) |
 | Window Monitor | `/window-monitor/` | `MON-001` | everything, **read-only** |
 | Ops Manager | `/operations-manager/` | `OPS-001` | everything |
 | System Admin | `/system-admin/` | `ADM-001` (+ 2FA) | accounts, airline policy, integrations, audit — **no traveler data** |
+
+There is **one active account per role**. `CHK-002`, `CHK-003`, `WM-002` and `APC-002` existed before and are now Disabled (Ops → Staff → **Show disabled**); a second active account in a role is refused. Area, warehouse and airport scoping still exist in the code and are covered by unit tests, but a manual tester cannot see them without a second account.
 
 `TS-001`/`TS-002` (old Transport Staff) are Disabled: **"Moved to Transport Manager."** There is no Driver login.
 
@@ -147,7 +149,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Tags · Boarding p
 | C12 | **Traveler not at residence** (after **Arrived**) | Screen shows **"Traveler absent — The traveler was asked to tell us when they are back. You can also visit again yourself."** with **Visit again**; exception **Traveler Absent · Medium** is raised ("<name> was not at the residence.") | ✅ run |
 | C13 | Exceptions tab | lists the Traveler Absent exception for your area, with raised-by and time | ✅ run |
 | C14 | Handover tab | shift summary (pilgrims checked in, bags, kg, overweight events, open exceptions, trucks loaded, bags awaiting truck) + notes + next-shift person | ✅ run (opens; counts 0 on an unused shift) |
-| C15 | **Area isolation.** With open collections in Aziziyah: `CHK-001` sees "Aziziyah · 2 flights · 2 to collect". `CHK-002` (Al-Awali) and `CHK-003` (Shisha) see "0 flights … No open collections in your area." | | ✅ run |
+| C15 | **All areas.** With open collections in more than one area, `CHK-001` sees them all: the Assignments subtitle reads "All areas · N flights · …" | | ✅ run (browser test); area isolation 🤖 unit tests |
 
 ---
 
@@ -201,7 +203,7 @@ Exceptions. **Needs:** flow step 15.
 | W9 | **Close the load** | "N bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told. With bags still waiting it first asks "Close the load and leave N bag(s) behind?" | ✅ run |
 | W10 | Cancel a flight whose bags are already at the warehouse → Holding | "Cancelled flights only · 0 stored · 2 to move in". **Select all → Move to holding** with the rack empty: "Record which rack the bags are stored on."; rack `R-04`: "2 bag(s) moved to holding." (the bags leave Screening/Loading) | ✅ run |
 | W10b | **Return to traveler** | nothing ticked, or ID ticked without a signature: "Traveler ID check and signature are required."; both: "Bag returned to the traveler." (status `Returned to Traveler`) | ✅ run |
-| W11 | **Warehouse isolation.** `WM-001` and `WM-002` share a warehouse: both see TRK-001 "At the gate" | | ✅ run |
+| W11 | ~~Warehouse isolation (`WM-002`)~~ — `WM-002` is Disabled; the one manager sees TRK-001 "At the gate" | | retired |
 | W12 | Exceptions | read-only list — the Warehouse Manager raises by working, **only Ops resolves** | 📖 code |
 
 ---
@@ -214,7 +216,7 @@ handover · Voucher · Exceptions · Handover. **Needs:** flow step 21.
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
-| A1 | **Airport isolation.** Truck at the **JED** gate: `APC-001` Seal check shows "1 truck(s) waiting to be opened"; `APC-002` (MED) shows "0 truck(s) waiting … No sealed truck is waiting" and Incoming "Nothing inbound … for MED" | | ✅ run |
+| A1 | ~~Airport isolation (`APC-002`, MED)~~ — `APC-002` is Disabled; `APC-001` Seal check shows "1 truck(s) waiting to be opened" for the truck at the **JED** gate | | retired |
 | A2 | Seal check → type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." | ✅ run |
 | A3 | Seal check → a **different** seal | High **Seal Broken** exception, trip flagged, Ops told. The offload is **not** blocked, but the flight cannot close while it is open | ✅ run (guide C6) |
 | A4 | Offload → **Offload this truck** → scan the airline tags → **Receive the bags at the airport** | 4 bags Received at Airport; fewer scanned than expected → count mismatch | ✅ run |

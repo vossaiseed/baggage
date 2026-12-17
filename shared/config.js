@@ -7,6 +7,8 @@ const DEFAULTS = Object.freeze({
   // The built-in sample pilgrims, flights, bags and bookings. Off: the apps start empty (staff logins,
   // areas, drivers and trucks are always there). Tests switch it on.
   demoData: false,
+  // One active staff account per login role (testing). Off = Admin/Ops may add more, e.g. one Check-in staff per area.
+  singleAccountPerRole: true,
   demoOtp: '123456',
   defaultPin: '1234',
   // Shared data between devices (shared/sync/). Both values are public by design: they go to every
