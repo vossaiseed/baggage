@@ -5,7 +5,7 @@
 import { S, user, chip, esc, blockedHtml } from './data.js';
 import * as ap from '../../../shared/services/airportService.js';
 import { fmtDateTime } from '../ui.js';
-import { kpiTile } from '../components/kpi-tile.js';
+import { nextCardHtml, tilesHtml } from '../../../shared/ui/dashboard.js';
 
 /** @returns {string} HTML for the departure section (never throws — a dead board is still a board) */
 export function departureSectionHtml() {
@@ -21,14 +21,21 @@ export function departureSectionHtml() {
     return `<div class="state-block error-state"><p>${esc(err.message)}</p></div>`;
   }
   return `
-    <div class="grid grid-auto" style="margin-block-end:var(--s6)">
-      ${kpiTile({ label: 'En route', value: sum.enRoute })}
-      ${kpiTile({ label: 'Awaiting seal check', value: sum.atGate })}
-      ${kpiTile({ label: 'Ready to offload', value: sum.toOffload })}
-      ${kpiTile({ label: 'At the airport', value: sum.atAirport })}
-      ${kpiTile({ label: 'With the Authority', value: sum.awaitingVoucher })}
-      ${kpiTile({ label: 'Open exceptions', value: sum.openExceptions })}
-    </div>
+    ${nextCardHtml([
+    { count: sum.atGate, headline: (n) => `${n} truck${n === 1 ? ' is' : 's are'} at the gate waiting for a seal check`, href: '#/dep/seal', label: 'Check the seal' },
+    { count: sum.toOffload, headline: (n) => `${n} truck${n === 1 ? ' is' : 's are'} ready to offload`, detail: 'Scan the truck once and count the bags off.', href: '#/dep/offload', label: 'Start offload' },
+    { count: groups.length, headline: (n) => `${n} flight${n === 1 ? '' : 's'} waiting for handover to the Authority`, detail: 'Reconcile the airline tag list against the manifest.', href: '#/dep/handover', label: 'Open SGS handover' },
+    { count: sum.awaitingVoucher, headline: (n) => `${n} bag${n === 1 ? '' : 's'} with the Authority, waiting for the voucher`, href: '#/dep/voucher', label: 'Open Voucher' },
+    { count: sum.openExceptions, headline: (n) => `${n} open exception${n === 1 ? '' : 's'}`, href: '#/exceptions', label: 'Open Exceptions' },
+  ], { idle: sum.enRoute ? `${sum.enRoute} truck(s) are on the way — nothing to do until one arrives.` : 'No trucks are inbound and nothing is waiting.' })}
+    ${tilesHtml([
+    { n: sum.enRoute, label: 'En route', href: '#/dep/incoming' },
+    { n: sum.atGate, label: 'Awaiting seal check', href: '#/dep/seal' },
+    { n: sum.toOffload, label: 'Ready to offload', href: '#/dep/offload' },
+    { n: sum.atAirport, label: 'At the airport', href: '#/dep/handover' },
+    { n: sum.awaitingVoucher, label: 'With the Authority', href: '#/dep/voucher' },
+    { n: sum.openExceptions, label: 'Open exceptions', href: '#/exceptions' },
+  ], (i) => `<a class="kpi-tile" href="${i.href}" style="display:block;color:inherit;text-decoration:none"><div class="kpi-label">${esc(i.label)}</div><div class="kpi-value">${esc(i.n)}</div></a>`)}
     <div class="card" style="margin-block-end:var(--s6)">
       <div class="section-title">Flights waiting for handover</div>
       ${groups.length ? `<div class="stack gap-2">${groups.map((g) => `

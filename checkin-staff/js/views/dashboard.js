@@ -6,6 +6,7 @@ import { S, me } from '../v7.js';
 import { listFlights } from '../../../shared/services/checkinService.js';
 import { esc, icon, fmtTime, fmtCountdown } from '../ui.js';
 import { navigate } from '../router.js';
+import { nextCardHtml } from '../../../shared/ui/dashboard.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, poll: draw, refresh: draw }; }
@@ -43,6 +44,9 @@ function draw() {
     <div class="page-wrap">
     <div class="page-header"><div><h1 class="page-title">Assignments</h1>
       <p class="page-subtitle">${esc(user.all_areas ? 'All areas' : (area?.name || 'No area assigned'))} · ${plural(flights.length, 'flight')} · ${left} to collect · ${done} done</p></div></div>
+    ${nextCardHtml(flights.filter((r) => r.toCollect > 0).slice(0, 1).map((r) => ({
+    count: r.toCollect, headline: (n) => `${r.flight.code}: ${n} customer${n === 1 ? '' : 's'} still to collect`, detail: 'Most urgent flight with collections left.', href: `#/f/${r.flight.id}`, label: 'Open the flight',
+  })), { idle: flights.length ? 'Every collection on your list is done.' : 'Collections appear here as travelers book.' })}
     ${flights.length ? `<p class="fs-sm muted" style="margin-block-end:var(--s3)">Most urgent flight first. Tap a flight to see its customers.</p>
       <div class="asg-list">${flights.map(flightCard).join('')}</div>`
       : `<div class="state-block"><p>No open collections in your area. Travelers book a collection and appear here, flight by flight, most urgent first.</p></div>`}

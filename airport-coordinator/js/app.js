@@ -7,6 +7,9 @@ import * as api from './api.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, toast, esc } from './ui.js';
 import { themeToggleHtml, avatarHtml, themeRowHtml, wireThemeRow, mountThemeToggle, bareThemeToggleHtml } from '../../shared/ui/appbar.js';
+import { mountNav } from '../../shared/ui/nav.js';
+import { S as v7State, user as v7User } from './v7/data.js';
+import { airportExceptions } from '../../shared/services/airportService.js';
 
 import * as loginView from './views/login.js';
 import * as dashboardView from './views/dashboard.js';
@@ -161,7 +164,7 @@ function mountShell() {
           <span class="row gap-1 fs-sm muted">${icon('clock', 14)} <span id="shift-timer" class="shift-timer">00:00</span></span>
         </div>
         <div class="topbar-actions">
-          <a class="btn btn-secondary" href="#/handover">${icon('clipboard-check', 16)} End shift</a>
+          <a class="btn btn-secondary" href="#/handover">${icon('clipboard-check', 16)}<span class="btn-text">End shift</span></a>
           <div class="bell-wrap">
             <button type="button" class="btn btn-ghost btn-icon" id="bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
               ${icon('bell', 20)}<span class="bell-badge visually-hidden" id="bell-badge-count"></span>
@@ -188,6 +191,7 @@ function mountShell() {
   renderIcons();
   wireShellInteractions();
   startShiftTimer();
+  mountNav({ badges: () => ({ '#/exceptions': airportExceptions(v7State(), v7User()).length }) });
   refreshBellBadge();
 }
 

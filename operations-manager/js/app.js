@@ -5,10 +5,12 @@
  * unreachable; their code stays on disk as `legacy-*.js` and their data is read-only.
  */
 import { isAuthed, getSession } from './session.js';
-import { logout, user, myNotifications, markNotificationsRead } from './data.js';
+import { logout, user, S, myNotifications, markNotificationsRead } from './data.js';
+import { exceptionSummary } from '../../shared/services/exceptionService.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
+import { mountNav } from '../../shared/ui/nav.js';
 import { getPreset } from '../../shared/rbac.js';
 
 import * as loginView from './views/login.js';
@@ -93,6 +95,7 @@ function mountShell() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBell(); });
   renderIcons();
   wireNavLinks(document.getElementById('nav-list'));
+  mountNav({ badges: () => ({ '#/exceptions': exceptionSummary(S(), user()).open }) });
   refreshBell();
 }
 

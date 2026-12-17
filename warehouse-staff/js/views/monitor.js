@@ -7,13 +7,14 @@ import { S, user, chip, esc, levelColor } from '../data.js';
 import { monitorRows, warehouseSummary } from '../../../shared/services/warehouseService.js';
 import { fmtCountdown } from '../ui.js';
 import { navigate } from '../router.js';
+import { nextCardHtml, tilesHtml } from '../../../shared/ui/dashboard.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, poll: draw, refresh: draw }; }
 export function destroy() { el = null; }
 
-const tile = (n, label, tone, link) => `<button type="button" class="kpi-tile ${tone}" data-go="${link}" style="text-align:start;cursor:pointer">
-  <span class="fs-2xl fw-bold">${n}</span><span class="fs-sm muted">${esc(label)}</span></button>`;
+const tile = (i) => `<button type="button" class="kpi-tile ${i.n ? 'warn' : 'ok'}" data-go="${i.href}" style="text-align:start;cursor:pointer">
+  <span class="fs-2xl fw-bold">${i.n}</span><span class="fs-sm muted">${esc(i.label)}</span></button>`;
 
 function dwell(row) {
   if (row.dwellMinutes == null) return chip('—', 'grey');
@@ -49,12 +50,17 @@ function draw() {
       <div><h1 class="page-title">Monitor</h1>
         <p class="page-subtitle">The 2-hour warehouse stage${sum.worstTimer ? ` · <strong class="level-${sum.worstTimer}">${sum.worstTimer === 'red' ? 'Bags are overdue' : 'A flight is running late'}</strong>` : ' · on time'}</p></div>
     </div>
-    <div class="grid grid-cols-4 gap-3 mb">
-      ${tile(sum.atGate, 'Trucks at the gate', sum.atGate ? 'warn' : 'ok', '#/receiving')}
-      ${tile(sum.toScreen, 'To screen', sum.toScreen ? 'warn' : 'ok', '#/screening')}
-      ${tile(sum.toLoad, 'Screened, waiting for the airport', sum.toLoad ? 'warn' : 'ok', '#/loading')}
-      ${tile(sum.held, 'In holding', 'ok', '#/holding')}
-    </div>
+    ${nextCardHtml([
+    { count: sum.atGate, headline: (n) => `${n} truck${n === 1 ? ' is' : 's are'} at the gate`, detail: 'Scan the truck once; every bag on it is received together.', href: '#/receiving', label: 'Receive the truck' },
+    { count: sum.toScreen, headline: (n) => `${n} bag${n === 1 ? '' : 's'} to screen`, href: '#/screening', label: 'Start screening' },
+    { count: sum.toLoad, headline: (n) => `${n} screened bag${n === 1 ? '' : 's'} waiting for the airport truck`, href: '#/loading', label: 'Open Loading' },
+  ], { idle: sum.inbound ? `${sum.inbound} truck(s) are on the way — nothing to do until one reaches the gate.` : 'No trucks are inbound and no bags are waiting.' })}
+    ${tilesHtml([
+    { n: sum.atGate, label: 'Trucks at the gate', href: '#/receiving' },
+    { n: sum.toScreen, label: 'To screen', href: '#/screening' },
+    { n: sum.toLoad, label: 'Screened, waiting for the airport', href: '#/loading' },
+    { n: sum.held, label: 'In holding', href: '#/holding' },
+  ], tile)}
     <div class="row gap-3 wrap mb fs-sm muted">
       <span>${sum.inbound} truck(s) inbound</span><span>·</span>
       <span>${sum.onAirportTruck} bag(s) on the airport truck</span><span>·</span>

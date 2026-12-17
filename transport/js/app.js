@@ -4,6 +4,7 @@ import { logout, user } from './data.js';
 import { route, setGuard, setNotFound, startRouter, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
+import { mountNav } from '../../shared/ui/nav.js';
 import { getPreset } from '../../shared/rbac.js';
 import * as loginView from './views/login.js';
 import * as dispatchView from './views/manager/dispatch.js';
@@ -57,6 +58,7 @@ function mountShell() {
     onLogout: () => { logout(); location.hash = '#/login'; },
   });
   renderIcons();
+  mountNav();
 }
 function mountBare() {
   shell = false;
