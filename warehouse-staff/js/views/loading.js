@@ -1,55 +1,84 @@
 /**
- * Loading — screened bags onto the airport truck. One scan per hand-off: the airline tag,
- * once, as each bag goes on. The Transport Manager sends the truck to the screening area on their own
- * (there is no request from here); the warehouse loads it and closes the load.
+ * Loading — screened bags onto the airport truck. A bag is scanned ONCE, at check-in; here the TRUCK is
+ * scanned once (its QR label), the screened bags going on it are picked, and the person types how many
+ * they COUNTED on the truck. The number must equal the pick; one tap then loads them all.
+ * A wrong count loads nothing and opens "find the difference": only the bags that really are on the
+ * truck are scanned. The Transport Manager sends the truck to the screening area on their own (there is
+ * no request from here); the warehouse loads it and closes the load.
  */
 import { S, user, run, runScan, chip, esc } from '../data.js';
 import * as wh from '../../../shared/services/warehouseService.js';
 import { createScanner } from '../../../shared/ui/scanner.js';
-import { confirmDialog, fmtCountdown, fmtDateTime } from '../ui.js';
+import { confirmDialog, fmtCountdown, fmtDateTime, toast } from '../ui.js';
 
 let el = null;
 let scanner = null;
 let tripId = null;
+/** bag ids ticked for the truck — kept across redraws so a scan or a poll does not lose the pick */
+let picked = new Set();
 
 export function render(params, app) { el = app; draw(); return { destroy, poll: () => { if (!tripId) draw(); }, refresh: draw }; }
-export function destroy() { scanner?.destroy(); scanner = null; el = null; tripId = null; }
+export function destroy() { scanner?.destroy(); scanner = null; el = null; tripId = null; picked = new Set(); }
 
-function waitingHtml(groups) {
+/** Screened bags waiting, one card per flight, each bag tickable (a flight is one tick). */
+function waitingHtml(groups, selectable) {
   if (!groups.length) return '<div class="state-block"><p>No screened bags are waiting. Screen bags first — see <a href="#/screening">Screening</a>.</p></div>';
-  return `<div class="stack gap-3">${groups.map((g) => `<div class="card stack gap-2">
+  return `<div class="stack gap-3">${groups.map((g) => {
+    const ids = g.bags.map((b) => b.id);
+    const all = ids.length && ids.every((id) => picked.has(id));
+    return `<div class="card stack gap-2">
     <div class="row gap-2 wrap" style="align-items:center">
-      <strong>${esc(g.flight?.code || 'Unknown flight')}</strong>${g.priority <= 3 ? chip(`P${g.priority}`, 'blue') : ''}
+      ${selectable ? `<label class="pick-row"><input type="checkbox" data-pick-flight="${esc(ids.join(','))}" ${all ? 'checked' : ''} aria-label="Pick every ${esc(g.flight?.code || 'unknown')} bag" /><strong>${esc(g.flight?.code || 'Unknown flight')}</strong></label>`
+    : `<strong>${esc(g.flight?.code || 'Unknown flight')}</strong>`}${g.priority <= 3 ? chip(`P${g.priority}`, 'blue') : ''}
       <span class="fs-sm muted">cut-off ${g.flight?.cut_off_at ? esc(fmtCountdown(g.flight.cut_off_at)) : '—'}</span>
       <span class="grow"></span>${chip(`${g.bags.length} screened`, 'green')}
     </div>
-    <div class="fs-xs mono muted">${g.bags.map((b) => esc(b.airline_tag_no)).join(' · ')}</div>
-  </div>`).join('')}</div>`;
+    ${selectable ? `<div class="fs-xs mono muted stack gap-1">${g.bags.map((b) => `<label class="pick-row"><input type="checkbox" data-pick="${esc(b.id)}" ${picked.has(b.id) ? 'checked' : ''} /> ${esc(b.airline_tag_no)}</label>`).join('')}</div>`
+    : `<div class="fs-xs mono muted">${g.bags.map((b) => esc(b.airline_tag_no)).join(' · ')}</div>`}
+  </div>`;
+  }).join('')}</div>`;
+}
+
+function onBoardHtml(onBoard) {
+  if (!onBoard.length) return '<p class="fs-sm muted">Nothing on board yet.</p>';
+  return `<div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Airline tag</th><th>Flight</th></tr></thead>
+    <tbody>${onBoard.map((b, i) => `<tr><td class="num">${i + 1}</td>      <td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td>
+      <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 function truckHtml(trip) {
   const onBoard = S().bags.filter((b) => trip.bag_ids.includes(b.id));
+  const open = trip.status === 'Dispatched';
+  const confirmed = !!trip.loading?.truck_scan_at;
+  const mismatch = trip.loading?.mismatch;
   return `<div class="card stack gap-3">
     <div class="row gap-2 wrap" style="align-items:center">
       <h2 class="section-title" style="margin:0">${esc(trip.truck_id)} — airport run</h2>
       ${chip(trip.status === 'Loaded' ? 'Load closed' : 'Loading', trip.status === 'Loaded' ? 'green' : 'amber')}
       <span class="fs-sm muted">${esc(S().drivers.find((d) => d.id === trip.driver_id)?.name || '')} · dispatched ${esc(fmtDateTime(trip.dispatched_at))}</span>
     </div>
-    ${trip.status === 'Dispatched' ? '<div id="scanner-host"></div>' : `<p class="fs-sm">Closed at ${esc(fmtDateTime(trip.loaded_at))}. Transport drives it to the airport.</p>`}
-    <div id="onboard-host">${onBoardHtml(onBoard)}</div>
-    ${trip.status === 'Dispatched' ? `<p class="fs-xs muted">Closing tells Transport and the Airport Coordinator what is on board.</p>
+    ${!open ? `<p class="fs-sm">Closed at ${esc(fmtDateTime(trip.loaded_at))}. Transport drives it to the airport.</p>` : ''}
+    ${open && !confirmed ? `<div class="stack gap-2"><h3 class="fs-md fw-semibold" style="margin:0">1 · Scan the truck</h3>
+      <p class="fs-sm muted">Scan the QR label on ${esc(trip.truck_id)} once. Bags are not scanned here — you pick them and count them.</p>
+      <div id="scanner-host"></div></div>` : ''}
+    ${open && confirmed && !mismatch ? `<div class="stack gap-2"><h3 class="fs-md fw-semibold" style="margin:0">2 · Pick the bags, count them, load</h3>
+      <p class="fs-sm muted">Tick the screened bags going on ${esc(trip.truck_id)} below. Then count them on the truck and type the number — it has to match.</p>
+      <form class="form-row" id="load-form">
+        <input type="number" inputmode="numeric" min="0" name="counted" id="counted" placeholder="Bags counted on the truck" aria-label="Bags counted on the truck" autocomplete="off" />
+        <button type="submit" class="btn btn-primary" id="load-go" disabled>Load the picked bags</button>
+      </form><p class="form-hint" id="load-hint" aria-live="polite">Pick at least one screened bag.</p></div>` : ''}
+    ${open && confirmed && mismatch ? `<div class="stack gap-2 alert-amber" style="padding:var(--s3);border-radius:var(--r)">
+      <h3 class="fs-md fw-semibold" style="margin:0">Find the difference</h3>
+      <p class="fs-sm">${mismatch.picked} bag(s) were picked but ${mismatch.counted} counted. Scan only the bags that really are on ${esc(trip.truck_id)}; the rest stay screened for another truck.</p>
+      <div id="scanner-host"></div>
+      <div class="action-bar"><button type="button" class="btn btn-secondary" id="back-to-count">Count again instead</button></div></div>` : ''}
+    <div id="onboard-host"><div class="fs-sm fw-semibold">On board: ${trip.bag_ids.length}</div>${onBoardHtml(onBoard)}</div>
+    ${open ? `<p class="fs-xs muted">Closing tells Transport and the Airport Coordinator what is on board.</p>
     <div class="action-bar">
-      <button type="button" class="btn btn-primary btn-lg" id="close-load" ${trip.bag_ids.length ? '' : 'disabled'}>Close the load (${trip.bag_ids.length})</button>
+      <button type="button" class="btn ${confirmed && trip.bag_ids.length ? 'btn-primary' : 'btn-secondary'}" id="close-load" ${trip.bag_ids.length ? '' : 'disabled'}>Close the load (${trip.bag_ids.length})</button>
     </div>` : ''}
   </div>`;
-}
-
-function onBoardHtml(onBoard) {
-  if (!onBoard.length) return '<p class="fs-sm muted">Nothing on board yet. Scan an airline tag to load the first bag.</p>';
-  return `<div class="table-wrap"><table>
-    <thead><tr><th>#</th><th>Airline tag</th><th>Flight</th></tr></thead>
-    <tbody>${onBoard.map((b, i) => `<tr><td class="num">${i + 1}</td>      <td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td>
-      <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 function draw() {
@@ -62,43 +91,87 @@ function draw() {
   }
   const trip = q.trips[0] || null;
   tripId = trip?.status === 'Dispatched' ? trip.id : null;
+  // a bag that is no longer waiting (loaded, held) cannot stay ticked
+  const waitingIds = new Set(q.groups.flatMap((g) => g.bags.map((b) => b.id)));
+  picked = new Set([...picked].filter((id) => waitingIds.has(id)));
+  const pickable = !!(trip && trip.status === 'Dispatched' && trip.loading?.truck_scan_at && !trip.loading?.mismatch);
+
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Loading</h1><p class="page-subtitle" id="waiting-count">${q.waiting} screened bag(s) waiting for the airport</p></div>
     </div>
     ${trip ? truckHtml(trip) : '<div class="card"><p class="fs-sm">No airport truck here yet. Transport sends one to the screening area — there is nothing to request.</p></div>'}
     <h2 class="section-title" style="margin-block-start:var(--s6)">Waiting for the airport</h2>
-    <div id="waiting-host">${waitingHtml(q.groups)}</div>`;
+    <div id="waiting-host">${waitingHtml(q.groups, pickable)}</div>`;
 
-  if (tripId) {
-    scanner = createScanner(el.querySelector('#scanner-host'), {
-      hint: 'Scan airline tag',
+  if (!tripId) return;
+
+  // 1 · the truck, or — after a wrong count — the bags that really are on it
+  const host = el.querySelector('#scanner-host');
+  if (host) {
+    const confirmed = !!trip.loading?.truck_scan_at;
+    scanner = createScanner(host, {
+      hint: confirmed ? 'Scan airline tag' : 'Scan the truck QR code',
       onScan: (scan) => {
-        const r = runScan((s, c) => wh.scanBagToAirportTruck(s, tripId, scan, c));
-        const t = S().trips.find((x) => x.id === tripId);
-        const host = el?.querySelector('#onboard-host');
-        if (host && t) host.innerHTML = onBoardHtml(S().bags.filter((b) => t.bag_ids.includes(b.id)));
-        const btn = /** @type {HTMLButtonElement} */ (el?.querySelector('#close-load'));
-        if (btn && t) { btn.disabled = !t.bag_ids.length; btn.textContent = `Close the load (${t.bag_ids.length})`; }
-        // the loaded bag has left the waiting queue — keep that list honest without losing scanner focus
-        const again = wh.loadingQueue(S(), user(), { now: Date.now() });
-        const waitingHost = el?.querySelector('#waiting-host');
-        if (waitingHost) waitingHost.innerHTML = waitingHtml(again.groups);
-        const countEl = el?.querySelector('#waiting-count');
-        if (countEl) countEl.textContent = `${again.waiting} screened bag(s) waiting for the airport`;
+        const r = confirmed
+          ? runScan((s, c) => wh.scanBagToAirportTruck(s, tripId, scan, c))
+          : runScan((s, c) => wh.scanAirportTruck(s, tripId, scan, c));
+        if (r.ok && !confirmed) setTimeout(draw, 400);
+        if (r.ok && confirmed) setTimeout(draw, 250);
         return { ok: r.ok, message: r.message };
       },
     });
-    el.querySelector('#close-load')?.addEventListener('click', async () => {
-      // the truck can arrive before screening, so closing early is easy: say what would be left behind
-      const toScreen = wh.screeningQueue(S(), user(), { now: Date.now() }).reduce((n, g) => n + g.bags.length, 0);
-      const screened = wh.loadingQueue(S(), user(), { now: Date.now() }).waiting;
-      if (toScreen + screened && !(await confirmDialog({
-        title: `Close the load and leave ${toScreen + screened} bag(s) behind?`,
-        body: `${toScreen} still to screen, ${screened} screened but not on the truck. They will need another airport truck.`,
-        confirmLabel: 'Close the load',
-      }))) return;
-      run((s, c) => wh.closeAirportLoad(s, tripId, c), (t) => `${t.bag_ids.length} bag(s) on their way to the airport.`, draw);
+  }
+
+  // 2 · pick + count
+  const form = /** @type {HTMLFormElement|null} */ (el.querySelector('#load-form'));
+  if (form) {
+    const counted = /** @type {HTMLInputElement} */ (form.querySelector('#counted'));
+    const go = /** @type {HTMLButtonElement} */ (form.querySelector('#load-go'));
+    const hint = el.querySelector('#load-hint');
+    const sync = () => {
+      const n = picked.size;
+      go.disabled = !n;
+      go.textContent = n ? `Load the ${n} picked bag${n === 1 ? '' : 's'}` : 'Load the picked bags';
+      if (hint) hint.textContent = !n ? 'Pick at least one screened bag.' : (counted.value === '' ? `Count the bags on the truck and type the number (${n} picked).` : '');
+    };
+    el.querySelectorAll('[data-pick]').forEach((c) => c.addEventListener('change', () => {
+      const box = /** @type {HTMLInputElement} */ (c);
+      if (box.checked) picked.add(box.dataset.pick); else picked.delete(box.dataset.pick);
+      const flight = box.closest('.card')?.querySelector('[data-pick-flight]');
+      if (flight) /** @type {HTMLInputElement} */ (flight).checked = [...box.closest('.card').querySelectorAll('[data-pick]')].every((x) => /** @type {HTMLInputElement} */ (x).checked);
+      sync();
+    }));
+    el.querySelectorAll('[data-pick-flight]').forEach((c) => c.addEventListener('change', () => {
+      const box = /** @type {HTMLInputElement} */ (c);
+      const ids = String(box.dataset.pickFlight).split(',');
+      for (const id of ids) if (box.checked) picked.add(id); else picked.delete(id);
+      box.closest('.card')?.querySelectorAll('[data-pick]').forEach((x) => { /** @type {HTMLInputElement} */ (x).checked = box.checked; });
+      sync();
+    }));
+    counted.addEventListener('input', sync);
+    sync();
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const r = runScan((s, c) => wh.loadBagsOntoTruck(s, tripId, { bagIds: [...picked], counted: counted.value }, c));
+      toast(r.message, r.ok ? 'success' : 'error');
+      if (r.ok) picked = new Set();
+      draw();
     });
   }
+  el.querySelector('#back-to-count')?.addEventListener('click', () => {
+    run((st) => { const t = st.trips.find((x) => x.id === tripId); if (t?.loading) t.loading.mismatch = null; }, null, draw);
+  });
+
+  el.querySelector('#close-load')?.addEventListener('click', async () => {
+    // the truck can arrive before screening, so closing early is easy: say what would be left behind
+    const toScreen = wh.screeningQueue(S(), user(), { now: Date.now() }).reduce((n, g) => n + g.bags.length, 0);
+    const screened = wh.loadingQueue(S(), user(), { now: Date.now() }).waiting;
+    if (toScreen + screened && !(await confirmDialog({
+      title: `Close the load and leave ${toScreen + screened} bag(s) behind?`,
+      body: `${toScreen} still to screen, ${screened} screened but not on the truck. They will need another airport truck.`,
+      confirmLabel: 'Close the load',
+    }))) return;
+    run((s, c) => wh.closeAirportLoad(s, tripId, c), (t) => `${t.bag_ids.length} bag(s) on their way to the airport.`, draw);
+  });
 }

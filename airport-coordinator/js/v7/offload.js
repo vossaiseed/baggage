@@ -1,8 +1,10 @@
 /**
- * Departure — Offload: one airline-tag scan per bag as it comes off the airport truck.
- * Nothing changes status until the count matches what the warehouse loaded; a short count raises a
- * High Count Mismatch and blocks the receipt. Cancelled-flight bags that reached the airport are
- * held here instead of being handed to the Authority.
+ * Departure — Offload: the TRUCK is scanned once (its QR label), the person counts the bags that came
+ * off and types the number. It has to equal what the warehouse loaded; then every bag is received in one
+ * step. A wrong count raises a High Count Mismatch, receives nothing and opens "find the difference",
+ * where only the bags that did come off are scanned. Bags are not scanned one by one — a bag is scanned
+ * once, at check-in. Cancelled-flight bags that reached the airport are held here instead of being
+ * handed to the Authority.
  */
 import { S, user, run, runScan, chip, esc, blockedHtml } from './data.js';
 import * as ap from '../../../shared/services/airportService.js';
@@ -38,7 +40,7 @@ function drawQueue() {
           ${r.trip.seal_check?.intact === false ? chip('Seal problem', 'red') : chip('Seal checked', 'green')}
           ${r.priority <= 3 ? chip(`P${r.priority}`, 'blue') : ''}</div>
         <div class="fs-sm">${esc(r.warehouse?.name || 'Warehouse')} · <strong>${r.trip.bag_ids.length}</strong> bag(s) · ${esc(r.flights.join(', ') || '—')}</div>
-        <div class="fs-xs muted">${(r.trip.offload?.scanned_bag_ids || []).length} already scanned off · arrived ${esc(fmtDateTime(r.trip.arrived_at))}</div>
+        <div class="fs-xs muted">${r.trip.offload?.truck_scan_at ? 'Truck confirmed · ' : ''}arrived ${esc(fmtDateTime(r.trip.arrived_at))}</div>
         <button type="button" class="btn btn-secondary" data-open="${esc(r.trip.id)}">Offload this truck</button>
       </div>`).join('')}</div>`
     : '<div class="state-block"><p>Nothing to unload. A truck appears here once its seal has been checked — see <a href="#/dep/seal">Seal check</a>.</p></div>'}
@@ -119,32 +121,74 @@ function drawTruck() {
       : `${sealProblem ? `<div class="card alert-red stack gap-1" style="margin-block-end:var(--s4)">
           <strong>Seal problem recorded${t.seal_check.exception_id ? ` (${esc(t.seal_check.exception_id)})` : ''}</strong>
           <span class="fs-sm">Ops has been told. Unload anyway, keep these bags together and do not mix them with another truck.</span></div>` : ''}
-      <div class="card stack gap-3">
-        <h2 class="section-title">Scan each airline tag</h2>
-        <p class="fs-sm muted">One scan per bag as it comes off. Duplicates and tags from another truck are refused.</p>
+      ${!t.offload?.truck_scan_at ? `<div class="card stack gap-3">
+        <h2 class="section-title">1 · Scan the truck</h2>
+        <p class="fs-sm muted">Scan the QR label on ${esc(t.truck_id)} once. Bags are not scanned here — you count them.</p>
+        <div id="scanner-host"></div>
+      </div>`
+    : !t.offload?.mismatch ? `<div class="card stack gap-3">
+        <h2 class="section-title">2 · Count the bags, then receive them</h2>
+        <p class="fs-sm muted">${chip(`${t.truck_id} confirmed`, 'green')} Count the bags that came off the truck and type the number. It has to match what the warehouse loaded (${t.bag_ids.length}).</p>
+        <form class="form-row" id="count-form">
+          <input type="number" inputmode="numeric" min="0" id="counted" placeholder="Bags counted off the truck" aria-label="Bags counted off the truck" autocomplete="off" />
+          <button type="submit" class="btn btn-primary" id="complete" disabled>Receive the bags at the airport</button>
+        </form>
+        <p class="form-hint" id="count-hint" aria-live="polite">Type the number you counted.</p>
+      </div>`
+      : `<div class="card stack gap-3 alert-amber">
+        <h2 class="section-title">Find the difference</h2>
+        <p class="fs-sm">${t.offload.mismatch.loaded} bag(s) were loaded but you counted ${t.offload.mismatch.counted}. Scan only the bags that came off ${esc(t.truck_id)}; the ones still on board stay unscanned.</p>
         <div id="scanner-host"></div>
       </div>
       <div class="card stack gap-2" style="margin-block-start:var(--s4)">
         <div id="progress-host">${progressHtml()}</div>
-        <p class="fs-xs muted">Advances every bag to “Received at Airport”. A short count is blocked.</p>
-        <div class="action-bar"><button type="button" class="btn btn-primary btn-lg" id="complete">Receive the bags at the airport</button></div>
-      </div>`}
+        <p class="fs-xs muted">Receiving needs every loaded bag accounted for. A short count stays blocked and High-severity.</p>
+        <div class="action-bar"><button type="button" class="btn btn-primary" id="complete-scanned">Receive the bags at the airport</button>
+          <span class="action-alt"><button type="button" class="btn" id="count-again">Count again instead</button></span></div>
+      </div>`}`}
     <a class="btn btn-ghost mt" href="#/dep/offload">&larr; Back to offload</a>`;
 
   el.querySelector('#return-trip')?.addEventListener('click', () => run((s, c) => ap.requestReturnTrip(s, tripId, {}, c), 'Transport has been asked to collect the empty truck.'));
   if (done || !t.seal_check) return;
 
-  scanner = createScanner(el.querySelector('#scanner-host'), {
-    hint: 'Scan airline tag',
-    onScan: (scan) => {
-      const r = runScan((s, c) => ap.scanBagAtAirport(s, tripId, scan, c));
-      const host = el?.querySelector('#progress-host');
-      if (host) host.innerHTML = progressHtml();
-      return { ok: r.ok, message: r.message };
-    },
-  });
+  const host = el.querySelector('#scanner-host');
+  const truckConfirmed = !!t.offload?.truck_scan_at;
+  if (host) {
+    scanner = createScanner(host, {
+      hint: truckConfirmed ? 'Scan airline tag' : 'Scan the truck QR code',
+      onScan: (scan) => {
+        const r = truckConfirmed
+          ? runScan((s, c) => ap.scanBagAtAirport(s, tripId, scan, c))
+          : runScan((s, c) => ap.scanTruckAtAirport(s, tripId, scan, c));
+        if (truckConfirmed) {
+          const ph = el?.querySelector('#progress-host');
+          if (ph) ph.innerHTML = progressHtml();
+        } else if (r.ok) setTimeout(drawTruck, 400);
+        return { ok: r.ok, message: r.message };
+      },
+    });
+  }
 
-  el.querySelector('#complete')?.addEventListener('click', () => {
+  const form = /** @type {HTMLFormElement|null} */ (el.querySelector('#count-form'));
+  if (form) {
+    const counted = /** @type {HTMLInputElement} */ (form.querySelector('#counted'));
+    const go = /** @type {HTMLButtonElement} */ (form.querySelector('#complete'));
+    counted.addEventListener('input', () => {
+      go.disabled = counted.value === '';
+      const hint = el.querySelector('#count-hint');
+      if (hint) hint.textContent = counted.value === '' ? 'Type the number you counted.' : '';
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const r = runScan((s, c) => ap.confirmOffloadCount(s, tripId, counted.value, c));
+      toast(r.ok ? `${r.received} bag(s) received at the airport.` : r.message, r.ok ? 'success' : 'error');
+      drawTruck();
+    });
+  }
+  el.querySelector('#count-again')?.addEventListener('click', () => {
+    run((st) => { const tt = st.trips.find((x) => x.id === tripId); if (tt?.offload) tt.offload.mismatch = null; }, null, drawTruck);
+  });
+  el.querySelector('#complete-scanned')?.addEventListener('click', () => {
     const r = run((s, c) => ap.completeOffload(s, tripId, c));
     if (!r) return;
     toast(r.ok ? `${r.received} bag(s) received at the airport.` : r.message, r.ok ? 'success' : 'error');

@@ -28,6 +28,17 @@ export function login(employeeId, pin) {
 export const logout = () => setSession(null);
 
 /** Run a service call: `fn(state, ctx)`; success -> save + toast(okMsg); failure -> error toast. Returns the result or undefined. */
+/** Run a scan-style service call that returns `{ ok, message }` instead of throwing (and always saves, so a refused scan is on record). */
+export function runScan(fn) {
+  try {
+    const res = fn(S(), { user: user(), now: Date.now() });
+    save();
+    return res || { ok: false, message: 'No result.' };
+  } catch (err) {
+    return { ok: false, message: err.message || String(err) };
+  }
+}
+
 export function run(fn, okMsg, after) {
   try {
     const res = fn(S(), { user: user(), now: Date.now() });

@@ -135,7 +135,7 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | 20 | Warehouse | **Close the load (4)** (with bags still waiting it first asks before leaving them behind) | "4 bag(s) on their way to the airport." |
 | 21 | Transport | Airport trips → open the run → seal `SEAL-4471` → **Seal & depart** → **Arrived at the airport** | "Sealed SEAL-4471 — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." |
 | 22 | Airport | Seal check → type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." |
-| 23 | Airport | Offload → **Offload this truck** → scan the 4 airline tags → **Receive the bags at the airport** | 4 bags Received at Airport |
+| 23 | Airport | Offload → **Offload this truck** → scan the truck QR (`TRK-002`, Manual entry) → type `4` → **Receive the bags at the airport** | 4 bags Received at Airport (no bag is scanned) |
 | 24 | Airport | SGS handover → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** | Vouchers `SGS-000001`, `SGS-000002` |
 | 25 | Airport | Voucher → **Accept the voucher** (each) | "Voucher SGS-000001 accepted — 2 bag(s) cleared." |
 | 26 | Backend | Manifest → **Confirm loaded** per flight | "2 bag(s) → Loaded on Aircraft." |

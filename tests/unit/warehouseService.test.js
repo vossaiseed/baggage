@@ -325,6 +325,84 @@ describe('loading onto the airport truck', () => {
   });
 });
 
+describe('loading by truck scan + count match (bags are not scanned one by one)', () => {
+  function screened() {
+    const trip = truckAtGate();
+    receive(trip);
+    wh.screenBags(s, trip.bag_ids, ctx(WM));
+    return trip;
+  }
+  const dispatch = () => tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
+  const truckQr = (trip, value = trip.truck_id) => ({ value, method: 'HANDHELD', symbology: 'QR' });
+
+  it('refuses a different truck code and accepts the truck id or its plate', () => {
+    screened();
+    const trip = dispatch();
+    expect(wh.scanAirportTruck(s, trip.id, truckQr(trip, 'TRK-001'), ctx(WM))).toMatchObject({ ok: false, result: 'UNKNOWN' });
+    expect(s.trips.find((t) => t.id === trip.id).loading?.truck_scan_at).toBeUndefined();
+    const plate = s.trucks.find((t) => t.id === trip.truck_id).plate_no;
+    expect(wh.scanAirportTruck(s, trip.id, truckQr(trip, plate.toLowerCase()), ctx(WM))).toMatchObject({ ok: true });
+    expect(s.scanEvents.filter((e) => e.step === 'WAREHOUSE_AIRPORT_TRUCK_QR').map((e) => e.result)).toEqual(['UNKNOWN', 'OK']);
+  });
+
+  it('will not load before the truck is scanned', () => {
+    const c = screened();
+    const trip = dispatch();
+    expect(() => wh.loadBagsOntoTruck(s, trip.id, { bagIds: c.bag_ids, counted: c.bag_ids.length }, ctx(WM))).toThrow(/Scan the airport truck/);
+  });
+
+  it('loads every picked bag in one step when the typed count matches — and scans no bag at all', () => {
+    const c = screened();
+    const trip = dispatch();
+    wh.scanAirportTruck(s, trip.id, truckQr(trip), ctx(WM));
+    const r = wh.loadBagsOntoTruck(s, trip.id, { bagIds: c.bag_ids, counted: String(c.bag_ids.length) }, ctx(WM));
+    expect(r).toMatchObject({ ok: true, loaded: 2, onBoard: 2 });
+    for (const id of c.bag_ids) {
+      expect(bagById(id).status).toBe('Loaded to Airport Truck');
+      expect(bagById(id).airport_trip_id).toBe(trip.id);
+    }
+    expect(s.scanEvents.filter((e) => e.step === 'WAREHOUSE_LOAD_LABEL')).toHaveLength(0);
+    expect(s.scanEvents.filter((e) => e.step === 'WAREHOUSE_AIRPORT_TRUCK_QR')).toHaveLength(1);
+    expect(wh.closeAirportLoad(s, trip.id, ctx(WM)).status).toBe('Loaded');
+  });
+
+  it('a wrong count loads nothing, raises a Count Mismatch, and only the scanned bags go on', () => {
+    const c = screened();
+    const trip = dispatch();
+    wh.scanAirportTruck(s, trip.id, truckQr(trip), ctx(WM));
+    const r = wh.loadBagsOntoTruck(s, trip.id, { bagIds: c.bag_ids, counted: 1 }, ctx(WM));
+    expect(r).toMatchObject({ ok: false, code: 'COUNT_MISMATCH', expected: 2, counted: 1 });
+    expect(c.bag_ids.every((id) => bagById(id).status === 'Screened')).toBe(true);
+    expect(s.exceptions.some((e) => e.type === 'Count Mismatch' && /Loading TRK-002/.test(e.notes))).toBe(true);
+    expect(s.trips.find((t) => t.id === trip.id).loading.mismatch).toMatchObject({ picked: 2, counted: 1 });
+    // find the difference: scan only the bag that really is on the truck
+    expect(wh.scanBagToAirportTruck(s, trip.id, label(bagById(c.bag_ids[0])), ctx(WM))).toMatchObject({ ok: true, loaded: 1 });
+    expect(bagById(c.bag_ids[1]).status).toBe('Screened');
+  });
+
+  it('refuses a blank count, an empty pick, and a bag that is not screened or not waiting', () => {
+    const c = screened();
+    const trip = dispatch();
+    wh.scanAirportTruck(s, trip.id, truckQr(trip), ctx(WM));
+    expect(() => wh.loadBagsOntoTruck(s, trip.id, { bagIds: c.bag_ids, counted: '' }, ctx(WM))).toThrow(/type the number/);
+    expect(() => wh.loadBagsOntoTruck(s, trip.id, { bagIds: [], counted: 0 }, ctx(WM))).toThrow(/Pick the screened bags/);
+    const cancelledBag = s.bags.find((b) => b.flight_id === 'FLT-SV-1944');
+    expect(() => wh.loadBagsOntoTruck(s, trip.id, { bagIds: [cancelledBag.id], counted: 1 }, ctx(WM))).toThrow(/not a screened bag/);
+    expect(() => wh.loadBagsOntoTruck(s, trip.id, { bagIds: c.bag_ids, counted: 2 }, ctx(TM))).toThrow(PermissionError);
+  });
+
+  it('the pickup truck can be scanned too, and is optional', () => {
+    fullCheckin('2000000001', CHK1);
+    const trip = collectArea(AZIZIYAH, 'DRV-001', 'TRK-001');
+    expect(tr.scanCollectionTruck(s, trip.id, truckQr(trip, 'TRK-009'), ctx(TM))).toMatchObject({ ok: false, result: 'UNKNOWN' });
+    expect(tr.scanCollectionTruck(s, trip.id, truckQr(trip), ctx(TM))).toMatchObject({ ok: true });
+    expect(s.trips.find((t) => t.id === trip.id).truck_scan_at).toBeTruthy();
+    expect(s.scanEvents.filter((e) => e.step === 'COLLECTION_TRUCK_QR')).toHaveLength(2);
+    // the bags moved on the count match, not on this scan
+    expect(s.bags.filter((b) => b.status === 'Loaded to Collection Truck').length).toBeGreaterThan(0);
+  });
+});
+
 describe('holding area (cancelled flights only)', () => {
   it('offers only cancelled-flight bags for holding', () => {
     receive(truckAtGate());

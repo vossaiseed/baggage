@@ -319,8 +319,78 @@ function loadableTrip(state, tripId, user) {
 }
 
 /**
- * One internal-label scan per bag as it goes onto the airport truck
- * (Screened → Loaded to Airport Truck).
+ * Step 1 of loading: scan the AIRPORT truck's QR once (the truck id or its plate). Bags are not scanned
+ * one by one any more — a bag is scanned once, at check-in; here the truck is scanned and the count is
+ * matched (`loadBagsOntoTruck`). Anything but this truck's own code is refused.
+ * @param {{ value:string, method:string, symbology?:string, device_id?:string }} scan
+ * @returns {{ ok: boolean, result: string, message: string, trip?: object }}
+ */
+export function scanAirportTruck(state, tripId, scan, ctx) {
+  const trip = loadableTrip(state, tripId, ctx.user);
+  const truck = state.trucks.find((t) => t.id === trip.truck_id);
+  const base = { step: 'WAREHOUSE_AIRPORT_TRUCK_QR', method: scan.method, symbology: scan.symbology || 'QR', device_id: scan.device_id, raw_value: scan.value };
+  const value = norm(scan.value);
+  if (value !== norm(truck?.id) && value !== norm(truck?.plate_no)) {
+    recordScan(state, { ...base, result: 'UNKNOWN', note: `Expected ${truck?.id || trip.truck_id}` }, ctx);
+    return { ok: false, result: 'UNKNOWN', message: `That is not ${truck?.id || trip.truck_id}'s QR code. Scan the airport truck parked at the loading bay.` };
+  }
+  recordScan(state, { ...base, result: 'OK' }, ctx);
+  trip.loading = { ...(trip.loading || {}), truck_scan_at: nowIso(ctx) };
+  audit(state, ctx, { action: 'warehouse.loading_start', entity: 'Trip', entityId: trip.id, after: { truck_id: trip.truck_id } });
+  return { ok: true, result: 'OK', message: `${trip.truck_id} confirmed — pick the bags going on it.`, trip };
+}
+
+/**
+ * Step 2 of loading: load the picked screened bags in one step, once the person has COUNTED them on the
+ * truck and typed the number. The number must equal the bags picked, else nothing moves: a Count Mismatch
+ * is raised and the screen switches to "find the difference", where only the bags that really are on the
+ * truck are scanned (`scanBagToAirportTruck`, the fallback).
+ * @param {{ bagIds: string[], counted: number|string }} input
+ * @returns {{ ok: boolean, code?: string, message: string, loaded?: number, onBoard?: number, expected?: number, counted?: number }}
+ */
+export function loadBagsOntoTruck(state, tripId, input, ctx) {
+  const trip = loadableTrip(state, tripId, ctx.user);
+  if (!trip.loading?.truck_scan_at) throw new ServiceError('SCAN_TRUCK_FIRST', 'Scan the airport truck\'s QR code before loading it.');
+  const ids = [...new Set(input?.bagIds || [])];
+  if (!ids.length) throw new ServiceError('NOTHING_SELECTED', 'Pick the screened bags that are going on this truck.');
+  const counted = Number(input?.counted);
+  if (input?.counted === '' || input?.counted == null || !Number.isInteger(counted) || counted < 0) {
+    throw new ServiceError('INVALID', 'Count the bags on the truck and type the number.');
+  }
+  const eligible = new Map(loadingQueue(state, ctx.user).groups.flatMap((g) => g.bags).map((b) => [b.id, b]));
+  const bags = ids.map((id) => {
+    const b = eligible.get(id);
+    if (!b) {
+      const known = state.bags.find((x) => x.id === id);
+      throw new ServiceError('WRONG_STEP', `${known ? tagOf(known) : id} is not a screened bag waiting for the airport.`);
+    }
+    return b;
+  });
+  if (counted !== bags.length) {
+    raiseException(state, {
+      type: 'Count Mismatch', severity: 'Medium', flight_id: bags[0]?.flight_id ?? null,
+      notes: `Loading ${trip.truck_id}: ${bags.length} screened bag(s) picked, ${counted} counted on the truck.`,
+    }, ctx);
+    trip.loading = { ...trip.loading, mismatch: { picked: bags.length, counted, at: nowIso(ctx) } };
+    return {
+      ok: false, code: 'COUNT_MISMATCH', expected: bags.length, counted,
+      message: `${bags.length} bag(s) picked but ${counted} counted on ${trip.truck_id}. Scan only the bags that really are on the truck to find the difference.`,
+    };
+  }
+  for (const bag of bags) {
+    advanceBag(state, bag.id, 'Loaded to Airport Truck', { user: ctx.user, now: ctx.now, countMatch: true, note: `Airport truck ${trip.truck_id}` });
+    bag.airport_trip_id = trip.id;
+    if (trip.airport_id) bag.airport_id = trip.airport_id;
+    trip.bag_ids.push(bag.id);
+  }
+  if (trip.loading?.mismatch) trip.loading = { ...trip.loading, mismatch: null };
+  audit(state, ctx, { action: 'warehouse.load_count_match', entity: 'Trip', entityId: trip.id, after: { loaded: bags.length, onBoard: trip.bag_ids.length } });
+  return { ok: true, message: `${bags.length} bag(s) loaded (${trip.bag_ids.length} on board).`, loaded: bags.length, onBoard: trip.bag_ids.length };
+}
+
+/**
+ * The fallback: one airline-tag scan for a bag that is on the truck (Screened → Loaded to Airport Truck).
+ * Used only to find the difference after a count mismatch; the normal load is `loadBagsOntoTruck`.
  * @returns {{ ok: boolean, result: string, message: string, bag?: object, loaded: number }}
  */
 export function scanBagToAirportTruck(state, tripId, scan, ctx) {
@@ -358,7 +428,7 @@ export function scanBagToAirportTruck(state, tripId, scan, ctx) {
  */
 export function closeAirportLoad(state, tripId, ctx) {
   const trip = loadableTrip(state, tripId, ctx.user);
-  if (!trip.bag_ids.length) throw new ServiceError('NOTHING_LOADED', 'Scan at least one bag onto the truck first.');
+  if (!trip.bag_ids.length) throw new ServiceError('NOTHING_LOADED', 'Load at least one bag onto the truck first.');
   trip.status = 'Loaded';
   trip.loaded_at = nowIso(ctx);
   const flights = [...new Set(state.bags.filter((b) => trip.bag_ids.includes(b.id)).map((b) => flightOf(state, b)?.code).filter(Boolean))];
