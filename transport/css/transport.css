@@ -69,3 +69,14 @@ table.data-table tbody tr{cursor:default}
 .stop-main{min-width:0;display:flex;flex-direction:column;gap:.15rem}
 .stop-main > span{min-width:0;overflow-wrap:anywhere}
 .stop-top{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;min-width:0}
+
+/* Truck QR labels: built into #label-print, shown only to the printer */
+.label-sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:var(--s3)}
+.label{border:1px dashed #94a3b8;border-radius:var(--r);padding:var(--s3);display:flex;flex-direction:column;gap:var(--s1);align-items:center;text-align:center;break-inside:avoid;background:#fff;color:#000}
+.label .label-no{font-size:var(--fs-lg)}
+#label-print{display:none}
+@media print{
+  body>*:not(#label-print){display:none!important}
+  #label-print{display:block;padding:8mm}
+  .label-sheet{grid-template-columns:repeat(3,1fr)}
+}

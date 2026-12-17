@@ -6,15 +6,17 @@
  *   Airport:    the warehouse loads and closes the truck → seal it and drive → arrive at the
  *               airport gate, where the Coordinator checks the seal and offloads.
  */
-import { S, user, run, chip } from '../../data.js';
+import { S, user, run, runScan, chip } from '../../data.js';
+import { createScanner } from '../../../../shared/ui/scanner.js';
 import * as tr from '../../../../shared/services/transportService.js';
 import { esc, fmtDateTime, toast, openDrawer, closeDrawer } from '../../ui.js';
 import { navigate } from '../../router.js';
 
 let el = null;
 let tripId = null;
-export function render(params, app) { el = app; tripId = params.id; draw(); return { destroy, refresh: draw, poll: draw }; }
-export function destroy() { el = null; tripId = null; }
+let scanner = null;
+export function render(params, app) { el = app; tripId = params.id; draw(); return { destroy, refresh: draw, poll: () => { if (!el?.querySelector('#truck-scan-host')) draw(); } }; }
+export function destroy() { scanner?.destroy(); scanner = null; el = null; tripId = null; }
 
 function draw() {
   if (!el) return;
@@ -79,6 +81,11 @@ function collectionBody(trip) {
 
   if (['Dispatched', 'Loaded'].includes(trip.status)) {
     return `<div class="stack gap-3">
+      <div class="card stack gap-2">
+        <div class="row gap-2 wrap" style="align-items:center"><h2 class="section-title" style="margin:0">Confirm the truck</h2>
+          ${trip.truck_scan_at ? chip(`${trip.truck_id} confirmed`, 'green') : chip('Optional', 'grey')}</div>
+        ${trip.truck_scan_at ? '' : `<p class="fs-sm muted">Scan the QR label on ${esc(trip.truck_id)} once at the first building. Bags are not scanned here — the count below is what matches.</p><div id="truck-scan-host"></div>`}
+      </div>
       ${stops.map((stop) => stopCard(trip, stop)).join('')}
       <div class="card stack gap-3">
         <h2 class="section-title">${collected ? `${trip.bag_ids.length} bag(s) on board from ${collected} building(s)` : 'Nothing loaded yet'}</h2>
@@ -100,6 +107,18 @@ function collectionBody(trip) {
 }
 
 function wireCollection(trip) {
+  const host = el.querySelector('#truck-scan-host');
+  scanner?.destroy(); scanner = null;
+  if (host) {
+    scanner = createScanner(host, {
+      hint: 'Scan the truck QR code',
+      onScan: (scan) => {
+        const r = runScan((s, c) => tr.scanCollectionTruck(s, trip.id, scan, c));
+        if (r.ok) setTimeout(draw, 400);
+        return { ok: r.ok, message: r.message };
+      },
+    });
+  }
   el.querySelectorAll('[data-load]').forEach((form) => form.addEventListener('submit', (e) => {
     e.preventDefault();
     const presented = Number(new FormData(form).get('presented'));
@@ -132,7 +151,7 @@ function airportBody(trip) {
   if (trip.status === 'Dispatched') {
     return `<div class="card stack gap-2">
       <h2 class="section-title">Waiting for the warehouse</h2>
-      <p class="fs-sm muted">${esc(trip.truck_id)} is at the warehouse screening area. The Warehouse Manager screens the bags and scans them on (${trip.bag_ids.length} on board so far). Seal the truck once they close the load.</p>
+      <p class="fs-sm muted">${esc(trip.truck_id)} is at the warehouse screening area. The Warehouse Manager screens the bags, scans the truck once and matches the count (${trip.bag_ids.length} on board so far). Seal the truck once they close the load.</p>
     </div>`;
   }
   if (trip.status === 'Loaded') {

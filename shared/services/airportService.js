@@ -183,7 +183,59 @@ function offloadableTrip(state, tripId, user) {
 }
 
 /**
- * One internal-label scan per bag as it comes off the truck. Nothing moves status until the count
+ * Step 1 of the offload: scan the TRUCK's QR once (its id or plate). Bags are not scanned one by one any
+ * more — a bag is scanned once, at check-in — so the truck scan opens the offload and the count decides it
+ * (`confirmOffloadCount`). Another truck's code is refused.
+ * @param {{ value:string, method:string, symbology?:string, device_id?:string }} scan
+ * @returns {{ ok: boolean, result: string, message: string, trip?: object }}
+ */
+export function scanTruckAtAirport(state, tripId, scan, ctx) {
+  const trip = offloadableTrip(state, tripId, ctx.user);
+  const truck = state.trucks.find((t) => t.id === trip.truck_id);
+  const base = { step: 'AIRPORT_TRUCK_QR', method: scan.method, symbology: scan.symbology || 'QR', device_id: scan.device_id, raw_value: scan.value };
+  const value = norm(scan.value);
+  if (value !== norm(truck?.id) && value !== norm(truck?.plate_no)) {
+    recordScan(state, { ...base, result: 'UNKNOWN', note: `Expected ${truck?.id || trip.truck_id}` }, ctx);
+    return { ok: false, result: 'UNKNOWN', message: `That is not ${truck?.id || trip.truck_id}'s QR code. Scan the truck at the gate.` };
+  }
+  recordScan(state, { ...base, result: 'OK' }, ctx);
+  trip.offload = trip.offload || { started_at: nowIso(ctx), scanned_bag_ids: [], completed_at: null };
+  trip.offload.truck_scan_at = nowIso(ctx);
+  audit(state, ctx, { action: 'airport.offload_start', entity: 'Trip', entityId: trip.id, after: { truck_id: trip.truck_id, expected: trip.bag_ids.length } });
+  return { ok: true, result: 'OK', message: `${trip.truck_id} confirmed — ${trip.bag_ids.length} bag(s) should come off. Count them and type the number.`, trip };
+}
+
+/**
+ * Step 2 of the offload: the person COUNTS the bags that came off and types the number. Equal to what the
+ * warehouse loaded → every bag is received in one step. Different → a High Count Mismatch is raised, nothing
+ * is received, and the screen switches to "find the difference": scan only the bags that did come off
+ * (`scanBagAtAirport`), then `completeOffload`.
+ * @returns {{ ok: boolean, code?: string, expected: number, counted?: number, received?: number, message?: string }}
+ */
+export function confirmOffloadCount(state, tripId, counted, ctx) {
+  const trip = offloadableTrip(state, tripId, ctx.user);
+  if (!trip.offload?.truck_scan_at) throw new ServiceError('SCAN_TRUCK_FIRST', 'Scan the truck\'s QR code before counting its bags.');
+  const n = Number(counted);
+  if (counted === '' || counted == null || !Number.isInteger(n) || n < 0) throw new ServiceError('INVALID', 'Count the bags that came off the truck and type the number.');
+  const bags = state.bags.filter((b) => trip.bag_ids.includes(b.id));
+  if (!bags.length) throw new ServiceError('NOTHING_LOADED', 'Nothing was recorded as loaded on this truck.');
+  if (n !== bags.length) {
+    raiseException(state, {
+      type: 'Count Mismatch', severity: 'High', flight_id: bags[0]?.flight_id ?? null,
+      notes: `Airport offload ${trip.truck_id}: ${bags.length} bag(s) left the warehouse, ${n} counted off the truck.`,
+    }, ctx);
+    trip.offload.mismatch = { loaded: bags.length, counted: n, at: nowIso(ctx) };
+    return {
+      ok: false, code: 'COUNT_MISMATCH', expected: bags.length, counted: n,
+      message: `${bags.length} bag(s) were loaded but you counted ${n}. Scan only the bags that came off ${trip.truck_id} to find the difference.`,
+    };
+  }
+  return receiveOffloaded(state, trip, bags, ctx);
+}
+
+/**
+ * One internal-label scan per bag as it comes off the truck — now only the FALLBACK used to find the
+ * difference after a count mismatch. Nothing moves status until the count
  * matches (see completeOffload).
  * @returns {{ ok: boolean, result: string, message: string, bag?: object, scanned: number, expected: number }}
  */
@@ -246,6 +298,11 @@ export function completeOffload(state, tripId, ctx) {
       message: `${expected.length} bag(s) were loaded but ${scanned.length} came off ${trip.truck_id}. Find ${labels.join(', ')} before closing the offload.`,
     };
   }
+  return receiveOffloaded(state, trip, scanned, ctx);
+}
+
+/** Receive every given bag at the airport in one step and free the driver + truck. */
+function receiveOffloaded(state, trip, scanned, ctx) {
   const at = nowIso(ctx);
   const airportId = myAirportId(ctx.user) || trip.airport_id;
   for (const b of scanned) {
@@ -253,6 +310,7 @@ export function completeOffload(state, tripId, ctx) {
     b.airport_id = airportId;
     b.received_at_airport_at = at;
   }
+  trip.offload = trip.offload || { started_at: at, scanned_bag_ids: [], completed_at: null };
   trip.offload.completed_at = at;
   releaseTripResources(state, trip);
 
@@ -262,7 +320,7 @@ export function completeOffload(state, tripId, ctx) {
   }
   notify(state, { role: 'transport_manager', title: `${trip.truck_id} emptied at ${airportId}`, body: `${scanned.length} bag(s) received. Driver and truck are free again.` }, ctx);
   audit(state, ctx, { action: 'airport.offload_complete', entity: 'Trip', entityId: trip.id, after: { received: scanned.length, cancelled } });
-  return { ok: true, expected: expected.length, scanned: scanned.length, received: scanned.length };
+  return { ok: true, expected: scanned.length, scanned: scanned.length, received: scanned.length };
 }
 
 /** Ask Transport to take the empty truck back to the warehouse. */

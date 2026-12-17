@@ -35,7 +35,6 @@ const ctx = (user, now = NOW) => ({ user, now });
 const trav = (nid) => s.travelers.find((t) => t.nusuk_id === nid);
 const asg = (nid) => s.collectionAssignments.find((a) => a.traveler_id === trav(nid).id);
 const bagById = (id) => s.bags.find((b) => b.id === id);
-const label = (bag) => ({ value: bag.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' });
 
 beforeEach(() => {
   s = createStore({ storage: null, baseAccounts: false }).get();
@@ -80,7 +79,8 @@ function runTheLine() {
   wh.completeReceiving(s, trip.id, ctx(U['WM-001']));
   const run = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(U['TM-001']));
   wh.screenBags(s, bagIds, ctx(U['WM-001']));
-  for (const id of bagIds) wh.scanBagToAirportTruck(s, run.id, label(bagById(id)), ctx(U['WM-001']));
+  wh.scanAirportTruck(s, run.id, { value: run.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(U['WM-001']));
+  wh.loadBagsOntoTruck(s, run.id, { bagIds, counted: bagIds.length }, ctx(U['WM-001']));
   wh.closeAirportLoad(s, run.id, ctx(U['WM-001']));
 
   // 6 · Transport drives it → In Transit to Airport
@@ -89,8 +89,8 @@ function runTheLine() {
 
   // 7 · Airport Coordinator: seal → offload → hand over → voucher
   ap.checkSeal(s, run.id, { sealNo: SEAL, intact: true }, ctx(U['APC-001']));
-  for (const id of bagIds) ap.scanBagAtAirport(s, run.id, label(bagById(id)), ctx(U['APC-001']));
-  ap.completeOffload(s, run.id, ctx(U['APC-001']));
+  ap.scanTruckAtAirport(s, run.id, { value: run.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(U['APC-001']));
+  ap.confirmOffloadCount(s, run.id, bagIds.length, ctx(U['APC-001']));
   const flightId = bagById(bagIds[0]).flight_id;
   const h = ap.startHandover(s, flightId, ctx(U['APC-001']));
   const { voucher } = ap.completeHandover(s, h.id, { officer: 'A. Officer', signature: 'data:sig' }, ctx(U['APC-001']));
@@ -123,17 +123,20 @@ describe('one bag, all 13 statuses', () => {
   });
 
   it('every scan carries its method, and every bag scan points at a real bag', () => {
-    const { bagIds } = runTheLine();
+    runTheLine();
     expect(s.scanEvents.length).toBeGreaterThan(0);
     for (const scan of s.scanEvents) {
       expect(SCAN_METHODS, `${scan.id} (${scan.step})`).toContain(scan.method);
       expect(scan.step).toBeTruthy();
       if (scan.bag_id) expect(bagById(scan.bag_id), `${scan.id} points at ${scan.bag_id}`).toBeTruthy();
     }
-    // the hand-off that is one scan per bag (the warehouse gate scans the truck once, not every bag)
+    // a bag is scanned ONCE, at check-in; every later hand-off scans the truck once and matches the count
     const steps = s.scanEvents.filter((e) => e.result === 'OK').map((e) => e.step);
-    expect(steps.filter((x) => x === 'WAREHOUSE_LOAD_LABEL')).toHaveLength(bagIds.length);
     expect(steps.filter((x) => x === 'WAREHOUSE_TRUCK_QR')).toHaveLength(1);
+    expect(steps.filter((x) => x === 'WAREHOUSE_AIRPORT_TRUCK_QR')).toHaveLength(1);
+    expect(steps.filter((x) => x === 'AIRPORT_TRUCK_QR')).toHaveLength(1);
+    expect(steps).not.toContain('WAREHOUSE_LOAD_LABEL');
+    expect(steps).not.toContain('AIRPORT_OFFLOAD_LABEL');
     expect(steps).not.toContain('WAREHOUSE_INTERNAL_LABEL');
   });
 

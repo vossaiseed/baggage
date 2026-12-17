@@ -58,11 +58,11 @@ Do the steps in order. Each role's own steps, with more detail, are in sections 
 | 16 | Warehouse | receives the truck (one truck scan) | bags `Received at Warehouse`, 2-hour clock starts |
 | 17 | Transport | sends the airport truck to the screening area | Warehouse sees it on Screening |
 | 18 | Warehouse | screens the bags | bags `Screened` |
-| 19 | Warehouse | scans each airline tag onto the truck | bags `Loaded to Airport Truck` |
+| 19 | Warehouse | scans the airport truck QR once, ticks the screened bags, types the count | bags `Loaded to Airport Truck` |
 | 20 | Warehouse | closes the load | Transport **and** the Airport Coordinator are told |
 | 21 | Transport | seals, departs, arrives at the airport | Airport Seal check lists the truck |
 | 22 | Airport | records the seal check | offload may start |
-| 23 | Airport | offloads (scan each airline tag) | bags `Received at Airport` |
+| 23 | Airport | offloads (scans the truck QR once, types the count) | bags `Received at Airport` |
 | 24–25 | Airport | SGS handover, accepts the vouchers | bags `SGS Voucher Accepted`; Backend is told |
 | 26 | Backend | confirms loaded per flight | bags `Loaded on Aircraft` |
 | 27 | Ops | closes the flight | all operational roles get "Flight SV 1821 closed" |
@@ -263,14 +263,14 @@ bags, overweight and repack, wrong or duplicate tag, traveler absent and resched
 ## 9 · Warehouse Manager (`/warehouse-staff/`, `WM-001`)
 
 **Your part:** receive the truck, screen the bags, load the airport truck. One scan to receive (the truck), one scan
-per bag to load.
+to load (the airport truck) and a typed count — no bag is scanned.
 **You can start when:** Transport has arrived at the warehouse (TM-4). You see only your own warehouse.
 
 | Step | Do | You should see |
 | --- | --- | --- |
 | WH-1 | **Receiving** → **Start receiving** → Manual entry `TRK-001` → **Receive the bags** *(flow 16)* | "4 bag(s) received." The 2-hour warehouse clock starts. **No per-bag scan** here — after the truck scan every bag on it is listed |
 | WH-2 | **Screening** → **Select all** per flight → **Mark screened** *(flow 18)*. With the truck there, the page says it is at the screening area | 4 bags `Screened` |
-| WH-3 | **Loading** → scan each of the 4 airline tags onto the truck *(flow 19)*. There is nothing to request | "<airline tag> loaded (4 on board)." |
+| WH-3 | **Loading** → scan the airport truck QR (`TRK-002`, Manual entry), tick the 4 screened bags, type `4`, **Load the picked bags** *(flow 19)*. There is nothing to request | "4 bag(s) loaded (4 on board)." A wrong count loads nothing — use **Find the difference** |
 | WH-4 | **Close the load (4)** *(flow 20)* | "4 bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told |
 
 **Hands on:** WH-1 → Transport (send the airport truck); WH-4 → Transport + Airport.
@@ -287,7 +287,7 @@ bags of a cancelled flight; releasing a rebooked bag; exceptions list (read-only
 | Step | Do | You should see |
 | --- | --- | --- |
 | AP-1 | **Seal check** → type `SEAL-4471` → **Record the seal check** *(flow 22)* | "Seal SEAL-4471 matches — start the offload." |
-| AP-2 | **Offload** → **Offload this truck** → scan the 4 airline tags → **Receive the bags at the airport** *(flow 23)* | 4 bags `Received at Airport` |
+| AP-2 | **Offload** → **Offload this truck** → scan the truck QR (`TRK-002`, Manual entry) → type `4` → **Receive the bags at the airport** *(flow 23)* | 4 bags `Received at Airport` — no bag is scanned |
 | AP-3 | **SGS handover** → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** *(flow 24)* | vouchers `SGS-000001`, `SGS-000002` |
 | AP-4 | **Voucher** → **Accept the voucher** (each) *(flow 25)* | "Voucher SGS-000001 accepted — 2 bag(s) cleared." Bags are `SGS Voucher Accepted`; Backend is told |
 

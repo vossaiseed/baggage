@@ -18,6 +18,7 @@ import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { raiseException } from './exceptionService.js';
 import { forecast, computeAlerts } from '../time/window.js';
+import { recordScan } from './scanService.js';
 import { ServiceError } from './errors.js';
 
 const ACTIVE_TRIP_STATUSES = ['Dispatched', 'Loaded', 'En Route'];
@@ -382,6 +383,29 @@ function findStop(trip, residenceId) {
  *   `ok: true`   loaded; the stop is Collected and the truck can move on.
  * @returns {{ ok: boolean, code?: string, expected: number, presented: number, bagsLoaded?: number, message?: string, readiness?: string }}
  */
+/**
+ * Optional at the pickup building: scan the COLLECTION truck's QR (its id or plate) to confirm which truck
+ * is taking the bags. The count match in `loadStop` is unchanged and does not require this scan.
+ * @param {{ value:string, method:string, symbology?:string, device_id?:string }} scan
+ * @returns {{ ok: boolean, result: string, message: string }}
+ */
+export function scanCollectionTruck(state, tripId, scan, ctx) {
+  const trip = findTrip(state, tripId, ctx.user);
+  assertCan(ctx.user, 'trip:update', trip);
+  if (trip.type !== 'Collection') throw new ServiceError('INVALID_STATE', 'This is not a collection trip.');
+  if (!['Dispatched', 'Loaded'].includes(trip.status)) throw new ServiceError('INVALID_STATE', `This trip is "${trip.status}" — it has already left the area.`);
+  const truck = findTruck(state, trip.truck_id);
+  const base = { step: 'COLLECTION_TRUCK_QR', method: scan.method, symbology: scan.symbology || 'QR', device_id: scan.device_id, raw_value: scan.value };
+  const value = String(scan.value ?? '').trim().toUpperCase();
+  if (value !== String(truck.id).toUpperCase() && value !== String(truck.plate_no ?? '').toUpperCase()) {
+    recordScan(state, { ...base, result: 'UNKNOWN', note: `Expected ${truck.id}` }, ctx);
+    return { ok: false, result: 'UNKNOWN', message: `That is not ${truck.id}'s QR code. Scan the truck at the building.` };
+  }
+  recordScan(state, { ...base, result: 'OK' }, ctx);
+  trip.truck_scan_at = trip.truck_scan_at || nowIso(ctx);
+  return { ok: true, result: 'OK', message: `${truck.id} confirmed.` };
+}
+
 export function loadStop(state, tripId, residenceId, { presented }, ctx) {
   const trip = findTrip(state, tripId, ctx.user);
   assertCan(ctx.user, 'trip:update', trip);

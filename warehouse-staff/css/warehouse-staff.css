@@ -56,3 +56,7 @@ td.num,th.num{text-align:end;font-variant-numeric:tabular-nums}
 .divider-row td a{color:inherit}
 tr.row-muted td{color:var(--muted)}
 tr.row-muted td strong{color:var(--text-2, var(--muted))}
+
+/* Loading: tick-boxes beside a flight / a bag tag (the global input is sized for text fields) */
+.pick-row{display:inline-flex;align-items:center;gap:var(--s2);min-height:36px;cursor:pointer}
+.pick-row input[type="checkbox"]{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--accent)}
