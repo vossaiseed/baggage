@@ -9,6 +9,7 @@
 import { S, user, run, chip } from '../../data.js';
 import * as tr from '../../../../shared/services/transportService.js';
 import { esc, openDrawer, closeDrawer, toast } from '../../ui.js';
+import { nextCardHtml, wireNextCard } from '../../../../shared/ui/dashboard.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw, poll: draw }; }
@@ -76,11 +77,12 @@ function row(r) {
     ${stops.length ? `
       <form class="stack gap-3" data-dispatch="${esc(r.area.id)}">
         <div class="stop-list">${stops.map(stopRow).join('')}</div>
-        <div class="row gap-2 wrap">
+        <div class="form-row">
           <select name="driverId" aria-label="Driver">${drivers.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('') || '<option value="">No driver available</option>'}</select>
           <select name="truckId" aria-label="Truck">${trucks.map((t) => `<option value="${esc(t.id)}">${esc(t.id)} (${t.capacity_bags} bags)</option>`).join('') || '<option value="">No truck available</option>'}</select>
-          <button type="submit" class="btn btn-secondary" ${drivers.length && trucks.length ? '' : 'disabled'}>Send truck to selected</button>
+          <button type="submit" class="btn btn-primary" data-send disabled data-fleet="${drivers.length && trucks.length ? 'ok' : 'none'}">Send truck</button>
         </div>
+        <p class="form-hint" data-send-hint aria-live="polite">Tick a building first.</p>
       </form>` : ''}
     ${!stops.length && !r.openTrips.length
     ? '<p class="fs-sm muted">Nothing to dispatch yet. A building appears here once Backend verifies a traveler living in it.</p>'
@@ -106,10 +108,10 @@ function airportRow(wh) {
       <span class="row gap-2 wrap"><span class="fs-sm muted">${waiting} bag(s) waiting for the airport — ${toScreen} to screen, ${screened} screened</span></span></div>
     ${open.length ? `<ul class="stack gap-2">${open.map(tripLine).join('')}</ul>` : ''}
     ${waiting > 0 && !open.length ? `
-      <form class="row gap-2 wrap" data-airport="${esc(wh.id)}">
+      <form class="form-row" data-airport="${esc(wh.id)}">
         <select name="driverId" aria-label="Driver">${S().drivers.filter((d) => d.status === 'Available').map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('') || '<option value="">No driver available</option>'}</select>
         <select name="truckId" aria-label="Truck">${S().trucks.filter((t) => t.status === 'Available').map((t) => `<option value="${esc(t.id)}">${esc(t.id)} (${t.capacity_bags} bags)</option>`).join('') || '<option value="">No truck available</option>'}</select>
-        <button type="submit" class="btn btn-secondary">Dispatch airport truck</button>
+        <button type="submit" class="btn btn-primary">Dispatch airport truck</button>
       </form>` : ''}
   </div>`;
 }
@@ -136,6 +138,10 @@ function draw() {
   const activeTrips = S().trips.filter((t) => ['Dispatched', 'Loaded', 'En Route'].includes(t.status)).length;
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Dispatch</h1><p class="page-subtitle">Buildings waiting for a truck — tick the stops one truck should visit, then send it</p></div></div>
+    ${nextCardHtml([
+    { count: stops.length, headline: (n) => `${n} building${n === 1 ? ' is' : 's are'} waiting for a truck`, detail: 'Tick the stops one truck should visit, pick a driver and truck, then send it.', scroll: '.board-row', label: 'Choose buildings' },
+    { count: activeTrips, headline: (n) => `${n} truck${n === 1 ? ' is' : 's are'} on the road`, href: '#/collection-trips', label: 'Open Collection trips' },
+  ], { idle: 'No building is waiting and no truck is out.' })}
     <div class="kpi-grid">
       <div class="tile"><span class="n">${stops.length}</span><span class="l">Buildings waiting</span></div>
       <div class="tile ${activeTrips ? 'warn' : 'ok'}"><span class="n">${activeTrips}</span><span class="l">Active trips</span></div>
@@ -147,6 +153,20 @@ function draw() {
     ${S().warehouses.map(airportRow).join('').trim() ? `<h2 class="section-title" style="margin-block-start:var(--s6)">Airport runs</h2>
       <div class="stack gap-3">${S().warehouses.map(airportRow).join('')}</div>` : ''}`;
 
+  // The button says what it will do, and why it can't yet: nothing ticked → disabled with the reason.
+  wireNextCard(el);
+  el.querySelectorAll('[data-dispatch]').forEach((form) => {
+    const btn = form.querySelector('[data-send]'); const hint = form.querySelector('[data-send-hint]');
+    const sync = () => {
+      const n = form.querySelectorAll('input[name="stop"]:checked').length;
+      const fleet = btn.dataset.fleet === 'ok';
+      btn.disabled = !n || !fleet;
+      btn.textContent = n ? `Send truck to ${n} building${n === 1 ? '' : 's'}` : 'Send truck';
+      hint.textContent = !fleet ? 'No driver or truck is available right now.' : (n ? '' : 'Tick a building first.');
+    };
+    form.addEventListener('change', sync);
+    sync();
+  });
   el.querySelectorAll('[data-dispatch]').forEach((form) => form.addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = new FormData(form);

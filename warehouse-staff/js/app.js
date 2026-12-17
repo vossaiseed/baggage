@@ -4,10 +4,12 @@
  * Holding · Exceptions. Pre-v7 sorting/storage/outbound screens are hidden and unreachable.
  */
 import { isAuthed, getSession, setSession } from './session.js';
-import { logout, user, warehouse, myNotifications, markNotificationsRead, esc } from './data.js';
+import { logout, user, S, warehouse, myNotifications, markNotificationsRead, esc } from './data.js';
+import { warehouseExceptions } from '../../shared/services/warehouseService.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
+import { mountNav } from '../../shared/ui/nav.js';
 import { getPreset } from '../../shared/rbac.js';
 import { fmtShift, currentShiftStart } from '../../shared/ui/shift.js';
 
@@ -116,6 +118,7 @@ function mountShell() {
   });
   renderIcons();
   wireNavLinks(document.getElementById('nav-list'));
+  mountNav({ badges: () => ({ '#/exceptions': warehouseExceptions(S(), user()).length }) });
   refreshBell();
 }
 

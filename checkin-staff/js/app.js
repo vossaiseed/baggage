@@ -7,6 +7,9 @@ import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from 
 import { icon, toast, esc } from './ui.js';
 import { fmtShift } from '../../shared/ui/shift.js';
 import { themeToggleHtml, avatarHtml, themeRowHtml, wireThemeRow, mountThemeToggle, bareThemeToggleHtml } from '../../shared/ui/appbar.js';
+import { mountNav } from '../../shared/ui/nav.js';
+import { S as v7State, me as v7Me } from './v7.js';
+import { exceptionSummary } from '../../shared/services/exceptionService.js';
 
 import * as loginView from './views/login.js';
 import * as dashboardView from './views/dashboard.js';
@@ -116,7 +119,7 @@ function mountShell() {
         </div>
         <div class="topbar-actions">
           <span class="shift-timer" id="shift-timer">${icon('clock', 16)} ${fmtShift(session?.shiftStartedAt)}</span>
-          <button type="button" class="btn btn-secondary" id="end-shift-btn">${icon('clipboard-check', 16)} End shift</button>
+          <button type="button" class="btn btn-secondary" id="end-shift-btn">${icon('clipboard-check', 16)}<span class="btn-text">End shift</span></button>
           <div class="bell-wrap">
             <button type="button" class="btn btn-ghost btn-icon" id="bell-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
               ${icon('bell', 20)}<span class="bell-badge visually-hidden" id="bell-badge-count"></span>
@@ -143,6 +146,7 @@ function mountShell() {
   renderIcons();
   wireShellInteractions();
   wireNavLinks(document.getElementById('nav-list'));
+  mountNav({ badges: () => ({ '#/exceptions': exceptionSummary(v7State(), v7Me()).open }) });
   refreshBellBadge();
 }
 

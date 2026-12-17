@@ -31,6 +31,15 @@
   align-items: center;
   justify-content: center;
 }
+/* Phone, phase D: the alternates (usually just a ⋯) sit BESIDE the primary, not under it — the
+   primary takes the row, the alternates keep their own width, and only a long list of text
+   alternates wraps to a second row. */
+@media (max-width: 639px) {
+  .action-bar { flex-direction: row; flex-wrap: wrap; align-items: center }
+  .action-bar > .btn { flex: 1 1 160px; width: auto }
+  .action-alt { flex: 0 0 auto }
+  .action-bar > .action-alt:only-child { flex: 1 1 100% }
+}
 /* An alternate is never as loud as the primary: no fill, no border, no big height. */
 .action-alt > .btn {
   height: 40px;
@@ -54,7 +63,9 @@
 @media (min-width: 640px) {
   .action-bar { flex-direction: row; align-items: center; flex-wrap: wrap }
   .action-bar > .btn { width: auto; min-width: min(200px, 100%) }
-  .action-alt { margin-inline-start: auto; justify-content: flex-end }
+  /* The alternates stay next to the primary (ui-dashboard-plan F8): a ⋯ used to be pushed to the far
+     edge of a 1100px card, a screen away from the button it belongs to. */
+  .action-alt { justify-content: flex-start }
 }
 
 /* ── 2 · The step you are on ────────────────────────────────────────────────
@@ -170,3 +181,67 @@
   color: var(--text-2);
   margin-inline-end: auto;
 }
+
+/* ── 7 · Where things sit (docs/ui-dashboard-plan.md Phase D) ───────────────
+   One button height for the suite — 40px with a mouse, 44px on a touch screen — and one rule for
+   each of the three places buttons collect: the page header, a card's footer, a form row. */
+:root { --btn-h: 40px }
+@media (pointer: coarse) { :root { --btn-h: 44px } }
+.btn:not(.btn-sm):not(.btn-icon) { min-height: var(--btn-h) }
+.overflow-btn { width: var(--btn-h); height: var(--btn-h) }
+.segmented button { min-height: 36px }
+@media (pointer: coarse), (max-width: 767px) { .segmented button { min-height: 40px } }
+
+/* Page header: title left, its actions right. Phone: the actions drop under the title and the
+   primary takes the full width, so it is never a small button stranded at the left edge. */
+.page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) }
+@media (max-width: 767px) {
+  .page-header { flex-direction: column; align-items: stretch; gap: var(--s3) }
+  .page-header > .btn { width: 100% }
+  .page-header > .page-actions > .btn { flex: 1 1 auto }
+}
+
+/* Form row: label-less controls and the button that submits them, on one grid so their heights and
+   baselines line up. The submit is the primary and sits last; on a phone each takes its own row. */
+.form-row { display: grid; gap: var(--s3); grid-template-columns: 1fr; align-items: end }
+.form-row > select, .form-row > input { width: 100%; min-height: var(--btn-h) }
+.form-row > .btn { width: 100% }
+@media (min-width: 640px) { .form-row { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)) } }
+.form-hint { font-size: var(--fs-xs); color: var(--muted); margin: 0 }
+
+/* ── 8 · "Do this next" and quiet zeros (docs/ui-dashboard-plan.md Phase E) ─────────────────── */
+.next-card {
+  display: flex; align-items: center; gap: var(--s4);
+  padding: var(--s4) var(--s5); margin-block-end: var(--s5);
+  background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: var(--r-lg);
+}
+.next-icon {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: var(--on-accent); font-size: var(--fs-lg); font-weight: var(--fw-bold);
+}
+.next-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+.next-kicker { font-size: var(--fs-xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: .06em; color: var(--accent-hover) }
+.next-title { font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: 1.25 }
+.next-detail { font-size: var(--fs-sm); color: var(--text-2) }
+.next-card > .btn { flex: none }
+.next-card.is-idle { background: var(--surface); border-color: var(--border) }
+.next-card.is-idle .next-icon { background: var(--success-soft); color: var(--success) }
+@media (max-width: 639px) {
+  .next-card { padding: var(--s4) }
+  .next-card:not(.is-idle) { flex-wrap: wrap }
+  .next-card > .btn { width: 100%; flex: 1 1 100% }
+}
+
+.quiet-line {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s4);
+  margin: 0 0 var(--s5); font-size: var(--fs-sm); color: var(--muted);
+}
+.quiet-label { font-weight: var(--fw-semibold); color: var(--text-2) }
+.quiet-line a, .quiet-line span:not(.quiet-label) { color: var(--muted); text-decoration: none; white-space: nowrap }
+.quiet-line a:hover { color: var(--text); text-decoration: underline }
+.quiet-line b { font-weight: var(--fw-semibold); margin-inline-start: 2px }
+/* a tile you can press says so */
+button.tile:hover, button.kpi-tile:hover { border-color: var(--border-strong); box-shadow: var(--shadow-2) }
+/* auto-fill, not auto-fit: a row with two tiles keeps tile-sized tracks instead of stretching them across the page */
+.kpi-live { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--s4); margin-block-end: var(--s5) }

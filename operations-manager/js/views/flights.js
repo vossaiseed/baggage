@@ -8,6 +8,8 @@ import * as fl from '../../../shared/services/flightService.js';
 import { esc, fmtDateTime, toDateTimeInput, fromDateTimeInput, openDrawer, closeDrawer, confirmDialog, emptyState } from '../ui.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { navigate } from '../router.js';
+import { exceptionSummary } from '../../../shared/services/exceptionService.js';
+import { nextCardHtml } from '../../../shared/ui/dashboard.js';
 
 let el = null;
 let timer = null;
@@ -103,11 +105,17 @@ function draw() {
   const shown = rows.filter((r) => (filter === 'all' ? true
     : filter === 'live' ? !['Cancelled', 'Completed'].includes(r.flight.status)
       : r.flight.status === (filter === 'cancelled' ? 'Cancelled' : 'Completed')));
+  const open = read((s, u) => exceptionSummary(s, u).open, 0) || 0;
+  const late = rows.filter((r) => !['Cancelled', 'Completed'].includes(r.flight.status) && r.alerts.some((a) => a.level === 'red')).length;
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Flights</h1><p class="page-subtitle">Every flight against its 12-hour window — the last 2 hours are the drive to the airport</p></div>
       <button type="button" class="btn btn-primary" id="new-flight">New flight</button>
     </div>
+    ${nextCardHtml([
+    { count: open, headline: (n) => `${n} open exception${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} an owner`, detail: 'Only Operations can work an exception off.', href: '#/exceptions', label: 'Open Exceptions' },
+    { count: late, headline: (n) => `${n} flight${n === 1 ? ' is' : 's are'} behind schedule (red)`, detail: 'Bags are not on track to reach the airport 30 minutes before cut-off.', href: '#/forecast', label: 'Open Forecast' },
+  ], { idle: 'No open exceptions and every live flight is on schedule.' })}
     <div class="segmented" role="tablist" aria-label="Filter flights">
       ${[['live', 'Live'], ['cancelled', 'Cancelled'], ['completed', 'Closed'], ['all', 'All']].map(([k, label]) => `
         <button type="button" class="tab ${filter === k ? 'is-active' : ''}" role="tab" aria-selected="${filter === k}" data-filter="${k}">${label}</button>`).join('')}

@@ -174,7 +174,7 @@ filters by the focus switch — but renders the groups **flattened, with no head
 is there; only the `<li role="presentation">`-style group label is missing. Ops (7), Transport
 (7) and Warehouse (7) would also read better as 2–3 titled groups than one list.
 
-### 5.3 No user-controlled collapse
+### 5.3 No user-controlled collapse — **DONE** (see `docs/ui-dashboard-plan.md` Phase B: `shared/ui/nav.js`, key `rabel_nav`)
 
 Collapse is width-driven only. A dispatcher on a 1280px laptop who wants more table width cannot
 get it. If §3.4 removes the automatic rail, an explicit toggle (persisted in its own

@@ -1,0 +1,152 @@
+/**
+ * Sidebar, icon rail, phone tab bar — ONE definition for every departure app with a menu.
+ *
+ * Linked after each app's own stylesheet (and `appbar.css`), before `theme.css`. It replaces the
+ * width-driven rules that each app's `base.css` carried (and that had drifted: 240 vs 250px
+ * sidebar, five different ≤767px blocks). State comes from `shared/ui/nav.js`, which stamps
+ * `#app-shell[data-nav="expanded|collapsed"]` (+ `data-nav-open` for the tablet overlay).
+ * docs/ui-dashboard-plan.md Phases A–C.
+ */
+
+:root{
+  --sidebar-w:240px;
+  --rail-w:72px;
+  --topbar-h:64px;
+  --tabbar-h:60px;
+}
+
+/* ── geometry ─────────────────────────────────────────────────────────────── */
+#app-shell{grid-template-rows:minmax(var(--topbar-h),auto) 1fr}
+@media (min-width:768px){
+  #app-shell[data-nav="expanded"]{grid-template-columns:var(--sidebar-w) minmax(0,1fr)}
+  #app-shell[data-nav="collapsed"]{grid-template-columns:var(--rail-w) minmax(0,1fr)}
+  #app-shell[data-nav]{transition:grid-template-columns .18s ease}
+}
+@media (prefers-reduced-motion:reduce){#app-shell[data-nav]{transition:none}}
+
+.topbar{min-height:var(--topbar-h)}
+
+.sidebar{height:100vh;height:100dvh;overflow-x:hidden}
+.sidebar-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-height:44px}
+.sidebar-head .brand{min-width:0}
+
+/* ── nav items ────────────────────────────────────────────────────────────── */
+.sidebar .nav-item{position:relative;min-height:40px}
+@media (pointer:coarse){.sidebar .nav-item{min-height:44px}}
+
+.nav-toggle{
+  flex:none;width:36px;height:36px;display:grid;place-items:center;
+  border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);color:var(--muted);
+  cursor:pointer;transition:background var(--t-fast),color var(--t-fast);
+}
+.nav-toggle:hover{background:var(--surface-2);color:var(--text)}
+.nav-toggle[aria-expanded="false"] .nav-toggle-icon{transform:scaleX(-1)}
+:dir(rtl) .nav-toggle-icon{transform:scaleX(-1)}
+:dir(rtl) .nav-toggle[aria-expanded="false"] .nav-toggle-icon{transform:none}
+
+.nav-badge{
+  margin-inline-start:auto;flex:none;min-width:20px;height:20px;padding-inline:6px;border-radius:var(--r-pill);
+  background:#DC2626;color:#fff;font-size:11px;font-weight:700;line-height:1;display:inline-grid;place-items:center;
+}
+
+/* ── the icon rail (desktop collapsed, and every tablet) ───────────────────── */
+#app-shell[data-nav="collapsed"]:not([data-nav-open]) .sidebar{padding-inline:var(--s2)}
+#app-shell[data-nav="collapsed"]:not([data-nav-open]) .sidebar-head{flex-direction:column;justify-content:center;gap:var(--s2)}
+#app-shell[data-nav="collapsed"]:not([data-nav-open]) .sidebar .brand{grid-template-columns:auto;justify-content:center}
+#app-shell[data-nav="collapsed"]:not([data-nav-open]) .sidebar .brand .brand-name,
+#app-shell[data-nav="collapsed"]:not([data-nav-open]) .sidebar .brand .brand-ar,
+#app-shell[data-nav="collapsed"]:not([data-nav-open]) .sidebar .nav-label-text{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+#app-shell[data-nav="collapsed"]:not([data-nav-open]) .sidebar .nav-item{justify-content:center;padding-inline:0}
+/* a count rides on the icon's corner; the full-size pill would not fit in 72px */
+#app-shell[data-nav="collapsed"]:not([data-nav-open]) .sidebar .nav-item .nav-badge{
+  position:absolute;top:2px;inset-inline-end:8px;min-width:16px;height:16px;padding-inline:4px;font-size:10px;margin:0;
+}
+
+/* ── expanded (desktop) and the tablet overlay: labels visible again ───────── */
+#app-shell[data-nav="expanded"] .sidebar .nav-label-text,
+#app-shell[data-nav-open] .sidebar .nav-label-text{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+#app-shell[data-nav="expanded"] .sidebar .brand,
+#app-shell[data-nav-open] .sidebar .brand{grid-template-columns:auto auto;justify-content:start}
+#app-shell[data-nav="expanded"] .sidebar .brand .brand-name,
+#app-shell[data-nav="expanded"] .sidebar .brand .brand-ar,
+#app-shell[data-nav-open] .sidebar .brand .brand-name,
+#app-shell[data-nav-open] .sidebar .brand .brand-ar{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+#app-shell[data-nav="expanded"] .sidebar .nav-item,
+#app-shell[data-nav-open] .sidebar .nav-item{justify-content:flex-start}
+
+/* tablet: expanding opens the menu OVER the page, so nothing reflows under the user's hands */
+.nav-scrim{display:none}
+@media (min-width:768px) and (max-width:1023px){
+  #app-shell[data-nav-open] .sidebar{
+    position:fixed;top:0;inset-inline-start:0;width:var(--sidebar-w);z-index:var(--z-drawer);
+    box-shadow:var(--shadow-3);padding-inline:var(--s3);
+  }
+  #app-shell[data-nav-open] .nav-scrim{display:block;position:fixed;inset:0;background:rgba(15,23,42,.4);z-index:calc(var(--z-drawer) - 1)}
+}
+
+/* keyboard tooltip for the rail */
+.nav-tip{
+  position:fixed;transform:translateY(-50%);z-index:var(--z-toast);pointer-events:none;
+  background:#0F172A;color:#fff;font-size:var(--fs-xs);font-weight:var(--fw-semibold);
+  padding:6px 10px;border-radius:var(--r-sm);white-space:nowrap;box-shadow:var(--shadow-3);
+}
+
+/* ── phone: no sidebar, a bottom tab bar ──────────────────────────────────── */
+.tabbar,.more-sheet{display:none}
+.topbar-mark{display:none}
+
+@media (max-width:767px){
+  #app-shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;grid-template-areas:"topbar" "main"}
+  #app-shell .sidebar{display:none}
+  .topbar{min-height:56px}
+  .topbar-mark{display:block;flex:none;width:30px;height:30px;background:url("../brand/logo.svg") center / contain no-repeat}
+  main#app{padding-bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--s4))}
+
+  .tabbar{
+    display:flex;position:fixed;inset-inline:0;bottom:0;z-index:var(--z-nav);
+    height:calc(var(--tabbar-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);
+    background:var(--surface);border-top:1px solid var(--border);
+  }
+  .tab-item{
+    position:relative;flex:1 1 0;min-width:0;min-height:44px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    padding:6px 2px 4px;border:0;background:none;font:inherit;cursor:pointer;
+    color:var(--muted);font-size:11px;font-weight:var(--fw-semibold);
+  }
+  .tab-item:active{background:var(--surface-2)}
+  .tab-icon{position:relative;display:grid;place-items:center;height:24px}
+  .tab-icon svg{width:22px;height:22px}
+  .tab-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tab-item[aria-current="page"]{color:var(--accent-hover)}
+  .tab-item[aria-current="page"]::before{
+    content:"";position:absolute;top:0;inset-inline:22%;height:3px;border-radius:0 0 3px 3px;background:var(--accent);
+  }
+  .tab-icon .nav-badge{position:absolute;top:-4px;inset-inline-start:calc(50% + 4px);min-width:16px;height:16px;padding-inline:4px;font-size:10px;margin:0}
+
+  .more-sheet{
+    display:flex;align-items:flex-end;position:fixed;inset:0;z-index:var(--z-drawer);background:rgba(15,23,42,.45);
+  }
+  .more-sheet[hidden]{display:none}
+  .more-sheet-panel{
+    width:100%;max-height:75dvh;overflow-y:auto;background:var(--surface);
+    border-radius:var(--r-lg) var(--r-lg) 0 0;box-shadow:var(--shadow-3);
+    padding:var(--s2) var(--s3) calc(var(--s4) + env(safe-area-inset-bottom));
+  }
+  .more-sheet-grip{width:40px;height:4px;border-radius:2px;background:var(--border-strong);margin:var(--s2) auto var(--s3)}
+  .more-sheet-title{font-size:var(--fs-xs);font-weight:var(--fw-bold);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:0 var(--s3) var(--s2)}
+  .more-item{
+    display:flex;align-items:center;gap:var(--s3);min-height:52px;padding:0 var(--s3);border-radius:var(--r-sm);
+    color:var(--text);font-size:var(--fs-md);font-weight:var(--fw-medium);
+  }
+  .more-item:active,.more-item:hover{background:var(--surface-2)}
+  .more-item svg{flex:none;width:22px;height:22px;color:var(--muted)}
+  .more-item[aria-current="page"]{background:var(--accent-soft);color:var(--accent-hover)}
+  .more-item[aria-current="page"] svg{color:inherit}
+
+  /* toasts sit above the tab bar, not behind it */
+  #toast-root{bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--s3))}
+}
+
+@media print{.tabbar,.more-sheet,.nav-scrim,.nav-tip{display:none!important}}

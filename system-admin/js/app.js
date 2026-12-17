@@ -8,6 +8,7 @@ import { logout, user, S, save } from './data.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
+import { mountNav } from '../../shared/ui/nav.js';
 import { getPreset } from '../../shared/rbac.js';
 
 import * as loginView from './views/login.js';
@@ -78,6 +79,7 @@ function mountShell() {
   });
   renderIcons();
   wireNavLinks(document.getElementById('nav-list'));
+  mountNav();
 }
 
 function updateNav() {
