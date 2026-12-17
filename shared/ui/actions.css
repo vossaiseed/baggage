@@ -245,3 +245,11 @@
 button.tile:hover, button.kpi-tile:hover { border-color: var(--border-strong); box-shadow: var(--shadow-2) }
 /* auto-fill, not auto-fit: a row with two tiles keeps tile-sized tracks instead of stretching them across the page */
 .kpi-live { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--s4); margin-block-end: var(--s5) }
+
+/* A row of peers that must line up: three equal columns, so the buttons above and the filters below
+   share the same edges. One column on a phone. (Backend → Data collection: the three imports and
+   the three filters.) */
+.align-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); max-width: 840px; margin-block-end: var(--s3) }
+.align-grid > .btn { width: 100%; justify-content: center; gap: var(--s2); white-space: normal; text-align: center }
+.align-grid > select { width: 100%; max-width: none; min-height: var(--btn-h) }
+@media (max-width: 767px) { .align-grid { grid-template-columns: 1fr; max-width: none } }
