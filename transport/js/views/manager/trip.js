@@ -65,9 +65,9 @@ function stopCard(trip, stop) {
     ${stop.status === 'Collected' ? `<p class="fs-sm muted">${stop.loaded_count} bag(s) on board.</p>` : ''}
     ${stop.status === 'Skipped' ? `<p class="fs-sm muted">Left behind${stop.note ? `: ${esc(stop.note)}` : ''}. Ops has been told.</p>` : ''}
     ${open ? `
-      <p class="fs-sm muted">The check-in log shows <strong>${waiting}</strong> of ${total} bag(s) handed over here. Count what is actually presented — a mismatch raises an exception and blocks this building only.</p>
+      <p class="fs-sm muted">The check-in log shows <strong>${waiting}</strong> of ${total} bag(s) handed over here. Count the bags actually presented and type the number — a mismatch raises an exception and blocks this building only.</p>
       <form class="row gap-2 wrap" data-load="${esc(stop.residence_id)}" style="align-items:center">
-        <input type="number" name="presented" min="0" value="${waiting}" aria-label="Bags presented at ${esc(residence?.building || '')}" />
+        <input type="number" name="presented" min="0" inputmode="numeric" required placeholder="Bags counted" aria-label="Bags presented at ${esc(residence?.building || '')}" />
         <button type="submit" class="btn btn-secondary">Confirm count &amp; load</button>
         <button type="button" class="btn btn-ghost" data-skip="${esc(stop.residence_id)}">Leave behind</button>
       </form>` : ''}
@@ -121,7 +121,9 @@ function wireCollection(trip) {
   }
   el.querySelectorAll('[data-load]').forEach((form) => form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const presented = Number(new FormData(form).get('presented'));
+    const raw = String(new FormData(form).get('presented') ?? '').trim();
+    if (raw === '') { toast('Count the bags at this building and type the number first.', 'error'); return; }
+    const presented = Number(raw);
     const r = run((s, c) => tr.loadStop(s, trip.id, form.dataset.load, { presented }, c));
     if (!r) return; // threw — run() already toasted the error
     toast(r.ok ? `${r.bagsLoaded} bag(s) loaded.` : r.message, r.ok ? 'success' : 'error');

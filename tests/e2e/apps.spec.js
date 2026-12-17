@@ -982,6 +982,10 @@ test.describe('transport: one console does the whole leg', () => {
     // …and the same session runs it, straight off the Dispatch row
     await page.locator('a:has-text("Open")').first().click();
     await expect(page.locator('[data-load]').first()).toBeVisible();
+    // the count box starts empty: the person counts and types it (the log number is only shown in the sentence above)
+    await expect(page.locator('[data-load] input[name="presented"]').first()).toHaveValue('');
+    const logged = await page.locator('[data-load]').first().locator('xpath=preceding-sibling::p[1]/strong').innerText();
+    await page.locator('[data-load] input[name="presented"]').first().fill(logged);
     await page.locator('[data-load] button[type="submit"]').first().click();
     await page.locator('#depart').click();
     await page.locator('#arrive').click();
@@ -1029,6 +1033,8 @@ test.describe('transport: a truck is sent to a building', () => {
     // The trip names the building, and arriving early is "nothing handed over yet" — not a mismatch.
     await page.locator('a:has-text("Open")').first().click();
     await expect(page.locator('h1.page-title')).toHaveText(building);
+    await expect(page.locator('[data-load] input[name="presented"]').first()).toHaveValue('');
+    await page.locator('[data-load] input[name="presented"]').first().fill('0');
     await page.locator('[data-load] button[type="submit"]').first().click();
     await expect(page.locator('.toast-error')).toContainText('Nothing has been handed over');
     await expect(page.locator('#depart')).toBeDisabled();
