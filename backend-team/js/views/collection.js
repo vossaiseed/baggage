@@ -161,10 +161,10 @@ function draw() {
       <p class="page-subtitle">Nusuk + the airline's flight data → matched, mismatch, or flight data only</p></div></div>
     ${banner(sum.nusuk)}
     ${tiles(sum)}
-    <div class="action-bar">
-      <button type="button" class="btn btn-primary" id="sync">${sampleRecordsOn() ? 'Sync Nusuk' : 'Import Nusuk file'}</button>
-      <span class="action-alt"><button type="button" class="btn" id="sync-mission">${sampleRecordsOn() ? 'Sync Hajj Mission' : 'Import Hajj Mission file'}</button>
-        <button type="button" class="btn" id="import">Import airline file</button></span>
+    <div class="align-grid import-bar" role="group" aria-label="Import data">
+      <button type="button" class="btn btn-secondary" id="sync">${sampleRecordsOn() ? 'Sync Nusuk' : 'Import Nusuk file'}</button>
+      <button type="button" class="btn btn-secondary" id="sync-mission">${sampleRecordsOn() ? 'Sync Hajj Mission' : 'Import Hajj Mission file'}</button>
+      <button type="button" class="btn btn-secondary" id="import">Import airline file</button>
     </div>
     ${sum.matchedToVerify || fallbackWaiting || sum.bagsToTag ? `<div class="bulk-bar">
       <span class="bulk-label">Bulk actions</span>
@@ -172,10 +172,10 @@ function draw() {
       ${sum.bagsToTag ? `<button type="button" class="btn btn-secondary" id="tag-booked">Tag ${sum.bagsToTag} bag(s) booked since verifying</button>` : ''}
       ${fallbackWaiting ? `<button type="button" class="btn btn-secondary" id="verify-fd">Verify ${fallbackWaiting} from flight data</button>` : ''}
     </div>` : ''}
-    <div class="toolbar">
-      <select id="air" aria-label="Airline" style="max-width:240px"><option value="">All airlines</option>${airlineOptions()}</select>
-      <select id="flt" aria-label="Flight" style="max-width:260px"><option value="">All flights</option>${flightOptions(flightId)}</select>
-      <select id="view" aria-label="Group by" style="max-width:220px">${VIEWS.map((v) => `<option value="${v.id}" ${v.id === view ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
+    <div class="align-grid">
+      <select id="air" aria-label="Airline"><option value="">All airlines</option>${airlineOptions()}</select>
+      <select id="flt" aria-label="Flight"><option value="">All flights</option>${flightOptions(flightId)}</select>
+      <select id="view" aria-label="Group by">${VIEWS.map((v) => `<option value="${v.id}" ${v.id === view ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
     </div>
     ${unmapped.length ? `<div class="card" style="margin-block-end:var(--s5)"><h2 class="section-title">Unmapped address <span class="chip chip-red">${unmapped.length}</span></h2>
       <p class="fs-sm muted">Every traveler needs a residence linked to a collection area before collection can be booked.</p>
