@@ -9,6 +9,7 @@ import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from 
 import { icon, esc } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
 import { mountNav } from '../../shared/ui/nav.js';
+import { bellHtml, mountBell } from '../../shared/ui/bell.js';
 import { getPreset } from '../../shared/rbac.js';
 
 import * as loginView from './views/login.js';
@@ -64,6 +65,7 @@ function mountShell() {
           <span class="badge-env">DEMO</span>
         </div>
         <div class="topbar-actions">
+          ${bellHtml()}
           ${themeToggleHtml()}
           ${userChipHtml({ name: s?.name, roleLabel: getPreset(user()?.role)?.label })}
         </div>
@@ -80,6 +82,7 @@ function mountShell() {
   renderIcons();
   wireNavLinks(document.getElementById('nav-list'));
   mountNav();
+  mountBell({ getState: S, getUser: user, save });
 }
 
 function updateNav() {

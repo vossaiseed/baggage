@@ -225,3 +225,38 @@ test('Dispatch: the button is disabled with a reason until a building is ticked'
   await expect(send).toHaveText(/Send truck to 1 building/);
   await expect(send).toHaveClass(/btn-primary/);
 });
+
+// The notification bell: every app with a menu has one, in the top bar, and it shows what the services
+// notified this role about (it was missing from Backend, Transport and Admin).
+for (const [app, employeeId, otp] of SIDEBAR_APPS) {
+  test(`${app}: the notification bell is in the top bar and does not overlap anything`, async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await signIn(page, app, employeeId, otp);
+    await expect(page.locator('.topbar #bell-btn')).toBeVisible();
+    const boxes = await topbarBoxes(page);
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i]; const b = boxes[j];
+      const overlap = a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1;
+      expect(overlap, `${a.name} overlaps ${b.name}`).toBe(false);
+    }
+  });
+}
+
+test('Transport bell: a notification for the role shows a count, lists it and "Mark all read" clears it', async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await signIn(page, 'transport', 'TM-001');
+  await page.evaluate(async () => {
+    const { getStore } = await import('/shared/store.js');
+    const { notify } = await import('/shared/services/notify.js');
+    const st = getStore();
+    notify(st.get(), { role: 'transport_manager', title: 'Airport truck can go to Makkah', body: '2 bag(s) are in.', link: '#/' });
+    st.save();
+  });
+  const badge = page.locator('#bell-badge-count');
+  await expect(badge).not.toHaveClass(/visually-hidden/, { timeout: 8000 });
+  await expect(badge).toHaveText('1');
+  await page.click('#bell-btn');
+  await expect(page.locator('.bell-dropdown')).toContainText('Airport truck can go to Makkah');
+  await page.click('.bell-dropdown [data-act="mark-all"]');
+  await expect(badge).toHaveClass(/visually-hidden/);
+});

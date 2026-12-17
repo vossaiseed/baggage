@@ -1,10 +1,11 @@
 /** Transport app shell: one console for the Transport Manager (home "/"). */
 import { isAuthed, getSession } from './session.js';
-import { logout, user } from './data.js';
+import { logout, user, S, save } from './data.js';
 import { route, setGuard, setNotFound, startRouter, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
 import { mountNav } from '../../shared/ui/nav.js';
+import { bellHtml, mountBell } from '../../shared/ui/bell.js';
 import { getPreset } from '../../shared/rbac.js';
 import * as loginView from './views/login.js';
 import * as dispatchView from './views/manager/dispatch.js';
@@ -47,7 +48,7 @@ function mountShell() {
       <nav class="sidebar" aria-label="Primary"><div class="brand"><span class="brand-name">Check <span class="brand-in">In</span></span><span class="brand-ar">Hajj Baggage Logistics</span></div><div class="stack gap-1" id="nav-list">${navHtml()}</div></nav>
       <header class="topbar">
         <div class="topbar-identity"><span class="badge-env">DEMO</span></div>
-        <div class="topbar-actions">${themeToggleHtml()}${userChipHtml({ name: s?.name, roleLabel: getPreset(user()?.role)?.label })}</div>
+        <div class="topbar-actions">${bellHtml()}${themeToggleHtml()}${userChipHtml({ name: s?.name, roleLabel: getPreset(user()?.role)?.label })}</div>
       </header>
       <main id="app" tabindex="-1"></main>
     </div><div id="toast-root" aria-live="polite" aria-atomic="true"></div>`;
@@ -59,6 +60,7 @@ function mountShell() {
   });
   renderIcons();
   mountNav();
+  mountBell({ getState: S, getUser: user, save });
 }
 function mountBare() {
   shell = false;
