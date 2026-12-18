@@ -270,7 +270,7 @@ to load (the airport truck) and a typed count — no bag is scanned.
 | --- | --- | --- |
 | WH-1 | **Receiving** → **Start receiving** → Manual entry `TRK-001` → **Receive the bags** *(flow 16)* | "4 bag(s) received." The 2-hour warehouse clock starts. **No per-bag scan** here — after the truck scan every bag on it is listed |
 | WH-2 | **Screening** → **Select all** per flight → **Mark screened** *(flow 18)*. With the truck there, the page says it is at the screening area | 4 bags `Screened` |
-| WH-3 | **Loading** → scan the airport truck QR (`TRK-002`, Manual entry), tick the 4 screened bags, type `4`, **Load the picked bags** *(flow 19)*. There is nothing to request | "4 bag(s) loaded (4 on board)." A wrong count loads nothing — use **Find the difference** |
+| WH-3 | **Loading** → scan the airport truck QR (`TRK-002`, Manual entry), tick the 4 screened bags, type `4`, **Load the picked bags** *(flow 19)*. There is nothing to request | "4 bag(s) loaded (4 on board)." A wrong count loads nothing and opens **Find the difference** — a checklist, not a scanner: tick the bags really on the truck (as many as you counted) → **Load the ticked bags** |
 | WH-4 | **Close the load (4)** *(flow 20)* | "4 bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told |
 
 **Hands on:** WH-1 → Transport (send the airport truck); WH-4 → Transport + Airport.

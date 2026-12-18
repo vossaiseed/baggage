@@ -140,6 +140,20 @@ describe('one bag, all 13 statuses', () => {
     expect(steps).not.toContain('WAREHOUSE_INTERNAL_LABEL');
   });
 
+  it('a bag\'s airline tag is scanned exactly once, by Check-in, and by nobody else', () => {
+    const { bagIds } = runTheLine();
+    const bagScans = s.scanEvents.filter((e) => e.bag_id || e.symbology === 'ITF');
+    // every scan that names a bag, or reads a barcode, is the residence scan …
+    expect(new Set(bagScans.map((e) => e.step))).toEqual(new Set(['RESIDENCE_AIRLINE_TAG']));
+    expect(new Set(bagScans.map((e) => e.user_id))).toEqual(new Set(['CHK-001']));
+    // … and each bag has exactly one good one
+    for (const id of bagIds) expect(bagScans.filter((e) => e.bag_id === id && e.result === 'OK'), id).toHaveLength(1);
+    // every other scan is a truck QR
+    const rest = s.scanEvents.filter((e) => !bagScans.includes(e));
+    expect(rest.length).toBeGreaterThan(0);
+    for (const e of rest) expect(e.step, e.id).toMatch(/TRUCK_QR$/);
+  });
+
   it('leaves the store sound, and every step in the audit trail', () => {
     const { bagIds, flightId } = runTheLine();
     expect(validateState(s)).toEqual([]);

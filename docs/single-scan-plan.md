@@ -1,6 +1,6 @@
 # One bag scan, truck scans everywhere else, count-match on the bags
 
-Status: **built** (decisions 1–4 taken as recommended: mismatch blocks, pickup truck scan optional, per-bag scan kept only as the mismatch fallback, count is typed). Request: each bag is scanned **once** (at check-in); everywhere after that the **truck** is scanned and the **bag count is matched**, so the line is simpler, faster and stays inside the 12-hour window.
+Status: **built**, and its per-bag **fallback has since been removed** — see `docs/checkin-only-tag-scan-plan.md`: after a wrong count the screens now show a tick list, not a scanner, and `scanBagToAirportTruck`, `scanBagAtAirport` and `scanDisputedTag` no longer exist (decisions 1–4 were: mismatch blocks, pickup truck scan optional, per-bag scan kept only as the mismatch fallback — that last one is superseded —, count is typed). Request: each bag is scanned **once** (at check-in); everywhere after that the **truck** is scanned and the **bag count is matched**, so the line is simpler, faster and stays inside the 12-hour window.
 
 ## 1. What the code does today
 

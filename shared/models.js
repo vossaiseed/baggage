@@ -102,7 +102,7 @@ export function makeTrip(p = {}) {
 
 /**
  * The physical hand-off of a flight's bags to the Airport Authority (SGS) at the airport.
- * `tags` is the airline-tag manifest; disputed bags are the only ones scanned again.
+ * `tags` is the airline-tag manifest, reconciled as a list; a dispute is cleared with a note, never a scan.
  *
  * `bag_ids`/`tags` are the manifest AS OPENED and never change — the sheet the officer reads.
  * What actually crossed is `handed_bag_ids`/`handed_tags`; a bag on the manifest that did not
@@ -114,7 +114,7 @@ export function makeHandover(p = {}) {
   return {
     id: p.id, flight_id: p.flight_id ?? null, airport_id: p.airport_id ?? null,
     bag_ids: p.bag_ids || [], tags: p.tags || [], status: p.status || 'Open',
-    disputed: /** @type {{bag_id:string, reason:string, resolved_at:string|null}[]} */ ([]),
+    disputed: /** @type {{bag_id:string, reason:string, resolved_at:string|null, resolution?:string, resolved_by?:string|null}[]} */ ([]),
     handed_bag_ids: /** @type {string[]} */ ([]), handed_tags: /** @type {string[]} */ ([]),
     withdrawn: /** @type {{bag_id:string, tag:string, status:string, at:string}[]} */ ([]),
     officer: null, signature: null, handed_at: null, voucher_id: null,

@@ -1,28 +1,25 @@
 /**
  * Departure — SGS handover: the airline-tag manifest for one flight, reconciled to what the Airport
- * Authority actually counts. The list is reconciled as a list; only a DISPUTED bag is scanned again.
+ * Authority actually counts. The list is reconciled as a list; a DISPUTED bag is cleared with a note, never
+ * a scan — a bag's tag is scanned once, at check-in.
  * Completing the handover moves every undisputed bag to "Handed to Airport Authority" and asks SGS
  * for the voucher that clears them.
  */
 import { S, user, run, runScan, chip, esc, blockedHtml } from './data.js';
 import * as ap from '../../../shared/services/airportService.js';
-import { createScanner } from '../../../shared/ui/scanner.js';
 import { fmtDateTime, toast } from '../ui.js';
 import { navigate } from '../router.js';
 
 let el = null;
 let handoverId = null;
-let scanner = null;
-let scanOpen = false;
 
 export function render(params, app) {
   el = app;
   handoverId = params.id || null;
-  scanOpen = false;
   draw();
   return { destroy, poll: () => { if (!handoverId) draw(); }, refresh: draw };
 }
-export function destroy() { scanner?.destroy(); scanner = null; el = null; handoverId = null; }
+export function destroy() { el = null; handoverId = null; }
 
 const handover = () => (S().handovers || []).find((h) => h.id === handoverId);
 
@@ -78,13 +75,15 @@ function manifestRows(h) {
         : gone ? chip(`Left the manifest — ${gone.status}`, 'amber')
         : cleared ? chip('Dispute cleared', 'green')
         : h.status === 'Open' ? chip('On the manifest', 'grey') : chip('Handed over', 'green')}</td>
-      <td>${h.status === 'Open' && !dispute && !cleared ? `<button type="button" class="btn btn-ghost" data-dispute="${esc(id)}">Dispute</button>` : ''}</td>
+      <td>${dispute && h.status === 'Open' ? `<form class="form-row" data-resolve="${esc(id)}">
+          <input type="text" name="note" autocomplete="off" required placeholder="What did you check?" aria-label="What you checked on ${esc(bag.airline_tag_no || id)}" />
+          <button type="submit" class="btn btn-secondary">Resolve dispute</button></form>`
+        : h.status === 'Open' && !cleared ? `<button type="button" class="btn btn-ghost" data-dispute="${esc(id)}">Dispute</button>` : ''}</td>
     </tr>`;
   }).join('');
 }
 
 function drawManifest() {
-  scanner?.destroy(); scanner = null;
   const h = handover();
   if (!h) { el.innerHTML = '<div class="state-block"><p>Handover not found.</p><a class="btn btn-primary" href="#/dep/handover">Back to handover</a></div>'; return; }
   const flight = S().flights.find((f) => f.id === h.flight_id);
@@ -97,10 +96,8 @@ function drawManifest() {
         : `${h.handed_bag_ids.length} of ${h.bag_ids.length} bag(s) handed over`} · ${chip(open ? 'Open' : 'Handed over', open ? 'blue' : 'green')}</p></div></div>
     ${open ? `<div class="card stack gap-2" style="margin-block-end:var(--s4)">
         <h2 class="section-title">Reconcile the list</h2>
-        <p class="fs-sm muted">Read the manifest against the Authority's count. Anything they will not accept — a tag they cannot read, a bag they cannot find — gets disputed, and only those bags are scanned again.</p>
-        ${unresolved.length ? `<div class="row gap-2 wrap"><strong class="fs-sm" style="color:var(--danger)">${unresolved.length} disputed bag(s)</strong>
-          <button type="button" class="btn btn-secondary" id="scan-toggle">${scanOpen ? 'Hide the scanner' : 'Scan a disputed tag'}</button></div>
-          ${scanOpen ? '<div id="scanner-host" style="margin-block-start:var(--s3)"></div>' : ''}` : ''}
+        <p class="fs-sm muted">Read the manifest against the Authority's count. Anything they will not accept — a tag they cannot read, a bag they cannot find — gets disputed. Check that bag, then resolve the dispute with a note of what you found. Nothing is scanned here.</p>
+        ${unresolved.length ? `<strong class="fs-sm" style="color:var(--danger)">${unresolved.length} disputed bag(s) to resolve</strong>` : ''}
       </div>` : ''}
     <div class="table-wrap"><table>
       <thead><tr><th>Airline tag</th><th>Status</th><th>Reconciliation</th><th></th></tr></thead>
@@ -131,18 +128,11 @@ function drawManifest() {
     run((s, c) => ap.disputeBag(s, h.id, /** @type {HTMLElement} */ (b).dataset.dispute, { reason }, c), 'Dispute recorded.', draw);
   }));
 
-  el.querySelector('#scan-toggle')?.addEventListener('click', () => { scanOpen = !scanOpen; draw(); });
-  const host = el.querySelector('#scanner-host');
-  if (host) {
-    scanner = createScanner(host, {
-      hint: 'Scan the disputed airline tag',
-      onScan: (scan) => {
-        const r = runScan((s, c) => ap.scanDisputedTag(s, h.id, scan, c));
-        if (r.ok) setTimeout(draw, 700);
-        return { ok: r.ok, message: r.message };
-      },
-    });
-  }
+  el.querySelectorAll('[data-resolve]').forEach((f) => f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const note = String(new FormData(/** @type {HTMLFormElement} */ (f)).get('note') || '');
+    run((s, c) => ap.resolveDispute(s, h.id, /** @type {HTMLElement} */ (f).dataset.resolve, { note }, c), 'Dispute cleared.', draw);
+  }));
 
   el.querySelector('#hand-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
