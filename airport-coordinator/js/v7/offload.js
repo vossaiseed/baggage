@@ -1,20 +1,22 @@
 /**
  * Departure — Offload: the TRUCK is scanned once (its QR label), the person counts the bags that came
  * off and types the number. It has to equal what the warehouse loaded; then every bag is received in one
- * step. A wrong count raises a High Count Mismatch, receives nothing and opens "find the difference",
- * where only the bags that did come off are scanned. Bags are not scanned one by one — a bag is scanned
- * once, at check-in. Cancelled-flight bags that reached the airport are held here instead of being
+ * step. A wrong count raises a High Count Mismatch, receives nothing and opens "find the difference":
+ * a checklist of the loaded bags where the ones that did come off are ticked; the rest are reported missing
+ * and the ticked ones received. Bags are never scanned here — a bag is scanned once, at check-in. Cancelled-flight bags that reached the airport are held here instead of being
  * handed to the Authority.
  */
 import { S, user, run, runScan, chip, esc, blockedHtml } from './data.js';
 import * as ap from '../../../shared/services/airportService.js';
 import { createScanner } from '../../../shared/ui/scanner.js';
-import { fmtDateTime, toast } from '../ui.js';
+import { confirmDialog, fmtDateTime, toast } from '../ui.js';
 import { navigate } from '../router.js';
 
 let el = null;
 let tripId = null;
 let scanner = null;
+/** bag ids ticked in "Find the difference" — what really came off the truck */
+let ticked = new Set();
 
 export function render(params, app) {
   el = app;
@@ -22,7 +24,7 @@ export function render(params, app) {
   draw();
   return { destroy, poll: () => { if (!tripId) draw(); }, refresh: draw };
 }
-export function destroy() { scanner?.destroy(); scanner = null; el = null; tripId = null; }
+export function destroy() { scanner?.destroy(); scanner = null; el = null; tripId = null; ticked = new Set(); }
 
 const trip = () => S().trips.find((t) => t.id === tripId);
 
@@ -81,22 +83,14 @@ function wireHolding() {
 
 /* ───────── one truck ───────── */
 
-function progressHtml() {
-  const p = ap.offloadProgress(S(), tripId, user());
-  return `
-    <div class="row gap-3 wrap mb">
-      <strong class="fs-lg">${p.scanned.length} / ${p.expected.length}</strong>
-      <span class="fs-sm muted">tags scanned off the truck</span>
-      ${p.missing.length ? chip(`${p.missing.length} still on board`, 'amber') : chip('Count matches', 'green')}
-    </div>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Airline tag</th><th>Flight</th><th>Status</th></tr></thead>
-      <tbody>${p.expected.map((b) => {
-    const done = p.scanned.some((x) => x.id === b.id);
-    return `<tr><td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td>
-      <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td>
-      <td>${done ? chip('Off the truck', 'green') : chip('Not scanned', 'grey')}</td></tr>`;
-  }).join('')}</tbody></table></div>`;
+/** "Find the difference": tick the loaded bags that really came off the truck (no scanning). */
+function checklistHtml(t) {
+  const m = t.offload.mismatch;
+  const rows = S().bags.filter((b) => (m.bag_ids ? m.bag_ids.includes(b.id) : t.bag_ids.includes(b.id)) && b.status === 'In Transit to Airport');
+  const flight = (b) => S().flights.find((f) => f.id === b.flight_id)?.code || '—';
+  const who = (b) => S().travelers.find((x) => x.id === b.traveler_id)?.name || '—';
+  return `<div class="stack gap-1" id="diff-rows">${rows.map((b) => `<label class="pick-row"><input type="checkbox" data-tick="${esc(b.id)}" ${ticked.has(b.id) ? 'checked' : ''} />
+      <span class="mono fs-sm">${esc(b.airline_tag_no || '—')}</span> <span class="fs-xs muted">${esc(flight(b))} · ${esc(who(b))}</span></label>`).join('')}</div>`;
 }
 
 function drawTruck() {
@@ -115,7 +109,8 @@ function drawTruck() {
         <p class="fs-sm">Nothing comes off ${esc(t.truck_id)} until its seal has been checked.</p>
         <a class="btn btn-primary" href="#/dep/seal">Go to the seal check</a></div>`
     : done ? `<div class="card stack gap-2"><h2 class="section-title">Offloaded</h2>
-        <p class="fs-sm">${t.bag_ids.length} bag(s) are at the airport, received ${esc(fmtDateTime(t.offload.completed_at))}. The driver and truck are free again.</p>
+        <p class="fs-sm">${t.bag_ids.length - (t.offload.missing_bag_ids?.length || 0)} bag(s) are at the airport, received ${esc(fmtDateTime(t.offload.completed_at))}. The driver and truck are free again.</p>
+        ${t.offload.missing_bag_ids?.length ? `<p class="fs-sm" style="color:var(--danger)">${t.offload.missing_bag_ids.length} bag(s) were reported missing: ${esc(t.offload.missing_bag_ids.map((id) => S().bags.find((b) => b.id === id)?.airline_tag_no || id).join(', '))}. Ops has been told.</p>` : ''}
         <div class="action-bar"><a class="btn btn-primary" href="#/dep/handover">Hand over to the Authority</a>
         <span class="action-alt"><button type="button" class="btn" id="return-trip">Send the empty truck back</button></span></div></div>`
       : `${sealProblem ? `<div class="card alert-red stack gap-1" style="margin-block-end:var(--s4)">
@@ -135,16 +130,18 @@ function drawTruck() {
         </form>
         <p class="form-hint" id="count-hint" aria-live="polite">Type the number you counted.</p>
       </div>`
-      : `<div class="card stack gap-3 alert-amber">
+      : t.offload.mismatch.counted >= t.offload.mismatch.loaded
+        ? `<div class="card stack gap-3 alert-amber">
         <h2 class="section-title">Find the difference</h2>
-        <p class="fs-sm">${t.offload.mismatch.loaded} bag(s) were loaded but you counted ${t.offload.mismatch.counted}. Scan only the bags that came off ${esc(t.truck_id)}; the ones still on board stay unscanned.</p>
-        <div id="scanner-host"></div>
-      </div>
-      <div class="card stack gap-2" style="margin-block-start:var(--s4)">
-        <div id="progress-host">${progressHtml()}</div>
-        <p class="fs-xs muted">Receiving needs every loaded bag accounted for. A short count stays blocked and High-severity.</p>
-        <div class="action-bar"><button type="button" class="btn btn-primary" id="complete-scanned">Receive the bags at the airport</button>
+        <p class="fs-sm">${t.offload.mismatch.loaded} bag(s) were loaded but you counted ${t.offload.mismatch.counted}. There are more bags than were loaded — count again.</p>
+        <div class="action-bar"><button type="button" class="btn btn-primary" id="count-again">Count again</button></div></div>`
+        : `<div class="card stack gap-3 alert-amber">
+        <h2 class="section-title">Find the difference</h2>
+        <p class="fs-sm">${t.offload.mismatch.loaded} bag(s) were loaded but you counted ${t.offload.mismatch.counted}. Tick the ${t.offload.mismatch.counted} that really came off ${esc(t.truck_id)}. The ones you leave un-ticked are reported missing (High), and the ticked ones are received.</p>
+        ${checklistHtml(t)}
+        <div class="action-bar"><button type="button" class="btn btn-primary" id="receive-ticked" disabled>Receive the ticked bags</button>
           <span class="action-alt"><button type="button" class="btn" id="count-again">Count again instead</button></span></div>
+        <p class="form-hint" id="tick-hint" aria-live="polite"></p>
       </div>`}`}
     <a class="btn btn-ghost mt" href="#/dep/offload">&larr; Back to offload</a>`;
 
@@ -152,18 +149,12 @@ function drawTruck() {
   if (done || !t.seal_check) return;
 
   const host = el.querySelector('#scanner-host');
-  const truckConfirmed = !!t.offload?.truck_scan_at;
   if (host) {
     scanner = createScanner(host, {
-      hint: truckConfirmed ? 'Scan airline tag' : 'Scan the truck QR code',
+      hint: 'Scan the truck QR code',
       onScan: (scan) => {
-        const r = truckConfirmed
-          ? runScan((s, c) => ap.scanBagAtAirport(s, tripId, scan, c))
-          : runScan((s, c) => ap.scanTruckAtAirport(s, tripId, scan, c));
-        if (truckConfirmed) {
-          const ph = el?.querySelector('#progress-host');
-          if (ph) ph.innerHTML = progressHtml();
-        } else if (r.ok) setTimeout(drawTruck, 400);
+        const r = runScan((s, c) => ap.scanTruckAtAirport(s, tripId, scan, c));
+        if (r.ok) setTimeout(drawTruck, 400);
         return { ok: r.ok, message: r.message };
       },
     });
@@ -186,14 +177,40 @@ function drawTruck() {
     });
   }
   el.querySelector('#count-again')?.addEventListener('click', () => {
+    ticked = new Set();
     run((st) => { const tt = st.trips.find((x) => x.id === tripId); if (tt?.offload) tt.offload.mismatch = null; }, null, drawTruck);
   });
-  el.querySelector('#complete-scanned')?.addEventListener('click', () => {
-    const r = run((s, c) => ap.completeOffload(s, tripId, c));
-    if (!r) return;
-    toast(r.ok ? `${r.received} bag(s) received at the airport.` : r.message, r.ok ? 'success' : 'error');
-    drawTruck();
-  });
+
+  // find the difference: tick what really came off, report the rest missing
+  const receive = /** @type {HTMLButtonElement|null} */ (el.querySelector('#receive-ticked'));
+  if (receive) {
+    const m = t.offload.mismatch;
+    const syncTicks = () => {
+      const n = ticked.size;
+      receive.disabled = n !== m.counted;
+      receive.textContent = n === m.counted ? `Report ${m.loaded - n} missing and receive ${n}` : 'Receive the ticked bags';
+      const hint = el.querySelector('#tick-hint');
+      if (hint) hint.textContent = n === m.counted ? '' : `Tick exactly ${m.counted} (${n} ticked).`;
+    };
+    el.querySelectorAll('[data-tick]').forEach((c) => c.addEventListener('change', () => {
+      const box = /** @type {HTMLInputElement} */ (c);
+      if (box.checked) ticked.add(box.dataset.tick); else ticked.delete(box.dataset.tick);
+      syncTicks();
+    }));
+    syncTicks();
+    receive.addEventListener('click', async () => {
+      const missingTags = S().bags.filter((b) => (m.bag_ids || t.bag_ids).includes(b.id) && !ticked.has(b.id)).map((b) => b.airline_tag_no || b.id);
+      if (!(await confirmDialog({
+        title: `Report ${missingTags.length} bag(s) missing?`,
+        body: `${missingTags.join(', ')} will be reported to Ops as missing (High). They stay In Transit to Airport. The ${ticked.size} ticked bag(s) are received now.`,
+        confirmLabel: 'Report missing and receive',
+      }))) return;
+      const r = runScan((s, c) => ap.receiveCheckedBags(s, tripId, { bagIds: [...ticked], reportMissing: true }, c));
+      toast(r.message, r.ok ? 'success' : 'error');
+      if (r.ok) ticked = new Set();
+      drawTruck();
+    });
+  }
 }
 
 function draw() {

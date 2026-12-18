@@ -20,8 +20,11 @@ const ctx = (user, now = NOW) => ({ user, now });
 const trav = (nid) => s.travelers.find((t) => t.nusuk_id === nid);
 const asg = (nid) => s.collectionAssignments.find((a) => a.traveler_id === trav(nid).id);
 const csv = (id) => SAMPLE_TAG_FILES.find((f) => f.id === id).csv;
-const label = (bag) => ({ value: bag.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' });
 const bagById = (id) => s.bags.find((b) => b.id === id);
+const truckQr = (trip, value = trip.truck_id) => ({ value, method: 'HANDHELD', symbology: 'QR' });
+/** The airport truck's QR scanned once — what opens loading. */
+const openTruck = (trip) => wh.scanAirportTruck(s, trip.id, truckQr(trip), ctx(WM));
+const load = (trip, bagIds, counted = bagIds.length) => wh.loadBagsOntoTruck(s, trip.id, { bagIds, counted }, ctx(WM));
 
 function prepare(code, file) {
   for (const r of be.dataRows(s)) if (r.flight === code && r.match.status === 'matched' && !r.traveler.data_verified) be.matchAndVerify(s, r.traveler.id, ctx(BE));
@@ -267,10 +270,10 @@ describe('loading onto the airport truck', () => {
     const collection = truckAtGate();
     receive(collection);
     const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
-    const first = bagById(collection.bag_ids[0]);
-    expect(wh.scanBagToAirportTruck(s, trip.id, label(first), ctx(WM))).toMatchObject({ ok: false, result: 'WRONG_STEP' });
+    openTruck(trip);
+    expect(() => load(trip, collection.bag_ids)).toThrow(/not a screened bag/);
     wh.screenBags(s, collection.bag_ids, ctx(WM));
-    expect(wh.scanBagToAirportTruck(s, trip.id, label(first), ctx(WM))).toMatchObject({ ok: true, loaded: 1 });
+    expect(load(trip, collection.bag_ids)).toMatchObject({ ok: true, loaded: 2 });
   });
 
   it('the Transport Manager dispatches an airport truck, and only one per warehouse at a time', () => {
@@ -286,30 +289,32 @@ describe('loading onto the airport truck', () => {
     expect(() => tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM))).toThrow(/No bags are waiting/);
   });
 
-  it('loads a screened bag per label scan and refuses duplicates, unscreened and cancelled bags', () => {
+  it('loads screened bags on the count and refuses ones already loaded, unscreened and cancelled — scanning no bag', () => {
     const collection = screened();
     const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
-    const first = bagById(collection.bag_ids[0]);
-    const ok = wh.scanBagToAirportTruck(s, trip.id, label(first), ctx(WM));
-    expect(ok).toMatchObject({ ok: true, loaded: 1 });
-    expect(bagById(first.id).status).toBe('Loaded to Airport Truck');
-    expect(bagById(first.id).airport_trip_id).toBe(trip.id);
-    expect(wh.scanBagToAirportTruck(s, trip.id, label(first), ctx(WM))).toMatchObject({ ok: false, result: 'DUPLICATE' });
+    openTruck(trip);
+    const [first, second] = collection.bag_ids;
+    expect(load(trip, [first])).toMatchObject({ ok: true, loaded: 1, onBoard: 1 });
+    expect(bagById(first).status).toBe('Loaded to Airport Truck');
+    expect(bagById(first).airport_trip_id).toBe(trip.id);
+    expect(() => load(trip, [first])).toThrow(/not a screened bag/); // already on the truck
     const cancelledBag = s.bags.find((b) => b.flight_id === 'FLT-SV-1944');
-    expect(wh.scanBagToAirportTruck(s, trip.id, label(cancelledBag), ctx(WM))).toMatchObject({ ok: false, result: 'WRONG_FLIGHT' });
-    expect(s.scanEvents.filter((e) => e.step === 'WAREHOUSE_LOAD_LABEL')).toHaveLength(3);
+    expect(() => load(trip, [cancelledBag.id])).toThrow(/not a screened bag/);
+    expect(bagById(second).status).toBe('Screened');
+    expect(s.scanEvents.filter((e) => e.bag_id || e.symbology === 'ITF').filter((e) => e.step !== 'RESIDENCE_AIRLINE_TAG')).toEqual([]);
   });
 
   it('closes the load, telling Transport and the Airport Coordinator what is coming', () => {
     const collection = screened();
     const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
     expect(() => wh.closeAirportLoad(s, trip.id, ctx(WM))).toThrow(/at least one bag/);
-    for (const id of collection.bag_ids) wh.scanBagToAirportTruck(s, trip.id, label(bagById(id)), ctx(WM));
+    openTruck(trip);
+    load(trip, collection.bag_ids);
     const closed = wh.closeAirportLoad(s, trip.id, ctx(WM));
     expect(closed.status).toBe('Loaded');
     expect(closed.bag_ids).toHaveLength(2);
     expect(s.notifications.some((n) => n.roles.includes('airport_coordinator'))).toBe(true);
-    expect(() => wh.scanBagToAirportTruck(s, trip.id, label(bagById(collection.bag_ids[0])), ctx(WM))).toThrow(/already closed/);
+    expect(() => load(trip, collection.bag_ids)).toThrow(/already closed/);
   });
 
   it('the loading queue tracks what is waiting and which truck is open', () => {
@@ -318,7 +323,8 @@ describe('loading onto the airport truck', () => {
     expect(q.waiting).toBe(2);
     expect(q.trips).toHaveLength(0);
     const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
-    wh.scanBagToAirportTruck(s, trip.id, label(bagById(collection.bag_ids[0])), ctx(WM));
+    openTruck(trip);
+    load(trip, [collection.bag_ids[0]]);
     q = wh.loadingQueue(s, WM, { now: NOW });
     expect(q.waiting).toBe(1);
     expect(q.trips.map((t) => t.id)).toEqual([trip.id]);
@@ -333,7 +339,6 @@ describe('loading by truck scan + count match (bags are not scanned one by one)'
     return trip;
   }
   const dispatch = () => tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
-  const truckQr = (trip, value = trip.truck_id) => ({ value, method: 'HANDHELD', symbology: 'QR' });
 
   it('refuses a different truck code and accepts the truck id or its plate', () => {
     screened();
@@ -366,7 +371,7 @@ describe('loading by truck scan + count match (bags are not scanned one by one)'
     expect(wh.closeAirportLoad(s, trip.id, ctx(WM)).status).toBe('Loaded');
   });
 
-  it('a wrong count loads nothing, raises a Count Mismatch, and only the scanned bags go on', () => {
+  it('a wrong count loads nothing and raises a Count Mismatch naming the picked bags', () => {
     const c = screened();
     const trip = dispatch();
     wh.scanAirportTruck(s, trip.id, truckQr(trip), ctx(WM));
@@ -374,10 +379,37 @@ describe('loading by truck scan + count match (bags are not scanned one by one)'
     expect(r).toMatchObject({ ok: false, code: 'COUNT_MISMATCH', expected: 2, counted: 1 });
     expect(c.bag_ids.every((id) => bagById(id).status === 'Screened')).toBe(true);
     expect(s.exceptions.some((e) => e.type === 'Count Mismatch' && /Loading TRK-002/.test(e.notes))).toBe(true);
-    expect(s.trips.find((t) => t.id === trip.id).loading.mismatch).toMatchObject({ picked: 2, counted: 1 });
-    // find the difference: scan only the bag that really is on the truck
-    expect(wh.scanBagToAirportTruck(s, trip.id, label(bagById(c.bag_ids[0])), ctx(WM))).toMatchObject({ ok: true, loaded: 1 });
+    expect(s.trips.find((t) => t.id === trip.id).loading.mismatch).toMatchObject({ picked: 2, counted: 1, bag_ids: c.bag_ids });
+  });
+
+  it('find the difference: tick the bags that are on the truck — they load, the rest stay screened, nothing is scanned', () => {
+    const c = screened();
+    const trip = dispatch();
+    wh.scanAirportTruck(s, trip.id, truckQr(trip), ctx(WM));
+    wh.loadBagsOntoTruck(s, trip.id, { bagIds: c.bag_ids, counted: 1 }, ctx(WM));
+    const r = wh.loadCheckedBags(s, trip.id, { bagIds: [c.bag_ids[0]] }, ctx(WM));
+    expect(r).toMatchObject({ ok: true, loaded: 1, onBoard: 1, leftBehind: [bagById(c.bag_ids[1]).airline_tag_no] });
+    expect(bagById(c.bag_ids[0])).toMatchObject({ status: 'Loaded to Airport Truck', airport_trip_id: trip.id });
     expect(bagById(c.bag_ids[1]).status).toBe('Screened');
+    expect(s.trips.find((t) => t.id === trip.id).loading.mismatch).toBeNull();
+    expect(s.exceptions.some((e) => e.type === 'Count Mismatch' && !['Resolved', 'Closed'].includes(e.status))).toBe(true); // Ops still owns it
+    expect(s.auditLog.some((a) => a.action === 'warehouse.load_checked')).toBe(true);
+    // not a single bag-tag scan, here or anywhere after check-in
+    expect(s.scanEvents.some((e) => e.step === 'WAREHOUSE_LOAD_LABEL')).toBe(false);
+    expect(wh.closeAirportLoad(s, trip.id, ctx(WM)).bag_ids).toEqual([c.bag_ids[0]]);
+  });
+
+  it('the ticked bags must equal the typed count, belong to the pick, and need a difference to resolve', () => {
+    const c = screened();
+    const trip = dispatch();
+    wh.scanAirportTruck(s, trip.id, truckQr(trip), ctx(WM));
+    expect(() => wh.loadCheckedBags(s, trip.id, { bagIds: [c.bag_ids[0]] }, ctx(WM))).toThrow(/no count difference/);
+    wh.loadBagsOntoTruck(s, trip.id, { bagIds: [c.bag_ids[0]], counted: 2 }, ctx(WM)); // counted MORE than picked
+    expect(() => wh.loadCheckedBags(s, trip.id, { bagIds: [] }, ctx(WM))).toThrow(/Tick the bags/);
+    expect(() => wh.loadCheckedBags(s, trip.id, { bagIds: [c.bag_ids[0]] }, ctx(WM))).toThrow(/counted 2 bag\(s\).*ticked 1/);
+    expect(() => wh.loadCheckedBags(s, trip.id, { bagIds: [c.bag_ids[1]] }, ctx(WM))).toThrow(/not one of the screened bags picked/);
+    expect(c.bag_ids.every((id) => bagById(id).status === 'Screened')).toBe(true);
+    expect(() => wh.loadCheckedBags(s, trip.id, { bagIds: [c.bag_ids[0]] }, ctx(TM))).toThrow(PermissionError);
   });
 
   it('refuses a blank count, an empty pick, and a bag that is not screened or not waiting', () => {

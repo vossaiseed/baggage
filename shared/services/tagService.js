@@ -1,7 +1,8 @@
 /**
  * tagService — airline tag (LPN) import / assign / release / void and the list of problem scans.
  *
- * The airline tag is the ONLY tag on a bag, scanned at every hand-off. Check In cannot create IATA tags: the airline
+ * The airline tag is the ONLY tag on a bag, scanned ONCE — by Check-in at the residence; every later hand-off scans the truck and
+ * matches the count (docs/checkin-only-tag-scan-plan.md). Check In cannot create IATA tags: the airline
  * supplies them. Pressing "Match & verify" tags the bags with no manual step (`tagVerifiedTraveler`): the airline feed
  * issues one number per bag, which is imported, assigned to the traveler + flight and RELEASED to check-in staff. A tag
  * list can still be imported from CSV (`importTagBatch`, same validation) — it just has no screen. An airline with no tags
