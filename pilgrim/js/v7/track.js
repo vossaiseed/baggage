@@ -33,7 +33,8 @@ function draw() {
     </div>
     <div class="card stack gap-2">
       <h2 class="section-title" style="margin:0">Your bags</h2>
-      ${tr.bags.map((b, i) => `<div class="row" style="justify-content:space-between;gap:var(--s2)"><span>Bag ${i + 1}${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}${b.airline_tag_no ? ` <span class="fs-xs muted">${esc(b.airline_tag_no)}</span>` : ''}</span>${statusChip(b.status)}</div>
+      ${tr.bags.map((b, i) => `<div class="row" style="justify-content:space-between;gap:var(--s2)"><span>Bag ${i + 1}${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}${b.airline_tag_no ? ` <span class="fs-xs muted">${esc(b.airline_tag_no)}</span>` : ''}</span>${statusChip(tr.shown[b.id])}</div>
+        ${tr.shown[b.id] === 'Refused at Screening' ? '<p class="fs-xs muted" data-refused>This bag cannot travel. We are keeping it in our warehouse. Contact support to get it back.</p>' : ''}
         ${tr.taken[b.id].map((i) => `<p class="fs-xs muted" data-taken>Removed at screening: ${esc(i.type)} × ${esc(i.quantity)}. ${esc(takenText(i))}</p>`).join('')}`).join('')}
       ${tr.receipt ? '<button type="button" class="btn btn-secondary" id="receipt-btn">View handover receipt</button>' : ''}
     </div>` : ''}

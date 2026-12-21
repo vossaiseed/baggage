@@ -11,6 +11,7 @@ export const itemsOf = (state, bagId) => (state.prohibitedItems || []).filter((i
 export function securityBlock(state, bag) {
   const inside = itemsOf(state, bag.id).filter((i) => i.status === 'Found');
   if (inside.length) return `Set aside: ${inside.map((i) => `${i.type} × ${i.quantity}`).join(', ')} not removed yet.`;
+  if (bag.security_check?.status === 'Refused') return 'Refused at screening. This bag may not travel.'; // also when another device moved it on meanwhile
   if (bag.security_check?.status === 'Open') return 'Set aside at screening. Clear the bag first.';
   return null;
 }

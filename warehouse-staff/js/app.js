@@ -4,8 +4,9 @@
  * Holding · Prohibited items · Exceptions. Pre-v7 sorting/storage/outbound screens are hidden and unreachable.
  */
 import { isAuthed, getSession, setSession } from './session.js';
-import { logout, user, S, warehouse, myNotifications, markNotificationsRead, esc } from './data.js';
+import { logout, user, S, save, warehouse, myNotifications, markNotificationsRead, esc } from './data.js';
 import { warehouseExceptions } from '../../shared/services/warehouseService.js';
+import { warnLate } from '../../shared/services/securityCheckService.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
@@ -206,7 +207,14 @@ setGuard((p) => {
 startRouter();
 
 /** Poll, but never while the user is typing or a dialog/scanner is mid-interaction. */
+/** Ops is told about a set-aside bag that may miss its truck, also while someone here is typing or in another tab. */
+function tellOpsWhenLate() {
+  if (!isAuthed() || !user()) return;
+  try { if (warnLate(S(), { user: user(), now: Date.now() })) save(); } catch (err) { if (window.CHECKIN_DEBUG) console.warn(err); }
+}
+
 setInterval(() => {
+  tellOpsWhenLate();
   if (document.visibilityState !== 'visible') return;
   if (document.querySelector('.overlay, .drawer-overlay, .bell-dropdown')) return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;

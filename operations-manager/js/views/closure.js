@@ -1,6 +1,6 @@
 /**
  * Closure — a flight closes only when every bag is accounted for (on the aircraft, held,
- * rebooked or returned) and no High/Critical exception is still open. Lower-severity
+ * rebooked, returned or refused) and no High/Critical exception is still open. Lower-severity
  * exceptions are shown as warnings and do not block it.
  */
 import { run, read, chip, severityColor } from '../data.js';
@@ -43,6 +43,7 @@ function checklistHtml(c) {
         <div><span class="k">Held (cancelled flight)</span><span class="v">${c.counts.held}</span></div>
         <div><span class="k">Rebooked</span><span class="v">${c.counts.rebooked}</span></div>
         <div><span class="k">Returned to traveler</span><span class="v">${c.counts.returned}</span></div>
+        <div><span class="k">Refused at screening</span><span class="v">${c.counts.refused}</span></div>
         <div><span class="k">Not accounted for</span><span class="v">${c.outstanding.length}</span></div>
       </div>
       ${blockers.length ? `<ul class="stack gap-1">${blockers.map((b) => `<li class="level-red fs-sm">${esc(b)}</li>`).join('')}</ul>` : ''}

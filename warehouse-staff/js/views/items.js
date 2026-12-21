@@ -1,12 +1,11 @@
 /**
  * Prohibited items — every record of this warehouse (docs/prohibited-items-plan.md, Phase 2). Search by airline tag,
  * traveler or record number; see what is in the store and for how long; give it back; download what is shown as CSV.
- * Records are never deleted and nothing leaves the store by itself.
+ * Refused bags still here are listed first; their own page hands them over. Records are never deleted and nothing leaves the store by itself.
  */
 import { S, user, run, chip, esc } from '../data.js';
 import * as sc from '../../../shared/services/securityCheckService.js';
 import { toCsv } from '../../../shared/services/reportService.js';
-import { PROHIBITED_ITEM_TYPES } from '../../../shared/constants.js';
 import { fmtDateTime, downloadBlob } from '../ui.js';
 import { ask, field } from './securityCheck.js';
 
@@ -38,21 +37,33 @@ function rowHtml({ item: i, bag, traveler, flight }) {
     ${stored ? `<button type="button" class="btn btn-secondary" data-give="${esc(i.id)}">Give back</button>` : ''}</div>`;
 }
 
+/** Bags that may not travel and that nobody has taken yet. */
+function refusedHtml(rows) {
+  if (!rows.length) return '';
+  return `<section class="card stack gap-3" id="refused-bags" style="margin-block-end:var(--s4)">
+    <h2 class="section-title" style="margin:0">Refused bags here (${rows.length})</h2>
+    <div>${rows.map((r) => `<div class="check-row"><div class="check-main"><strong class="mono">${esc(r.bag.airline_tag_no || r.bag.id)}</strong> <span class="fs-sm">${esc(r.traveler?.name || '—')}</span>
+      <div class="fs-sm">${esc(r.check.note)}</div>
+      <div class="fs-xs muted">${esc(r.flight?.code || '—')} · kept at ${esc(r.check.place)} · here ${esc(storedFor(r.check.closed_at))}</div></div>
+      <a class="btn btn-secondary" href="#/screening/${esc(r.bag.id)}">Open</a></div>`).join('')}</div></section>`;
+}
+
 function draw() {
   if (!el) return;
-  let all;
-  try { all = sc.itemRecords(S(), user()); } catch (err) {
+  let all; let refused;
+  try { all = sc.itemRecords(S(), user()); refused = sc.refusedBags(S(), user()); } catch (err) {
     el.innerHTML = `<div class="state-block error-state"><p>${esc(err.message)}</p></div>`;
     return;
   }
   const stored = all.filter((r) => sc.isInStore(r.item)).length;
   const flights = [...new Map(all.filter((r) => r.flight).map((r) => [r.flight.id, r.flight.code]))];
-  const types = PROHIBITED_ITEM_TYPES.map((t) => t.name).filter((n) => all.some((r) => r.item.type === n));
+  const types = [...new Set(all.map((r) => r.item.type))].sort();
   const option = (value, label, now) => `<option value="${esc(value)}" ${value === now ? 'selected' : ''}>${esc(label)}</option>`;
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Prohibited items</h1>
       <p class="page-subtitle">${all.length} record(s) · ${stored} kept in store</p></div>
       ${all.length ? '<button type="button" class="btn btn-secondary" id="csv">Download CSV</button>' : ''}</div>
+    ${refusedHtml(refused)}
     ${all.length ? `<div class="form-row" style="margin-block-end:var(--s4)">
       <input id="q" type="text" autocomplete="off" aria-label="Search" placeholder="Tag number, traveler or record" value="${esc(filters.query)}" />
       <select id="flight" aria-label="Flight"><option value="">All flights</option>${flights.map(([id, code]) => option(id, code, filters.flightId)).join('')}</select>

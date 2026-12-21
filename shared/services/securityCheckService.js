@@ -3,17 +3,19 @@
  * writes `bag.security_check` and `state.prohibitedItems`.
  *
  *   setAside → addItem → removeItem (each item, saying where it went) → clearBag (→ Screened)
+ *   refuseBag (may not travel → Refused at Screening) → returnRefused or handToAuthorities
  *   itemRecords / itemLedger   every record, searchable by tag; giveBack   a stored item leaves the store
  *
- * No bag status is added: "set aside" is worked out by `securityBlock`, which `advanceBag` also asks. The bag's tag is
+ * "Set aside" is no bag status: it is worked out by `securityBlock`, which `advanceBag` also asks. The bag's tag is
  * typed or picked from the list, never scanned (a tag is scanned once, by Check-in).
  * A record is never deleted: a wrong one is marked "Recorded by mistake" and stays.
  */
 import { assertCan, scopeFilter } from '../rbac.js';
-import { PROHIBITED_ITEM_TYPES, ITEM_OUTCOMES, OPEN_EXCEPTION_STATUSES } from '../constants.js';
+import { ITEM_OUTCOMES, LEFT_BEHIND_STATUSES, OPEN_EXCEPTION_STATUSES, ROLE, SIDE_STATUSES, WINDOW } from '../constants.js';
 import { itemsOf, isSetAside, securityBlock } from '../securityBlock.js';
 import { windowFor } from '../time/window.js';
-import { advanceBag, tagOf } from './bagService.js';
+import { advanceBag, refuseAtScreening, returnToTraveler, tagOf } from './bagService.js';
+import { itemTypes } from './itemTypeService.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { raiseException } from './exceptionService.js';
@@ -81,10 +83,23 @@ function rowOf(state, bag) {
   return {
     bag, flight, traveler: (state.travelers || []).find((t) => t.id === bag.traveler_id) || null, check: bag.security_check || null,
     items, live, removed: live.filter((i) => i.status === 'Removed').length, setAside: isSetAside(state, bag),
-    waitingOps: waitingForOps(state, items).length > 0, blocked: notReady(state, items),
+    waitingOps: waitingForOps(state, items).length > 0,
+    blocked: bag.security_check?.status === 'Refused' ? 'This bag was refused. Take it out and refuse it again.' : notReady(state, items),
+    /** refused, and still in our hands */
+    refused: isWaitingForOwner(bag), noReturn: noReturn(state, items),
     /** the last moment an airport truck can leave for this flight */
     leaveBy: flight?.cut_off_at ? new Date(windowFor(flight.cut_off_at).drive.start).getTime() : null,
   };
+}
+
+/** Refused and still here: nobody has taken the bag yet. */
+const isWaitingForOwner = (bag) => bag.status === SIDE_STATUSES.REFUSED && !bag.security_check?.handed_at;
+
+/** Why a refused bag may not go back to its traveler, or null. */
+function noReturn(state, items) {
+  if (items.some((i) => i.dangerous && i.status === 'Found')) return 'A dangerous item is still in the bag. Only the authorities may take it.';
+  if (waitingForOps(state, items).length) return 'Waiting for Ops to resolve the dangerous item.';
+  return null;
 }
 
 /** One bag's check, or null when it is not in my warehouse. */
@@ -97,10 +112,35 @@ export function bagCheck(state, user, bagId) {
 /** Bags set aside in my warehouse, the least time left first. A cancelled flight's bags are in Holding instead. */
 export function setAsideQueue(state, user) {
   assertCan(user, 'security:check');
-  return scopeFilter(user, 'bags', state.bags)
-    .filter((b) => HERE.includes(b.status) && isSetAside(state, b) && flightOf(state, b)?.status !== 'Cancelled')
-    .map((b) => rowOf(state, b))
-    .sort((a, b) => (a.leaveBy ?? Infinity) - (b.leaveBy ?? Infinity) || a.bag.id.localeCompare(b.bag.id));
+  return asideRows(state, user);
+}
+
+const asideRows = (state, user) => scopeFilter(user, 'bags', state.bags)
+  .filter((b) => HERE.includes(b.status) && isSetAside(state, b) && flightOf(state, b)?.status !== 'Cancelled')
+  .map((b) => rowOf(state, b))
+  .sort((a, b) => (a.leaveBy ?? Infinity) - (b.leaveBy ?? Infinity) || a.bag.id.localeCompare(b.bag.id));
+
+/**
+ * How long a set-aside bag still has: whole minutes until the last truck leaves, and `soon` (Ops is told) or `late`.
+ * @param {{ leaveBy: number|null }} row @param {number} now @returns {{ minutes: number|null, level: 'soon'|'late'|null }}
+ */
+export function timeLeft(row, now) {
+  if (!row.leaveBy) return { minutes: null, level: null };
+  const minutes = Math.floor((row.leaveBy - now) / 60e3);
+  return { minutes, level: minutes < 0 ? 'late' : minutes <= WINDOW.setAsideWarnMin ? 'soon' : null };
+}
+
+/** Set-aside bags whose last truck leaves within 30 minutes, or has left. For the Ops home page and `warnLate`. */
+export function lateSetAside(state, user, { now = Date.now() } = {}) {
+  assertCan(user, 'security:read');
+  return asideRows(state, user).filter((r) => r.flight?.status !== 'Completed' && timeLeft(r, now).level);
+}
+
+/** Refused bags waiting in my warehouse for their traveler or the authorities, the longest-waiting first. */
+export function refusedBags(state, user) {
+  assertCan(user, 'security:check');
+  return scopeFilter(user, 'bags', state.bags).filter(isWaitingForOwner).map((b) => rowOf(state, b))
+    .sort((a, b) => a.check.closed_at.localeCompare(b.check.closed_at));
 }
 
 /** An item waiting in the store for its owner. Nothing removes one by itself, however long it has been there. */
@@ -143,8 +183,16 @@ export function itemLedger(state, user, filters = {}) {
 
 /** What the traveler is shown for a bag: normal items taken out in a finished check. Never while a check is open, never a dangerous item. */
 export function takenFrom(state, bag) {
-  const open = isSetAside(state, bag) ? bag.security_check?.since || '' : null;
+  const open = isSetAside(state, bag) && bag.security_check?.status !== 'Refused' ? bag.security_check?.since || '' : null;
   return itemsOf(state, bag.id).filter((i) => i.status === 'Removed' && !i.dangerous && (open === null || i.found_at < open));
+}
+
+/** A dangerous item was recorded in this bag: what the traveler is told is for Ops to decide. */
+const isDangerous = (state, bag) => itemsOf(state, bag.id).some((i) => i.dangerous && i.status !== 'Recorded by mistake');
+
+/** The status a traveler sees. A bag refused over a dangerous item keeps showing its last normal one. */
+export function shownStatus(state, bag) {
+  return bag.status === SIDE_STATUSES.REFUSED && isDangerous(state, bag) ? bag.security_check?.refused_from || bag.status : bag.status;
 }
 
 /* ───────────────────────── the work ───────────────────────── */
@@ -167,7 +215,7 @@ export function setAside(state, bagId, ctx) {
  */
 export function addItem(state, bagId, input, ctx) {
   const bag = setAsideBag(state, bagId, ctx);
-  const kind = PROHIBITED_ITEM_TYPES.find((t) => t.name === input?.type);
+  const kind = itemTypes(state).find((t) => t.name === input?.type && !t.hidden);
   if (!kind) throw new ServiceError('INVALID', 'Choose the type of item.');
   const quantity = Number(input?.quantity);
   if (text(input?.quantity) === '' || !Number.isInteger(quantity) || quantity < 1) throw new ServiceError('INVALID', 'Type how many were found.');
@@ -298,11 +346,125 @@ export function clearBag(state, bagId, input, ctx) {
   return bag;
 }
 
+/** Out of an airport truck that has not left. A closed load left empty is opened again, or the truck could never go. */
+function takeOffTruck(state, bag, ctx) {
+  for (const trip of (state.trips || []).filter((t) => t.type === 'Airport' && ['Dispatched', 'Loaded'].includes(t.status) && t.bag_ids.includes(bag.id))) {
+    trip.bag_ids = trip.bag_ids.filter((id) => id !== bag.id);
+    if (!trip.bag_ids.length && trip.status === 'Loaded') Object.assign(trip, { status: 'Dispatched', loaded_at: null });
+    notify(state, { role: 'transport_manager', title: `Bag taken off ${trip.truck_id}`, body: `Bag ${tagOf(bag)} may not travel. ${trip.bag_ids.length} bag(s) on board.` }, ctx);
+    audit(state, ctx, { action: 'security.off_truck', entity: 'Trip', entityId: trip.id, after: { bag_id: bag.id, on_board: trip.bag_ids.length } });
+  }
+}
+
+/**
+ * This bag may not travel at all. It leaves the line as "Refused at Screening", which counts as accounted for, so its
+ * flight can close. Items may still be inside. The traveler is told, except about a dangerous item: Ops decides that.
+ * @param {{ reason?: string, place?: string }} input
+ */
+export function refuseBag(state, bagId, input, ctx) {
+  const bag = setAsideBag(state, bagId, ctx);
+  const flight = flightOf(state, bag);
+  if (flight?.status === 'Cancelled') throw new ServiceError('FLIGHT_CANCELLED', 'This flight is cancelled. Move the bag to Holding.');
+  const reason = text(input?.reason);
+  const place = text(input?.place);
+  if (reason.length < 4) throw new ServiceError('REASON_REQUIRED', 'Write why this bag may not travel.');
+  if (!place) throw new ServiceError('INVALID', 'Record where the bag is kept.');
+  if (!bag.security_check) openCheck(bag, ctx);
+  const from = bag.status;
+  refuseAtScreening(state, bag.id, { user: ctx.user, now: ctx.now, note: reason });
+  Object.assign(bag.security_check, { status: 'Refused', result: 'refused', closed_by: ctx.user.id, closed_at: nowIso(ctx), note: reason, place, refused_from: from });
+  takeOffTruck(state, bag, ctx);
+
+  const dangerous = isDangerous(state, bag);
+  const code = flight?.code || 'unknown flight';
+  const told = dangerous ? ' The traveler has not been told: a dangerous item was found.' : '';
+  const known = state.exceptions.length;
+  raiseException(state, { type: 'Prohibited Item', severity: 'Medium', bag_id: bag.id, flight_id: bag.flight_id, traveler_id: bag.traveler_id, value: 'refused', notes: `Bag ${tagOf(bag)} refused: ${reason}. Kept at ${place}.${told}` }, ctx);
+  if (state.exceptions.length > known) notify(state, { role: ROLE.OPS_MANAGER, title: `Bag refused on ${code}`, body: `Bag ${tagOf(bag)} may not travel: ${reason}. Kept at ${place}.${told}`, severity: 'warning', link: '#/exceptions' }, ctx);
+  notify(state, { role: ROLE.BACKEND, title: `Tag ${tagOf(bag)} will not fly on ${code}`, body: `The bag was refused at screening. Tell the airline not to expect this tag.${told}`, severity: 'warning' }, ctx);
+  if (!dangerous) {
+    const message = `Bag ${tagOf(bag)} cannot travel on flight ${code}. We are keeping it safe in our warehouse. Contact support to get it back.`;
+    notify(state, { traveler_id: bag.traveler_id, title: 'Your bag cannot travel', body: message, severity: 'warning' }, ctx);
+    integrations().sms.send(state, { traveler_id: bag.traveler_id, text: `Check In: ${message}` }, ctx);
+  }
+  audit(state, ctx, { action: 'security.refuse', entity: 'Bag', entityId: bag.id, before: { status: from }, after: { status: bag.status, place }, note: reason });
+  return bag;
+}
+
+/** A refused bag that nobody has taken yet. */
+function refusedBag(state, bagId, ctx) {
+  const bag = findBag(state, bagId, ctx);
+  if (!isWaitingForOwner(bag)) throw new ServiceError('INVALID_STATE', bag.status === SIDE_STATUSES.REFUSED ? `${tagOf(bag)} was already handed to the authorities.` : `${tagOf(bag)} is "${bag.status}", not refused.`);
+  return { bag, items: itemsOf(state, bag.id) };
+}
+
+/** Whatever is still inside goes with the bag. */
+function itemsGoWith(items, proof, ctx) {
+  for (const i of items.filter((x) => x.status === 'Found')) Object.assign(i, proof, { status: 'Removed', removed_by: ctx.user.id, removed_at: nowIso(ctx) });
+}
+
+/**
+ * The traveler takes the refused bag, with the items still in it. Never while a dangerous item is inside or open at Ops.
+ * @param {{ idChecked?: boolean, signature?: string }} input
+ */
+export function returnRefused(state, bagId, input, ctx) {
+  const { bag, items } = refusedBag(state, bagId, ctx);
+  const why = noReturn(state, items);
+  if (why) throw new ServiceError('NOT_READY', why);
+  const signature = text(input?.signature);
+  returnToTraveler(state, bag.id, { user: ctx.user, now: ctx.now, idChecked: !!input?.idChecked, signature });
+  itemsGoWith(items, { outcome: ITEM_OUTCOMES[1], given_to: signature }, ctx);
+  Object.assign(bag.security_check, { handed_at: nowIso(ctx), handed_by: ctx.user.id, handed_to: signature });
+  notify(state, { traveler_id: bag.traveler_id, title: 'Bag returned', body: `Bag ${tagOf(bag)} was handed back at the warehouse to ${signature}. If you did not agree to this, contact support.` }, ctx);
+  return bag;
+}
+
+/**
+ * The authorities take the refused bag, with everything still in it. The status stays "Refused at Screening".
+ * @param {{ officer?: string, reference?: string }} input
+ */
+export function handToAuthorities(state, bagId, input, ctx) {
+  const { bag, items } = refusedBag(state, bagId, ctx);
+  const officer = text(input?.officer);
+  const reference = text(input?.reference);
+  if (!officer) throw new ServiceError('INVALID', "Record the officer's name.");
+  if (!reference) throw new ServiceError('INVALID', 'Record the reference number.');
+  itemsGoWith(items, { outcome: ITEM_OUTCOMES[3], officer, reference }, ctx);
+  Object.assign(bag.security_check, { handed_at: nowIso(ctx), handed_by: ctx.user.id, handed_to: `${officer}, ref. ${reference}` });
+  notify(state, { role: ROLE.OPS_MANAGER, title: 'Refused bag handed to the authorities', body: `Bag ${tagOf(bag)}: ${officer}, ref. ${reference}.`, link: '#/exceptions' }, ctx);
+  audit(state, ctx, { action: 'security.bag_to_authorities', entity: 'Bag', entityId: bag.id, after: { officer, reference } });
+  return bag;
+}
+
+/**
+ * Tells Ops once about each set-aside bag that is about to miss, or has missed, the last truck. Asked every few seconds
+ * by the Warehouse app only, so two apps never send it twice. A moved cut-off is a new deadline and warns again.
+ * @returns {number} how many bags were new
+ */
+export function warnLate(state, ctx) {
+  assertCan(ctx.user, 'security:check');
+  const now = new Date(ctx.now ?? Date.now()).getTime();
+  const rows = lateSetAside(state, ctx.user, { now }).filter((r) => r.check && r.check.warned_for !== r.leaveBy);
+  for (const r of rows) {
+    r.bag.security_check.warned_for = r.leaveBy;
+    const { minutes, level } = timeLeft(r, now);
+    const left = level === 'late' ? 'The last truck for this flight should already have left.' : `The last truck for this flight must leave in ${minutes} min.`;
+    notify(state, {
+      role: ROLE.OPS_MANAGER, severity: 'warning', title: `Bag may miss ${r.flight.code}`, link: `#/flights/${r.flight.id}`,
+      body: `Bag ${tagOf(r.bag)} is still set aside at screening. ${left}`,
+    }, ctx);
+  }
+  return rows.length;
+}
+
 /**
  * Last look before an airport truck's load is closed or driven away. Two devices can cross (one clears and loads the
  * bag while the other records an item in it): the truck then stays, and Ops is told once per bag.
+ * A bag refused or handed back meanwhile is no longer on the truck, and leaves its list.
  */
 export function assertLoadClear(state, trip, ctx) {
+  for (const b of (state.bags || []).filter((x) => trip.bag_ids.includes(x.id) && LEFT_BEHIND_STATUSES.includes(x.status))) takeOffTruck(state, b, ctx);
+  if (!trip.bag_ids.length) throw new ServiceError('NOTHING_LOADED', 'There are no bags on this truck.', { persist: true });
   const bad = (state.bags || []).filter((b) => trip.bag_ids.includes(b.id) && isSetAside(state, b));
   if (!bad.length) return;
   for (const bag of bad) {

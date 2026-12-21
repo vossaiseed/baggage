@@ -36,13 +36,18 @@ export const SIDE_STATUSES = Object.freeze({
   HELD: 'Held – Cancelled Flight',
   REBOOKED: 'Rebooked',
   RETURNED: 'Returned to Traveler',
+  /** may not travel: found at screening (securityCheckService.refuseBag) */
+  REFUSED: 'Refused at Screening',
 });
 export const SIDE_STATUS_LIST = Object.freeze(Object.values(SIDE_STATUSES));
 
 /** Statuses that count as "accounted for" when a flight closes. */
 export const ACCOUNTED_STATUSES = Object.freeze([
-  'Loaded on Aircraft', SIDE_STATUSES.HELD, SIDE_STATUSES.REBOOKED, SIDE_STATUSES.RETURNED,
+  'Loaded on Aircraft', SIDE_STATUSES.HELD, SIDE_STATUSES.REBOOKED, SIDE_STATUSES.RETURNED, SIDE_STATUSES.REFUSED,
 ]);
+
+/** The bag stays behind for good: the traveler's other bags go on without it. */
+export const LEFT_BEHIND_STATUSES = Object.freeze([SIDE_STATUSES.RETURNED, SIDE_STATUSES.REFUSED]);
 
 /** Only this status may be "advanced" to itself (trip start is idempotent). */
 export const IDEMPOTENT_STATUSES = Object.freeze(['In Transit to Airport']);
@@ -86,7 +91,8 @@ export const EXCEPTION_TYPES_V7 = Object.freeze([
 
 /**
  * What screening may find in a bag. `dangerous` tells Ops at once, and only the authorities may take it.
- * A starting list: the owner still has to check it against each airline's and the airport's rules.
+ * A starting list: the Admin adds to it and hides from it (services/itemTypeService.js), so read it through `itemTypes(state)`.
+ * The owner still has to check it against each airline's and the airport's rules.
  */
 export const PROHIBITED_ITEM_TYPES = Object.freeze([
   { name: 'Power bank or loose battery' }, { name: 'Lighter or matches' }, { name: 'Aerosol or gas can' }, { name: 'Sharp object' },
@@ -115,6 +121,8 @@ export const WINDOW = Object.freeze({
   forecastRefreshMin: 5,
   warehouseAmberMin: 90,
   warehouseRedMin: 120,
+  /** a bag set aside at screening: Ops is told when the last truck leaves in this many minutes */
+  setAsideWarnMin: 30,
 });
 
 /** Airline defaults. */

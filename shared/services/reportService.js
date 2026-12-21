@@ -130,6 +130,7 @@ export function opsReport(state, user, opts = {}) {
     security: {
       bagsChecked: checks.filter((c) => inRange(c.opened_at)).length, byType: itemsByType,
       avgSetAsideMin: avg(checks.filter((c) => inRange(c.closed_at)).map((c) => Math.round((ms(c.closed_at) - ms(c.opened_at)) / 60000))),
+      refused: checks.filter((c) => c.status === 'Refused' && inRange(c.closed_at)).length,
       inStore: (state.prohibitedItems || []).filter(isInStore).length,
     },
     airport: {

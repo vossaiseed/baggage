@@ -79,3 +79,8 @@
 /* The one destructive action in the suite */
 .danger-zone{border-color:var(--danger)}
 .danger-zone .section-title{color:var(--danger)}
+
+/* Prohibited item types: name on the left, its ⋯ always on the right, also on a phone */
+.type-row{display:flex;align-items:center;gap:var(--s3);padding-block:var(--s3);border-block-start:1px solid var(--border)}
+.type-row:first-child{border-block-start:0}
+.type-main{flex:1 1 auto;min-width:0}
