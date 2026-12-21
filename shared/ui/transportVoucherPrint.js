@@ -27,8 +27,8 @@ const CSS = (no) => `
     #voucher-print .v-cancelled{position:fixed;inset:40% 0 auto;text-align:center;font:800 64pt sans-serif;color:#c00;opacity:.35;transform:rotate(-24deg)}
   }`;
 
-/** @param {any} trip @param {any} [voucher] @returns {string} */
-export function voucherHtml(trip, voucher = trip.transport_voucher) {
+/** @param {any} trip @param {any} [voucher] @param {{at:string,text:string,seal:string|null}[]} [changes] from `roadChanges` @returns {string} */
+export function voucherHtml(trip, voucher = trip.transport_voucher, changes = []) {
   const v = voucher;
   const no = voucherNo(trip, v);
   const row = (a, b, c, d) => `<tr><th>${a}</th><td>${b}</td><th>${c}</th><td>${d}</td></tr>`;
@@ -36,6 +36,7 @@ export function voucherHtml(trip, voucher = trip.transport_voucher) {
   return `${v.cancelled_at ? '<div class="v-cancelled">CANCELLED</div>' : ''}
     <div class="v-head"><div><strong>Check In · Hajj Baggage Logistics</strong><h1>Transport voucher</h1></div><div class="v-no">${esc(no)}</div></div>
     ${v.cancelled_at ? `<p><strong>Cancelled ${esc(fmtDateTime(v.cancelled_at))}: ${esc(v.cancel_reason)}</strong></p>` : ''}
+    ${changes.map((c) => `<p><strong>${esc(fmtDateTime(c.at))}: ${esc(c.text)}${c.seal ? ` New seal ${esc(c.seal)}.` : ''}</strong></p>`).join('')}
     <table>
       ${row('From', or(v.warehouse.name), 'To', or([v.airport.name, v.airport.code && `(${v.airport.code})`].filter(Boolean).join(' ')))}
       ${row('Truck', or(v.truck.id), 'Plate number', or(v.truck.plate_no))}
@@ -51,12 +52,12 @@ export function voucherHtml(trip, voucher = trip.transport_voucher) {
     ${v.flights.map((f) => `<h2>${or(f.code)}: ${f.bags.length} airline tag(s)</h2><div class="v-tags">${f.bags.map((b) => `<span>${or(b.tag)}</span>`).join('')}</div>`).join('')}`;
 }
 
-/** @param {any} trip @param {any} [voucher] a cancelled one prints with CANCELLED across it */
-export function printVoucher(trip, voucher = trip.transport_voucher) {
+/** @param {any} trip @param {any} [voucher] a cancelled one prints with CANCELLED across it @param {any[]} [changes] from `roadChanges` */
+export function printVoucher(trip, voucher = trip.transport_voucher, changes = []) {
   document.getElementById('voucher-print')?.remove();
   const root = document.createElement('div');
   root.id = 'voucher-print';
-  root.innerHTML = `<style>${CSS(esc(voucherNo(trip, voucher)))}</style>${voucherHtml(trip, voucher)}`;
+  root.innerHTML = `<style>${CSS(esc(voucherNo(trip, voucher)))}</style>${voucherHtml(trip, voucher, changes)}`;
   document.body.appendChild(root);
   const cleanup = () => { root.remove(); window.removeEventListener('afterprint', cleanup); };
   window.addEventListener('afterprint', cleanup);

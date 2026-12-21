@@ -1,4 +1,4 @@
-/** The Transport voucher of an airport truck, Phase 1 (docs/transport-voucher-plan.md §4): every row of both tables. */
+/** The Transport voucher of an airport truck, Phases 1 and 2 (docs/transport-voucher-plan.md §4–5): every row of both tables, then the airport. */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createStore } from '../../shared/store.js';
 import { seedDeparture } from '../../shared/seed/departure.js';
@@ -7,11 +7,12 @@ import { PermissionError } from '../../shared/rbac.js';
 import { validateState } from '../../shared/seed/validate.js';
 import { mergeStates } from '../../shared/sync/merge.js';
 import { cancelFlight } from '../../shared/services/flightService.js';
-import { voucherNo, voucherProblem } from '../../shared/transportVoucher.js';
+import { roadChanges, voucherNo, voucherProblem, voucherStatus } from '../../shared/transportVoucher.js';
 import { voucherHtml } from '../../shared/ui/transportVoucherPrint.js';
 import * as tv from '../../shared/services/transportVoucherService.js';
 import * as wh from '../../shared/services/warehouseService.js';
 import * as tr from '../../shared/services/transportService.js';
+import * as ap from '../../shared/services/airportService.js';
 import * as sc from '../../shared/services/securityCheckService.js';
 
 const NOW = new Date('2026-06-01T06:00:00Z').getTime();
@@ -257,5 +258,108 @@ describe('something changes before the truck leaves', () => {
     issue();
     cancelFlight(s, who.flight_id, { reason: 'Weather' }, c(s.users.find((u) => u.id === 'OPS-001')));
     expect(voucherProblem(run())).toBe(null);
+  });
+});
+
+describe('on the road and at the airport', () => {
+  const APC = () => s.users.find((u) => u.id === 'APC-001');
+  const label = () => voucherStatus(run()).label;
+  const arrive = () => tr.arriveAtAirport(s, trip.id, c(TM));
+  const openTruck = (seal = 'SEAL-4471') => {
+    const r = ap.checkSeal(s, trip.id, { sealNo: seal, intact: true }, c(APC()));
+    ap.scanTruckAtAirport(s, trip.id, { value: run().truck_id, method: 'HANDHELD' }, c(APC()));
+    return r;
+  };
+
+  it('is followed from issue to the last bag', () => {
+    load(...ids);
+    expect(voucherStatus(run())).toBe(null);
+    issue();
+    expect(label()).toBe('Issued');
+    depart();
+    expect(label()).toBe('On the road');
+    arrive();
+    expect(label()).toBe('At the airport');
+    openTruck();
+    ap.confirmOffloadCount(s, trip.id, 3, c(APC()));
+    expect(voucherStatus(run())).toEqual({ label: 'Received 3 of 3', tone: 'green', received: 3, total: 3, missing: [] });
+    expect(ap.receivedTrips(s, APC(), { now: t }).map((x) => x.id)).toEqual([trip.id]);
+    expect(ap.receivedTrips(s, APC(), { now: t + 25 * 3600e3 })).toEqual([]);
+    expect(ap.receivedTrips(s, { ...APC(), airport_id: 'APT-OTHER' }, { now: t })).toEqual([]);
+  });
+
+  it('a missing bag is a difference, and every exception names the voucher', () => {
+    load(...ids);
+    issue();
+    const no = voucherNo(run());
+    depart(); arrive();
+    expect(openTruck('SEAL-1').ok).toBe(false);
+    ap.confirmOffloadCount(s, trip.id, 2, c(APC()));
+    expect(label()).toBe('At the airport');
+    ap.receiveCheckedBags(s, trip.id, { bagIds: [ids[0], ids[1]], reportMissing: true }, c(APC()));
+    expect(voucherStatus(run())).toMatchObject({ label: 'Received 2 of 3', tone: 'red', missing: [ids[2]] });
+    const raised = s.exceptions.filter((e) => ['Seal Broken', 'Count Mismatch'].includes(e.type));
+    expect(raised.length).toBeGreaterThanOrEqual(2);
+    raised.forEach((e) => expect(e.notes).toContain(no));
+  });
+
+  it('a cancelled voucher stays cancelled whatever its truck does later', () => {
+    load(ids[0]);
+    issue();
+    tv.cancelVoucher(s, trip.id, 'Wrong seal typed', c());
+    issue();
+    depart();
+    expect(voucherStatus(run(), run().cancelled_vouchers[0]).label).toBe('Cancelled');
+  });
+
+  it('another truck on the road: the voucher stays as printed and gets a note, and the airport is told without the seal', () => {
+    load(...ids);
+    issue();
+    depart();
+    const copy = structuredClone(run().transport_voucher);
+    reroute({ newTruckId: 'TRK-003', newDriverId: 'DRV-003', newSealNo: 'SEAL-9' });
+    expect(run().transport_voucher).toEqual(copy);
+    expect(run()).toMatchObject({ status: 'En Route', cancelled_vouchers: [], seal_no: 'SEAL-9' });
+    const [note, ...more] = roadChanges(s, run());
+    expect(more).toEqual([]);
+    expect(note.text).toMatch(/^Changed on the road to truck TRK-003 and driver .+: Driver is ill\.$/);
+    expect(note.seal).toBe('SEAL-9');
+    expect(voucherHtml(run(), run().transport_voucher, roadChanges(s, run()))).toContain('Changed on the road to truck TRK-003');
+    const told = toRole('airport_coordinator').filter((n) => /instead of TRK-002/.test(n.title));
+    expect(told).toHaveLength(1);
+    expect(told[0].body).toContain(voucherNo(run()));
+    arrive();
+    expect(JSON.stringify(toRole('airport_coordinator'))).not.toMatch(/SEAL-(9|4471)/);
+    expect(openTruck('SEAL-9').ok).toBe(true);
+    expect(ap.confirmOffloadCount(s, trip.id, 3, c(APC())).ok).toBe(true);
+    expect(validateState(s)).toEqual([]);
+  });
+
+  it('another truck with no new seal: the airport check fails, so nobody misses it', () => {
+    load(ids[0]);
+    issue();
+    depart();
+    reroute({ newTruckId: 'TRK-003' });
+    expect(run().seal_no).toBe('SEAL-4471');
+    arrive();
+    expect(openTruck('SEAL-9').ok).toBe(false);
+  });
+
+  it('only another driver on the road: a typed seal is ignored, the doors were not opened', () => {
+    load(ids[0]);
+    issue();
+    depart();
+    reroute({ newDriverId: 'DRV-003', newSealNo: 'SEAL-9' });
+    expect(run().seal_no).toBe('SEAL-4471');
+    expect(roadChanges(s, run())[0]).toMatchObject({ seal: null });
+  });
+
+  it('a change before the truck left is no note: the paper was replaced', () => {
+    load(ids[0]);
+    issue();
+    reroute({ newDriverId: 'DRV-003' });
+    issue();
+    depart();
+    expect(roadChanges(s, run())).toEqual([]);
   });
 });

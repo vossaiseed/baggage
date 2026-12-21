@@ -280,16 +280,19 @@ function openReroute(tripId) {
   const trip = S().trips.find((t) => t.id === tripId);
   const driver = S().drivers.find((d) => d.id === trip.driver_id);
   const truck = S().trucks.find((t) => t.id === trip.truck_id);
+  const onRoad = trip.type === 'Airport' && trip.status === 'En Route';
   const d = openDrawer({ title: `Reroute ${tripId}`, bodyHtml: `
-    <p class="fs-sm muted">Currently ${esc(truck?.id || '')} / ${esc(driver?.name || '')}. Swap the driver and/or truck (the replaced one goes "Off duty").${trip.transport_voucher && trip.status === 'Loaded' ? ` <strong>Transport voucher ${esc(voucherNo(trip))} will be cancelled</strong>: the warehouse must issue a new one before the truck leaves.` : ''}</p>
+    <p class="fs-sm muted">Currently ${esc(truck?.id || '')} / ${esc(driver?.name || '')}. Swap the driver and/or truck (the replaced one goes "Off duty").${trip.transport_voucher && trip.status === 'Loaded' ? ` <strong>Transport voucher ${esc(voucherNo(trip))} will be cancelled</strong>: the warehouse must issue a new one before the truck leaves.` : ''}${trip.transport_voucher && onRoad ? ` Transport voucher ${esc(voucherNo(trip))} stays valid and gets a note. <strong>Tell the driver to write the change on the paper by hand.</strong>` : ''}</p>
     <div class="field"><label for="rr-driver">New driver</label><select id="rr-driver"><option value="">— keep current —</option>${S().drivers.filter((x) => x.status === 'Available').map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="rr-truck">New truck</label><select id="rr-truck"><option value="">— keep current —</option>${tr.freeTrucks(S()).map((x) => `<option value="${esc(x.id)}">${esc(x.id)} (${x.capacity_bags} bags)</option>`).join('')}</select></div>
+    ${onRoad ? '<div id="rr-seal-field" hidden><div class="field"><label for="rr-seal">Seal number on the new truck</label><input id="rr-seal" autocomplete="off" /><div class="hint">Leave it empty if no seal was fitted. The airport then records a seal problem.</div></div></div>' : ''}
     <div class="field"><label for="rr-why">Reason <span class="req">*</span></label><input id="rr-why" placeholder="e.g. Truck breakdown" /></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="rr-go">Reroute</button>' });
+  d.el.querySelector('#rr-truck').addEventListener('change', (e) => { const f = d.el.querySelector('#rr-seal-field'); if (f) f.hidden = !e.target.value; });
   d.el.querySelector('#rr-go').addEventListener('click', () => {
     const newDriverId = d.el.querySelector('#rr-driver').value || undefined;
     const newTruckId = d.el.querySelector('#rr-truck').value || undefined;
     const reason = d.el.querySelector('#rr-why').value;
-    run((s, c) => tr.rerouteTrip(s, tripId, { reason, newDriverId, newTruckId }, c), 'Trip rerouted.', () => { closeDrawer(); draw(); });
+    run((s, c) => tr.rerouteTrip(s, tripId, { reason, newDriverId, newTruckId, newSealNo: d.el.querySelector('#rr-seal')?.value }, c), onRoad ? 'Trip rerouted. The airport has been told.' : 'Trip rerouted.', () => { closeDrawer(); draw(); });
   });
 }

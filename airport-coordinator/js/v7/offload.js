@@ -9,6 +9,7 @@
 import { S, user, run, runScan, chip, esc, blockedHtml } from './data.js';
 import * as ap from '../../../shared/services/airportService.js';
 import { createScanner } from '../../../shared/ui/scanner.js';
+import { flightsText, printButtonHtml, voucherLines, wirePrint } from './transportVoucher.js';
 import { confirmDialog, fmtDateTime, toast } from '../ui.js';
 import { navigate } from '../router.js';
 
@@ -33,6 +34,7 @@ const trip = () => S().trips.find((t) => t.id === tripId);
 function drawQueue() {
   const rows = ap.offloadQueue(S(), user(), { now: Date.now() });
   const cancelled = ap.cancelledAtAirport(S(), user());
+  const received = ap.receivedTrips(S(), user(), { now: Date.now() });
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Offload</h1>
       <p class="page-subtitle">${rows.length} truck(s) open and ready to unload</p></div></div>
@@ -41,12 +43,17 @@ function drawQueue() {
         <div class="row gap-2 wrap" style="align-items:center"><strong class="fs-md">${esc(r.trip.truck_id)}</strong>
           ${r.trip.seal_check?.intact === false ? chip('Seal problem', 'red') : chip('Seal checked', 'green')}
           ${r.priority <= 3 ? chip(`P${r.priority}`, 'blue') : ''}</div>
-        <div class="fs-sm">${esc(r.warehouse?.name || 'Warehouse')} · <strong>${r.trip.bag_ids.length}</strong> bag(s) · ${esc(r.flights.join(', ') || '—')}</div>
+        <div class="fs-sm">${esc(r.warehouse?.name || 'Warehouse')} · <strong>${r.trip.bag_ids.length}</strong> bag(s) · ${esc(flightsText(r.trip, r.flights))}</div>
+        ${voucherLines(r.trip)}
         <div class="fs-xs muted">${r.trip.offload?.truck_scan_at ? 'Truck confirmed · ' : ''}arrived ${esc(fmtDateTime(r.trip.arrived_at))}</div>
         <button type="button" class="btn btn-secondary" data-open="${esc(r.trip.id)}">Offload this truck</button>
       </div>`).join('')}</div>`
     : '<div class="state-block"><p>Nothing to unload. A truck appears here once its seal has been checked — see <a href="#/dep/seal">Seal check</a>.</p></div>'}
-    ${cancelled.length ? holdingHtml(cancelled) : ''}`;
+    ${cancelled.length ? holdingHtml(cancelled) : ''}
+    ${received.length ? `<h2 class="section-title" style="margin-block-start:var(--s6)">Received in the last 24 hours</h2>
+      <div class="card stack gap-3" id="received">${received.map((t) => `<div class="row gap-3 wrap" style="align-items:center;justify-content:space-between">
+        <div class="stack gap-1"><span class="fs-sm"><strong>${esc(t.truck_id)}</strong> · ${esc(fmtDateTime(t.offload.completed_at))} · ${esc(flightsText(t, []))}</span>${voucherLines(t)}</div>
+        <a class="btn btn-ghost" href="#/dep/offload/${esc(t.id)}">Open</a></div>`).join('')}</div>` : ''}`;
 
   el.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => navigate(`#/dep/offload/${/** @type {HTMLElement} */ (b).dataset.open}`)));
   wireHolding();
@@ -105,6 +112,8 @@ function drawTruck() {
     <div class="page-header"><div><h1 class="page-title">${esc(t.truck_id)}</h1>
       <p class="page-subtitle">${esc(warehouse?.name || 'Warehouse')} → ${esc(t.airport_id || '')} · ${t.bag_ids.length} bag(s) on board ·
         ${chip(done ? 'Offloaded' : 'Unloading', done ? 'green' : 'amber')}</p></div></div>
+    ${t.transport_voucher ? `<div class="card stack gap-2" id="transport-voucher" style="margin-block-end:var(--s4)">${voucherLines(t)}
+      <p class="fs-sm">${esc(flightsText(t, []))}</p>${t.seal_check ? `<div>${printButtonHtml(t)}</div>` : ''}</div>` : ''}
     ${!t.seal_check ? `<div class="card alert-red stack gap-2"><h2 class="section-title">Check the seal first</h2>
         <p class="fs-sm">Nothing comes off ${esc(t.truck_id)} until its seal has been checked.</p>
         <a class="btn btn-primary" href="#/dep/seal">Go to the seal check</a></div>`
@@ -145,6 +154,7 @@ function drawTruck() {
       </div>`}`}
     <a class="btn btn-ghost mt" href="#/dep/offload">&larr; Back to offload</a>`;
 
+  wirePrint(el, t);
   el.querySelector('#return-trip')?.addEventListener('click', () => run((s, c) => ap.requestReturnTrip(s, tripId, {}, c), 'Transport has been asked to collect the empty truck.'));
   if (done || !t.seal_check) return;
 

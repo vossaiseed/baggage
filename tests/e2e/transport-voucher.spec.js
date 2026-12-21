@@ -1,4 +1,4 @@
-/** The Transport voucher with real clicks, warehouse → Transport (docs/transport-voucher-plan.md §2, Phase 1). */
+/** The Transport voucher with real clicks, warehouse → Transport (docs/transport-voucher-plan.md §2, Phase 1), then at the airport (§5, Phase 2). */
 import { test, expect } from '@playwright/test';
 
 const TAGS = ['0659000011', '0659000022', '0659000033'];
@@ -109,6 +109,80 @@ for (const [name, size] of SIZES) {
     await page.locator('#depart-airport').click();
     await expect(page.locator('#arrive-airport')).toBeVisible();
     await shot(page, `${name}-6-road`);
+    expect(errors).toEqual([]);
+  });
+
+  test(`changed on the road, checked at the airport, one bag missing (${name})`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.setViewportSize(size);
+    const id = await prepare(page);
+    const no = id.replace('TRIP-', 'TRV-');
+    await page.evaluate(async (tripId) => {
+      const [{ getStore }, tv, tr] = await Promise.all([import('/shared/store.js'), import('/shared/services/transportVoucherService.js'), import('/shared/services/transportService.js')]);
+      const s = getStore().get(); const c = (u) => ({ user: s.users.find((x) => x.id === u), now: Date.now() });
+      tv.issueVoucher(s, tripId, { sealNo: 'SEAL-4471', idChecked: true }, c('WM-001'));
+      tr.departForAirport(s, tripId, c('TM-001'));
+      getStore().save();
+    }, id);
+
+    await signIn(page, 'transport', 'TM-001');
+    await page.goto('/transport/index.html#/');
+    await page.locator(`[data-reroute="${id}"]`).click();
+    await expect(page.locator('#rr-seal')).toBeHidden();
+    await page.selectOption('#rr-truck', 'TRK-003');
+    await page.locator('#rr-seal').pressSequentially('SEAL-9000');
+    await page.fill('#rr-why', 'Truck breakdown');
+    await shot(page, `${name}-7-reroute`);
+    await page.click('#rr-go');
+    await page.goto(`/transport/index.html#/trips/${id}`);
+    await expect(page.locator('[data-road-change]')).toContainText('truck TRK-003: Truck breakdown. New seal SEAL-9000');
+    await noSideways(page);
+    await shot(page, `${name}-8-road`);
+    await page.click('#arrive-airport');
+    await expect(page.locator('#voucher-state')).toContainText('At the airport');
+
+    await signIn(page, 'airport-coordinator', 'APC-001');
+    for (const where of ['incoming', 'seal']) { // the seal is not given away before it is typed
+      await page.goto(`/airport-coordinator/index.html#/dep/${where}`);
+      const line = page.locator(`[data-tv="${no}"]`);
+      await expect(line).toContainText('A new seal was fitted.');
+      await expect(page.locator('#app-shell')).toContainText('SV 1821 (2)');
+      await expect(page.locator('#app-shell')).not.toContainText('SEAL-9000');
+      await expect(page.locator('#app-shell')).not.toContainText('SEAL-4471');
+      await expect(page.locator('[data-print-tv]')).toHaveCount(0);
+      await noSideways(page);
+      await shot(page, `${name}-9-${where}`);
+    }
+    await page.locator('[name="sealNo"]').pressSequentially('SEAL-9000');
+    await page.getByRole('button', { name: 'Record the seal check' }).click();
+    await expect(page.locator('#transport-voucher')).toContainText('New seal SEAL-9000');
+    await page.locator('[data-print-tv]').click();
+    await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).prints)).toBe(1);
+    expect(await page.evaluate(() => document.getElementById('voucher-print')?.textContent)).toContain('Changed on the road to truck TRK-003');
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    await shot(page, `${name}-10-offload`);
+
+    await page.evaluate(async (tripId) => {
+      const [{ getStore }, ap] = await Promise.all([import('/shared/store.js'), import('/shared/services/airportService.js')]);
+      const s = getStore().get(); const ctx = { user: s.users.find((x) => x.id === 'APC-001'), now: Date.now() };
+      ap.scanTruckAtAirport(s, tripId, { value: 'TRK-003', method: 'HANDHELD', symbology: 'QR' }, ctx);
+      getStore().save();
+    }, id);
+    await page.reload();
+    await page.locator('#counted').pressSequentially('2');
+    await page.click('#complete');
+    await page.locator('[data-tick]').nth(0).check();
+    await page.locator('[data-tick]').nth(1).check();
+    await page.click('#receive-ticked');
+    await page.getByRole('button', { name: 'Report missing and receive' }).click();
+    await expect(page.locator('#transport-voucher')).toContainText('Received 2 of 3');
+    await shot(page, `${name}-11-received`);
+    await page.goto('/airport-coordinator/index.html#/dep/offload');
+    await expect(page.locator('#received')).toContainText('Received 2 of 3');
+    await noSideways(page);
+    await shot(page, `${name}-12-list`);
     expect(errors).toEqual([]);
   });
 }

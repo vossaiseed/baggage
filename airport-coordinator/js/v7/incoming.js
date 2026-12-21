@@ -5,6 +5,7 @@
  */
 import { S, user, chip, esc, blockedHtml } from './data.js';
 import * as ap from '../../../shared/services/airportService.js';
+import { flightsText, voucherLines } from './transportVoucher.js';
 import { fmtDateTime, fmtRelative, icon } from '../ui.js';
 import { kpiTile } from '../components/kpi-tile.js';
 
@@ -32,8 +33,9 @@ function truckCard(r) {
       ${r.alertLevel ? chip(r.alertLevel === 'red' ? 'Behind schedule' : 'Running late', r.alertLevel) : ''}
       ${r.trip.seal_check && !r.trip.seal_check.intact ? chip('Seal problem', 'red') : ''}
     </div>
-    <div class="fs-sm">${esc(r.warehouse?.name || 'Warehouse')} · <strong>${r.bags.length || r.trip.expected_count || 0}</strong> bag(s) · ${esc(r.flights.join(', ') || 'no flight yet')}</div>
-    <div class="fs-xs muted">${esc(r.driver?.name || '')}${r.trip.seal_no ? ` · seal ${esc(r.trip.seal_no)}` : ''}
+    <div class="fs-sm">${esc(r.warehouse?.name || 'Warehouse')} · <strong>${r.bags.length || r.trip.expected_count || 0}</strong> bag(s) · ${esc(flightsText(r.trip, r.flights))}</div>
+    ${voucherLines(r.trip)}
+    <div class="fs-xs muted">${esc(r.driver?.name || '')}${r.trip.seal_check && r.trip.seal_no ? ` · seal ${esc(r.trip.seal_no)}` : ''}
       ${r.trip.departed_at ? ` · left the warehouse ${esc(fmtRelative(r.trip.departed_at))}` : ''}
       ${r.trip.arrived_at ? ` · at the gate since ${esc(fmtDateTime(r.trip.arrived_at))}` : ''}</div>
     ${next ? `<div class="row gap-2">${next}</div>` : ''}
@@ -60,7 +62,7 @@ function draw() {
       ${kpiTile({ label: 'Ready to offload', value: sum.toOffload })}
       ${kpiTile({ label: 'At the airport', value: sum.atAirport })}
       ${kpiTile({ label: 'With the Authority', value: sum.awaitingVoucher })}
-      ${kpiTile({ label: 'Voucher accepted', value: sum.accepted })}
+      ${kpiTile({ label: 'SGS voucher accepted', value: sum.accepted })}
     </div>
     ${exceptions.length ? `<div class="card stack gap-2 alert-red" style="margin-block-end:var(--s6)">
       <div class="row gap-2" style="align-items:center">${icon('alert-triangle', 18)}<strong>${exceptions.length} open exception(s) on bags here</strong></div>
