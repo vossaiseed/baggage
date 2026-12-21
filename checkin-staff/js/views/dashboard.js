@@ -46,10 +46,10 @@ function draw() {
       <p class="page-subtitle">${esc(user.all_areas ? 'All areas' : (area?.name || 'No area assigned'))} · ${plural(flights.length, 'flight')} · ${left} to collect · ${done} done</p></div></div>
     ${nextCardHtml(flights.filter((r) => r.toCollect > 0).slice(0, 1).map((r) => ({
     count: r.toCollect, headline: (n) => `${r.flight.code}: ${n} customer${n === 1 ? '' : 's'} still to collect`, detail: 'Most urgent flight with collections left.', href: `#/f/${r.flight.id}`, label: 'Open the flight',
-  })), { idle: flights.length ? 'Every collection on your list is done.' : 'Collections appear here as travelers book.' })}
+  })), { idle: flights.length ? 'Every collection on your list is done.' : 'Collections appear here as Backend verifies travelers.' })}
     ${flights.length ? `<p class="fs-sm muted" style="margin-block-end:var(--s3)">Most urgent flight first. Tap a flight to see its customers.</p>
       <div class="asg-list">${flights.map(flightCard).join('')}</div>`
-      : `<div class="state-block"><p>No open collections in your area. Travelers book a collection and appear here, flight by flight, most urgent first.</p></div>`}
+      : `<div class="state-block"><p>No open collections in your area. Travelers appear here once Backend verifies them, flight by flight, most urgent first.</p></div>`}
     </div>`;
   el.querySelectorAll('[data-open]').forEach((c) => {
     const open = () => navigate(`#/f/${c.dataset.open}`);

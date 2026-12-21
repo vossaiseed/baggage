@@ -74,7 +74,7 @@ function rowsTable(rows) {
       ${col('area', `<td>${r.areaName ? esc(r.areaName) : chip('Unmapped', 'red')}</td>`)}
       ${col('source', `<td>${sourceChip(r)}</td>`)}
       <td>${chip(r.match.status + detail, MATCH_COLOR[r.match.status])}${t.data_rejected ? ` ${chip('Rejected', 'red')}` : ''}</td>
-      <td>${stageChip(r)}${r.verifiedSource === 'airline_only' ? ` ${chip('Flight data only', 'amber')}` : ''}${r.bagsToTag ? ` ${chip(`${r.bagsToTag} bag(s) to tag`, 'blue')}` : ''}${r.awaitingBooking ? ` ${chip('No bags yet — waiting for booking', 'amber')}` : ''}</td>
+      <td>${stageChip(r)}${r.verifiedSource === 'airline_only' ? ` ${chip('Flight data only', 'amber')}` : ''}${r.bagsToTag ? ` ${chip(`${r.bagsToTag} bag(s) to tag`, 'blue')}` : ''}${r.canOpenCollection ? ` ${chip('No collection yet', 'amber')}` : ''}${r.noCollectionReason ? ` ${chip(`No bags yet — ${r.noCollectionReason}`, 'amber')}` : ''}</td>
       <td><div class="row gap-2 wrap" style="align-items:center">
         ${mainActionHtml(rowActions(r, t).main)}
         <span class="row-actions">${overflowHtml({ label: `More actions for ${t.name}`, items: rowActions(r, t).rest })}</span>
@@ -166,10 +166,11 @@ function draw() {
       <button type="button" class="btn btn-secondary" id="sync-mission">${sampleRecordsOn() ? 'Sync Hajj Mission' : 'Import Hajj Mission file'}</button>
       <button type="button" class="btn btn-secondary" id="import">Import airline file</button>
     </div>
-    ${sum.matchedToVerify || fallbackWaiting || sum.bagsToTag ? `<div class="bulk-bar">
+    ${sum.matchedToVerify || fallbackWaiting || sum.bagsToTag || sum.collectionsToOpen ? `<div class="bulk-bar">
       <span class="bulk-label">Bulk actions</span>
       ${sum.matchedToVerify ? `<button type="button" class="btn btn-secondary" id="verify-all">Verify all ${sum.matchedToVerify} matched</button>` : ''}
-      ${sum.bagsToTag ? `<button type="button" class="btn btn-secondary" id="tag-booked">Tag ${sum.bagsToTag} bag(s) booked since verifying</button>` : ''}
+      ${sum.bagsToTag ? `<button type="button" class="btn btn-secondary" id="tag-booked">Tag ${sum.bagsToTag} bag(s) added since verifying</button>` : ''}
+      ${sum.collectionsToOpen ? `<button type="button" class="btn btn-secondary" id="open-collections">Arrange ${sum.collectionsToOpen} missing collection(s)</button>` : ''}
       ${fallbackWaiting ? `<button type="button" class="btn btn-secondary" id="verify-fd">Verify ${fallbackWaiting} from flight data</button>` : ''}
     </div>` : ''}
     <div class="align-grid">
@@ -178,7 +179,7 @@ function draw() {
       <select id="view" aria-label="Group by">${VIEWS.map((v) => `<option value="${v.id}" ${v.id === view ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
     </div>
     ${unmapped.length ? `<div class="card" style="margin-block-end:var(--s5)"><h2 class="section-title">Unmapped address <span class="chip chip-red">${unmapped.length}</span></h2>
-      <p class="fs-sm muted">Every traveler needs a residence linked to a collection area before collection can be booked.</p>
+      <p class="fs-sm muted">Every traveler needs a residence linked to a collection area before their bags can be collected.</p>
       <ul class="stack gap-2">${unmapped.map((u) => `<li class="row" style="justify-content:space-between;gap:var(--s3);flex-wrap:wrap"><span><strong>${esc(u.traveler.name)}</strong> · ${esc(u.flight)} · ${u.residence ? `${esc(u.residence.building)}, ${esc(u.residence.district)}` : 'no residence'}</span>
         <span class="row gap-2"><select data-area="${esc(u.traveler.id)}">${S().collectionAreas.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select><button type="button" class="btn btn-secondary" data-map="${esc(u.traveler.id)}">Link area</button></span></li>`).join('')}</ul></div>` : ''}
     ${groups
@@ -207,23 +208,32 @@ function draw() {
     const n = sum.matchedToVerify;
     if (!(await confirmDialog({
       title: `Verify all ${n} matched traveler(s)?`,
-      body: 'Each one\u2019s bags advance to "Data Verified" and are given their airline tags. This cannot be undone from here.',
+      body: 'Each one gets a residence collection with the number of bags their airline allows, and those bags are given their airline tags. This cannot be undone from here.',
       confirmLabel: `Verify all ${n}`,
     }))) return;
-    run((s, c) => cd.verifyAllMatched(s, filters, c), (r) => `${r.verified} traveler(s) verified.${r.withoutBags ? ` ${r.withoutBags} of them have no bags yet — tags are created once they book.` : ''}`, draw);
+    run((s, c) => cd.verifyAllMatched(s, filters, c), (r) => `${r.verified} traveler(s) verified.${r.withoutBags ? ` ${r.withoutBags} of them have no bags yet — the row says why.` : ''}`, draw);
   });
   el.querySelector('#tag-booked')?.addEventListener('click', async () => {
     const n = sum.bagsToTag;
     if (!(await confirmDialog({
-      title: `Tag ${n} bag(s) booked since verifying?`,
-      body: 'These bags were booked after their traveler was verified, so they are still "Declared". They advance to "Data Verified" and are tagged, ready for check-in.',
+      title: `Tag ${n} bag(s) added since verifying?`,
+      body: 'These bags were added after their traveler was verified, so they are still "Declared". They advance to "Data Verified" and are tagged, ready for check-in.',
       confirmLabel: `Tag ${n} bag(s)`,
     }))) return;
     run((s, c) => cd.tagLateBookedBags(s, filters, c), (r) => `${r.bags} bag(s) tagged across ${r.travelers} traveler(s).`, draw);
   });
+  el.querySelector('#open-collections')?.addEventListener('click', async () => {
+    const n = sum.collectionsToOpen;
+    if (!(await confirmDialog({
+      title: `Arrange ${n} missing collection(s)?`,
+      body: 'These travelers are verified but have no collection. Each gets one, with the number of bags their airline allows, tagged and ready for check-in.',
+      confirmLabel: `Arrange ${n}`,
+    }))) return;
+    run((s, c) => cd.openMissingCollections(s, filters, c), (r) => `${r.travelers} collection(s) arranged, ${r.bags} bag(s).`, draw);
+  });
   el.querySelector('#import').addEventListener('click', openImport);
   el.querySelector('#verify-fd')?.addEventListener('click', () => openFlightDataBulk(fallbackWaiting));
-  el.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', () => run((s, c) => be.matchAndVerify(s, b.dataset.verify, c), (r) => (r.bagsVerified ? `Verified — ${r.bagsVerified} bag(s) now "Data Verified".` : 'Verified — no bags yet. Tags are created once the traveler books a collection.'), draw)));
+  el.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', () => run((s, c) => be.matchAndVerify(s, b.dataset.verify, c), (r) => (r.collectionBlocked ? `Verified — no bags yet. ${r.collectionBlocked}` : `Verified — collection arranged, ${r.bagsVerified} bag(s).`), draw)));
   el.querySelectorAll('[data-fix]').forEach((b) => b.addEventListener('click', () => openFix(b.dataset.fix)));
   el.querySelectorAll('[data-flightdata]').forEach((b) => b.addEventListener('click', () => openFlightData(b.dataset.flightdata)));
   el.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => openReject(b.dataset.reject)));
@@ -257,9 +267,9 @@ function airlineOptions() {
  */
 function rowActions(r, t) {
   const avail = [];
-  // A verified traveler keeps this action while bags booked after the verdict wait at "Declared":
+  // A verified traveler keeps this action while bags added after the verdict wait at "Declared":
   // same call, but it is the bags it is asking for now, so the button says so.
-  if (r.canVerify) avail.push({ label: r.bagsToTag ? `Verify & tag ${r.bagsToTag} new bag(s)` : 'Match & verify', data: { verify: t.id }, iconName: 'badge-check' });
+  if (r.canVerify) avail.push({ label: r.bagsToTag ? `Verify & tag ${r.bagsToTag} new bag(s)` : r.canOpenCollection ? 'Arrange collection' : 'Match & verify', data: { verify: t.id }, iconName: 'badge-check' });
   if (r.stage === 'mismatch' || r.stage === 'recheck') avail.push({ label: 'Fix the mismatch', data: { fix: t.id }, iconName: 'pencil' });
   if (r.canVerifyFromFlightData) avail.push({ label: 'Verify from flight data', data: { flightdata: t.id }, iconName: 'database' });
   const rest = avail.slice(1);

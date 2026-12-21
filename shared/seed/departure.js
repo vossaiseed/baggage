@@ -2,13 +2,13 @@
  * Departure v7 demo seed — IDEMPOTENT: every step upserts by stable id / skips what exists, so
  * running it twice never creates duplicates and never overwrites user edits.
  * Phase 2 content: airlines, flights, collection areas, 14 travelers (Nusuk + airline + Hajj Mission data,
- * residences), pre-booked collections, the cancelled flight's 8 bags, sample airline tag files.
+ * residences), collections already open, the cancelled flight's 8 bags, sample airline tag files.
  * Phase 7 extends this with staff/transport/trips/incidents and the "Reset demo data" action.
  */
 import { makeAirline, makeFlight, makeBag } from '../models.js';
 import { integrations } from '../integrations/index.js';
 import { ensureBaseAccounts } from './baseAccounts.js';
-import { upsertFromNusuk, upsertFromAirline, upsertFromMission, bookCollection, collectionOpenFor } from '../services/travelerService.js';
+import { upsertFromNusuk, upsertFromAirline, upsertFromMission, openCollection, collectionOpenFor } from '../services/travelerService.js';
 import { verifyBoardingPass } from '../services/backendService.js';
 import { advanceBag } from '../services/bagService.js';
 import { nextCounter } from '../services/audit.js';
@@ -92,13 +92,13 @@ export function seedDeparture(state, opts = {}) {
   // The cancelled flight's 8 bags (4 travelers × 2) are already at the warehouse.
   seedCancelledFlightBags(state, now);
 
-  // Pre-booked residence collections (some travelers are left un-booked so the booking flow can be demoed).
-  const prebooked = ['2000000001', '2000000002', '2000000003', '2000000007'];
-  for (const nid of prebooked) {
+  // Collections already open (the other travelers get theirs when Backend verifies them).
+  const alreadyOpen = ['2000000001', '2000000002', '2000000003', '2000000007'];
+  for (const nid of alreadyOpen) {
     const t = state.travelers.find((x) => x.nusuk_id === nid);
     if (!t || state.collectionAssignments.some((a) => a.traveler_id === t.id)) continue;
     if (!collectionOpenFor(state.flights.find((f) => f.id === t.flight_id), ctx)) continue;
-    const { assignment } = bookCollection(state, t.id, { bags: 2 }, ctx);
+    const { assignment } = openCollection(state, t.id, { bags: 2 }, { ...ctx, system: true });
     if (nid === '2000000003') assignment.demo_absent = true; // Phase 3 demo: this traveler will not be at home
   }
 

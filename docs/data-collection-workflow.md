@@ -59,13 +59,14 @@ knows is always matched — an outage does not erase the Nusuk copy already on t
 | `verified` | done — `verified_source` is `matched` or `airline_only` | — (unless bags are waiting, below) |
 | `rejected` | sent back to Ops with a note | Fix |
 
-**Verified is a verdict on the data, not on the bags.** `matchAndVerify` advances and tags whatever is
-booked at the moment it runs, so bags that arrive *after* it — a collection booked once the traveler was
-already verified, or an extra bag presented at the residence — stay at `Declared`, and nothing can check
+**Verified is a verdict on the data, not on the bags.** `matchAndVerify` opens the residence
+collection, creates the bags the airline allows, and tags them (travelers do not book). When the collection cannot
+open, the traveler stays verified and the row gives the reason (`noCollectionReason`); once it can,
+`canOpenCollection` offers it. Bags that arrive *after* it — an extra bag presented at the residence — stay at `Declared`, and nothing can check
 them in until Backend takes that step. The row carries `bagsToTag` (`bagService.bagsAwaitingVerify`, the
 one definition of "waiting": not withdrawn, still `Declared`) and keeps `canVerify` true while there are
 any, as long as all three sources still agree — a data question outranks a bag. `collectionSummary` adds
-them up as `bagsToTag` / `travelersToTag`, which is what the desk's "Tag N bag(s) booked since verifying"
+them up as `bagsToTag` / `travelersToTag`, which is what the desk's "Tag N bag(s) added since verifying"
 bulk action counts; both it and the row's own button call the same `matchAndVerify`. The bulk action
 (`tagLateBookedBags`) takes only those travelers, and "Verify all N matched" (`verifyAllMatched`) takes only unverified ones whose
 three sources agree. Both stay inside the flight and airline filters, so each does exactly what its number says.

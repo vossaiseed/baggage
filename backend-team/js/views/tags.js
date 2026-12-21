@@ -45,7 +45,7 @@ function draw() {
         <td data-label="Bag">Bag ${r.bag_no}</td>
         <td data-label="Airline tag"><span class="mono">${esc(r.airline_tag_no)}</span></td>
         <td data-label="Status">${chip(r.bag.status, 'blue')}</td>
-        <td><button type="button" class="btn btn-secondary" data-print="${esc(r.bag.id)}" aria-label="Print the tag for ${esc(r.traveler?.name || 'this traveler')}, bag ${r.bag_no}">Print</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No tagged bags yet. A bag exists only once its traveler has <strong>booked a collection</strong>; then <strong>Match &amp; verify</strong> on Data collection tags it and it appears here. A verified traveler who shows <em>No bags yet — waiting for booking</em> has not booked.</td></tr>'}</tbody></table></div>
+        <td><button type="button" class="btn btn-secondary" data-print="${esc(r.bag.id)}" aria-label="Print the tag for ${esc(r.traveler?.name || 'this traveler')}, bag ${r.bag_no}">Print</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No tagged bags yet. <strong>Match &amp; verify</strong> on Data collection creates a traveler’s bags and tags them; then they appear here. A verified traveler who shows <em>No bags yet</em> has the reason beside it.</td></tr>'}</tbody></table></div>
 
     <h2 class="section-title mt">Damaged tag — void &amp; replace</h2>
     <div class="card stack gap-3">

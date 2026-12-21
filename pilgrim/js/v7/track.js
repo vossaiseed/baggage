@@ -1,7 +1,7 @@
 import * as v7 from './api.js';
 import { esc, toast, fmtTime, fmtDateTime } from '../ui.js';
 import { navigate } from '../router.js';
-import { bannersHtml } from './format.js';
+import { bannersHtml, noCollectionText } from './format.js';
 import { statusChip } from '../components/status-chip.js';
 
 let appEl = null;
@@ -23,7 +23,7 @@ function draw() {
     <h1 class="page-title" style="margin-block-end:var(--s4)">Track my bags</h1>
     ${bannersHtml(tr.banners)}
     ${tr.collector ? `<div class="banner-alert blue" role="status"><span class="icon">➜</span><div><strong>${esc(tr.collector.name)} is on the way</strong>${tr.collector.eta ? `<br>ETA ${esc(fmtTime(tr.collector.eta))}` : ''}</div></div>` : ''}
-    ${a ? `<div class="card stack gap-1" style="margin-block-end:var(--s4)"><div class="row gap-2 wrap">${statusChip(a.status)}</div></div>` : '<p class="muted">No collection booked yet.</p>'}
+    ${a ? `<div class="card stack gap-1" style="margin-block-end:var(--s4)"><div class="row gap-2 wrap">${statusChip(a.status)}</div></div>` : tr.bags.length ? '' : `<p class="muted">${esc(noCollectionText(tr))}</p>`}
     ${absent && tr.canRevisit ? revisitCard() : ''}
     ${tr.bags.length ? `
     <div class="card stack gap-3" style="margin-block-end:var(--s4)">
@@ -34,7 +34,7 @@ function draw() {
     <div class="card stack gap-2">
       <h2 class="section-title" style="margin:0">Your bags</h2>
       ${tr.bags.map((b, i) => `<div class="row" style="justify-content:space-between;gap:var(--s2)"><span>Bag ${i + 1}${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}${b.airline_tag_no ? ` <span class="fs-xs muted">${esc(b.airline_tag_no)}</span>` : ''}</span>${statusChip(b.status)}</div>`).join('')}
-      ${tr.receipt ? '<button type="button" class="btn btn-secondary" id="receipt-btn">View digital receipt</button>' : ''}
+      ${tr.receipt ? '<button type="button" class="btn btn-secondary" id="receipt-btn">View handover receipt</button>' : ''}
     </div>` : ''}
     <button type="button" class="btn btn-ghost btn-block" id="support-btn" style="margin-block-start:var(--s4)">Contact support</button>`;
   appEl.querySelector('#receipt-btn')?.addEventListener('click', () => navigate(`#/receipt/${tr.assignment?.id || 'r'}`));

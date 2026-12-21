@@ -108,11 +108,11 @@ describe('dispatch', () => {
     expect(trip.residence_ids).toEqual([resOf('2000000001')]);
     expect(trip.stops).toEqual([expect.objectContaining({ residence_id: resOf('2000000001'), status: 'Pending' })]);
   });
-  it('refuses a building with no collection booked, and one nobody is expecting a truck at', () => {
+  it('refuses a building with no collection, and one nobody is expecting a truck at', () => {
     s.residences.push({ id: 'RES-EMPTY', building: 'Empty Block', district: 'Aziziyah', collection_area_id: AZIZIYAH });
     expect(() => dispatchTo([])).toThrow(/at least one building/i);
     expect(() => tr.dispatchCollectionTrip(s, { residenceIds: ['RES-EMPTY'], driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM)))
-      .toThrow(/no collection booked/i);
+      .toThrow(/no collection to pick up/i);
     asg('2000000001').status = 'Traveler Absent';
     expect(() => dispatchTo(['2000000001'])).toThrow(/Nobody is expecting a truck/i);
   });

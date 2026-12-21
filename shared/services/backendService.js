@@ -11,7 +11,7 @@ import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
 import { findFlight, tagVerifiedTraveler } from './tagService.js';
-import { upsertFromNusuk, upsertFromAirline, upsertFromMission, areaForDistrict } from './travelerService.js';
+import { upsertFromNusuk, upsertFromAirline, upsertFromMission, areaForDistrict, collectionBlock, openCollection } from './travelerService.js';
 import { parseCsv } from '../tags/csv.js';
 import { canonicalFlightCode, createFlightsNamedByImport } from './flightService.js';
 
@@ -183,7 +183,7 @@ export function dataRows(state, { flightId = null, areaId = null } = {}) {
 /**
  * Everything Backend holds about one traveler, for the "Details" panel on Data collection: identity (passport included),
  * what Nusuk, the airline file and the Hajj Mission each say side by side (differences flagged), verification, boarding
- * pass, residence, collection booking and bags. Read-only. Backend only (`traveler:verify`).
+ * pass, residence, collection and bags. Read-only. Backend only (`traveler:verify`).
  * @returns {{
  *   traveler: any, identity: any, flight: any, match: ReturnType<typeof matchStatus>, comparison: any[], mission_group: string|null,
  *   verification: any, boardingPass: any, residence: any, booking: any, bags: any[]
@@ -238,10 +238,10 @@ export function travelerDetail(state, user, travelerId) {
 }
 
 /**
- * "Match & verify": matched → data_verified, bags Declared → Data Verified, QR (internal) labels issued, and the bags
+ * "Match & verify": matched → data_verified, the residence visit and its bags are opened, bags Declared → Data Verified, QR (internal) labels issued, and the bags
  * tagged with no further step — the airline's tag is requested, assigned and released (QR only if the airline has none),
  * so the bags arrive at "Tag Assigned" ready for check-in.
- * @returns {{ traveler: any, bagsVerified: number, tagged: number, waiting: number, tagMode: 'airline'|'waiting'|'none' }}
+ * @returns {{ traveler: any, bagsVerified: number, tagged: number, waiting: number, tagMode: 'airline'|'waiting'|'none', collectionBlocked: string|null }}
  */
 export function matchAndVerify(state, travelerId, ctx) {
   assertCan(ctx.user, 'traveler:verify');
@@ -251,6 +251,11 @@ export function matchAndVerify(state, travelerId, ctx) {
   if (m.status !== 'matched') throw new ServiceError('NOT_MATCHED', m.status === 'missing' ? `Cannot verify: record missing from ${m.missing_from} data.` : `Cannot verify: mismatch on ${m.fields.join(', ')}. Fix or reject it first.`);
   if (t.data_rejected) throw new ServiceError('REJECTED', 'This traveler was rejected. Fix the data first.');
   t.data_verified = true;
+  // Travelers do not book: verifying is what opens the residence visit and creates the bags. Bags already in the line
+  // (a rebooked traveler's, a visit opened earlier) are never doubled; a visit that cannot open yet does not undo the verdict.
+  const hasBags = state.bags.some((b) => b.traveler_id === t.id && !b.legacy && !b.withdrawn);
+  const blocked = hasBags ? null : collectionBlock(state, t, ctx);
+  if (!hasBags && !blocked) openCollection(state, t.id, {}, ctx);
   let advanced = 0;
   for (const bag of bagsAwaitingVerify(state, t.id)) {
     advanceBag(state, bag.id, 'Data Verified', { user: ctx.user, now: ctx.now, note: 'Nusuk + airline + Hajj Mission data matched' });
@@ -269,7 +274,7 @@ export function matchAndVerify(state, travelerId, ctx) {
     }, ctx);
   }
   audit(state, ctx, { action: 'traveler.verify', entity: 'Traveler', entityId: t.id, after: { bags: advanced, tagged: tagging.tagged, tag_mode: tagging.mode } });
-  return { traveler: t, bagsVerified: advanced, tagged: tagging.tagged, waiting: tagging.waiting, tagMode: tagging.mode };
+  return { traveler: t, bagsVerified: advanced, tagged: tagging.tagged, waiting: tagging.waiting, tagMode: tagging.mode, collectionBlocked: blocked?.message ?? null };
 }
 
 /**
@@ -332,6 +337,9 @@ export function mapResidence(state, travelerId, areaId, ctx) {
   t.collection_area_id = area.id;
   for (const b of state.bags.filter((x) => x.traveler_id === t.id)) b.collection_area_id = area.id;
   audit(state, ctx, { action: 'residence.map_area', entity: 'Residence', entityId: res.id, before, after: { collection_area_id: area.id } });
+  // Verified before the address had an area: the visit could not open then, so open it now.
+  const waiting = t.data_verified && matchStatus(t).status === 'matched' && !state.bags.some((b) => b.traveler_id === t.id && !b.legacy && !b.withdrawn);
+  if (waiting && !collectionBlock(state, t, ctx)) matchAndVerify(state, t.id, ctx);
   return res;
 }
 
@@ -372,7 +380,7 @@ export function manifestStatus(state, flightId) {
   const flight = findFlight(state, flightId);
   if (!flight) throw new ServiceError('FLIGHT_NOT_FOUND', 'Flight not found.');
   const sgs = BAG_STATUSES.indexOf('SGS Voucher Accepted');
-  const bags = state.bags.filter((b) => b.flight_id === flight.id && !b.legacy);
+  const bags = state.bags.filter((b) => b.flight_id === flight.id && !b.legacy && !b.withdrawn);
   const atSgs = bags.filter((b) => BAG_STATUSES.indexOf(b.status) === sgs);
   const loaded = bags.filter((b) => b.status === 'Loaded on Aircraft');
   const manifest = integrations().airlineFeed.fetchManifest(state, flight);

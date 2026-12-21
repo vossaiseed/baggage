@@ -38,8 +38,8 @@ export const ROLE_PRESETS = Object.freeze({
   [ROLE.TRAVELER]: {
     id: ROLE.TRAVELER, label: 'Traveler', prefix: '', home: '/', folder: 'pilgrim', scope: 'own',
     permissions: [
-      'traveler:read', 'traveler:edit_contact', 'nusuk:sync', 'assignment:read', 'assignment:book', 'assignment:reschedule',
-      'bag:read', 'bag:create', 'flight:read', 'notification:read', 'support:create', 'tag:read',
+      'traveler:read', 'traveler:edit_contact', 'nusuk:sync', 'assignment:read', 'assignment:reschedule',
+      'bag:read', 'flight:read', 'notification:read', 'support:create', 'tag:read',
     ],
     manages: [],
   },
@@ -49,7 +49,7 @@ export const ROLE_PRESETS = Object.freeze({
       'traveler:read', 'traveler:verify', 'traveler:fix', 'nusuk:sync', 'airline_file:import', 'hajj_mission:sync',
       'tag:read', 'tag:import', 'tag:assign', 'tag:release', 'tag:void', 'tag:print_labels',
       'boarding_pass:verify', 'manifest:read', 'manifest:confirm', 'manifest:notify_ops',
-      'flight:read', 'bag:read', 'exception:create', 'exception:read', 'residence:read', 'assignment:read',
+      'flight:read', 'bag:read', 'exception:create', 'exception:read', 'residence:read', 'assignment:read', 'assignment:create',
       ...adv('Data Verified', 'Tag Assigned', 'Loaded on Aircraft'),
       'bag:rebook_retag',
     ],

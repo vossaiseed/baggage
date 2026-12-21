@@ -431,17 +431,21 @@ describe('bags booked after the data was verified', () => {
   });
 });
 
-describe('A verified traveler who has not booked has no bags, so there is nothing to tag', () => {
-  it('is flagged as waiting for booking, clears when they book, and Verify all reports them', () => {
-    const t = cd.collectionRows(s, BE).find((r) => r.stage === 'to_verify' && r.match.status === 'matched').traveler;
-    s.bags = s.bags.filter((b) => b.traveler_id !== t.id); // not booked: no bag exists yet
-    const res = cd.verifyAllMatched(s, {}, ctx(BE));
-    expect(res.withoutBags).toBeGreaterThan(0);
-    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'verified', bags: 0, bagsToTag: 0, awaitingBooking: true });
-    expect(s.bagTags.filter((x) => x.traveler_id === t.id)).toEqual([]); // nothing was tagged, and nothing failed
+describe('A verified traveler with no bags', () => {
+  it('says why when the visit cannot open, and offers to arrange it when it can', () => {
+    const at = { now: NOW };
+    const row = (id) => cd.collectionRows(s, BE, at).find((r) => r.traveler.id === id);
+    const t = s.travelers.find((x) => x.nusuk_id === '2000000014'); // unmapped address
+    expect(cd.verifyAllMatched(s, {}, ctx(BE)).withoutBags).toBeGreaterThan(0);
+    expect(row(t.id)).toMatchObject({ stage: 'verified', bags: 0, canOpenCollection: false, canVerify: false, noCollectionReason: expect.stringMatching(/not linked/) });
 
-    s.bags.push(makeBag({ id: 'BAG-BOOKED-1', traveler_id: t.id, flight_id: t.flight_id, status: 'Declared' }));
-    expect(rowFor(BE, t.id)).toMatchObject({ awaitingBooking: false, bagsToTag: 1 });
+    // Verified before verifying opened visits: mapped, but nothing was ever created.
+    const res = s.residences.find((r) => r.id === t.residence_id);
+    res.collection_area_id = 'AREA-AL-AWALI';
+    expect(row(t.id)).toMatchObject({ canOpenCollection: true, canVerify: true, noCollectionReason: null });
+    expect(cd.collectionSummary(s, BE, at).collectionsToOpen).toBe(1);
+    expect(cd.openMissingCollections(s, {}, ctx(BE))).toEqual({ travelers: 1, bags: 2 });
+    expect(row(t.id)).toMatchObject({ bags: 2, canOpenCollection: false, canVerify: false });
   });
 });
 

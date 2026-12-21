@@ -41,7 +41,7 @@ export function opsReport(state, user, opts = {}) {
   const until = opts.until != null ? ms(opts.until) : now;
   const inRange = (iso) => !!iso && ms(iso) >= since && ms(iso) <= until;
 
-  const bags = scopeFilter(user, 'bags', state.bags).filter((b) => !b.legacy);
+  const bags = scopeFilter(user, 'bags', state.bags).filter((b) => !b.legacy && !b.withdrawn);
   const flights = scopeFilter(user, 'flights', state.flights).filter((f) => !f.legacy);
   const assignments = scopeFilter(user, 'collectionAssignments', state.collectionAssignments);
   const exceptions = scopeFilter(user, 'exceptions', state.exceptions);

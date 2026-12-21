@@ -134,7 +134,7 @@ function readinessOf(assignments, bags) {
 }
 
 /**
- * One row per BUILDING with a collection booked — the unit a truck is sent to. A stop is a read
+ * One row per BUILDING with a collection open — the unit a truck is sent to. A stop is a read
  * model derived from `collectionAssignments` grouped by `residence_id` (the same shape
  * `collectionDataService.collectionRows` uses), so the Dispatch screen and the trip screen can
  * never disagree about what is waiting where.
@@ -160,7 +160,7 @@ export function pickupStops(state, user, { now = Date.now(), areaId = null } = {
     const residence = (state.residences || []).find((r) => r.id === residenceId);
     if (!residence) continue;
     const travelerIds = new Set(assignments.map((a) => a.traveler_id));
-    const bagRows = (state.bags || []).filter((b) => travelerIds.has(b.traveler_id) && !b.legacy);
+    const bagRows = (state.bags || []).filter((b) => travelerIds.has(b.traveler_id) && !b.legacy && !b.withdrawn);
     const bags = {
       total: bagRows.length,
       tagged: bagRows.filter((b) => b.status === 'Tag Assigned').length,
@@ -281,7 +281,7 @@ export function dispatchCollectionTrip(state, input, ctx) {
   const byId = new Map(stopRows.map((r) => [r.residence.id, r]));
   for (const id of residenceIds) {
     const row = byId.get(id);
-    if (!row) throw new ServiceError('NOTHING_TO_COLLECT', `${findResidence(state, id).building} has no collection booked.`);
+    if (!row) throw new ServiceError('NOTHING_TO_COLLECT', `${findResidence(state, id).building} has no collection to pick up.`);
     if (row.openTrip) throw new ServiceError('ALREADY_DISPATCHED', `${row.residence.building} is already on trip ${row.openTrip.id}.`);
     if (row.readiness === 'Collected') throw new ServiceError('NOTHING_TO_COLLECT', `${row.residence.building} has already been collected.`);
     if (row.readiness === 'Blocked') throw new ServiceError('STOP_BLOCKED', `Nobody is expecting a truck at ${row.residence.building} — the collection was cancelled or rescheduled.`);

@@ -38,9 +38,7 @@ export function policy() { return tv.airlinePolicyFor(state(), me()); }
 
 export function sync() { const t = tv.syncFromNusuk(state(), me().id); persist(); return t; }
 export function saveContact(changes) { const r = tv.updateContact(state(), me().id, changes); persist(); return r; }
-export function book(bags) { const r = tv.bookCollection(state(), me().id, { bags }); persist(); return r; }
 export function revisit(assignmentId) { const r = tv.requestRevisit(state(), assignmentId); persist(); return r; }
-export function collectionOpen() { return tv.collectionOpenFor(tracking().flight); }
 export function support(message) { tv.requestSupport(state(), me().id, message); persist(); }
 
 export function notifications() { return tv.notificationsFor(state(), me().id); }

@@ -208,26 +208,42 @@ export function activeAssignment(state, travelerId) {
 }
 
 /**
- * Book residence collection. Declares the bags (status Declared). The traveler picks no time: a collector comes
- * before the flight's collection window ends.
- * @param {{ bags: number }} input
+ * Why this traveler's residence visit cannot be opened right now, or null when it can. Verifying never fails on
+ * these: the traveler stays verified and the Backend row states the reason until it is cleared.
+ * @returns {{ code: string, message: string }|null}
  */
-export function bookCollection(state, travelerId, input, ctx = {}) {
+export function collectionBlock(state, t, ctx = {}) {
+  const flight = state.flights.find((f) => f.id === t.flight_id);
+  if (!flight) return { code: 'NO_FLIGHT', message: 'No flight on this traveler.' };
+  if (flight.status === 'Cancelled') return { code: 'FLIGHT_CANCELLED', message: `${flight.code} was cancelled.` };
+  if (activeAssignment(state, t.id)) return { code: 'ALREADY_OPEN', message: 'This traveler already has a collection.' };
+  if (!collectionOpenFor(flight, ctx)) return { code: 'COLLECTION_CLOSED', message: `Residence collection for ${flight.code} has closed.` };
+  const res = state.residences.find((r) => r.id === t.residence_id);
+  if (!res) return { code: 'NO_RESIDENCE', message: 'No residence on file.' };
+  if (!state.collectionAreas.some((a) => a.id === res.collection_area_id)) return { code: 'UNMAPPED', message: 'The address is not linked to a collection area.' };
+  if (!state.airlines.some((a) => a.code === flight.airline_code)) return { code: 'NO_AIRLINE', message: `${flight.airline_code || 'This airline'} has no airline policy.` };
+  return null;
+}
+
+/**
+ * Open a traveler's residence collection: the visit on the Check-in list plus their bags (status Declared).
+ * Travelers do not book; `backendService.matchAndVerify` calls this. Nobody declares a count, so it assumes the
+ * airline's allowance (`count_assumed`) and Check-in corrects it at the door.
+ * @param {{ bags?: number }} input `bags` only when the real number is known
+ * @param {any} ctx `user` (Backend), or `system: true` for the seed
+ */
+export function openCollection(state, travelerId, input = {}, ctx = {}) {
+  if (!ctx.system) assertCan(ctx.user, 'assignment:create');
   const t = state.travelers.find((x) => x.id === travelerId);
   if (!t) throw new ServiceError('NOT_FOUND', 'Traveler not found.');
-  const user = travelerUser(t);
-  assertCan(user, 'assignment:book', { traveler_id: t.id });
+  const blocked = collectionBlock(state, t, ctx);
+  if (blocked) throw new ServiceError(blocked.code, blocked.message);
   const flight = state.flights.find((f) => f.id === t.flight_id);
-  if (!flight) throw new ServiceError('NO_FLIGHT', 'No flight on this booking.');
-  if (flight.status === 'Cancelled') throw new ServiceError('FLIGHT_CANCELLED', 'Your flight was cancelled — collection cannot be booked.');
-  if (activeAssignment(state, t.id)) throw new ServiceError('ALREADY_BOOKED', 'You already have a collection booked.');
-  if (!collectionOpenFor(flight, ctx)) throw new ServiceError('COLLECTION_CLOSED', `Residence collection for ${flight.code} has closed. Please contact support.`);
   const res = state.residences.find((r) => r.id === t.residence_id);
-  if (!res) throw new ServiceError('NO_RESIDENCE', 'No residence on file — contact support.');
-  if (!res.collection_area_id) throw new ServiceError('UNMAPPED', 'Your address is not linked to a collection area yet. Support has been notified.');
 
   const policy = airlinePolicyFor(state, t);
-  const n = Number(input.bags);
+  const assumed = input.bags == null;
+  const n = assumed ? policy.bags_allowed : Number(input.bags);
   const max = policy.bags_allowed + policy.extra_bags_max;
   if (!Number.isInteger(n) || n < 1) throw new ServiceError('INVALID_BAGS', 'Enter the number of bags (at least 1).');
   if (n > max) throw new ServiceError('OVER_LIMIT', `${policy.airline.code} allows at most ${max} bags (${policy.bags_allowed} + ${policy.extra_bags_max} extra).`);
@@ -243,30 +259,30 @@ export function bookCollection(state, travelerId, input, ctx = {}) {
       id: `BAG-${pad(nextCounter(state, 'bag'), 6)}`, traveler_id: t.id, flight_id: flight.id, collection_area_id: area.id,
       warehouse_id: area.warehouse_id ?? null, airport_id: 'JED', extra: i >= policy.bags_allowed, created_at: nowIso(ctx),
     });
-    bag.status_history = [{ from: null, to: 'Declared', at: nowIso(ctx), by: user.id, role: user.role, note: 'Booked residence collection' }];
+    bag.status_history = [{ from: null, to: 'Declared', at: nowIso(ctx), by: ctx.user?.id ?? 'system', role: ctx.user?.role ?? 'system', note: 'Residence collection opened' }];
     state.bags.push(bag);
     bags.push(bag);
   }
   const assignment = {
     id: `ASG-${pad(nextCounter(state, 'assignment'), 6)}`, traveler_id: t.id, residence_id: res.id, flight_id: flight.id,
-    collection_area_id: area.id, check_in_staff_id: staff?.id ?? null, route_order: null, status: 'Assigned', bags_declared: n,
+    collection_area_id: area.id, check_in_staff_id: staff?.id ?? null, route_order: null, status: 'Assigned', bags_declared: n, count_assumed: assumed,
     extra_bags: extraCount, extra_approval: extraCount ? 'Pending' : null, eta: null, arrived_at: null, collected_at: null, gps: null, created_at: nowIso(ctx),
   };
   state.collectionAssignments.push(assignment);
 
-  integrations().sms.send(state, { traveler_id: t.id, phone: res.contact_phone, text: `Check In: booking received. Keep your ${n} bag(s) ready at ${res.building}, flat ${res.flat_no} — we will message you when our collector is on the way.` }, ctx);
-  audit(state, { user, now: ctx.now }, { action: 'assignment.book', entity: 'CollectionAssignment', entityId: assignment.id, after: { bags: n } });
+  integrations().sms.send(state, { traveler_id: t.id, phone: res.contact_phone, text: `Check In: we will collect your bags from ${res.building}, flat ${res.flat_no} before flight ${flight.code}. ${policy.airline.code} allows ${policy.bags_allowed} bag(s), up to ${policy.max_bag_weight_kg} kg each. We will message you when our collector is on the way.` }, ctx);
+  audit(state, ctx, { action: 'assignment.open', entity: 'CollectionAssignment', entityId: assignment.id, after: { bags: n, assumed } });
   return { assignment, bags, extraCount };
 }
 
 /** "Visit me again": after "Traveler Absent", put the collection back on the collector's list. */
 export function requestRevisit(state, assignmentId, ctx = {}) {
   const a = state.collectionAssignments.find((x) => x.id === assignmentId);
-  if (!a) throw new ServiceError('NOT_FOUND', 'Booking not found.');
+  if (!a) throw new ServiceError('NOT_FOUND', 'Collection not found.');
   const t = state.travelers.find((x) => x.id === a.traveler_id);
   const user = travelerUser(t);
   assertCan(user, 'assignment:reschedule', a);
-  if (a.status !== 'Traveler Absent') throw new ServiceError('INVALID_STATE', `A booking that is "${a.status}" is already on the collector's list.`);
+  if (a.status !== 'Traveler Absent') throw new ServiceError('INVALID_STATE', `A collection that is "${a.status}" is already on the collector's list.`);
   const flight = state.flights.find((f) => f.id === a.flight_id);
   if (!collectionOpenFor(flight, ctx)) throw new ServiceError('COLLECTION_CLOSED', 'Residence collection for your flight has closed. Please contact support.');
   const before = { status: a.status };
@@ -289,7 +305,7 @@ export function trackingFor(state, travelerId, ctx = {}) {
   const rebookedTo = flight?.rebooked_to_flight_id ? state.flights.find((f) => f.id === flight.rebooked_to_flight_id) : null;
   const assignment = activeAssignment(state, t.id) || [...state.collectionAssignments].reverse().find((a) => a.traveler_id === t.id) || null;
   const residence = state.residences.find((r) => r.id === t.residence_id) || null;
-  const bags = state.bags.filter((b) => b.traveler_id === t.id);
+  const bags = state.bags.filter((b) => b.traveler_id === t.id && !b.withdrawn); // left with the traveler = not ours to track
   const idx = bags.map((b) => BAG_STATUSES.indexOf(b.status));
   const side = bags.find((b) => Object.values(SIDE_STATUSES).includes(b.status))?.status ?? null;
   const minIdx = bags.length && !side ? Math.min(...idx) : -1;
@@ -309,7 +325,7 @@ export function trackingFor(state, travelerId, ctx = {}) {
     traveler: t, flight, rebookedTo, assignment, canRevisit, residence, bags, timeline, stages, side, banners, airline: state.airlines.find((a) => a.code === flight?.airline_code) || null,
     collector: assignment && assignment.status === 'En Route'
       ? { name: state.users.find((u) => u.id === assignment.check_in_staff_id)?.name || 'Collector', eta: assignment.eta } : null,
-    receipt: checkedIn && bags.length ? { no: `RCPT-${assignment?.id || t.id}`, bags: bags.map((b) => ({ airline_tag_no: b.airline_tag_no, weight_kg: b.weight_kg })) } : null,
+    receipt: checkedIn && bags.length ? { no: `RCPT-${assignment?.id || t.id}`, at: assignment?.collected_at ?? null, bags: bags.map((b) => ({ airline_tag_no: b.airline_tag_no, weight_kg: b.weight_kg })) } : null,
     now: nowIso(ctx),
   };
 }

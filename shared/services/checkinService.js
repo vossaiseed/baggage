@@ -34,6 +34,8 @@ function getAssignment(state, id, user) {
 }
 const travelerOf = (state, a) => state.travelers.find((t) => t.id === a.traveler_id);
 
+const NOT_PRESENTED = 'Not presented at the residence';
+
 /** The bags still in play for this assignment (withdrawn bags — left with the traveler — are excluded). */
 export function activeBags(state, a) {
   return state.bags.filter((b) => b.traveler_id === a.traveler_id && b.flight_id === a.flight_id && !b.withdrawn && !b.legacy)
@@ -255,7 +257,7 @@ export function revisitAssignment(state, id, ctx) {
 
 /**
  * Bags presented vs the declared/allowed amount.
- *  fewer  → the missing bags are left out (withdrawn) + Count Mismatch exception
+ *  fewer  → the missing bags are left out (withdrawn); a Count Mismatch only when the traveler's number was known
  *  extra within the airline's extra_bags_max → extra bag(s) declared + tag request to Backend
  *  extra beyond the limit → the extra bag(s) stay with the traveler + "Over Airline Limit" exception
  */
@@ -263,18 +265,22 @@ export function checkBagCount(state, id, { presented }, ctx) {
   const a = getAssignment(state, id, ctx.user);
   if (a.status !== 'Arrived' || !a.identity?.verified) throw new ServiceError('INVALID_STATE', 'Verify the traveler’s identity first.');
   const n = Number(presented);
-  if (!Number.isInteger(n) || n < 0 || n > 10) throw new ServiceError('INVALID', 'Enter how many bags the traveler presented.');
+  if (String(presented ?? '').trim() === '' || !Number.isInteger(n) || n < 0 || n > 10) throw new ServiceError('INVALID', 'Enter how many bags the traveler presented.');
   const t = travelerOf(state, a);
   const pol = airlinePolicyFor(state, t);
   const allowed = pol.bags_allowed + pol.extra_bags_max;
+  // A corrected count: bags left out by the previous count come back before any new "extra" bag is made.
+  const leftOut = state.bags.filter((b) => b.traveler_id === a.traveler_id && b.flight_id === a.flight_id && b.withdrawn_reason === NOT_PRESENTED);
+  for (const b of leftOut.slice(0, Math.max(0, n - activeBags(state, a).length))) { b.withdrawn = false; b.withdrawn_reason = null; }
   const bags = activeBags(state, a);
   const declared = bags.length;
   const out = { presented: n, declared, allowed, outcome: 'ok', extraRequested: 0, leftWithTraveler: 0, withdrawn: 0 };
 
   if (n < declared) {
-    for (const b of bags.slice(n)) { b.withdrawn = true; b.withdrawn_reason = 'Not presented at the residence'; out.withdrawn++; }
+    for (const b of bags.slice(n)) { b.withdrawn = true; b.withdrawn_reason = NOT_PRESENTED; out.withdrawn++; }
     out.outcome = 'fewer';
-    raiseException(state, { type: 'Count Mismatch', severity: 'Medium', assignment_id: a.id, traveler_id: t.id, flight_id: a.flight_id, area_id: a.collection_area_id, notes: `${declared} bag(s) declared, ${n} presented.` }, ctx);
+    // The count was assumed from the airline's allowance: bringing fewer is normal, not a discrepancy.
+    if (!a.count_assumed) raiseException(state, { type: 'Count Mismatch', severity: 'Medium', assignment_id: a.id, traveler_id: t.id, flight_id: a.flight_id, area_id: a.collection_area_id, notes: `${declared} bag(s) declared, ${n} presented.` }, ctx);
   } else if (n > declared) {
     const accept = Math.min(n, allowed) - declared;
     if (accept > 0) {

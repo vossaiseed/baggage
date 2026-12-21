@@ -301,7 +301,7 @@ test.describe('Supabase sync between devices', () => {
     await two.close();
   });
 
-  test('two devices that book without seeing each other both keep their booking', async ({ browser }) => {
+  test('two devices that open a collection without seeing each other both keep it', async ({ browser }) => {
     const db = fakeDb();
     const [one, two] = [await browser.newContext(), await browser.newContext()];
     await connect(db, one);
@@ -311,30 +311,27 @@ test.describe('Supabase sync between devices', () => {
     await two.route('https://fake-supabase.test/**', (route) => (signal ? route.fallback() : route.abort('internetdisconnected')));
     const [a, b] = [await one.newPage(), await two.newPage()];
     const errors = [...[a, b].map(watchErrors)];
-    const signInTraveler = async (page, nusukId) => {
-      await page.goto('/pilgrim/index.html#/login');
-      await page.fill('#idOrRef', nusukId);
-      const passport = await page.evaluate(async (id) => (await import('/shared/store.js')).getStore().get().travelers.find((t) => t.nusuk_id === id).passport, nusukId);
-      await page.fill('#passport', passport);
-      await page.click('#login-submit');
-      await page.fill('#otp', '123456');
-      await page.click('#otp-form button[type="submit"]');
-      await expect(page.locator('.tabbar')).toBeVisible();
+    // Travelers do not book: a Backend desk verifying a traveler is what creates the visit and the bags.
+    const verify = async (page, id) => {
+      await page.locator(`[data-verify="${id}"]`).click();
+      await expect(page.locator(`[data-verify="${id}"]`)).toHaveCount(0);
     };
-    const book = async (page) => {
-      await page.getByText('Book bag collection').first().click();
-      await page.getByRole('button', { name: 'Confirm booking' }).click();
-      await expect(page.getByText('Booking confirmed').first()).toBeVisible();
+    const openDesk = async (page) => {
+      await signIn(page, 'backend-team', 'BE-001');
+      await page.goto('/backend-team/index.html#/data');
+      await expect(page.locator('[data-verify]').first()).toBeVisible();
     };
-    // two seeded travelers with nothing booked, on flights that are still on
-    await signInTraveler(a, '2000000004');
+    // two seeded travelers with no collection yet; the second one's address needs its area linked first
+    await openDesk(a);
+    await a.locator('[data-map="TRV-2000000014"]').click();
     await expect.poll(() => db.table('travelers').length).toBeGreaterThan(0);
-    await signInTraveler(b, '2000000005');
+    await openDesk(b);
+    await expect(b.locator('[data-map="TRV-2000000014"]')).toHaveCount(0, { timeout: 15000 });
     const before = db.table('bags').length;
 
-    signal = false; // the second phone loses signal before the first one books
-    await book(b);
-    await book(a);
+    signal = false; // the second desk loses signal before the first one verifies
+    await verify(b, 'TRV-2000000014');
+    await verify(a, 'TRV-2000000004');
     await expect.poll(() => db.table('bags').length).toBeGreaterThan(before);
     const firstOnly = db.table('bags').length;
     await expect(b.locator('#sync-note')).toContainText('Not syncing');
@@ -343,7 +340,7 @@ test.describe('Supabase sync between devices', () => {
 
     const bags = db.table('bags');
     const booked = db.table('collection_assignments').map((x) => x.traveler_id);
-    for (const id of ['TRV-2000000004', 'TRV-2000000005']) {
+    for (const id of ['TRV-2000000004', 'TRV-2000000014']) {
       expect(booked).toContain(id);
       expect(bags.filter((x) => x.traveler_id === id).length).toBeGreaterThan(0);
     }
@@ -472,6 +469,8 @@ test.describe('nothing made up', () => {
     await page.getByRole('button', { name: 'Match & verify' }).first().click();
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).travelers.map((t) => [t.name, t.data_verified, t.flight_id, t.collection_area_id])))
       .toEqual([['My Pilgrim', true, 'FLT-SV-1821', 'AREA-AZIZIYAH']]);
+    // verifying arranged the visit and tagged the bags the airline allows — the traveler books nothing
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).bags.map((b) => b.status))).toEqual(['Tag Assigned', 'Tag Assigned']);
 
     await page.goto('/pilgrim/index.html#/login');
     await page.fill('#idOrRef', '3000000001');
@@ -480,14 +479,25 @@ test.describe('nothing made up', () => {
     await page.fill('#otp', '123456');
     await page.click('#otp-form button[type="submit"]');
     await expect(page.locator('.tabbar')).toBeVisible();
+    await expect(page.locator('.tabbar .tab-link')).toHaveText(['Home', 'Track', 'Receipt', 'Support', 'Profile']);
+    await expect(page.locator('#app')).toContainText('Bag tracking');
+    await expect(page.locator('#app')).toContainText('Baggage handover receipt');
+    await page.goto('/pilgrim/index.html#/book'); // an old link lands on tracking, not on a booking form
+    await expect(page.getByRole('heading', { name: 'Track my bags' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /book|confirm/i })).toHaveCount(0);
+    await page.click('.tabbar a[href="#/receipt/latest"]');
+    await expect(page.locator('.tabbar [aria-current="page"]')).toHaveText('Receipt');
+    await expect(page.locator('#app')).toContainText('Your receipt appears here once');
+    await page.click('.tabbar a[href="#/profile"]');
+    await page.fill('#flat_no', '77');
+    await page.fill('#contact_phone', '+966511111111');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.locator('#app')).toContainText('2 changes logged');
     expect(errors).toEqual([]);
     await context.close();
   });
 
-  // Verifying tags the bags that exist at that moment. A traveler who books afterwards used to leave
-  // the desk no way back in: the row read "Verified", its Match & verify action was gone, and the new
-  // bags sat at "Declared" where check-in cannot touch them.
-  test('bags booked after the data was verified are still offered to the desk', async ({ browser }) => {
+  test('a traveler verified before their address had an area gets bags as soon as Backend links it', async ({ browser }) => {
     const context = await browser.newContext();
     const page = await context.newPage();
     const errors = watchErrors(page);
@@ -500,35 +510,18 @@ test.describe('nothing made up', () => {
       const s = store.get();
       const ctx = (id) => ({ user: s.users.find((u) => u.id === id), now: Date.now() });
       adm.importAirlinePolicyFile(s, 'code,name,btic_codes\nSV,Saudia,065', ctx('ADM-001'));
-      be.importNusukFile(s, 'nusuk_id,name,passport,flight,building,flat_no,district\n3000000002,Late Booker,ZZ7654321,SV 1821,My Hotel,9,Aziziyah\n3000000003,Still Waiting,ZZ1112223,SV 1821,My Hotel,10,Aziziyah', ctx('BE-001'));
-      be.importAirlineFile(s, 'booking_ref,passport,name,flight\nSVLATE,ZZ7654321,Late Booker,SV 1821\nSVWAIT,ZZ1112223,Still Waiting,SV 1821', ctx('BE-001'));
-      be.importHajjMissionFile(s, 'passport,name,group_no\nZZ7654321,Late Booker,G2\nZZ1112223,Still Waiting,G2', ctx('BE-001'));
-      be.matchAndVerify(s, 'TRV-3000000002', ctx('BE-001')); // verified with nothing booked yet
+      be.importNusukFile(s, 'nusuk_id,name,passport,flight,building,flat_no,district\n3000000002,Far Away,ZZ7654321,SV 1821,My Hotel,9,Nowhere', ctx('BE-001'));
+      be.importAirlineFile(s, 'booking_ref,passport,name,flight\nSVLATE,ZZ7654321,Far Away,SV 1821', ctx('BE-001'));
+      be.importHajjMissionFile(s, 'passport,name,group_no\nZZ7654321,Far Away,G2', ctx('BE-001'));
       store.save();
     });
-
     await page.goto('/backend-team/index.html#/data');
-    await expect(page.getByRole('button', { name: /booked since verifying/ })).toHaveCount(0); // nothing waiting yet
-
-    // the traveler books two bags only now
-    await page.evaluate(async () => {
-      const { getStore } = await import('/shared/store.js');
-      const tv = await import('/shared/services/travelerService.js');
-      const store = getStore();
-      const s = store.get();
-      tv.bookCollection(s, 'TRV-3000000002', { bags: 2 }, { now: Date.now() });
-      store.save();
-    });
-    await page.reload(); // same URL + hash would be a fragment navigation, and the store is read on load
-    await expect(page.locator('#app')).toContainText('2 bag(s) to tag');
-    await page.getByRole('button', { name: 'Tag 2 bag(s) booked since verifying' }).click();
-    await page.getByRole('button', { name: 'Tag 2 bag(s)', exact: true }).click();
-
+    await page.locator('[data-verify]').click();
+    await expect(page.locator('#app')).toContainText('No bags yet — The address is not linked to a collection area.');
+    await page.locator('[data-map]').click();
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).bags.map((b) => b.status)))
       .toEqual(['Tag Assigned', 'Tag Assigned']);
-    await expect(page.getByRole('button', { name: /booked since verifying/ })).toHaveCount(0);
-    // the other matched traveler was never verified, and tagging late bags must not do it for the desk
-    await expect(page.getByRole('button', { name: 'Verify all 1 matched' })).toBeVisible();
+    await expect(page.locator('#app')).not.toContainText('No bags yet');
     expect(errors).toEqual([]);
     await context.close();
   });

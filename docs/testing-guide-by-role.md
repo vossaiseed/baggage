@@ -22,7 +22,7 @@ If you see something else, stop and write down the role, the case number and the
 * Serve and reset exactly as in `testing-guide.md` Part A (private profile is the safest way to test one role).
   Staff PIN is **1234**; Admin's second step and the traveler OTP are **123456**.
 * Most role cases need a little data. Fastest way: do **Part B steps 1–9 of the flow guide** (airline policy,
-  three imports, cut-offs, two bookings, verify, tag, truck dispatched) and then test any role from there.
+  three imports, cut-offs, verify (which creates and tags the bags), truck dispatched) and then test any role from there.
   The "Needs" column says how far along the flow a case has to be.
 * A role's console only works with its own ID prefix. The sign-in boundary check below is the same for every
   console.
@@ -31,7 +31,7 @@ If you see something else, stop and write down the role, the case number and the
 
 | Role | Console | IDs | Scope (what it can see) |
 | --- | --- | --- | --- |
-| Traveler | `/pilgrim/` | Nusuk ID + passport → OTP | its own booking and bags only |
+| Traveler | `/pilgrim/` | Nusuk ID + passport → OTP | its own collection, bags and receipt only |
 | Backend Team | `/backend-team/` | `BE-001` | everything |
 | Check-in Staff | `/checkin-staff/` | `CHK-001` | **every collection area** (one account) |
 | Transport Manager | `/transport/` | `TM-001` | everything (every area's trips) |
@@ -64,8 +64,8 @@ A wrong PIN on any console is refused the same way as an unknown ID — it must 
 
 ## 1 · Traveler (`/pilgrim/`)
 
-**Owns:** its own contact details (flat no., landmark, phone — nothing else), booking one bag collection,
-watching its bags, messaging support. **Needs:** step 2 of the flow guide (Nusuk file imported).
+**Owns:** its own contact details (flat no., landmark, phone — nothing else), watching its bags,
+its baggage handover receipt, messaging support. It does **not** book. **Needs:** step 2 of the flow guide (Nusuk file imported).
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
@@ -74,15 +74,15 @@ watching its bags, messaging support. **Needs:** step 2 of the flow guide (Nusuk
 | T3 | Booking ref `SV7K2M` + wrong passport | the same message | ✅ run |
 | T4 | Leave both boxes empty → Continue | "Enter your Nusuk ID or booking reference and your passport number." | ✅ run |
 | T5 | Right ID + passport → OTP `000000` | "That code is not correct. Please try again." (stay on the code screen) | ✅ run |
-| T6 | OTP `123456` | signed in; Home shows Book bag collection / Track my bags / Booking details | ✅ run |
-| T7 | Home → edit contact | Only **three** fields are editable: Flat no., Landmark, Contact phone. Name, passport and flight are not editable | ✅ run |
+| T6 | OTP `123456` | signed in; Home shows Bag tracking and Baggage handover receipt, no booking | 🤖 auto (`apps.spec.js`) |
+| T7 | Profile → edit contact | Only **three** fields are editable: Flat no., Landmark, Contact phone. Name, passport and flight are not editable | ✅ run |
 | T8 | Change all three → **Save changes** | "3 changes saved." Reload: the new values are still there | ✅ run |
 | T9 | **Save changes** again without editing | "Nothing changed." | ✅ run |
-| T10 | Book bag collection | Only the number of bags is asked, no time → "Booking confirmed". After cut-off − 4 h: "Residence collection for your flight has closed. Please contact support." | ✅ run (booking); closed case 🤖 auto |
+| T10 | Open an old booking link (`#/book`) | it lands on **Track my bags**; there is no booking form | 🤖 auto (`apps.spec.js`) |
 | T11 | Track my bags | **Three stages only** — Preparing · On the way · At the airport — and each bag with its current status chip (`Tag Assigned`…). Never 13 steps | ✅ run |
 | T12 | Track my bags → **Contact support** → type a message → send | "Message sent to support." | ✅ run |
 | T13 | After Check-in marks you absent: Track my bags | "We missed you — ask us to visit again" → **Visit me again** → toast "We will visit you again.", status back to **Assigned**. Once collection has closed there is no button: "please contact support" | ✅ run; closed case 🤖 auto |
-| T14 | After Check-in: **View digital receipt** | receipt `RCPT-ASG-…` | 📖 code (flow step 12 creates it) |
+| T14 | After Check-in: **View handover receipt** (or the Receipt tab) | receipt `RCPT-ASG-…` with the handover time, tags and weights | 📖 code (flow step 12 creates it) |
 | T15 | Try to open another traveler's data (edit the URL / `#/track` of a different login) | impossible: a traveler is scoped `own` | 🤖 auto (`rbac` unit tests) |
 
 **Notified:** "Your collector is on the way", "Bags checked in — digital receipt" (+ a simulated SMS each), flight
@@ -100,10 +100,10 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Tags · Boarding p
 | --- | --- | --- | --- |
 | B1 | Data collection → import **Nusuk**, **airline**, **Hajj Mission** (flow step 2) | the three upload messages; flights SV 1821 / GA 981 created with a **provisional 24 h** cut-off | ✅ run |
 | B2 | Order matters: matching needs all three. After only Nusuk | rows are not yet matched (a source is missing); after all three, **matched · To verify** | ✅ run for the end state; the in-between wording 📖 code |
-| B3 | **Verify all 2 matched** (flow step 5) | rows **Verified**; bags Declared → Data Verified → Tag Assigned **by themselves** | ✅ run |
+| B3 | **Verify all 2 matched** (flow step 5) | rows **Verified**; each traveler gets a collection and the bags their airline allows, at Tag Assigned **by themselves** | 🤖 auto |
 | B4 | Verify all **with a flight or airline filter on** | verifies only that filter's rows | 🤖 auto (`apps.spec.js`) |
-| B4b | Verify a traveler who has **not booked** | no error and no tags: toast "Verified — no bags yet. Tags are created once the traveler books a collection."; the row shows the amber chip **No bags yet — waiting for booking**; Verify all adds "N of them have no bags yet — tags are created once they book."; Tags says bags appear after booking | ✅ run |
-| B5 | A traveler books **after** verifying → row chip "2 bag(s) to tag" → bulk **Tag N bag(s) booked since verifying** | "N bag(s) tagged across 1 traveler(s)." — only the late bags, nobody newly verified | ✅ run (flow steps 6–7) |
+| B4b | Verify a traveler whose collection **cannot open** (address not linked, collection closed) | still **Verified**; the row shows **No bags yet — <reason>**. Linking the area creates and tags the bags at once | 🤖 auto (`apps.spec.js`) |
+| B5 | A traveler verified earlier with no collection → **Arrange collection** (row) or **Arrange N missing collection(s)** (bulk) | the collection is created and its bags tagged; nobody else is touched | 🤖 auto (unit) |
 | B6 | Tags | every tagged bag: airline tag (10 digits, issuer in the airline's codes), status; flight filter; **Print** | ✅ run |
 | B7 | Tags page has **no** import box or label generator | correct — do not report as missing | 🤖 auto (`apps.spec.js` pins it) |
 | B8 | A traveler whose name differs between files | **mismatch**; ⋯ → **Traveler details** shows all three sources side by side | ✅ run (guide C3) |
@@ -128,7 +128,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Tags · Boarding p
 ## 3 · Check-in Staff (`/checkin-staff/`)
 
 **Owns:** going to the traveler's residence, identity, count, weights, scanning each bag's airline tag once, receipt, hand-over to Transport. **May set bag status:** Checked-in only.
-**Menu:** Assignments · Exceptions · Handover. **Needs:** flow step 9 (a bag is booked and verified).
+**Menu:** Assignments · Exceptions · Handover. **Needs:** flow step 9 (a traveler is verified).
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
@@ -138,7 +138,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Tags · Boarding p
 | C4 | **Arrived — capture location** | "Arrived — location captured." | ✅ run |
 | C5 | Identity: passport last 4 + tick photo match → **Confirm identity** | "Identity confirmed." | ✅ run (flow step 11) |
 | C6 | Open the assignment of a traveler Backend has **not verified** (after **Arrived**) | The screen already says **"Call supervisor — stop. This traveler has not been verified by Backend. Do not continue check-in."** There is no passport box and none of Bag count / Weigh / Scan. **Call supervisor** → "This traveler has not been verified by Backend. Call your supervisor — check-in is stopped." Ops receives a **critical** "Supervisor needed: <name>" — saved at once, even though the step was refused (was Finding F1, fixed) | ✅ run |
-| C7 | Count: fewer bags than booked (2 declared, 1 presented) | "1 bag(s) not presented — left out." and a **Count Mismatch · Medium** "2 bag(s) declared, 1 presented." | ✅ run |
+| C7 | Count box starts **empty**. Fewer bags than the airline allows (2 expected, 1 presented) | "1 bag(s) not presented — left out." **No** exception: the 2 was the allowance, not the traveler's number. Re-check with 2 brings the bag back | 🤖 auto (unit) |
 | C7b | Passport last 4 wrong | "The last 4 characters of the passport do not match." Third wrong try also raises a **High Data Mismatch**; the right digits still work afterwards | ✅ run (saved at once — was Finding F1, fixed) |
 | C8 | Count: extra bag within the airline's limit (SV allows 4; presented 3) | "1 extra bag(s) accepted — tag request sent to Backend." The bag appears as "Bag 3 · Extra · no tag yet"; Backend gets "Extra tag request: <name>" | ✅ run |
 | C8b | Count beyond the limit (GA allows 3; presented 5) | "1 extra bag(s) accepted — tag request sent to Backend. 2 stay with the traveler (over the limit)." and **Over Airline Limit · Medium** "5 bags presented; GA allows 3. 2 stay with the traveler." | ✅ run |
@@ -296,7 +296,7 @@ traveler or bag permission by design. **Menu:** Accounts · Roles · Integration
 
 ## 10 · Cross-role checks (two testers, two consoles)
 
-The notifications below were seen arriving in a full run; the "within ~4 s" timing is the sync poll interval and was measured for bookings only (guide Part E).
+The notifications below were seen arriving in a full run; the "within ~4 s" timing is the sync poll interval and was measured for new collections only (guide Part E).
 
 | # | Tester A does | Tester B should see (within ~4 s on the shared database) |
 | --- | --- | --- |
@@ -309,7 +309,7 @@ The notifications below were seen arriving in a full run; the "within ~4 s" timi
 | R7 | Airport accepts the voucher | Backend Manifest enables **Confirm loaded**; Backend notified |
 | R8 | Ops closes the flight | all seven operational roles get "Flight SV 1821 closed" |
 | R9 | Window Monitor **Raise to Ops** | Ops notification + (Ops can raise it as an exception) |
-| R10 | Two tabs or two devices write at once | see `testing-guide.md` Part E (no booking lost, tags renumbered, tabs follow each other) |
+| R10 | Two tabs or two devices write at once | see `testing-guide.md` Part E (no collection lost, tags renumbered, tabs follow each other) |
 
 ---
 
