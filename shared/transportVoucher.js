@@ -38,18 +38,18 @@ export function voucherProblem(trip) {
 /**
  * Where a voucher is now, always worked out from the truck run. Null when there is none.
  * @param {any} trip @param {any} [voucher] the current one when left out
- * @returns {{ label: string, tone: string, received?: number, total?: number, missing?: string[] }|null}
+ * @returns {{ key: string, label: string, tone: string, received?: number, total?: number, missing?: string[] }|null}
  */
 export function voucherStatus(trip, voucher = trip.transport_voucher) {
   if (!voucher) return null;
-  if (voucher.cancelled_at) return { label: 'Cancelled', tone: 'grey' };
+  if (voucher.cancelled_at) return { key: 'cancelled', label: 'Cancelled', tone: 'grey' };
   if (trip.offload?.completed_at) {
     const missing = trip.offload.missing_bag_ids || [];
     const total = voucher.bag_count;
-    return { label: `Received ${total - missing.length} of ${total}`, tone: missing.length ? 'red' : 'green', received: total - missing.length, total, missing };
+    return { key: missing.length ? 'difference' : 'received', label: `Received ${total - missing.length} of ${total}`, tone: missing.length ? 'red' : 'green', received: total - missing.length, total, missing };
   }
-  if (trip.status === 'Arrived') return { label: 'At the airport', tone: 'amber' };
-  return trip.status === 'En Route' ? { label: 'On the road', tone: 'amber' } : { label: 'Issued', tone: 'blue' };
+  if (trip.status === 'Arrived') return { key: 'airport', label: 'At the airport', tone: 'amber' };
+  return trip.status === 'En Route' ? { key: 'road', label: 'On the road', tone: 'amber' } : { key: 'issued', label: 'Issued', tone: 'blue' };
 }
 
 /** " (Transport voucher TRV-000012)" for the text of an exception or message; empty for a truck without one. */

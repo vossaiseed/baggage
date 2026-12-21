@@ -1,4 +1,4 @@
-/** The Transport voucher of an airport truck, Phases 1 and 2 (docs/transport-voucher-plan.md §4–5): every row of both tables, then the airport. */
+/** The Transport voucher of an airport truck, Phases 1 to 3 (docs/transport-voucher-plan.md): every row of both tables in §4, then the airport, then the records. */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createStore } from '../../shared/store.js';
 import { seedDeparture } from '../../shared/seed/departure.js';
@@ -10,6 +10,8 @@ import { cancelFlight } from '../../shared/services/flightService.js';
 import { roadChanges, voucherNo, voucherProblem, voucherStatus } from '../../shared/transportVoucher.js';
 import { voucherHtml } from '../../shared/ui/transportVoucherPrint.js';
 import * as tv from '../../shared/services/transportVoucherService.js';
+import * as rec from '../../shared/services/transportVoucherRecords.js';
+import { opsReport, toCsv } from '../../shared/services/reportService.js';
 import * as wh from '../../shared/services/warehouseService.js';
 import * as tr from '../../shared/services/transportService.js';
 import * as ap from '../../shared/services/airportService.js';
@@ -282,7 +284,7 @@ describe('on the road and at the airport', () => {
     expect(label()).toBe('At the airport');
     openTruck();
     ap.confirmOffloadCount(s, trip.id, 3, c(APC()));
-    expect(voucherStatus(run())).toEqual({ label: 'Received 3 of 3', tone: 'green', received: 3, total: 3, missing: [] });
+    expect(voucherStatus(run())).toEqual({ key: 'received', label: 'Received 3 of 3', tone: 'green', received: 3, total: 3, missing: [] });
     expect(ap.receivedTrips(s, APC(), { now: t }).map((x) => x.id)).toEqual([trip.id]);
     expect(ap.receivedTrips(s, APC(), { now: t + 25 * 3600e3 })).toEqual([]);
     expect(ap.receivedTrips(s, { ...APC(), airport_id: 'APT-OTHER' }, { now: t })).toEqual([]);
@@ -361,5 +363,95 @@ describe('on the road and at the airport', () => {
     issue();
     depart();
     expect(roadChanges(s, run())).toEqual([]);
+  });
+});
+
+describe('the records', () => {
+  const who2 = (id) => s.users.find((u) => u.id === id);
+  const nos = (filters, id = 'WM-001') => rec.voucherRecords(s, who2(id), filters).map((r) => r.no);
+  let first; let second;
+  /** One voucher cancelled, the second on the road with another truck. */
+  const story = () => {
+    load(...ids);
+    issue();
+    first = voucherNo(run());
+    tv.cancelVoucher(s, trip.id, 'Wrong bag loaded', c());
+    wh.takeOffBag(s, trip.id, ids[2], c());
+    issue({ sealNo: 'SEAL-7001' });
+    second = voucherNo(run());
+    depart();
+    reroute({ newTruckId: 'TRK-003', newSealNo: 'SEAL-9000' });
+  };
+  const receive = (n, bagIds) => {
+    ap.checkSeal(s, trip.id, { sealNo: 'SEAL-9000', intact: true }, c(who2('APC-001')));
+    ap.scanTruckAtAirport(s, trip.id, { value: 'TRK-003', method: 'HANDHELD' }, c(who2('APC-001')));
+    ap.confirmOffloadCount(s, trip.id, n, c(who2('APC-001')));
+    if (bagIds) ap.receiveCheckedBags(s, trip.id, { bagIds, reportMissing: true }, c(who2('APC-001')));
+  };
+
+  it('list current and cancelled vouchers, newest first, and find them by any number on the paper', () => {
+    story();
+    expect(nos()).toEqual([second, first]);
+    expect(nos({ query: '0659000002' })).toEqual([first]); // the bag that was taken off
+    expect(nos({ query: ' 0659000001 ' })).toEqual([second, first]);
+    expect(nos({ query: 'seal-7001' })).toEqual([second]);
+    expect(nos({ query: 'seal-9000' })).toEqual([second]); // fitted on the road
+    expect(nos({ query: 'TRK-003' })).toEqual([second]); // took over on the road
+    expect(nos({ query: first })).toEqual([second, first]); // TRV-…-2 holds the first number too
+    expect(nos({ query: run().transport_voucher.truck.plate_no.toLowerCase() })).toEqual([second, first]);
+    expect(nos({ query: 'nothing' })).toEqual([]);
+    expect(nos({ filter: 'cancelled' })).toEqual([first]);
+    expect(nos({ filter: 'road' })).toEqual([second]);
+    expect(nos({ flightId: bag(ids[2]).flight_id })).toEqual([first]);
+  });
+
+  it('a tag replaced since is found by both numbers, and says where the bag is now', () => {
+    story();
+    bag(ids[0]).airline_tag_no = '0657777777';
+    for (const query of ['0659000000', '0657777777']) {
+      expect(rec.voucherRecords(s, WM, { query })[0].matched).toMatchObject([{ id: ids[0], tag: '0659000000', now: '0657777777', status: 'In Transit to Airport' }]);
+    }
+  });
+
+  it('show each role its own trucks, and nobody else', () => {
+    story();
+    for (const id of ['WM-001', 'TM-001', 'APC-001', 'OPS-001']) expect(nos({}, id), id).toHaveLength(2);
+    for (const id of ['CHK-001', 'BE-001', 'MON-001', 'ADM-001']) expect(() => nos({}, id), id).toThrow(PermissionError);
+    expect(rec.voucherRecords(s, { ...WM, warehouse_id: 'WH-OTHER' })).toEqual([]);
+    expect(rec.voucherRecords(s, { ...who2('APC-001'), airport_id: 'APT-OTHER' })).toEqual([]);
+  });
+
+  it('hide every seal from the Coordinator until the seal check: on the list, in the CSV and in the search', () => {
+    story();
+    tr.arriveAtAirport(s, trip.id, c(TM));
+    const APC = who2('APC-001');
+    const all = () => JSON.stringify([rec.voucherLedger(s, APC), rec.voucherRecords(s, APC).map((r) => [r.seal, r.changes])]);
+    expect(all()).not.toContain('SEAL-');
+    for (const query of ['SEAL-9000', 'SEAL-7001', 'SEAL-4471']) expect(nos({ query }, 'APC-001')).toEqual([]);
+    receive(2);
+    expect(all()).toContain('SEAL-9000');
+    expect(nos({ query: 'SEAL-9000' }, 'APC-001')).toEqual([second]);
+  });
+
+  it('the CSV has every column and the whole result', () => {
+    story();
+    tr.arriveAtAirport(s, trip.id, c(TM));
+    receive(1, [ids[0]]);
+    const [now, old] = rec.voucherLedger(s, WM);
+    for (const row of [now, old]) expect(Object.keys(row)).toEqual([...rec.VOUCHER_COLUMNS]);
+    expect(now).toMatchObject({ voucher: second, state: 'Received 1 of 2', received: 1, missing: 1, missing_tags: '0659000001', new_seal: 'SEAL-9000', airline_tags: '0659000000 0659000001' });
+    expect(old).toMatchObject({ voucher: first, state: 'Cancelled', departed_at: '', received_at: '', received: '', cancelled_by: WM.name, cancel_reason: 'Wrong bag loaded', bags: 3 });
+    expect(toCsv([...rec.VOUCHER_COLUMNS], [now, old]).split('\r\n')).toHaveLength(3);
+    expect(JSON.stringify([now, old])).not.toContain(who.name);
+  });
+
+  it('the Ops report counts them in its time range', () => {
+    story();
+    const report = (opts = {}) => opsReport(s, who2('OPS-001'), { now: t + 1000, sinceHours: 24, ...opts }).transportVouchers;
+    expect(report()).toEqual({ issued: 2, cancelled: 1, received: 0, difference: 0, missingBags: 0, onRoad: 1 });
+    tr.arriveAtAirport(s, trip.id, c(TM));
+    receive(1, [ids[0]]);
+    expect(report()).toEqual({ issued: 2, cancelled: 1, received: 0, difference: 1, missingBags: 1, onRoad: 0 });
+    expect(report({ now: t + 48 * 3600e3 })).toMatchObject({ issued: 0, cancelled: 0, difference: 0, missingBags: 0 });
   });
 });

@@ -13,6 +13,7 @@ import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountT
 import { mountNav } from '../../shared/ui/nav.js';
 import { getPreset } from '../../shared/rbac.js';
 
+import { voucherPage } from '../../shared/ui/transportVoucherPage.js';
 import * as loginView from './views/login.js';
 import * as flightsView from './views/flights.js';
 import * as forecastView from './views/forecast.js';
@@ -160,6 +161,7 @@ route('/areas', wrap(areasView));
 route('/areas/:id', wrap(areasView));
 route('/staff', wrap(staffView));
 route('/reports', wrap(reportsView));
+route('/reports/vouchers', wrap(voucherPage({ getState: S, getUser: user, back: { href: '#/reports', label: 'Back to reports' } })));
 route('/closure', wrap(closureView));
 route('/closure/:flightId', wrap(closureView));
 
