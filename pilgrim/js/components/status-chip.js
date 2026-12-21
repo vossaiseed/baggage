@@ -12,7 +12,7 @@ const COLOR_MAP = {
   // amber — waiting / action needed
   pending: 'amber', 'on hold': 'amber', escalated: 'amber', high: 'amber', 'out for delivery': 'amber',
   // red — exception / failed / rejected
-  failed: 'red', rejected: 'red', critical: 'red', cancelled: 'red', missing: 'red',
+  failed: 'red', rejected: 'red', critical: 'red', cancelled: 'red', missing: 'red', 'refused at screening': 'red',
   // green — completed
   'loaded on aircraft': 'green', confirmed: 'green', delivered: 'green', resolved: 'green', closed: 'green',
   success: 'green', low: 'green', active: 'green', arrived: 'green', 'confirmed by pilgrim': 'green',

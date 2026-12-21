@@ -217,14 +217,18 @@ door. The truck and check-in meet at the address.
 * **On-time report**: `truckReport` (`report:read`) → Transport → Reports and three lines in Ops → Reports. Early = more than 15 min before the bags were ready / screening started; late = after.
 * The warehouse does not check the airport truck's size when loading; Dispatch only warns.
 
-## Prohibited items at screening (`docs/prohibited-items-plan.md`, Phases 1–2 built)
+## Prohibited items at screening (`docs/prohibited-items-plan.md`, all three phases built)
 * Screening → ⋯ → **Problem found** sets a bag aside; its page `#/screening/:id` (`views/securityCheck.js`) records each item, says where it went, and **Clear bag** makes it `Screened`. `shared/services/securityCheckService.js` is the only writer of `bag.security_check` and `state.prohibitedItems` (`PRH-000001`, keeps the airline tag the bag had).
-* **No new bag status.** "Set aside" is `securityBlock` (`shared/securityBlock.js`): check open **or** any item still `Found`. It is a guard in `advanceBag` (Screened, Loaded to Airport Truck), and every queue, count and truck plan leaves such bags out through `isSetAside`. A new list of bags at the warehouse must do the same.
+* **"Set aside" is no bag status.** It is `securityBlock` (`shared/securityBlock.js`): check open **or** any item still `Found`. It is a guard in `advanceBag` (Screened, Loaded to Airport Truck), and every queue, count and truck plan leaves such bags out through `isSetAside`. A new list of bags at the warehouse must do the same.
 * The bag is found by **typing** the tag, never a scan. A record is never deleted ("Recorded by mistake").
-* Dangerous types (`PROHIBITED_ITEM_TYPES`) raise a High `Prohibited Item`, go only to the authorities, and Ops must resolve it before clearing. `assertLoadClear` stops a truck carrying an uncleared bag (two devices crossed).
+* Dangerous types raise a High `Prohibited Item`, go only to the authorities, and Ops must resolve it before clearing. `assertLoadClear` stops a truck carrying an uncleared bag (two devices crossed).
 * **Records**: Warehouse → Prohibited items (`#/items`, `views/items.js`): `itemRecords` (search by old or current tag, name, number), `giveBack` (stored items only; adds `returned_*`, the status stays Removed), `itemLedger` + `ITEM_COLUMNS` for CSV (also Ops → Reports). `whereIsIt` is the one wording of where an item is. Backend sees them in Traveler details. The traveler is told once at `clearBag` and sees `takenFrom` on Track: never while a check is open, never a dangerous item.
 * Permission `security:check` = Warehouse Manager only; `security:read` = Warehouse Manager (own warehouse), Ops, Backend. **New table `prohibited_items`: run the SQL before deploying**; the database refuses a whole save that names an unknown table.
-* Not built: refused bag, 30-min warning, Admin item list (Phase 3); a storage time limit (owner's answer needed).
+* **Refused bag** (`refuseBag`; reason + place): side status `Refused at Screening`, set only by `bagService.refuseAtScreening`, in `ACCOUNTED_STATUSES`, so the flight can close (Medium exception; a dangerous item's High one still blocks). It comes off a truck that has not left (`takeOffTruck`). Then `returnRefused` (ID + signature → Returned to Traveler; never with a dangerous item) or `handToAuthorities` (status stays; `security_check.handed_at` set). `LEFT_BEHIND_STATUSES` (Returned, Refused): the traveler's other bags go on without it, on Track and when rebooking.
+* What the traveler sees is `shownStatus`: a refusal over a dangerous item is never shown or sent to them. Use `trackingFor().shown`, not `bag.status`, in `pilgrim/`.
+* **30-minute warning** (`WINDOW.setAsideWarnMin`): `warnLate` tells Ops once per bag and deadline (`security_check.warned_for`); only `warehouse-staff/js/app.js` calls it, every 15 s. `lateSetAside` is the derived list behind the Ops Flights card.
+* **Item types**: read `itemTypes(state)` (`shared/services/itemTypeService.js`), never `PROHIBITED_ITEM_TYPES`. Admin → Prohibited items (`security:manage_types`) adds, hides, marks dangerous; no rename or delete. `state.itemTypes` holds only the changes and is an `app_meta` row (`META_KEYS`), so it needs no SQL; keep it `{}`, never absent, or a reset does not reach other devices.
+* Not built: a storage time limit (owner's answer needed).
 
 ## Navigation chrome: collapsible sidebar, phone tab bar, "Do this next" (`docs/ui-dashboard-plan.md`)
 Built in six phases (A–F); presentation only, no service or RBAC change.
@@ -247,7 +251,7 @@ Built in six phases (A–F); presentation only, no service or RBAC change.
 See `docs/v7-departure-plan.md`. **All seven phases are done**: 1 foundation · 2 Traveler + Backend · 3 Check-in + scanner · 4 Transport · 5 Warehouse Manager · 6 Airport run + Coordinator · 7 Ops, Window Monitor, System Admin, seed tooling and e2e.
 Since then: **data collection is flight-wise / Nusuk-wise / area-wise with a flight-data-only fallback**
 (see the section above and `docs/data-collection-workflow.md`), and **Transport Staff was retired** — the Transport
-Manager dispatches a trip and runs it (plan §18). 585 unit/e2e tests (+11 `todo`) and 130 browser checks (2 skip: apps with five or fewer menu items have no "More").
+Manager dispatches a trip and runs it (plan §18). 607 unit/e2e tests (+11 `todo`) and 137 browser checks (1 skip: apps with five or fewer menu items have no "More").
 Known gaps, all recorded in the plan's §17: no airline approval workflow behind an extra bag, and the airline/ground-handler module stays outside the departure flow.
 
 **Four behaviours fixed after the role-guide pass (see `docs/testing-guide-by-role.md` §11).**

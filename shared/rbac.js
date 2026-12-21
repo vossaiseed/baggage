@@ -113,7 +113,7 @@ export const ROLE_PRESETS = Object.freeze({
     id: ROLE.SYSTEM_ADMIN, label: 'System Admin', prefix: 'ADM', home: '/admin', folder: 'system-admin', scope: 'all',
     permissions: [
       'staff:manage', 'integration:manage', 'airline_policy:manage', 'audit:read', 'demo:reset', 'bag:read', 'flight:read',
-      'report:read',
+      'report:read', 'security:manage_types',
     ],
     manages: [ROLE.SYSTEM_ADMIN, ROLE.OPS_MANAGER, ROLE.TRANSPORT_MANAGER],
   },

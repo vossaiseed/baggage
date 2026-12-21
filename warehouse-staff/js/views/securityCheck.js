@@ -2,10 +2,12 @@
  * One bag set aside at screening (`#/screening/:id`): record each prohibited item against the bag's airline tag, say
  * where each one went, screen the bag again and clear it. Only then can it go on the airport truck
  * (docs/prohibited-items-plan.md). One main button follows the work: Add item → Removed → Clear bag.
+ * ⋯ → "Refuse bag" is for a bag that may not travel at all; the same page then hands it to the traveler or the authorities.
  */
 import { S, user, run, chip, esc } from '../data.js';
 import * as sc from '../../../shared/services/securityCheckService.js';
-import { PROHIBITED_ITEM_TYPES, ITEM_OUTCOMES } from '../../../shared/constants.js';
+import { itemTypes } from '../../../shared/services/itemTypeService.js';
+import { ITEM_OUTCOMES, LEFT_BEHIND_STATUSES } from '../../../shared/constants.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { openModal, fmtDateTime, fmtTime, fmtWeight } from '../ui.js';
 import { navigate } from '../router.js';
@@ -21,10 +23,19 @@ export function destroy() { el = null; bagId = null; }
 
 const personName = (id) => S().users.find((u) => u.id === id)?.name || id || '—';
 
+/** How long a set-aside bag still has: amber at 30 minutes, red once the last truck should have left. */
+export function leftHtml(row) {
+  const { minutes, level } = sc.timeLeft(row, Date.now());
+  if (minutes === null) return 'no cut-off';
+  const at = `last truck leaves ${esc(fmtTime(row.leaveBy))}`;
+  if (level === 'late') return `${at} ${chip('Too late for the last truck', 'red')}`;
+  return level === 'soon' ? `${at} ${chip(`${minutes} min left`, 'amber')}` : at;
+}
+
 /** Where the item went, with its proof and who removed it. */
 const whereHtml = (i) => `<span class="${i.status === 'Found' ? 'muted' : ''}">${esc(sc.whereIsIt(i))}</span>${i.status === 'Removed' ? ` <span class="muted">(${esc(personName(i.removed_by))}, ${esc(fmtTime(i.removed_at))})</span>` : ''}`;
 
-function itemsHtml(row) {
+function itemsHtml(row, gone) {
   if (!row.items.length) return '<p class="fs-sm muted">No item recorded yet.</p>';
   const next = row.items.find((i) => i.status === 'Found')?.id;
   return `<div>${row.items.map((i) => `<div class="check-row" data-item="${esc(i.id)}">
@@ -32,8 +43,22 @@ function itemsHtml(row) {
       ${i.description ? `<div class="fs-sm">${esc(i.description)}</div>` : ''}<div class="fs-sm">${whereHtml(i)}</div>
       <div class="fs-xs muted"><span class="mono">${esc(i.id)}</span> · tag <span class="mono">${esc(i.airline_tag_no || '—')}</span> · found by ${esc(personName(i.found_by))}, ${esc(fmtTime(i.found_at))}</div></div>
     <span class="row gap-2" style="align-items:center">
-      ${i.status === 'Found' ? `<button type="button" class="btn ${i.id === next ? 'btn-primary' : 'btn-secondary'}" data-remove="${esc(i.id)}">Removed</button>` : ''}
-      ${i.status !== 'Recorded by mistake' ? overflowHtml({ label: `More for ${i.id}`, items: [{ label: 'Recorded by mistake', data: { mistake: i.id } }] }) : ''}</span></div>`).join('')}</div>`;
+      ${i.status === 'Found' && !gone ? `<button type="button" class="btn ${i.id === next ? 'btn-primary' : 'btn-secondary'}" data-remove="${esc(i.id)}">Removed</button>` : ''}
+      ${i.status !== 'Recorded by mistake' && !gone ? overflowHtml({ label: `More for ${i.id}`, items: [{ label: 'Recorded by mistake', data: { mistake: i.id } }] }) : ''}</span></div>`).join('')}</div>`;
+}
+
+/** A refused bag: who refused it, why, where it is, and who takes it. */
+function refusedHtml(row) {
+  const c = row.check;
+  const store = row.live.filter(sc.isInStore).length;
+  return `<section class="card stack gap-3" id="refused" style="margin-block-end:var(--s4)">
+    <h2 class="section-title" style="margin:0">Refused: this bag may not travel</h2>
+    <p class="fs-sm">${esc(c?.note || '')}</p>
+    <p class="fs-sm muted">Refused by ${esc(personName(c?.closed_by))}, ${esc(fmtDateTime(c?.closed_at))}. Kept at <strong>${esc(c?.place || '—')}</strong>.</p>
+    ${row.refused ? `<div class="action-bar"><button type="button" class="btn btn-primary" id="return-bag" ${row.noReturn ? 'disabled' : ''}>Return to traveler</button>
+        <span class="action-alt"><button type="button" class="btn btn-secondary" id="to-authorities">Handed to the authorities</button></span></div>
+      ${row.noReturn || store ? `<p class="form-hint">${esc(row.noReturn || `${store} item record(s) from this bag are kept in store. Give them back under Prohibited items.`)}</p>` : ''}`
+    : `<p class="fs-sm" id="handed">Taken by ${esc(c?.handed_to || '—')}, ${esc(fmtDateTime(c?.handed_at))}.</p>`}</section>`;
 }
 
 function draw() {
@@ -50,21 +75,24 @@ function draw() {
   const cancelled = row.flight?.status === 'Cancelled';
   const none = !row.live.length;
   const toRemove = row.live.length - row.removed;
+  const gone = LEFT_BEHIND_STATUSES.includes(bag.status);
   el.innerHTML = `${back}
     <div class="page-header"><div><h1 class="page-title">Bag <span class="mono">${esc(tag)}</span></h1>
-      <p class="page-subtitle">${esc(row.traveler?.name || '—')} · ${esc(row.flight?.code || 'Unknown flight')} · ${esc(fmtWeight(bag.weight_kg))}${row.leaveBy ? ` · last truck leaves ${esc(fmtTime(row.leaveBy))}` : ''}</p></div>
-      ${chip(row.setAside ? 'Set aside' : bag.status, row.setAside ? 'amber' : 'green')}</div>
-    ${row.waitingOps ? `<div class="card" role="alert" style="margin-block-end:var(--s4);border-color:var(--danger)"><p class="fs-sm"><strong>Stop. Do not remove a dangerous item yourself.</strong>
+      <p class="page-subtitle">${esc(row.traveler?.name || '—')} · ${esc(row.flight?.code || 'Unknown flight')} · ${esc(fmtWeight(bag.weight_kg))}${row.leaveBy && !gone ? ` · ${row.setAside ? leftHtml(row) : `last truck leaves ${esc(fmtTime(row.leaveBy))}`}` : ''}</p></div>
+      ${gone ? chip(bag.status, row.refused ? 'red' : 'grey') : chip(row.setAside ? 'Set aside' : bag.status, row.setAside ? 'amber' : 'green')}</div>
+    ${gone ? refusedHtml(row) : ''}
+    ${row.waitingOps && !gone ? `<div class="card" role="alert" style="margin-block-end:var(--s4);border-color:var(--danger)"><p class="fs-sm"><strong>Stop. Do not remove a dangerous item yourself.</strong>
       Ops has been told. Wait for the authorities; the bag can be cleared only after Ops resolves it.</p></div>` : ''}
     <section class="card stack gap-3">
       <div class="row gap-2 wrap" style="align-items:center"><h2 class="section-title" style="margin:0">Items found</h2>
-        ${row.live.length ? `<span class="fs-sm muted" id="progress">${row.removed} of ${row.live.length} removed</span>` : ''}</div>
-      ${itemsHtml(row)}
+        ${row.live.length && !gone ? `<span class="fs-sm muted" id="progress">${row.removed} of ${row.live.length} removed</span>` : ''}</div>
+      ${itemsHtml(row, gone)}
       ${cancelled ? '<p class="fs-sm">This flight is cancelled. Move the bag to <a href="#/holding">Holding</a>; it stays blocked until it is cleared.</p>' : ''}
-      ${row.setAside && !cancelled ? `<div class="action-bar">
+      ${row.setAside && !cancelled && !gone ? `<div class="action-bar">
         ${none ? '<button type="button" class="btn btn-primary" id="add-item">Add item</button>'
     : `<button type="button" class="btn ${toRemove ? 'btn-secondary' : 'btn-primary'}" id="clear-bag" ${row.blocked ? 'disabled' : ''}>Clear bag</button>`}
-        <span class="action-alt">${none ? `<button type="button" class="btn btn-secondary" id="clear-bag" ${row.blocked ? 'disabled' : ''}>Nothing found</button>` : '<button type="button" class="btn btn-secondary" id="add-item">Add item</button>'}</span></div>
+        <span class="action-alt">${none ? `<button type="button" class="btn btn-secondary" id="clear-bag" ${row.blocked ? 'disabled' : ''}>Nothing found</button>` : '<button type="button" class="btn btn-secondary" id="add-item">Add item</button>'}</span>
+        ${overflowHtml({ label: 'More for this bag', items: [{ label: 'Refuse bag', iconName: 'ban', danger: true, data: { refuse: bag.id } }] })}</div>
         <p class="form-hint">${esc(row.blocked || (none ? 'Record each item you find, or say that nothing was found.' : 'Close the bag, screen it again, then clear it.'))}</p>` : ''}
       ${!row.setAside && check ? `<p class="fs-sm" id="cleared">Cleared by ${esc(personName(check.closed_by))}, ${esc(fmtDateTime(check.closed_at))}. ${check.result === 'nothing_found' ? 'Nothing found.' : 'All items removed.'}${check.note ? ` ${esc(check.note)}` : ''}</p>
         <div class="action-bar"><a class="btn btn-primary" href="#/screening">Back to Screening</a></div>` : ''}
@@ -72,6 +100,9 @@ function draw() {
   window.lucide?.createIcons?.();
   mountOverflows(el);
   el.querySelector('#add-item')?.addEventListener('click', askItem);
+  el.querySelector('[data-refuse]')?.addEventListener('click', () => askRefuse(row));
+  el.querySelector('#return-bag')?.addEventListener('click', () => askReturn(row));
+  el.querySelector('#to-authorities')?.addEventListener('click', askAuthorities);
   el.querySelector('#clear-bag')?.addEventListener('click', () => askClear(row));
   el.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => askRemoved(row.items.find((i) => i.id === /** @type {HTMLElement} */ (b).dataset.remove))));
   el.querySelectorAll('[data-mistake]').forEach((b) => b.addEventListener('click', () => askMistake(/** @type {HTMLElement} */ (b).dataset.mistake)));
@@ -96,12 +127,13 @@ export const field = (id, label, attrs = '', required = true) => `<div class="fi
 
 function askItem() {
   const option = (t) => `<option value="${esc(t.name)}">${esc(t.name)}</option>`;
+  const types = itemTypes(S()).filter((t) => !t.hidden);
   ask({
     title: 'Add item',
     submit: 'Save item',
     body: `<div class="field"><label for="type">Type of item <span class="req">*</span></label><select id="type" name="type"><option value="">Choose…</option>
-        ${PROHIBITED_ITEM_TYPES.filter((t) => !t.dangerous).map(option).join('')}
-        <optgroup label="Dangerous: Ops is told at once">${PROHIBITED_ITEM_TYPES.filter((t) => t.dangerous).map(option).join('')}</optgroup></select></div>
+        ${types.filter((t) => !t.dangerous).map(option).join('')}
+        <optgroup label="Dangerous: Ops is told at once">${types.filter((t) => t.dangerous).map(option).join('')}</optgroup></select></div>
       ${field('description', 'Description', 'placeholder="e.g. Black, 20,000 mAh"', false)}
       <div class="field"><label for="quantity">Quantity <span class="req">*</span></label><input id="quantity" name="quantity" type="number" min="1" inputmode="numeric" /></div>`,
     save: (v) => run((s, c) => sc.addItem(s, bagId, v, c), (i) => (i.dangerous ? `${i.type} recorded. Ops has been told.` : `${i.type} recorded.`)),
@@ -137,6 +169,40 @@ function askMistake(itemId) {
     submit: 'Mark as a mistake',
     body: `<p class="fs-sm">The record stays in the list, marked, with your reason.</p>${field('reason', 'Why is it wrong?')}`,
     save: (v) => run((s, c) => sc.markMistake(s, itemId, v.reason, c), 'Marked as a mistake.'),
+  });
+}
+
+function askRefuse(row) {
+  const inside = row.live.length - row.removed;
+  const danger = row.live.some((i) => i.dangerous);
+  ask({
+    title: 'Refuse this bag',
+    submit: 'Refuse bag',
+    body: `<p class="fs-sm">Bag <strong class="mono">${esc(row.bag.airline_tag_no || row.bag.id)}</strong> will not fly. This cannot be undone. ${danger ? 'Ops is told and decides what to say to the traveler.' : 'Ops, Backend and the traveler are told.'}</p>
+      ${inside ? `<p class="fs-sm">${inside} item record(s) stay in the bag.</p>` : ''}
+      ${field('reason', 'Why may it not travel?')}${field('place', 'Where the bag is kept', 'placeholder="e.g. Rack R-04"')}`,
+    save: (v) => run((s, c) => sc.refuseBag(s, bagId, v, c), (b) => `${b.airline_tag_no || b.id} is refused and will not travel.`),
+  });
+}
+
+function askReturn(row) {
+  const inside = row.items.filter((i) => i.status === 'Found');
+  ask({
+    title: 'Return the bag to the traveler',
+    submit: 'Hand the bag over',
+    body: `<p class="fs-sm">The owner is <strong>${esc(row.traveler?.name || '—')}</strong>.${inside.length ? ` Still inside, and given back with the bag: ${esc(inside.map((i) => `${i.type} × ${i.quantity}`).join(', '))}.` : ''}</p>
+      <label class="checkbox-row"><input type="checkbox" name="idChecked" /> <span>I have checked their ID</span></label>
+      ${field('signature', 'Signature (type the name of the person who takes it)')}`,
+    save: (v) => run((s, c) => sc.returnRefused(s, bagId, v, c), 'Bag returned to the traveler.'),
+  });
+}
+
+function askAuthorities() {
+  ask({
+    title: 'Hand the bag to the authorities',
+    submit: 'Bag handed over',
+    body: `<p class="fs-sm">Everything still in the bag goes with it.</p>${field('officer', "Officer's name")}${field('reference', 'Reference number')}`,
+    save: (v) => run((s, c) => sc.handToAuthorities(s, bagId, v, c), 'Bag handed to the authorities.'),
   });
 }
 

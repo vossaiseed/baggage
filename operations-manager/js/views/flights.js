@@ -9,6 +9,7 @@ import { esc, fmtDateTime, toDateTimeInput, fromDateTimeInput, openDrawer, close
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { navigate } from '../router.js';
 import { exceptionSummary } from '../../../shared/services/exceptionService.js';
+import { lateSetAside } from '../../../shared/services/securityCheckService.js';
 import { nextCardHtml } from '../../../shared/ui/dashboard.js';
 
 let el = null;
@@ -32,7 +33,7 @@ function stageBar(c) {
     { n: c.inTransit, cls: 'seg-moving', label: 'in the line' },
     { n: c.atAirport, cls: 'seg-airport', label: 'at the airport' },
     { n: c.loaded, cls: 'seg-done', label: 'on the aircraft' },
-    { n: c.held + c.rebooked + c.returned, cls: 'seg-side', label: 'held / rebooked / returned' },
+    { n: c.held + c.rebooked + c.returned + c.refused, cls: 'seg-side', label: 'held / rebooked / returned / refused' },
   ].filter((p) => p.n > 0);
   const total = parts.reduce((n, p) => n + p.n, 0) || 1;
   return `<div class="stage-bar" role="img" aria-label="${parts.map((p) => `${p.n} ${p.label}`).join(', ') || 'no bags'}">
@@ -60,7 +61,7 @@ function row(r) {
     ${stageBar(r.counts)}
     <div class="fs-sm muted">
       ${r.counts.total} bag(s) · ${r.counts.withTraveler} with travelers · ${r.counts.inTransit} in the line · ${r.counts.atAirport} at the airport ·
-      ${r.counts.loaded} on the aircraft${r.counts.held ? ` · ${r.counts.held} held` : ''}${r.counts.rebooked ? ` · ${r.counts.rebooked} awaiting re-tag` : ''}
+      ${r.counts.loaded} on the aircraft${r.counts.held ? ` · ${r.counts.held} held` : ''}${r.counts.rebooked ? ` · ${r.counts.rebooked} awaiting re-tag` : ''}${r.counts.refused ? ` · ${r.counts.refused} refused` : ''}
       ${r.stage ? ` · stage: ${esc(stageLabel[r.stage])}` : ''}
     </div>
     ${alert ? `<div class="fs-sm level-${alert.level}">${esc(alert.message)}</div>` : ''}
@@ -107,6 +108,7 @@ function draw() {
     : filter === 'live' ? !['Cancelled', 'Completed'].includes(r.flight.status)
       : r.flight.status === (filter === 'cancelled' ? 'Cancelled' : 'Completed')));
   const open = read((s, u) => exceptionSummary(s, u).open, 0) || 0;
+  const aside = read((s, u) => lateSetAside(s, u, { now: Date.now() }), []) || [];
   const late = rows.filter((r) => !['Cancelled', 'Completed'].includes(r.flight.status) && r.alerts.some((a) => a.level === 'red')).length;
   el.innerHTML = `
     <div class="page-header">
@@ -114,6 +116,7 @@ function draw() {
       <button type="button" class="btn btn-primary" id="new-flight">New flight</button>
     </div>
     ${nextCardHtml([
+    { count: aside.length, headline: (n) => (n === 1 ? `Bag ${aside[0].bag.airline_tag_no || aside[0].bag.id} may miss ${aside[0].flight.code}` : `${n} bags set aside at screening may miss their flight`), detail: 'Set aside at screening, with 30 minutes or less until the last truck. Call the warehouse.', href: `#/flights/${aside[0]?.flight.id}`, label: 'Open flight' },
     { count: open, headline: (n) => `${n} open exception${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} an owner`, detail: 'Only Operations can work an exception off.', href: '#/exceptions', label: 'Open Exceptions' },
     { count: late, headline: (n) => `${n} flight${n === 1 ? ' is' : 's are'} behind schedule (red)`, detail: 'Bags are not on track to reach the airport 30 minutes before cut-off.', href: '#/forecast', label: 'Open Forecast' },
   ], { idle: 'No open exceptions and every live flight is on schedule.' })}

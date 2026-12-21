@@ -94,6 +94,7 @@ function draw() {
       ${section('Prohibited items', `<div class="stat-list">
         ${stat('Bags set aside in range', r.security.bagsChecked)}
         ${stat('Average time set aside', mins(r.security.avgSetAsideMin))}
+        ${stat('Bags refused in range', r.security.refused)}
         ${stat('Kept in store now', r.security.inStore)}
         ${Object.entries(r.security.byType).map(([k, v]) => stat(k, v)).join('')}
       </div>`)}

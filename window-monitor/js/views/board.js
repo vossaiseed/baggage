@@ -19,9 +19,9 @@ export function render(params, app) {
 }
 export function destroy() { el = null; if (timer) clearInterval(timer); timer = null; }
 
-/** Bar segments, in line order; `side` gathers the bags that left the line (held, rebooked, returned). */
+/** Bar segments, in line order; `side` gathers the bags that left the line (held, rebooked, returned, refused). */
 const SEGMENTS = [['withTraveler', 'seg-declared'], ['inTransit', 'seg-moving'], ['atAirport', 'seg-airport'], ['loaded', 'seg-done'], ['side', 'seg-side']];
-const side = (c, k) => (k === 'side' ? c.held + c.rebooked + c.returned : c[k]);
+const side = (c, k) => (k === 'side' ? c.held + c.rebooked + c.returned + c.refused : c[k]);
 
 function flightCard(f) {
   return `<article class="wb-flight level-${f.level}">
@@ -44,7 +44,7 @@ function flightCard(f) {
       <span><b>${f.counts.inTransit}</b> in the line</span>
       <span><b>${f.counts.atAirport}</b> at the airport</span>
       <span><b>${f.counts.loaded}</b> loaded</span>
-      ${side(f.counts, 'side') ? `<span><b>${side(f.counts, 'side')}</b> held / rebooked</span>` : ''}
+      ${side(f.counts, 'side') ? `<span><b>${side(f.counts, 'side')}</b> held / rebooked / refused</span>` : ''}
       <span class="wb-pri">P${f.priorityRank}</span>
     </div>
     ${f.worstAlert ? `<div class="wb-alert">${esc(f.worstAlert.message)}</div>` : ''}

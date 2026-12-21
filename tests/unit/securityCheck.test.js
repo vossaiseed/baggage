@@ -360,6 +360,6 @@ describe('records, giving back, and who sees what (Phase 2)', () => {
     sc.markMistake(s, powerBank().id, 'counted twice', c());
     t = new Date(bag().security_check.opened_at).getTime() + 24 * 60e3 - 1000;
     sc.clearBag(s, ids[0], OK, c());
-    expect(opsReport(s, OPS, { now: t, sinceHours: 24 }).security).toEqual({ bagsChecked: 1, byType: { 'Power bank or loose battery': 1 }, avgSetAsideMin: 24, inStore: 1 });
+    expect(opsReport(s, OPS, { now: t, sinceHours: 24 }).security).toEqual({ bagsChecked: 1, byType: { 'Power bank or loose battery': 1 }, avgSetAsideMin: 24, refused: 0, inStore: 1 });
   });
 });

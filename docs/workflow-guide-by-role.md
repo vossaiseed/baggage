@@ -142,6 +142,7 @@ depends on it, so you go first.
 | AD-1 | Sign in `ADM-001` + `1234`, then 2FA `123456` | signed in |
 | AD-2 | **Airline policy** → **Import policy file** → paste the policy CSV → **Import** *(flow 1)* | "Airline policy: 2 added, 0 updated." SV and GA are listed |
 | AD-3 | **Integrations** → **Test connection** on each adapter | Nusuk / airline feed / Hajj Mission: "OK — No sample records … uploaded as a file." SGS and SMS: "OK — … endpoint answers." |
+| AD-3b | *(once)* **Prohibited items** → check the list against your airlines' rules → **Add type**, mark as dangerous, or hide | the Warehouse Manager sees the new list at once |
 | AD-4 | *(optional)* **Audit** | an entry for the policy import; "PINs are never recorded" |
 
 **Hands on:** the airline list. Without it Backend's imports cannot create a flight (the airline code must be in
@@ -188,6 +189,7 @@ end. You are the only role that may work an exception off.
 | OP-1 | **Flights** → SV 1821 card **⋯ → Edit** → set the cut-off (Riyadh time) to **now + 10 h** → Save; GA 981 → **now + 14 h** *(flow 3)* | "Saved." SV is **P1**, GA **P2**. **Do this before Backend verifies** — residence collection closes 4 h before the cut-off |
 | OP-1b | *(once)* **Areas** → ⋯ → **Edit** → *Truck: minutes from the warehouse* and *between two buildings* | Dispatch uses them at once. Empty = the usual 25 and 10 minutes. After 10 trips in 24 hours the app uses the real time by itself. Raise the number when traffic is heavy: it counts at once |
 | OP-2 | *(any time)* **Exceptions** | everything the other roles raised; empty on a clean run |
+| OP-2b | **When Do this next says a bag may miss its flight:** call the warehouse | the bag is still set aside 30 minutes before the last truck. It must be cleared or refused |
 | OP-3 | After the flight is **Loaded on Aircraft**: **Flights** → SV 1821 card → **Closure** | the checklist: every bag accounted for, no High/Critical exception open |
 | OP-4 | **Close flight** → note → confirm *(flow 27)* | "SV 1821 closed." All operational roles are notified |
 
@@ -281,6 +283,7 @@ to load (the airport truck) and a typed count — no bag is scanned.
 | WH-1b | **Screening** → **Start screening N bag(s)** when you begin | the start time is saved. No bag changes status. **Upcoming** shows when each truck is due and when screening should start |
 | WH-1c | **Only when screening finds a problem:** Screening → find the bag by its tag number → ⋯ → **Problem found** → **Add item** for each item → **Removed**, and say where it went → close the bag, screen it again → **Clear bag** | the bag waits under **Set aside** and cannot be loaded. After **Clear bag** it is `Screened`. A dangerous item goes to Ops first |
 | WH-1d | **When an owner asks for a stored item:** **Prohibited items** → search by tag number or name → **Give back** → write who takes it and check their ID | the record says who took it, and the traveler gets a message |
+| WH-1e | **When a bag may not travel at all:** open the set-aside bag → ⋯ → **Refuse bag** → reason and where it is kept. Later: **Prohibited items** → **Refused bags here** → **Return to traveler** (ID and signature) or **Handed to the authorities** (officer and reference) | Ops, Backend and the traveler are told, and the flight can close without the bag. With a dangerous item the traveler is not told: Ops decides |
 | WH-2 | **Screening** → **Select all** per flight → **Mark screened** *(flow 18)*. With the truck there, the page says it is at the screening area | 4 bags `Screened` |
 | WH-3 | **Loading** → scan the airport truck QR (`TRK-002`, Manual entry), tick the 4 screened bags, type `4`, **Load the picked bags** *(flow 19)*. There is nothing to request | "4 bag(s) loaded (4 on board)." A wrong count loads nothing and opens **Find the difference** — a checklist, not a scanner: tick the bags really on the truck (as many as you counted) → **Load the ticked bags** |
 | WH-4 | **Close the load (4)** *(flow 20)* | "4 bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told |

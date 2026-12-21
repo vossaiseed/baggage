@@ -17,6 +17,7 @@ import * as accountsView from './views/accounts.js';
 import * as rolesView from './views/roles.js';
 import * as integrationsView from './views/integrations.js';
 import * as airlinesView from './views/airlines.js';
+import * as itemTypesView from './views/itemTypes.js';
 import * as auditView from './views/audit.js';
 
 const NAV = [
@@ -24,6 +25,7 @@ const NAV = [
   { hash: '#/roles', match: '/roles', label: 'Roles', iconName: 'shield' },
   { hash: '#/integrations', match: '/integrations', label: 'Integrations', iconName: 'plug' },
   { hash: '#/airlines', match: '/airlines', label: 'Airline policy', iconName: 'plane' },
+  { hash: '#/items', match: '/items', label: 'Prohibited items', iconName: 'shield-alert' },
   { hash: '#/audit', match: '/audit', label: 'Audit', iconName: 'scroll-text' },
 ];
 
@@ -110,6 +112,7 @@ route('/', wrap(accountsView));
 route('/roles', wrap(rolesView));
 route('/integrations', wrap(integrationsView));
 route('/airlines', wrap(airlinesView));
+route('/items', wrap(itemTypesView));
 route('/audit', wrap(auditView));
 
 setNotFound((app) => {

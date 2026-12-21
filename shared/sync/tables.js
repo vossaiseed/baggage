@@ -34,7 +34,7 @@ export const TABLES = Object.freeze([
   ['prohibitedItems', 'prohibited_items', ['airline_tag_no', 'type', 'quantity', 'status', 'outcome', 'bag_id', 'flight_id', 'found_at']],
 ]);
 
-/** Parts of the state that are not lists but must still be shared: id counters, simulator state and the
+/** Parts of the state that are not lists but must still be shared: id counters, simulator state, the Admin's item list and the
  *  data version (`__v`, so that data written by older code gets the upgrade steps run on it). */
 export const META_TABLE = 'app_meta';
-export const META_KEYS = Object.freeze(['counters', 'simulated', '__v']);
+export const META_KEYS = Object.freeze(['counters', 'simulated', 'itemTypes', '__v']);

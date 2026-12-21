@@ -1,7 +1,7 @@
 # Prohibited items found at screening
 
-> **Status: Phases 1 (record and block) and 2 (records) are built**, with the recommended answers in §9. Phase 3 is not built.
-> **Before it goes live:** run `docs/supabase-schema.sql` in Supabase first (§7); Phase 2 needs no new SQL. **Still needed from the owner:** questions 6 and 7.
+> **Status: all three phases are built**, with the recommended answers in §9.
+> **Before it goes live:** run `docs/supabase-schema.sql` in Supabase first (§7); Phases 2 and 3 need no new SQL. **Still needed from the owner:** questions 6 and 7.
 > What was built differently from the plan is in §10.
 
 **In one line:** when screening finds a prohibited item, the Warehouse Manager records it against the bag's airline
@@ -110,7 +110,7 @@ that moves every bag (`advanceBag`), so no screen can go around it:
 | Load the bag onto the airport truck | Refused |
 | A problem is noticed after the bag was marked `Screened`, before loading | **Problem found** also works from Loading. The status stays `Screened`, but the bag leaves the list to load until it is cleared |
 
-**No new bag status is added.** The 13 statuses stay as they are; *Set aside* is worked out from the open check.
+**The 13 statuses stay as they are** (Phase 3 adds one side status, `Refused at Screening`); *Set aside* is worked out from the open check.
 
 **The tag is not scanned here.** The rule that a bag's tag is scanned once, by Check-in, stays. The person types the
 tag number, or its last 4 digits, and picks the bag from the matches. The app shows the full number and the traveler's
@@ -125,7 +125,7 @@ name to compare with the bag.
 | **Dangerous item** | The app shows "Stop. Do not remove it yourself." A **High** exception goes to Ops. The bag stays set aside, and the flight cannot close until Ops resolves the exception |
 | **The truck is about to leave** | Loading shows "1 bag set aside, not on this truck". The truck may leave without it. The bag needs a later truck, and Transport is told when it is cleared |
 | **Little time left** | The Set aside list shows the time left until the last truck must leave (cut-off − 2 h). At 30 min left, Ops is told once |
-| **The bag cannot travel at all** | Phase 3: *Bag refused*. Today a bag can only be returned when its flight is cancelled, so this needs a new, named way out |
+| **The bag cannot travel at all** | ⋯ → **Refuse bag**, with a reason and where it is kept. It becomes `Refused at Screening`, which counts as accounted for. Then it goes to the traveler (ID, signature) or to the authorities (officer, reference) |
 | **Flight cancelled meanwhile** | The bag goes to Holding as usual. The check stays open, so if it is rebooked it must still be cleared first |
 | **Tag damaged while opening the bag** | Backend → Tags → *Damaged tag* as today. The item record keeps the old number, and searching either number finds it |
 | **Two bags of one traveler** | Each bag has its own check. One can travel while the other waits |
@@ -180,8 +180,6 @@ name to compare with the bag.
 | **2 · Records** | Prohibited items page, search by tag, give back, CSV, Ops report, Backend view, traveler message | Anyone allowed can type a tag number and see what was taken and where it is |
 | **3 · Hard cases** | Bag refused, 30-minute warning, item types edited by the Admin | A bag that may not travel is accounted for, and its flight can close |
 
-Until Phase 3, a refused bag stays set aside and its flight cannot close.
-
 **Tests:** every row of §4 and §5; that a set-aside bag is refused by each loading function, not only hidden on screen;
 that no role except the Warehouse Manager can clear a bag; that `scanScope.test.js` still passes unchanged; two devices
 adding items at once; and one browser run of the example in §2. The two testing guides and the role guide are updated.
@@ -217,3 +215,11 @@ Phase 1 can start with the recommended answers. Question 7 should be answered be
 * **The traveler also gets a message when an item is given back**, naming who took it, so a wrong hand-over is noticed.
 * **The traveler is never told about a dangerous item by the app.** Ops decides what to say.
 * **The traveler message says nothing when nothing was found.**
+* **Phase 3, refused bags:** the refusal raises a **Medium** exception, so it does not stop the flight from closing; a dangerous item's own High
+  exception still does. Backend is told so that the airline does not expect the tag. The traveler's other bags carry on.
+* **A refusal over a dangerous item is not shown to the traveler**, not even as a status. Ops decides what to say.
+* **A refused bag comes off a truck that has not left.** If the load was closed and is now empty, it is opened again.
+* **The 30-minute warning is sent by the Warehouse app**, so it needs that app open somewhere. The Ops home page works it out by itself and needs nothing.
+  A moved cut-off is a new deadline and warns again.
+* **The Admin adds, hides and marks types as dangerous, but never renames or deletes one.** The four dangerous starting types and *Other* are fixed:
+  without them a weapon would be recorded as something else, and Ops would not hear of it.

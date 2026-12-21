@@ -13,7 +13,7 @@
  * not happened yet and tell every role and every affected traveler.
  */
 import {
-  SIDE_STATUSES, ACCOUNTED_STATUSES, ROLE, WINDOW,
+  SIDE_STATUSES, ACCOUNTED_STATUSES, LEFT_BEHIND_STATUSES, ROLE, WINDOW,
   PRE_COLLECTION_ASSIGNMENT_STATUSES, OPEN_EXCEPTION_STATUSES,
 } from '../constants.js';
 import { assertCan, scopeFilter } from '../rbac.js';
@@ -65,6 +65,7 @@ export function bagGroups(bags) {
     held: bags.filter((b) => b.status === SIDE_STATUSES.HELD).length,
     rebooked: bags.filter((b) => b.status === SIDE_STATUSES.REBOOKED).length,
     returned: bags.filter((b) => b.status === SIDE_STATUSES.RETURNED).length,
+    refused: bags.filter((b) => b.status === SIDE_STATUSES.REFUSED).length,
     accounted: bags.filter((b) => ACCOUNTED_STATUSES.includes(b.status)).length,
     toMove: bags.filter((b) => !ACCOUNTED_STATUSES.includes(b.status)).length,
   };
@@ -363,10 +364,10 @@ export function rebookBags(state, input, ctx) {
   }
   if (!rebooked.length) throw new ServiceError('NOTHING_REBOOKED', skipped[0]?.reason || 'None of those bags could be rebooked.');
 
-  // The traveler follows their bags only when every bag they had on the old flight moved.
+  // The traveler follows their bags only when every bag they had on the old flight moved (one refused or handed back stays behind).
   const travelersMoved = [];
   for (const t of state.travelers || []) {
-    const theirs = liveBags(state).filter((b) => b.traveler_id === t.id);
+    const theirs = liveBags(state).filter((b) => b.traveler_id === t.id && !LEFT_BEHIND_STATUSES.includes(b.status));
     if (!theirs.length || !theirs.some((b) => rebooked.includes(b.id))) continue;
     if (theirs.every((b) => b.flight_id === target.id)) {
       if (t.flight_id !== target.id) {
@@ -440,7 +441,7 @@ export function closeFlight(state, flightId, input, ctx) {
   notify(state, {
     role_list: OPERATIONAL_ROLES,
     title: `Flight ${flight.code} closed`,
-    body: `${check.counts.loaded} bag(s) on the aircraft, ${check.counts.held + check.counts.rebooked + check.counts.returned} accounted for otherwise.`,
+    body: `${check.counts.loaded} bag(s) on the aircraft, ${check.counts.held + check.counts.rebooked + check.counts.returned + check.counts.refused} accounted for otherwise.`,
   }, ctx);
   audit(state, ctx, { action: 'flight.close', entity: 'Flight', entityId: flight.id, before, after: { status: flight.status, counts: check.counts }, note: flight.closure_note });
   return { flight, counts: check.counts };

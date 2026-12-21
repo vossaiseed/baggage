@@ -9,6 +9,7 @@
 import { S, user, run, chip, esc } from '../data.js';
 import { screeningQueue, screenBags, startScreening } from '../../../shared/services/warehouseService.js';
 import { setAside, setAsideQueue } from '../../../shared/services/securityCheckService.js';
+import { leftHtml } from './securityCheck.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { navigate } from '../router.js';
 import { airportPlan } from '../../../shared/services/truckTimingService.js';
@@ -46,14 +47,13 @@ function group(g) {
 /** Bags with a problem: what is in them, how far the work is, and how long is left for their flight. */
 function asideHtml(rows) {
   if (!rows.length) return '';
-  const left = (r) => (r.leaveBy ? `last truck leaves ${fmtTime(r.leaveBy)}` : 'no cut-off');
   return `<section class="card stack gap-3" id="set-aside">
     <h2 class="section-title" style="margin:0">Set aside (${rows.length})</h2>
     <p class="fs-sm muted">These bags cannot go on the airport truck until every item is removed and the bag is cleared.</p>
     <div>${rows.map((r) => `<div class="check-row" data-aside="${esc(r.bag.id)}">
       <div class="check-main"><strong class="mono">${esc(r.bag.airline_tag_no || r.bag.id)}</strong> <span class="fs-sm">${esc(r.traveler?.name || '—')}</span>
         <div class="fs-sm">${r.live.length ? `${esc(r.live.map((i) => `${i.type} × ${i.quantity}`).join(', '))} · <strong>${r.removed} of ${r.live.length} removed</strong>` : '<span class="muted">Nothing recorded yet</span>'} ${r.waitingOps ? chip('Waiting for Ops', 'red') : ''}</div>
-        <div class="fs-xs ${r.leaveBy && r.leaveBy < Date.now() ? 'text-danger' : 'muted'}">${esc(r.flight?.code || '—')} · ${esc(left(r))}</div></div>
+        <div class="fs-xs muted">${esc(r.flight?.code || '—')} · ${leftHtml(r)}</div></div>
       <a class="btn btn-secondary" href="#/screening/${esc(r.bag.id)}">Open</a></div>`).join('')}</div>
   </section>`;
 }

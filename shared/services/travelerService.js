@@ -5,13 +5,13 @@
  */
 import { assertCan } from '../rbac.js';
 import { getConfig } from '../config.js';
-import { BAG_STATUSES, ROLE, SIDE_STATUSES, TRAVELER_STAGES } from '../constants.js';
+import { BAG_STATUSES, LEFT_BEHIND_STATUSES, ROLE, SIDE_STATUSES, TRAVELER_STAGES } from '../constants.js';
 import { collectionOpen } from '../time/window.js';
 import { integrations } from '../integrations/index.js';
 import { makeBag } from '../models.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
-import { takenFrom } from './securityCheckService.js';
+import { shownStatus, takenFrom } from './securityCheckService.js';
 import { ServiceError } from './errors.js';
 
 const pad = (n, w) => String(n).padStart(w, '0');
@@ -307,8 +307,14 @@ export function trackingFor(state, travelerId, ctx = {}) {
   const assignment = activeAssignment(state, t.id) || [...state.collectionAssignments].reverse().find((a) => a.traveler_id === t.id) || null;
   const residence = state.residences.find((r) => r.id === t.residence_id) || null;
   const bags = state.bags.filter((b) => b.traveler_id === t.id && !b.withdrawn); // left with the traveler = not ours to track
-  const idx = bags.map((b) => BAG_STATUSES.indexOf(b.status));
-  const side = bags.find((b) => Object.values(SIDE_STATUSES).includes(b.status))?.status ?? null;
+  const shown = Object.fromEntries(bags.map((b) => [b.id, shownStatus(state, b)]));
+  // A bag that stays behind must not stop the progress of the bags that travel.
+  const isSide = (b) => Object.values(SIDE_STATUSES).includes(shown[b.id]);
+  const going = bags.filter((b) => !LEFT_BEHIND_STATUSES.includes(shown[b.id]));
+  const journey = going.length ? going : bags;
+  const idx = journey.map((b) => BAG_STATUSES.indexOf(shown[b.id]));
+  const sideBag = journey.find(isSide);
+  const side = sideBag ? shown[sideBag.id] : null;
   const minIdx = bags.length && !side ? Math.min(...idx) : -1;
   const timeline = BAG_STATUSES.map((s, i) => ({ status: s, done: minIdx >= i, current: minIdx + 1 === i }));
   // The Traveler sees 3 stages, not 13 steps: a stage is done when all its steps are, current when it holds the next step.
@@ -321,9 +327,11 @@ export function trackingFor(state, travelerId, ctx = {}) {
   if (rebookedTo) banners.push({ kind: 'rebooked', text: `Your flight was rebooked to ${rebookedTo.code}.` });
   const canRevisit = assignment?.status === 'Traveler Absent' && collectionOpenFor(flight, ctx);
   if (assignment?.status === 'Traveler Absent') banners.push({ kind: 'absent', text: canRevisit ? 'We missed you — ask us to visit again' : 'We missed you — please contact support' });
-  const checkedIn = bags.length > 0 && bags.every((b) => BAG_STATUSES.indexOf(b.status) >= BAG_STATUSES.indexOf('Checked-in') || side);
+  const checkedIn = bags.length > 0 && bags.every((b) => BAG_STATUSES.indexOf(b.status) >= BAG_STATUSES.indexOf('Checked-in') || isSide(b) || b.status === SIDE_STATUSES.REFUSED);
   return {
     traveler: t, flight, rebookedTo, assignment, canRevisit, residence, bags, timeline, stages, side, banners, airline: state.airlines.find((a) => a.code === flight?.airline_code) || null,
+    /** bag id → the status the traveler is shown */
+    shown,
     /** bag id → items taken out at screening */
     taken: Object.fromEntries(bags.map((b) => [b.id, takenFrom(state, b)])),
     collector: assignment && assignment.status === 'En Route'

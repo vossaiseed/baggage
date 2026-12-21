@@ -44,6 +44,7 @@ export const SIDE_BADGE = Object.freeze({
   [SIDE_STATUSES.HELD]: 'On hold',
   [SIDE_STATUSES.REBOOKED]: 'Rebooked',
   [SIDE_STATUSES.RETURNED]: 'Returned',
+  [SIDE_STATUSES.REFUSED]: 'Refused',
 });
 
 /* ── guards that hold today, against the constants as they actually are ──────── */

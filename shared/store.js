@@ -21,6 +21,7 @@ function boot(existing, ctx) {
   // without demo data, the old per-app stores (which only ever held demo data) are not imported either
   runMigrations(state, ctx.demoData ? ctx : { ...ctx, storage: null });
   for (const c of COLLECTIONS) if (!Array.isArray(state[c])) state[c] = []; // a list added after this copy was saved
+  if (!state.itemTypes) state.itemTypes = {}; // always there, so a reset clears it on every device
   if (!ctx.baseAccounts) return state;
   ensureBaseAccounts(state);
   if (ctx.demoData && (state.seed_version || 0) < SEED_VERSION) seedDeparture(state);

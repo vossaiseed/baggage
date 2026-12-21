@@ -215,6 +215,38 @@ describe('Supabase sync', () => {
     expect(db.rows.get('app_meta/__v').data).toBe(later.state.__v);
   });
 
+  it('shares the Admin’s item list, keeps two Admins’ changes, and “Reset” clears it everywhere', async () => {
+    const db = fakeSupabase();
+    const a = device(db, { demoData: false });
+    await a.sync.syncNow();
+    const b = device(db, { demoData: false });
+    await b.sync.syncNow();
+    const add = (d, name) => { d.state.itemTypes = { ...d.state.itemTypes, [name]: { dangerous: false, hidden: false } }; d.store.save(); };
+    add(a, 'Hoverboard');
+    add(b, 'Drone');
+    for (const d of [a, b, a]) await d.sync.syncNow();
+    for (const d of [a, b]) expect(Object.keys(d.state.itemTypes).sort()).toEqual(['Drone', 'Hoverboard']);
+    b.store.reset();
+    await b.sync.syncNow();
+    await a.sync.syncNow();
+    expect([a.state.itemTypes, b.state.itemTypes]).toEqual([{}, {}]);
+  });
+
+  it('a copy saved before the list existed takes the one in the database', async () => {
+    const db = fakeSupabase();
+    const a = device(db, { demoData: false });
+    a.state.itemTypes = { Drone: { dangerous: true, hidden: false } };
+    a.store.save();
+    await a.sync.syncNow();
+    const storage = memory();
+    const old = createStore({ storage, baseAccounts: true, demoData: false });
+    delete old.get().itemTypes;
+    old.save();
+    const b = device(db, { storage, demoData: false });
+    await b.sync.syncNow();
+    expect(b.state.itemTypes).toEqual({ Drone: { dangerous: true, hidden: false } });
+  });
+
   it('“Reset” replaces everyone’s copy', async () => {
     const db = fakeSupabase();
     const a = device(db, { demoData: false });

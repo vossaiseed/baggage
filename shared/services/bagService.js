@@ -200,13 +200,31 @@ export function retagRebooked(state, bagId, tag, ctx = {}) {
 }
 
 /**
- * Held bag -> "Returned to Traveler" (ID check + signature required).
+ * A bag that may not travel -> "Refused at Screening". Only securityCheckService.refuseBag calls this: it holds the
+ * rules (set aside first, reason, storage place). From here a bag can only go back to its traveler.
+ * @param {object} state @param {string} bagId @param {{user?:object, now?:any, note?:string}} ctx
+ */
+export function refuseAtScreening(state, bagId, ctx = {}) {
+  const bag = getBag(state, bagId);
+  authorize(ctx, 'security:check', bag);
+  const idx = statusIndex(bag.status);
+  if (idx < statusIndex('Received at Warehouse') || idx > statusIndex('Loaded to Airport Truck')) {
+    throw new BagStateError('INVALID_TRANSITION', `A bag that is "${bag.status}" cannot be refused at screening.`);
+  }
+  const before = bag.status;
+  record(bag, SIDE_STATUSES.REFUSED, ctx, nowIso(ctx));
+  audit(state, ctx, { action: 'bag.refuse', entity: 'Bag', entityId: bag.id, before: { status: before }, after: { status: bag.status }, note: ctx.note });
+  return bag;
+}
+
+/**
+ * Held or refused bag -> "Returned to Traveler" (ID check + signature required).
  * @param {object} state @param {string} bagId @param {{user?:object, idChecked?:boolean, signature?:string, now?:any, note?:string, system?:boolean}} ctx
  */
 export function returnToTraveler(state, bagId, ctx = {}) {
   const bag = getBag(state, bagId);
   authorize(ctx, 'bag:return_to_traveler', bag);
-  if (bag.status !== SIDE_STATUSES.HELD) throw new BagStateError('INVALID_TRANSITION', 'Only a held bag can be returned to the traveler.');
+  if (bag.status !== SIDE_STATUSES.HELD && bag.status !== SIDE_STATUSES.REFUSED) throw new BagStateError('INVALID_TRANSITION', 'Only a held or refused bag can be returned to the traveler.');
   if (!ctx.idChecked || !ctx.signature) throw new BagStateError('GUARD_FAILED', 'Traveler ID check and signature are required.');
   const at = nowIso(ctx);
   const before = bag.status;
