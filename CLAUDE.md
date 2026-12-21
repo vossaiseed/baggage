@@ -173,7 +173,7 @@ See `docs/data-collection-workflow.md`.
 
 **Backend verifying a traveler is what makes their BUILDING dispatchable.** `matchAndVerify` already
 takes bags `Declared → Data Verified → Tag Assigned` (it auto-tags); it now also notifies the
-Transport Manager, so the truck can be on its way before the Check-in Staff have finished at the
+Transport Manager (`notifyPickupVerified`: **one message per building**, added to while unread and no truck sent there since), so the truck can be on its way before the Check-in Staff have finished at the
 door. The truck and check-in meet at the address.
 
 * **A stop is one BUILDING** (every residence with the same `addressKey`; no building name = its own stop), and it is a
@@ -224,7 +224,7 @@ Built in six phases (A–F); presentation only, no service or RBAC change.
 See `docs/v7-departure-plan.md`. **All seven phases are done**: 1 foundation · 2 Traveler + Backend · 3 Check-in + scanner · 4 Transport · 5 Warehouse Manager · 6 Airport run + Coordinator · 7 Ops, Window Monitor, System Admin, seed tooling and e2e.
 Since then: **data collection is flight-wise / Nusuk-wise / area-wise with a flight-data-only fallback**
 (see the section above and `docs/data-collection-workflow.md`), and **Transport Staff was retired** — the Transport
-Manager dispatches a trip and runs it (plan §18). 520 unit/e2e tests (+11 `todo`) and 122 browser checks (2 skip: apps with five or fewer menu items have no "More").
+Manager dispatches a trip and runs it (plan §18). 524 unit/e2e tests (+11 `todo`) and 122 browser checks (2 skip: apps with five or fewer menu items have no "More").
 Known gaps, all recorded in the plan's §17: no pull-for-inspection exception type for screening, no airline approval workflow behind an extra bag, and the airline/ground-handler module stays outside the departure flow.
 
 **Four behaviours fixed after the role-guide pass (see `docs/testing-guide-by-role.md` §11).**

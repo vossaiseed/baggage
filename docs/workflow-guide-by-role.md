@@ -163,7 +163,7 @@ work at the start, in the middle (if a row says **No bags yet**) and at the very
 | BE-2 | **Import airline file** | "Airline data: 2 rows (0 new)." |
 | BE-3 | **Import Hajj Mission file** | "Hajj Mission: 2 rows, 2 new." Both travelers read **matched · To verify** *(matching needs all three; in between they are not matched yet)* |
 | BE-4 | Wait for **Ops (flow 3)** to set the cut-offs | — |
-| BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**. Each gets a collection and 2 bags (the airline's allowance), already at Tag Assigned. The Transport Manager is told "Pickup verified — <building>" |
+| BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**. Each gets a collection and 2 bags (the airline's allowance), already at Tag Assigned. The Transport Manager is told "Pickup verified — <building>", once per building |
 | BE-6 | *(only if a row says **No bags yet**)* clear the reason it gives, for example **Link area** | the bags are created and tagged at once |
 | BE-6b | **Check-in**, while the collectors work | every flight in priority order. Open one to see who needs you; a **Collector waiting** row always comes first. Use **Visit again** for an absent traveler |
 | BE-7 | **Tags** *(flow 8)* | "4 tagged bag(s)". Airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section. **Print** is on each row (the tag number with its barcode) |

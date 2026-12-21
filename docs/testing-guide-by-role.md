@@ -127,7 +127,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · Tags �
 | B16 | Try to open **Dispatch** or any Transport/Warehouse screen | not possible: those are other consoles; Backend cannot advance bags to Checked-in, Screened, Received at Airport… | 🤖 auto (`rbac`, `departure-line.test.js`) |
 
 **Notified:** new flight (SV/GA) · "Voucher SGS-… accepted" · "<flight> handed to the Authority" · flight closed.
-**Backend verifying also tells the Transport Manager** ("Pickup verified — <building>") so a truck can be sent early.
+**Backend verifying also tells the Transport Manager** ("Pickup verified — <building>") so a truck can be sent early. It is one message per building: more travelers verified at the same address are added to it ("20 bag(s) for 10 travelers") until it is read or a truck is sent there.
 
 ---
 

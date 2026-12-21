@@ -26,7 +26,8 @@ export function notificationsFor(state, user) {
   if (!user) return [];
   return state.notifications
     .filter((n) => n.channel !== 'sms' && (n.user_id === user.id || (user.role && n.roles?.includes(user.role))))
-    .slice().reverse();
+    // By time, not by position: a message that is added to (Transport's "Pickup verified") comes back to the top.
+    .slice().reverse().sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
 /** Marks one notification (or `'all'`) of this user's as read. @returns {number} how many changed */

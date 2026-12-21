@@ -276,6 +276,29 @@ export function dispatchableStops(state, user, opts = {}) {
   return pickupStops(state, user, opts).filter((s) => !s.openTrip && !['Collected', 'Blocked'].includes(s.readiness));
 }
 
+/**
+ * "Pickup verified" — ONE message per building. While the Transport Manager has not read it and no truck has been sent
+ * there since, the next traveler verified at the same address is added to it; otherwise they get a new message.
+ * @param {any} state @param {{ residence:any, traveler:any, bags:number }} input @param {any} ctx
+ */
+export function notifyPickupVerified(state, { residence, traveler, bags }, ctx) {
+  const key = addressKey(residence) || residence.id;
+  const here = new Set([residence.id, ...state.residences.filter((r) => addressKey(r) === key).map((r) => r.id)]);
+  const open = state.notifications.find((n) => n.pickup?.key === key && n.unread
+    && !state.trips.some((t) => t.type === 'Collection' && t.dispatched_at >= n.at && (t.residence_ids || []).some((id) => here.has(id))));
+  const was = open?.pickup || { traveler_ids: [], flight_ids: [], bags: 0 };
+  const pickup = {
+    key, bags: was.bags + bags,
+    traveler_ids: [...new Set([...was.traveler_ids, traveler.id])],
+    flight_ids: [...new Set([...was.flight_ids, traveler.flight_id].filter(Boolean))],
+  };
+  const codes = pickup.flight_ids.map((id) => state.flights.find((f) => f.id === id)?.code).filter(Boolean);
+  const who = pickup.traveler_ids.length > 1 ? `${pickup.traveler_ids.length} travelers` : traveler.name;
+  const body = `${pickup.bags} bag(s) for ${who} at ${residence.building}, ${residence.district}.${codes.length ? ` Flight ${codes.join(' · ')}.` : ''}`;
+  if (open) return Object.assign(open, { body, pickup, at: nowIso(ctx) });
+  return Object.assign(notify(state, { role: 'transport_manager', title: `Pickup verified — ${residence.building}`, body, link: '#/' }, ctx), { pickup });
+}
+
 /* ───────────────────────── window board (read-only) ───────────────────────── */
 
 /**
