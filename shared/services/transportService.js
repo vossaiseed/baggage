@@ -93,18 +93,40 @@ export function listTrucks(state, user) {
   return [...state.trucks].sort((a, b) => a.id.localeCompare(b.id));
 }
 
+/** The number decides which buildings a truck is suggested for and how much it may load. */
+function wholeCapacity(value) {
+  const n = String(value ?? '').trim() === '' ? NaN : Number(value);
+  if (!Number.isInteger(n) || n < 1) throw new ServiceError('INVALID', 'Enter how many bags the truck holds, as a whole number.');
+  return n;
+}
+
 export function createTruck(state, input, ctx) {
   assertCan(ctx.user, 'truck:create');
   const plate = String(input?.plate_no || '').trim();
   if (plate.length < 2) throw new ServiceError('INVALID', 'A plate number is required.');
   const id = nextId(state.trucks, 'TRK');
-  // Empty = the usual 80. The number decides which buildings a truck is suggested for and how much it may load.
-  const capacity = String(input.capacity_bags ?? '').trim() === '' ? 80 : Number(input.capacity_bags);
-  if (!Number.isInteger(capacity) || capacity < 1) throw new ServiceError('INVALID', 'Enter how many bags the truck holds, as a whole number.');
+  const capacity = String(input.capacity_bags ?? '').trim() === '' ? 80 : wholeCapacity(input.capacity_bags); // empty = the usual 80
   const truck = makeTruck({ id, plate_no: plate, capacity_bags: capacity });
   state.trucks.push(truck);
   audit(state, ctx, { action: 'truck.create', entity: 'Truck', entityId: truck.id, after: { plate_no: truck.plate_no } });
   return truck;
+}
+
+/**
+ * Change how many bags a truck holds. Allowed on a trip too — Dispatch and the trip work it out again — but never below
+ * what is on board.
+ */
+export function setTruckCapacity(state, id, capacityBags, ctx) {
+  assertCan(ctx.user, 'truck:update');
+  const t = findTruck(state, id);
+  const capacity = wholeCapacity(capacityBags);
+  const onBoard = Math.max(0, ...state.trips.filter((x) => x.truck_id === id
+    && (ACTIVE_TRIP_STATUSES.includes(x.status) || notReceived(state, x) || (x.type === 'Airport' && x.status === 'Arrived' && !x.offload?.completed_at))).map((x) => x.bag_ids.length));
+  if (capacity < onBoard) throw new ServiceError('TRUCK_TOO_SMALL', `${t.id} has ${onBoard} bags on board now, so it cannot hold fewer.`);
+  const before = { capacity_bags: t.capacity_bags };
+  t.capacity_bags = capacity;
+  audit(state, ctx, { action: 'truck.capacity', entity: 'Truck', entityId: t.id, before, after: { capacity_bags: capacity } });
+  return t;
 }
 
 /** @param {'Available'|'Off duty'} status a Busy truck must finish or be rerouted off its trip first */

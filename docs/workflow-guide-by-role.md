@@ -225,6 +225,7 @@ truck to the airport. You dispatch **and** run the trip — there is no separate
 | Step | Do | You should see |
 | --- | --- | --- |
 | TM-1 | **Dispatch** → tick **both buildings** → **Send truck to selected** *(flow 9)* | both stops read **Verified**, "0 of 2 bag(s) handed over" → "Truck on its way to 2 building(s)." (TRIP-000001). The truck may leave **before** Check-in has finished |
+| TM-0 | *(once)* **Trucks** → **Change size** → how many bags each truck really holds | Dispatch suggests trucks and limits loading by this number |
 | TM-1b | **Send each truck when Dispatch says so.** Every building shows *Ready · drive · send* times and **Later**, **Get ready**, **Send now** or **Late**. The list is in sending order | a truck sent at **Send now** is there 10–15 minutes before loading. The times move by themselves when check-in is faster or slower |
 | TM-1d | **Take the suggested truck**: each building names a truck and a driver. Tap **Send TRK-00x** beside it. For several buildings on one truck, tick them and use **Send truck to N buildings** | the smallest free truck that takes all the bags. A hotel with more bags than one truck holds gets two: send the first, then the second. Ticked buildings are visited in the order their bags are ready |
 | TM-1c | When the driver calls from the building: open the trip → **Truck arrived** | "Truck arrived at Al-Safwa Hotel"; the collector is told |
