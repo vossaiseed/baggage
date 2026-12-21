@@ -1,7 +1,7 @@
 /**
  * Warehouse Manager app shell (departure v7). The warehouse is the 2-hour stage between the
  * collection truck and the airport truck: Monitor · Upcoming · Receiving · Screening · Loading ·
- * Holding · Exceptions. Pre-v7 sorting/storage/outbound screens are hidden and unreachable.
+ * Holding · Prohibited items · Exceptions. Pre-v7 sorting/storage/outbound screens are hidden and unreachable.
  */
 import { isAuthed, getSession, setSession } from './session.js';
 import { logout, user, S, warehouse, myNotifications, markNotificationsRead, esc } from './data.js';
@@ -19,6 +19,7 @@ import * as upcomingView from './views/upcoming.js';
 import * as receivingView from './views/receiving.js';
 import * as screeningView from './views/screening.js';
 import * as securityCheckView from './views/securityCheck.js';
+import * as itemsView from './views/items.js';
 import * as loadingView from './views/loading.js';
 import * as holdingView from './views/holding.js';
 import * as exceptionsView from './views/exceptions.js';
@@ -32,6 +33,7 @@ const NAV = [
   { hash: '#/screening', match: '/screening', label: 'Screening', iconName: 'scan-search' },
   { hash: '#/loading', match: '/loading', label: 'Loading', iconName: 'forklift' },
   { hash: '#/holding', match: '/holding', label: 'Holding', iconName: 'archive' },
+  { hash: '#/items', match: '/items', label: 'Prohibited items', iconName: 'shield-alert' },
   { hash: '#/exceptions', match: '/exceptions', label: 'Exceptions', iconName: 'alert-triangle' },
 ];
 
@@ -186,6 +188,7 @@ route('/screening', wrap(screeningView));
 route('/screening/:id', wrap(securityCheckView));
 route('/loading', wrap(loadingView));
 route('/holding', wrap(holdingView));
+route('/items', wrap(itemsView));
 route('/exceptions', wrap(exceptionsView));
 
 setNotFound((app) => {

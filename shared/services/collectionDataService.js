@@ -31,7 +31,8 @@
  *                       comes back as stage "recheck" instead of quietly staying verified.
  */
 import { sampleRecordsOn } from '../sample.js';
-import { assertCan, scopeFilter } from '../rbac.js';
+import { assertCan, can, scopeFilter } from '../rbac.js';
+import { itemRecords } from './securityCheckService.js';
 import { ROLE } from '../constants.js';
 import { integrations } from '../integrations/index.js';
 import { matchAndVerify, matchStatus } from './backendService.js';
@@ -424,6 +425,8 @@ export function travelerDetail(state, user, travelerId) {
     allowance: row.airline
       ? { allowed, extraMax, declared: bags.length, overLimit: Math.max(0, bags.length - (allowed + extraMax)) }
       : null,
+    // for phone calls; the roles that may read them only
+    prohibitedItems: can(user, 'security:read') ? itemRecords(state, user).filter((r) => r.item.traveler_id === t.id).map((r) => r.item) : [],
     boarding: { no: t.boarding_pass_no || null, verified: !!t.boarding_pass_verified, flag: t.boarding_pass_flag || null },
     nusuk,
   };

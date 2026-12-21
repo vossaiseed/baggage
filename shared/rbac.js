@@ -52,7 +52,7 @@ export const ROLE_PRESETS = Object.freeze({
       'flight:read', 'bag:read', 'exception:create', 'exception:read', 'residence:read', 'assignment:read', 'assignment:create',
       'assignment:manage', // send a collector back / tell Ops — never `assignment:update`, which opens every step at the door
       ...adv('Data Verified', 'Tag Assigned', 'Loaded on Aircraft'),
-      'bag:rebook_retag',
+      'bag:rebook_retag', 'security:read',
     ],
     manages: [],
   },
@@ -81,7 +81,7 @@ export const ROLE_PRESETS = Object.freeze({
     id: ROLE.WAREHOUSE_MANAGER, label: 'Warehouse Manager', prefix: 'WM', home: '/warehouse', folder: 'warehouse-staff', scope: 'warehouse',
     permissions: [
       'trip:read', 'trip:update', 'bag:read', 'bag:update', 'bag:hold', 'bag:return_to_traveler', 'bag:release_to_loading',
-      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'handover:write', 'security:check',
+      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'handover:write', 'security:check', 'security:read',
       ...adv('Received at Warehouse', 'Screened', 'Loaded to Airport Truck'),
     ],
     manages: [],
@@ -105,7 +105,7 @@ export const ROLE_PRESETS = Object.freeze({
     permissions: [
       'flight:*', 'staff:manage', 'collectionArea:*', 'exception:*', 'report:read', 'demo:reset',
       'bag:read', 'trip:read', 'traveler:read', 'assignment:read', 'tag:read', 'audit:read', 'seal:release', 'handover:write',
-      'notification:send',
+      'notification:send', 'security:read',
     ],
     manages: [ROLE.CHECKIN, ROLE.WAREHOUSE_MANAGER, ROLE.BACKEND, ROLE.WINDOW_MONITOR],
   },
@@ -172,6 +172,7 @@ const SCOPE_RULES = Object.freeze({
   warehouse: {
     bags: { fields: ['warehouse_id'], userKey: 'warehouse_id' },
     trips: { fields: ['warehouse_id'], userKey: 'warehouse_id' },
+    prohibitedItems: { fields: ['warehouse_id'], userKey: 'warehouse_id' },
     collectionAreas: { fields: ['warehouse_id'], userKey: 'warehouse_id' },
   },
   airport: {

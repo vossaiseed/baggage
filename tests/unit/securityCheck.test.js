@@ -14,6 +14,9 @@ import { resolveException } from '../../shared/services/exceptionService.js';
 import * as wh from '../../shared/services/warehouseService.js';
 import * as tr from '../../shared/services/transportService.js';
 import * as sc from '../../shared/services/securityCheckService.js';
+import { trackingFor, notificationsFor } from '../../shared/services/travelerService.js';
+import { travelerDetail } from '../../shared/services/collectionDataService.js';
+import { opsReport, toCsv } from '../../shared/services/reportService.js';
 import { airportPlan } from '../../shared/services/truckTimingService.js';
 import { truckTimes } from '../../shared/services/truckTimesService.js';
 
@@ -278,5 +281,85 @@ describe('the truck, and other special cases', () => {
     const old = structuredClone(s); delete old.prohibitedItems;
     const opened = createStore({ storage: { getItem: () => JSON.stringify(old), setItem() {} } }).get();
     expect(opened.prohibitedItems).toEqual([]);
+  });
+});
+
+describe('records, giving back, and who sees what (Phase 2)', () => {
+  const who = (id) => s.users.find((u) => u.id === id);
+  const mine = () => trackingFor(s, bag().traveler_id, { now: t }).taken[ids[0]];
+  const messages = () => notificationsFor(s, bag().traveler_id).filter((n) => /removed Power bank/.test(n.body));
+  let kept;
+  beforeEach(() => { sc.setAside(s, ids[0], c()); kept = powerBank(); store(kept); });
+
+  it('finds a record by part of the tag, by the replaced tag, by the new one, by name and by number', () => {
+    bag().airline_tag_no = '0651111111'; // Backend replaced a damaged tag
+    const name = s.travelers.find((x) => x.id === bag().traveler_id).name;
+    for (const query of ['0659000000', '9000000', '0651111111', name.toLowerCase().slice(0, 4), 'prh-000001']) expect(sc.itemRecords(s, WM, { query }), query).toHaveLength(1);
+    expect(sc.itemRecords(s, WM, { query: '12345678' })).toEqual([]);
+    expect(sc.itemRecords(s, WM, { type: 'Weapon' })).toEqual([]);
+    expect(sc.itemRecords(s, WM, { flightId: bag().flight_id, type: kept.type, inStore: true })).toHaveLength(1);
+  });
+
+  it('gives a stored item back once, with a name and an ID check, and tells the traveler', () => {
+    const give = (input) => () => sc.giveBack(s, kept.id, input, c());
+    expect(give({ idChecked: true })).toThrow(/who took/);
+    expect(give({ givenTo: 'Ahmed' })).toThrow(/ID/);
+    give({ givenTo: 'Ahmed', idChecked: true })();
+    expect(kept).toMatchObject({ status: 'Removed', outcome: STORE, place: 'A-14', returned_to: 'Ahmed', returned_by: 'WM-001' });
+    expect(sc.whereIsIt(kept)).toBe('Given back to Ahmed');
+    expect(sc.itemRecords(s, WM, { inStore: true })).toEqual([]);
+    expect(give({ givenTo: 'Ali', idChecked: true })).toThrow(/already given back to Ahmed/);
+    expect(notificationsFor(s, bag().traveler_id).some((n) => n.title === 'Item given back')).toBe(true);
+  });
+
+  it('only an item in the store can be given back', () => {
+    const other = powerBank();
+    expect(() => sc.giveBack(s, other.id, { givenTo: 'A', idChecked: true }, c())).toThrow(/not in the store/);
+    sc.removeItem(s, other.id, { outcome: DESTROYED, note: 'burnt' }, c());
+    expect(() => sc.giveBack(s, other.id, { givenTo: 'A', idChecked: true }, c())).toThrow(/not in the store/);
+  });
+
+  it('Warehouse (own), Ops and Backend may read; only the Warehouse Manager gives back', () => {
+    for (const id of ['WM-001', 'OPS-001', 'BE-001']) expect(sc.itemRecords(s, who(id)), id).toHaveLength(1);
+    expect(sc.itemRecords(s, { ...WM, warehouse_id: 'WH-OTHER' })).toEqual([]);
+    for (const id of ['CHK-001', 'TM-001', 'APC-001', 'MON-001', 'ADM-001']) expect(() => sc.itemRecords(s, who(id)), id).toThrow(PermissionError);
+    for (const u of [who('OPS-001'), who('BE-001'), { ...WM, warehouse_id: 'WH-OTHER' }]) expect(() => sc.giveBack(s, kept.id, { givenTo: 'A', idChecked: true }, c(u))).toThrow(PermissionError);
+    expect(travelerDetail(s, who('BE-001'), bag().traveler_id).prohibitedItems).toHaveLength(1);
+    expect(travelerDetail(s, who('CHK-001'), bag().traveler_id).prohibitedItems).toEqual([]);
+  });
+
+  it('CSV keeps the leading zero, quotes commas and has a column for every step', () => {
+    kept.description = 'Black, "big"';
+    const [head, row] = toCsv([...sc.ITEM_COLUMNS], sc.itemLedger(s, OPS)).split('\r\n');
+    expect(head).toMatch(/^id,airline_tag_no,current_tag_no,.*returned_to,returned_at,returned_by,mistake_reason$/);
+    expect(row).toContain('PRH-000001,0659000000,0659000000');
+    expect(row).toContain('"Black, ""big"""');
+  });
+
+  it('the traveler learns of it only when the bag is cleared, once, in the app and by SMS', () => {
+    expect(mine()).toEqual([]);
+    expect(messages()).toEqual([]);
+    sc.clearBag(s, ids[0], OK, c());
+    expect(mine().map((i) => i.id)).toEqual([kept.id]);
+    expect(messages().map((n) => n.channel).sort()).toEqual(['in-app', 'sms']);
+    sc.setAside(s, ids[0], c()); powerBank(); // a new check: the finished one stays visible, the open one is not shown
+    expect(mine().map((i) => i.id)).toEqual([kept.id]);
+    expect(messages()).toHaveLength(2);
+  });
+
+  it('nothing is said to the traveler about a dangerous item', () => {
+    const knife = sc.addItem(s, ids[0], { type: 'Weapon', description: 'Knife', quantity: 1 }, c());
+    sc.removeItem(s, knife.id, { outcome: AUTHORITIES, officer: 'Lt. Saleh', reference: 'P-77' }, c());
+    resolveException(s, knife.exception_id, { resolution: 'Police took it' }, c(OPS));
+    sc.clearBag(s, ids[0], OK, c());
+    expect(mine().map((i) => i.id)).toEqual([kept.id]);
+    expect(notificationsFor(s, bag().traveler_id).some((n) => /Weapon|Saleh/.test(n.body))).toBe(false);
+  });
+
+  it('the Ops report counts checks, items and time, without records made by mistake', () => {
+    sc.markMistake(s, powerBank().id, 'counted twice', c());
+    t = new Date(bag().security_check.opened_at).getTime() + 24 * 60e3 - 1000;
+    sc.clearBag(s, ids[0], OK, c());
+    expect(opsReport(s, OPS, { now: t, sinceHours: 24 }).security).toEqual({ bagsChecked: 1, byType: { 'Power bank or loose battery': 1 }, avgSetAsideMin: 24, inStore: 1 });
   });
 });

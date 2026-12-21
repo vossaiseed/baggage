@@ -33,7 +33,8 @@ function draw() {
     </div>
     <div class="card stack gap-2">
       <h2 class="section-title" style="margin:0">Your bags</h2>
-      ${tr.bags.map((b, i) => `<div class="row" style="justify-content:space-between;gap:var(--s2)"><span>Bag ${i + 1}${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}${b.airline_tag_no ? ` <span class="fs-xs muted">${esc(b.airline_tag_no)}</span>` : ''}</span>${statusChip(b.status)}</div>`).join('')}
+      ${tr.bags.map((b, i) => `<div class="row" style="justify-content:space-between;gap:var(--s2)"><span>Bag ${i + 1}${b.extra ? ' <span class="chip chip-amber">Extra</span>' : ''}${b.airline_tag_no ? ` <span class="fs-xs muted">${esc(b.airline_tag_no)}</span>` : ''}</span>${statusChip(b.status)}</div>
+        ${tr.taken[b.id].map((i) => `<p class="fs-xs muted" data-taken>Removed at screening: ${esc(i.type)} × ${esc(i.quantity)}. ${esc(takenText(i))}</p>`).join('')}`).join('')}
       ${tr.receipt ? '<button type="button" class="btn btn-secondary" id="receipt-btn">View handover receipt</button>' : ''}
     </div>` : ''}
     <button type="button" class="btn btn-ghost btn-block" id="support-btn" style="margin-block-start:var(--s4)">Contact support</button>`;
@@ -43,6 +44,12 @@ function draw() {
     try { v7.revisit(a.id); toast('We will visit you again.', 'success'); draw(); } catch (err) { toast(err.message, 'error'); }
   });
   void fmtDateTime;
+}
+
+/** Where a removed item is, in the traveler's words (no staff names, no shelf numbers). */
+function takenText(i) {
+  if (i.returned_at) return `Given back to ${i.returned_to}.`;
+  return { 'Kept in store': 'Kept in our store. Contact support to get it back.', 'Given to the traveler': `Given to ${i.given_to}.`, Destroyed: 'Destroyed.' }[i.outcome] || 'Handed to the authorities.';
 }
 
 function revisitCard() {

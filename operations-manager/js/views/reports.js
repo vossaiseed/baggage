@@ -4,6 +4,7 @@
  */
 import { S, read, chip, levelColor, store, user } from '../data.js';
 import * as rep from '../../../shared/services/reportService.js';
+import { itemLedger, ITEM_COLUMNS } from '../../../shared/services/securityCheckService.js';
 import { resetDemoData } from '../../../shared/services/adminService.js';
 import { esc, fmtDateTime, downloadBlob, emptyState, toast, confirmDialog } from '../ui.js';
 import { kpiTile } from '../components/kpi-tile.js';
@@ -90,6 +91,12 @@ function draw() {
         ${stat('Average dwell', mins(r.warehouse.avgDwellMin))}
         ${stat('Over the 2 h timer now', r.warehouse.overTimerNow)}
       </div>`)}
+      ${section('Prohibited items', `<div class="stat-list">
+        ${stat('Bags set aside in range', r.security.bagsChecked)}
+        ${stat('Average time set aside', mins(r.security.avgSetAsideMin))}
+        ${stat('Kept in store now', r.security.inStore)}
+        ${Object.entries(r.security.byType).map(([k, v]) => stat(k, v)).join('')}
+      </div>`)}
       ${section('Airport', `<div class="stat-list">
         ${stat('Received at the airport', r.airport.receivedAtAirport)}
         ${stat('Handed to the Airport Authority', r.airport.handedOver)}
@@ -117,6 +124,7 @@ function draw() {
       <button type="button" class="btn btn-secondary" data-csv="bags">Export bags CSV</button>
       <button type="button" class="btn btn-secondary" data-csv="exceptions">Export exceptions CSV</button>
       <button type="button" class="btn btn-secondary" data-csv="scans">Export scans CSV</button>
+      <button type="button" class="btn btn-secondary" data-csv="prohibited-items">Export prohibited items CSV</button>
     </div>
 
     <section class="card mt danger-zone">
@@ -155,12 +163,13 @@ const COLUMNS = {
     'checked_in_at', 'received_at_warehouse_at', 'screened_at', 'received_at_airport_at', 'loaded_on_aircraft_at', 'updated_at'],
   exceptions: ['id', 'type', 'severity', 'status', 'raised_at', 'raised_by', 'owner', 'bag_id', 'flight_id', 'area_id', 'value', 'notes', 'resolution', 'resolved_at', 'closed_at'],
   scans: ['id', 'at', 'step', 'method', 'symbology', 'result', 'raw_value', 'user_id', 'bag_id', 'flight_id', 'device_id'],
+  'prohibited-items': [...ITEM_COLUMNS],
 };
 
 function exportCsv(kind) {
   const since = Date.now() - hours * 3600e3;
   const rows = read((s, u) => (kind === 'bags' ? rep.bagLedger(s, u, {})
-    : kind === 'exceptions' ? rep.exceptionLedger(s, u)
+    : kind === 'prohibited-items' ? itemLedger(s, u) : kind === 'exceptions' ? rep.exceptionLedger(s, u)
       : rep.scanLedger(s, u, { since })), []);
   if (!rows) return;
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
