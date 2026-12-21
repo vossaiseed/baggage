@@ -54,10 +54,10 @@ function legs(state, since) {
   return out;
 }
 
-/** Loads started with Start screening and finished: minutes per bag. */
+/** Loads started with Start screening and finished: minutes per bag. A bag set aside with a problem is not normal screening. */
 function screened(state, since) {
   const batches = new Map();
-  for (const b of state.bags || []) if (b.screening_started_at && !b.legacy) batches.set(b.screening_started_at, [...(batches.get(b.screening_started_at) || []), b]);
+  for (const b of state.bags || []) if (b.screening_started_at && !b.legacy && !b.security_check) batches.set(b.screening_started_at, [...(batches.get(b.screening_started_at) || []), b]);
   return [...batches.values()].filter((bags) => bags.every((b) => b.screened_at)).map((bags) => {
     const end = Math.max(...bags.map((b) => ms(b.screened_at)));
     return { trip: bags[0].screening_started_at, at: end, minutes: (end - ms(bags[0].screening_started_at)) / M, bags: bags.length };

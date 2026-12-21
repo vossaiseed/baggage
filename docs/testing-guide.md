@@ -271,7 +271,9 @@ Go offline in DevTools, work for a minute, go back online. **You should see:** t
 and clears by itself; everything you did is in Supabase within ~10 s; other devices receive it.
 
 ### E5 · One-time database step (cleanup)
-Run `docs/supabase-schema.sql` in the Supabase **SQL Editor** (it is safe to run again). This release's change:
+Run `docs/supabase-schema.sql` in the Supabase **SQL Editor** (it is safe to run again). **Newest change: the table
+`prohibited_items`. Run the SQL before the new website goes live**, or a device that records an item can no longer share
+anything. An earlier change:
 it drops the old unused `pending_pickups` column from `collection_areas`. **The sync fixes themselves are in the
 website code — they do not need the SQL**, but every device must reload to get them; a device still running the old
 code can still overwrite bookings.

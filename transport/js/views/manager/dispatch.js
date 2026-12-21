@@ -10,6 +10,7 @@ import { S, user, run, chip } from '../../data.js';
 import * as tr from '../../../../shared/services/transportService.js';
 import * as tt from '../../../../shared/services/truckTimingService.js';
 import * as choice from '../../../../shared/services/truckChoiceService.js';
+import { isSetAside } from '../../../../shared/securityBlock.js';
 import { SEND_LABELS } from '../../../../shared/time/truckTiming.js';
 import { esc, fmtTime, openDrawer, closeDrawer, toast } from '../../ui.js';
 import { nextCardHtml, wireNextCard } from '../../../../shared/ui/dashboard.js';
@@ -140,18 +141,20 @@ function row(r, fleet) {
  */
 function airportRow(wh, fleet, picked) {
   const cancelled = new Set(S().flights.filter((f) => f.status === 'Cancelled').map((f) => f.id));
-  const here = S().bags.filter((b) => b.warehouse_id === wh.id && !cancelled.has(b.flight_id));
+  const all = S().bags.filter((b) => b.warehouse_id === wh.id && !cancelled.has(b.flight_id) && ['Received at Warehouse', 'Screened'].includes(b.status));
+  const here = all.filter((b) => !isSetAside(S(), b));
+  const aside = all.length - here.length;
   const toScreen = here.filter((b) => b.status === 'Received at Warehouse').length;
   const screened = here.filter((b) => b.status === 'Screened').length;
   const waiting = toScreen + screened;
   const open = S().trips.filter((t) => t.type === 'Airport' && t.warehouse_id === wh.id && ['Dispatched', 'Loaded', 'En Route'].includes(t.status));
   const plan = tt.airportPlan(S(), wh.id, Date.now());
-  if (!waiting && !open.length && !plan) return '';
+  if (!waiting && !aside && !open.length && !plan) return '';
   const atWarehouse = open.some((t) => t.status !== 'En Route'); // one that has left does not block the next
   const send = plan && !plan.truck ? plan : null;
   return `<div class="board-row">
     <div class="board-top"><strong>${esc(wh.name)}</strong>
-      <span class="row gap-2 wrap"><span class="fs-sm muted">${waiting} bag(s) waiting for the airport — ${toScreen} to screen, ${screened} screened</span></span></div>
+      <span class="row gap-2 wrap"><span class="fs-sm muted">${waiting} bag(s) waiting for the airport — ${toScreen} to screen, ${screened} screened${aside ? ` · ${aside} set aside at screening` : ''}</span></span></div>
     ${open.length ? `<ul class="stack gap-2">${open.map(tripLine).join('')}</ul>` : ''}
     ${plan ? `<p class="fs-sm">${plan.started ? `Screening started ${fmtTime(plan.screeningAt)}` : plan.basis === 'waiting' ? `Bags ready for screening since ${fmtTime(plan.screeningAt)}` : `Screening starts about ${fmtTime(plan.screeningAt)}`}
       · ${plan.bags} bag(s)${send && send.basis !== 'waiting' ? ` · send the airport truck ${span(send.from, send.to)}` : ''} ${send ? chip(SEND[send.label].text, SEND[send.label].tone) : chip('Truck sent', 'green')}</p>

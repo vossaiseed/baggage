@@ -7,6 +7,7 @@ import { runMigrations } from './migrations/index.js';
 import { ensureBaseAccounts } from './seed/baseAccounts.js';
 import { seedDeparture, SEED_VERSION } from './seed/departure.js';
 import { followOtherTabs, startBrowserSync } from './sync/browser.js';
+import { COLLECTIONS } from './models.js';
 import { getConfig } from './config.js';
 
 export const STORE_KEY = 'rabel_v7';
@@ -19,6 +20,7 @@ function boot(existing, ctx) {
   const state = existing && typeof existing === 'object' ? existing : createEmptyState();
   // without demo data, the old per-app stores (which only ever held demo data) are not imported either
   runMigrations(state, ctx.demoData ? ctx : { ...ctx, storage: null });
+  for (const c of COLLECTIONS) if (!Array.isArray(state[c])) state[c] = []; // a list added after this copy was saved
   if (!ctx.baseAccounts) return state;
   ensureBaseAccounts(state);
   if (ctx.demoData && (state.seed_version || 0) < SEED_VERSION) seedDeparture(state);

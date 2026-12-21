@@ -25,6 +25,7 @@ const NUMBERED = [
   ['rerouteLogs', 'RRT', 'reroute', 6, ['trip_id', 'at']],
   ['handovers', 'HOV', 'handover', 6, ['flight_id', 'created_at']],
   ['sgsVouchers', 'VCH', 'voucher', 6, ['flight_id', 'issued_at']],
+  ['prohibitedItems', 'PRH', 'prohibitedItem', 6, ['bag_id', 'type', 'found_at']],
   ['scanEvents', 'SCN', 'scan', 6, ['at', 'step', 'raw_value', 'user_id']],
   ['exceptions', 'EXC', 'exception', 6, ['type', 'time', 'raised_by']],
   ['notifications', 'NTF', 'notification', 6, ['at', 'title', 'body']],

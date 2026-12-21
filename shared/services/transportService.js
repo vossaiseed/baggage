@@ -22,6 +22,8 @@ import { truckTiming } from '../time/truckTiming.js';
 import { truckTimes } from './truckTimesService.js';
 import { addressKey } from '../address.js';
 import { recordScan } from './scanService.js';
+import { assertLoadClear } from './securityCheckService.js';
+import { isSetAside } from '../securityBlock.js';
 import { ServiceError } from './errors.js';
 
 const ACTIVE_TRIP_STATUSES = ['Dispatched', 'Loaded', 'En Route'];
@@ -566,7 +568,7 @@ export function dispatchAirportTrip(state, input, ctx) {
   const warehouseId = input?.warehouseId;
   if (!state.warehouses.some((w) => w.id === warehouseId)) throw new ServiceError('NOT_FOUND', `Warehouse ${warehouseId} not found.`);
   const cancelled = new Set(state.flights.filter((f) => f.status === 'Cancelled').map((f) => f.id));
-  const here = state.bags.filter((b) => b.warehouse_id === warehouseId && !cancelled.has(b.flight_id));
+  const here = state.bags.filter((b) => b.warehouse_id === warehouseId && !cancelled.has(b.flight_id) && !isSetAside(state, b));
   const unscreened = here.filter((b) => b.status === 'Received at Warehouse').length;
   const waiting = unscreened + here.filter((b) => b.status === 'Screened').length;
   // The truck may be sent while the bags are still on the road: it has to be there before they are screened.
@@ -830,6 +832,7 @@ export function departForAirport(state, tripId, input, ctx) {
   const sealNo = String(input?.sealNo || '').trim();
   if (!sealNo) throw new ServiceError('SEAL_REQUIRED', 'Record the seal number fitted to the truck door.');
   if (!trip.bag_ids.length) throw new ServiceError('NOTHING_LOADED', 'There are no bags on this truck.');
+  assertLoadClear(state, trip, ctx);
 
   for (const id of trip.bag_ids) advanceBag(state, id, 'In Transit to Airport', { user: ctx.user, now: ctx.now, note: `Sealed ${sealNo} on ${trip.truck_id}` });
   trip.seal_no = sealNo;

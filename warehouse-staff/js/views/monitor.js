@@ -53,11 +53,13 @@ function draw() {
     ${nextCardHtml([
     { count: sum.atGate, headline: (n) => `${n} truck${n === 1 ? ' is' : 's are'} at the gate`, detail: 'Scan the truck once; every bag on it is received together.', href: '#/receiving', label: 'Receive the truck' },
     { count: sum.toScreen, headline: (n) => `${n} bag${n === 1 ? '' : 's'} to screen`, href: '#/screening', label: 'Start screening' },
+    { count: sum.setAside, headline: (n) => `${n} bag${n === 1 ? ' is' : 's are'} set aside with a problem`, detail: 'Remove the items and clear the bag, so it can go on the airport truck.', href: '#/screening', label: 'Open Screening' },
     { count: sum.toLoad, headline: (n) => `${n} screened bag${n === 1 ? '' : 's'} waiting for the airport truck`, href: '#/loading', label: 'Open Loading' },
   ], { idle: sum.inbound ? `${sum.inbound} truck(s) are on the way — nothing to do until one reaches the gate.` : 'No trucks are inbound and no bags are waiting.' })}
     ${tilesHtml([
     { n: sum.atGate, label: 'Trucks at the gate', href: '#/receiving' },
     { n: sum.toScreen, label: 'To screen', href: '#/screening' },
+    { n: sum.setAside, label: 'Set aside', href: '#/screening' },
     { n: sum.toLoad, label: 'Screened, waiting for the airport', href: '#/loading' },
     { n: sum.held, label: 'In holding', href: '#/holding' },
   ], tile)}

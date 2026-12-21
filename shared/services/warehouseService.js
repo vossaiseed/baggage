@@ -15,6 +15,8 @@ import { assertCan, scopeFilter } from '../rbac.js';
 import { WINDOW, SIDE_STATUSES } from '../constants.js';
 import { forecast, computeAlerts } from '../time/window.js';
 import { advanceBag, holdForCancelledFlight, returnToTraveler, releaseRebookedToLoading, statusIndex, tagOf } from './bagService.js';
+import { isSetAside, securityBlock } from '../securityBlock.js';
+import { assertLoadClear } from './securityCheckService.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { raiseException } from './exceptionService.js';
@@ -264,11 +266,12 @@ export function monitorRows(state, user, { now = Date.now() } = {}) {
 
 /**
  * Received bags waiting for screening, most urgent flight first. Cancelled-flight bags are not
- * screened — they go to the holding area — so they are excluded here.
+ * screened — they go to the holding area — so they are excluded here. So are the bags set aside with a problem
+ * (`securityCheckService.setAsideQueue`).
  */
 export function screeningQueue(state, user, { now = Date.now() } = {}) {
   assertCan(user, 'bag:read');
-  const rows = myBags(state, user).filter((b) => b.status === 'Received at Warehouse' && !isCancelled(state, b));
+  const rows = myBags(state, user).filter((b) => b.status === 'Received at Warehouse' && !isCancelled(state, b) && !isSetAside(state, b));
   return byFlight(state, rows, now);
 }
 
@@ -279,7 +282,7 @@ export function screeningQueue(state, user, { now = Date.now() } = {}) {
  */
 export function startScreening(state, ctx) {
   assertCan(ctx.user, 'bag:advance:Screened');
-  const bags = myBags(state, ctx.user).filter((b) => b.status === 'Received at Warehouse' && !isCancelled(state, b) && !b.screening_started_at);
+  const bags = myBags(state, ctx.user).filter((b) => b.status === 'Received at Warehouse' && !isCancelled(state, b) && !isSetAside(state, b) && !b.screening_started_at);
   if (!bags.length) throw new ServiceError('NOTHING_TO_SCREEN', 'There are no received bags waiting for screening to start.');
   for (const b of bags) b.screening_started_at = nowIso(ctx);
   audit(state, ctx, { action: 'warehouse.screening_start', entity: 'Warehouse', entityId: myWarehouseId(ctx.user), after: { bags: bags.length } });
@@ -319,7 +322,7 @@ export function screenBags(state, bagIds, ctx) {
  */
 export function loadingQueue(state, user, { now = Date.now() } = {}) {
   assertCan(user, 'bag:read');
-  const rows = myBags(state, user).filter((b) => b.status === 'Screened');
+  const rows = myBags(state, user).filter((b) => b.status === 'Screened' && !isSetAside(state, b));
   const trips = myTrips(state, user).filter((t) => t.type === 'Airport' && ['Dispatched', 'Loaded'].includes(t.status))
     .sort((a, b) => ms(a.dispatched_at) - ms(b.dispatched_at));
   return { groups: byFlight(state, rows, now), trips, waiting: rows.length };
@@ -378,7 +381,8 @@ export function loadBagsOntoTruck(state, tripId, input, ctx) {
     const b = eligible.get(id);
     if (!b) {
       const known = state.bags.find((x) => x.id === id);
-      throw new ServiceError('WRONG_STEP', `${known ? tagOf(known) : id} is not a screened bag waiting for the airport.`);
+      const block = known && securityBlock(state, known);
+      throw new ServiceError('WRONG_STEP', block ? `${tagOf(known)}: ${block}` : `${known ? tagOf(known) : id} is not a screened bag waiting for the airport.`);
     }
     return b;
   });
@@ -426,7 +430,8 @@ export function loadCheckedBags(state, tripId, input, ctx) {
     const b = eligible.get(id);
     if (!b || (allowed && !allowed.has(id))) {
       const known = state.bags.find((x) => x.id === id);
-      throw new ServiceError('WRONG_STEP', `${known ? tagOf(known) : id} is not one of the screened bags picked for this truck.`);
+      const block = known && securityBlock(state, known);
+      throw new ServiceError('WRONG_STEP', block ? `${tagOf(known)}: ${block}` : `${known ? tagOf(known) : id} is not one of the screened bags picked for this truck.`);
     }
     return b;
   });
@@ -455,6 +460,7 @@ export function loadCheckedBags(state, tripId, input, ctx) {
 export function closeAirportLoad(state, tripId, ctx) {
   const trip = loadableTrip(state, tripId, ctx.user);
   if (!trip.bag_ids.length) throw new ServiceError('NOTHING_LOADED', 'Load at least one bag onto the truck first.');
+  assertLoadClear(state, trip, ctx);
   trip.status = 'Loaded';
   trip.loaded_at = nowIso(ctx);
   const flights = [...new Set(state.bags.filter((b) => trip.bag_ids.includes(b.id)).map((b) => flightOf(state, b)?.code).filter(Boolean))];
@@ -553,8 +559,9 @@ export function warehouseSummary(state, user, { now = Date.now() } = {}) {
   return {
     atGate: receivingQueue(state, user, { now }).length,
     inbound: upcomingTrucks(state, user, { now }).filter((r) => OPEN_TRIP.includes(r.trip.status)).length,
-    toScreen: mine.filter((b) => b.status === 'Received at Warehouse' && !isCancelled(state, b)).length,
-    toLoad: mine.filter((b) => b.status === 'Screened').length,
+    toScreen: mine.filter((b) => b.status === 'Received at Warehouse' && !isCancelled(state, b) && !isSetAside(state, b)).length,
+    setAside: mine.filter((b) => ['Received at Warehouse', 'Screened', 'Loaded to Airport Truck'].includes(b.status) && !isCancelled(state, b) && isSetAside(state, b)).length,
+    toLoad: mine.filter((b) => b.status === 'Screened' && !isSetAside(state, b)).length,
     onAirportTruck: mine.filter((b) => b.status === 'Loaded to Airport Truck').length,
     held: mine.filter((b) => b.status === SIDE_STATUSES.HELD).length,
     worstTimer: rows.some((r) => r.timerLevel === 'red') ? 'red' : rows.some((r) => r.timerLevel === 'amber') ? 'amber' : null,

@@ -10,6 +10,7 @@
  */
 import { ROLE } from '../constants.js';
 import { addressKey } from '../address.js';
+import { isSetAside } from '../securityBlock.js';
 import { stageAt, windowFor } from '../time/window.js';
 import { sendWindow, truckTiming } from '../time/truckTiming.js';
 import { truckTimes } from './truckTimesService.js';
@@ -174,7 +175,8 @@ export function airportPlan(state, warehouseId, now, plan = collectionPlan(state
   const t = truckTiming();
   const times = truckTimes(state, now);
   const live = new Set(state.flights.filter((f) => f.status !== 'Cancelled').map((f) => f.id));
-  const here = state.bags.filter((b) => b.warehouse_id === warehouseId && !b.legacy && live.has(b.flight_id) && ['Received at Warehouse', 'Screened'].includes(b.status));
+  const here = state.bags.filter((b) => b.warehouse_id === warehouseId && !b.legacy && live.has(b.flight_id) && ['Received at Warehouse', 'Screened'].includes(b.status)
+    && !isSetAside(state, b)); // the truck does not wait for a bag with a prohibited item
   const unscreened = here.filter((b) => b.status === 'Received at Warehouse');
   const loads = inboundTrips(state, warehouseId).map((trip) => {
     const road = tripTimes(state, trip, now, plan, shares, times);
