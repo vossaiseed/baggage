@@ -17,6 +17,7 @@ import { seedDeparture } from '../../shared/seed/departure.js';
 import * as be from '../../shared/services/backendService.js';
 import * as ck from '../../shared/services/checkinService.js';
 import * as tr from '../../shared/services/transportService.js';
+import * as tv from '../../shared/services/transportVoucherService.js';
 import * as wh from '../../shared/services/warehouseService.js';
 import * as ap from '../../shared/services/airportService.js';
 import * as fl from '../../shared/services/flightService.js';
@@ -81,10 +82,10 @@ function runTheLine() {
   wh.screenBags(s, bagIds, ctx(U['WM-001']));
   wh.scanAirportTruck(s, run.id, { value: run.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(U['WM-001']));
   wh.loadBagsOntoTruck(s, run.id, { bagIds, counted: bagIds.length }, ctx(U['WM-001']));
-  wh.closeAirportLoad(s, run.id, ctx(U['WM-001']));
+  tv.issueVoucher(s, run.id, { sealNo: SEAL, idChecked: true }, ctx(U['WM-001']));
 
   // 6 · Transport drives it → In Transit to Airport
-  tr.departForAirport(s, run.id, { sealNo: SEAL }, ctx(U['TM-001']));
+  tr.departForAirport(s, run.id, ctx(U['TM-001']));
   tr.arriveAtAirport(s, run.id, ctx(U['TM-001']));
 
   // 7 · Airport Coordinator: seal → offload → hand over → voucher

@@ -3,7 +3,8 @@
  * collection truck and the airport truck:
  *
  *   upcoming trucks → receiving (truck QR once, the whole load at once)
- *   → screening → loading onto the airport truck (airline tag once) → close the load
+ *   → screening → loading onto the airport truck (truck QR once, bags counted) → the Transport
+ *   voucher, which closes the load (transportVoucherService)
  *   and, for cancelled flights only, the holding area (hold / return to traveler / release a
  *   rebooked bag back to loading).
  *
@@ -14,9 +15,8 @@
 import { assertCan, scopeFilter } from '../rbac.js';
 import { WINDOW, SIDE_STATUSES } from '../constants.js';
 import { forecast, computeAlerts } from '../time/window.js';
-import { advanceBag, holdForCancelledFlight, returnToTraveler, releaseRebookedToLoading, statusIndex, tagOf } from './bagService.js';
+import { advanceBag, holdForCancelledFlight, returnToTraveler, releaseRebookedToLoading, statusIndex, tagOf, unloadFromAirportTruck } from './bagService.js';
 import { isSetAside, securityBlock } from '../securityBlock.js';
-import { assertLoadClear } from './securityCheckService.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { raiseException } from './exceptionService.js';
@@ -454,20 +454,15 @@ export function loadCheckedBags(state, tripId, input, ctx) {
 }
 
 /**
- * Close the airport truck's load. The Transport Manager drives it ("In Transit to Airport") and the
- * Airport Coordinator is told what is coming.
+ * Take one bag off while the load is open: a wrong bag was loaded, or it is on the list and not on the truck. It is
+ * Screened again and waits for another truck. A truck whose voucher is issued must have it cancelled first.
  */
-export function closeAirportLoad(state, tripId, ctx) {
+export function takeOffBag(state, tripId, bagId, ctx) {
   const trip = loadableTrip(state, tripId, ctx.user);
-  if (!trip.bag_ids.length) throw new ServiceError('NOTHING_LOADED', 'Load at least one bag onto the truck first.');
-  assertLoadClear(state, trip, ctx);
-  trip.status = 'Loaded';
-  trip.loaded_at = nowIso(ctx);
-  const flights = [...new Set(state.bags.filter((b) => trip.bag_ids.includes(b.id)).map((b) => flightOf(state, b)?.code).filter(Boolean))];
-  notify(state, { role: 'transport_manager', title: `${trip.truck_id} loaded for the airport`, body: `${trip.bag_ids.length} bag(s) — ${flights.join(', ') || 'mixed'}. Ready to depart.` }, ctx);
-  notify(state, { role: 'airport_coordinator', title: `${trip.truck_id} on its way`, body: `${trip.bag_ids.length} bag(s) — ${flights.join(', ') || 'mixed'}.` }, ctx);
-  audit(state, ctx, { action: 'warehouse.close_load', entity: 'Trip', entityId: trip.id, after: { bags: trip.bag_ids.length, flights } });
-  return trip;
+  if (!trip.bag_ids.includes(bagId)) throw new ServiceError('NOT_FOUND', `That bag is not on ${trip.truck_id}.`);
+  const bag = unloadFromAirportTruck(state, bagId, { user: ctx.user, now: ctx.now, note: `Taken off ${trip.truck_id}` });
+  trip.bag_ids = trip.bag_ids.filter((id) => id !== bagId);
+  return bag;
 }
 
 /* ───────────────────────── Holding area (cancelled flights only) ───────────────────────── */

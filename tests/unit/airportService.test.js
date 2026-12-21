@@ -9,6 +9,7 @@ import * as be from '../../shared/services/backendService.js';
 import * as tags from '../../shared/services/tagService.js';
 import * as ck from '../../shared/services/checkinService.js';
 import * as tr from '../../shared/services/transportService.js';
+import * as tv from '../../shared/services/transportVoucherService.js';
 import * as wh from '../../shared/services/warehouseService.js';
 import * as ap from '../../shared/services/airportService.js';
 import { PermissionError } from '../../shared/rbac.js';
@@ -82,14 +83,14 @@ function loadedAirportTruck() {
   const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
   wh.scanAirportTruck(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(WM));
   wh.loadBagsOntoTruck(s, trip.id, { bagIds: ids, counted: ids.length }, ctx(WM));
-  wh.closeAirportLoad(s, trip.id, ctx(WM));
+  tv.issueVoucher(s, trip.id, { sealNo: SEAL, idChecked: true }, ctx(WM));
   return s.trips.find((t) => t.id === trip.id);
 }
 
 /** …sealed, driven and parked at the airport gate. */
 function truckAtAirport() {
   const trip = loadedAirportTruck();
-  tr.departForAirport(s, trip.id, { sealNo: SEAL }, ctx(TM));
+  tr.departForAirport(s, trip.id, ctx(TM));
   tr.arriveAtAirport(s, trip.id, ctx(TM));
   return trip;
 }
@@ -139,33 +140,33 @@ describe('dispatching the airport run', () => {
 });
 
 describe('driving the airport run (Transport Manager)', () => {
-  it('seals the truck and moves every bag to In Transit to Airport', () => {
+  it('leaves on its voucher and moves every bag to In Transit to Airport', () => {
     const trip = loadedAirportTruck();
-    expect(() => tr.departForAirport(s, trip.id, { sealNo: '' }, ctx(TM))).toThrow(/seal number/i);
-    const out = tr.departForAirport(s, trip.id, { sealNo: SEAL }, ctx(TM));
+    const out = tr.departForAirport(s, trip.id, ctx(TM));
     expect(out.status).toBe('En Route');
     expect(out.seal_no).toBe(SEAL);
     expect(trip.bag_ids.every((id) => bagById(id).status === 'In Transit to Airport')).toBe(true);
     expect(s.notifications.some((n) => n.roles.includes('airport_coordinator') && /en route/.test(n.title))).toBe(true);
   });
 
-  it('cannot depart before the warehouse closes the load, and only Transport may drive it', () => {
+  it('cannot depart before the warehouse issues the voucher, and only Transport may drive it', () => {
     const ids = screened();
     const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
-    expect(() => tr.departForAirport(s, trip.id, { sealNo: SEAL }, ctx(TM))).toThrow(/has not closed its load/);
+    expect(() => tr.departForAirport(s, trip.id, ctx(TM))).toThrow(/must issue the transport voucher first/);
     wh.scanAirportTruck(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(WM));
     wh.loadBagsOntoTruck(s, trip.id, { bagIds: ids, counted: ids.length }, ctx(WM));
-    wh.closeAirportLoad(s, trip.id, ctx(WM));
-    expect(() => tr.departForAirport(s, trip.id, { sealNo: SEAL }, ctx(CHK1))).toThrow(PermissionError);
+    tv.issueVoucher(s, trip.id, { sealNo: SEAL, idChecked: true }, ctx(WM));
+    expect(() => tr.departForAirport(s, trip.id, ctx(CHK1))).toThrow(PermissionError);
   });
 
-  it('arrives at the airport and tells the Coordinator which seal to expect', () => {
+  it('arrives at the airport and tells the Coordinator, without giving the seal number away', () => {
     const trip = loadedAirportTruck();
     expect(() => tr.arriveAtAirport(s, trip.id, ctx(TM))).toThrow(/Depart the warehouse/);
-    tr.departForAirport(s, trip.id, { sealNo: SEAL }, ctx(TM));
+    tr.departForAirport(s, trip.id, ctx(TM));
     const out = tr.arriveAtAirport(s, trip.id, ctx(TM));
     expect(out.status).toBe('Arrived');
-    expect(s.notifications.some((n) => n.roles.includes('airport_coordinator') && n.body.includes(SEAL))).toBe(true);
+    expect(s.notifications.some((n) => n.roles.includes('airport_coordinator') && /gate/i.test(n.title + n.body))).toBe(true);
+    expect(s.notifications.some((n) => n.roles.includes('airport_coordinator') && n.body.includes(SEAL))).toBe(false);
     // the truck is still Busy — it is not empty until the Coordinator offloads it
     expect(s.trucks.find((t) => t.id === 'TRK-002').status).toBe('Busy');
   });
@@ -205,7 +206,7 @@ describe('incoming + seal check (Airport Coordinator)', () => {
   it('refuses a seal check before the truck is at the gate, and from the wrong role', () => {
     const trip = loadedAirportTruck();
     expect(() => ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC))).toThrow(/not at the gate/);
-    tr.departForAirport(s, trip.id, { sealNo: SEAL }, ctx(TM));
+    tr.departForAirport(s, trip.id, ctx(TM));
     tr.arriveAtAirport(s, trip.id, ctx(TM));
     expect(() => ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(WM))).toThrow(PermissionError);
     expect(() => ap.checkSeal(s, trip.id, { sealNo: '' }, ctx(APC))).toThrow(/seal number/i);

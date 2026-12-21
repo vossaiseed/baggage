@@ -8,7 +8,7 @@
  * counted the bags) — only a count match against that log, enforced before any bag status moves.
  *
  * Airport trips (warehouse -> airport) are dispatched to a driver + truck: the warehouse loads and
- * closes the truck, the Manager seals it, drives it ("In Transit to Airport") and hands it to the
+ * closes the truck with a sealed Transport voucher, the Manager drives it ("In Transit to Airport") and hands it to the
  * Airport Coordinator, who offloads it (shared/services/airportService.js).
  */
 import { assertCan, scopeFilter } from '../rbac.js';
@@ -24,6 +24,7 @@ import { addressKey } from '../address.js';
 import { recordScan } from './scanService.js';
 import { assertLoadClear } from './securityCheckService.js';
 import { isSetAside } from '../securityBlock.js';
+import { voucherNo, voucherProblem, withdrawVoucher } from '../transportVoucher.js';
 import { ServiceError } from './errors.js';
 
 const ACTIVE_TRIP_STATUSES = ['Dispatched', 'Loaded', 'En Route'];
@@ -560,7 +561,7 @@ export function dispatchCollectionTrip(state, input, ctx) {
  * Assign a driver + truck to the warehouse → airport leg. The Manager may send it to the screening
  * area as soon as bags are received — screening need not have happened, and the warehouse does not
  * ask for it. The warehouse screens, loads screened bags onto it ("Loaded to Airport Truck") and
- * closes the load; then the Manager seals and drives it (`departForAirport`).
+ * closes the load with a Transport voucher; then the Manager drives it (`departForAirport`).
  * @param {object} state @param {{warehouseId:string, driverId:string, truckId:string, airportId?:string}} input @param {object} ctx
  */
 export function dispatchAirportTrip(state, input, ctx) {
@@ -819,31 +820,32 @@ export function listAirportTrips(state, user, { includeDone = false } = {}) {
 }
 
 /**
- * Seal the loaded airport truck and drive it. Every bag on board goes
- * "Loaded to Airport Truck" → "In Transit to Airport" (an idempotent status: re-confirming the
- * departure never fails). The seal number is what the Airport Coordinator checks on arrival.
- * @param {object} state @param {string} tripId @param {{sealNo:string}} input @param {object} ctx
+ * Drive the loaded airport truck. Refused without a Transport voucher that matches its truck, driver and bags. Every bag
+ * on board goes "Loaded to Airport Truck" → "In Transit to Airport" (an idempotent status: re-confirming the departure
+ * never fails). The seal the warehouse put on the voucher is what the Airport Coordinator checks on arrival.
+ * @param {object} state @param {string} tripId @param {object} ctx
  */
-export function departForAirport(state, tripId, input, ctx) {
+export function departForAirport(state, tripId, ctx) {
   const trip = findTrip(state, tripId, ctx.user);
   assertCan(ctx.user, 'trip:update', trip);
   if (trip.type !== 'Airport') throw new ServiceError('INVALID_STATE', 'This is not an airport run.');
-  if (trip.status !== 'Loaded') throw new ServiceError('INVALID_STATE', `This truck is "${trip.status}" — the warehouse has not closed its load yet.`);
-  const sealNo = String(input?.sealNo || '').trim();
-  if (!sealNo) throw new ServiceError('SEAL_REQUIRED', 'Record the seal number fitted to the truck door.');
-  if (!trip.bag_ids.length) throw new ServiceError('NOTHING_LOADED', 'There are no bags on this truck.');
+  if (!['Dispatched', 'Loaded'].includes(trip.status)) throw new ServiceError('INVALID_STATE', `This truck is "${trip.status}".`);
+  const problem = () => (trip.status === 'Loaded' ? voucherProblem(trip) : 'The warehouse must issue the transport voucher first.');
+  if (problem()) throw new ServiceError('VOUCHER_REQUIRED', problem());
   assertLoadClear(state, trip, ctx);
+  // the last look can take a refused bag off the truck, and that cancels the voucher
+  if (problem()) throw new ServiceError('VOUCHER_REQUIRED', problem(), { persist: true });
 
+  const sealNo = trip.transport_voucher.seal_no;
   for (const id of trip.bag_ids) advanceBag(state, id, 'In Transit to Airport', { user: ctx.user, now: ctx.now, note: `Sealed ${sealNo} on ${trip.truck_id}` });
-  trip.seal_no = sealNo;
   trip.status = 'En Route';
   trip.departed_at = nowIso(ctx);
   const airport = state.airports.find((a) => a.id === trip.airport_id);
   notify(state, {
     role: 'airport_coordinator', title: `${trip.truck_id} en route to ${airport?.code || 'the airport'}`,
-    body: `${trip.bag_ids.length} bag(s), seal ${sealNo}.`, link: '#/dep/incoming',
+    body: `Transport voucher ${voucherNo(trip)}: ${trip.bag_ids.length} bag(s).`, link: '#/dep/incoming',
   }, ctx);
-  audit(state, ctx, { action: 'trip.depart_airport', entity: 'Trip', entityId: trip.id, after: { seal_no: sealNo, bags: trip.bag_ids.length } });
+  audit(state, ctx, { action: 'trip.depart_airport', entity: 'Trip', entityId: trip.id, after: { voucher: voucherNo(trip), seal_no: sealNo, bags: trip.bag_ids.length } });
   return trip;
 }
 
@@ -857,7 +859,7 @@ export function arriveAtAirport(state, tripId, ctx) {
   trip.arrived_at = nowIso(ctx);
   notify(state, {
     role: 'airport_coordinator', title: `${trip.truck_id} at the gate`,
-    body: `${trip.bag_ids.length} bag(s) — check seal ${trip.seal_no || '—'} before offloading.`, severity: 'warning', link: '#/dep/seal',
+    body: `${trip.bag_ids.length} bag(s) — check the seal before offloading.`, severity: 'warning', link: '#/dep/seal',
   }, ctx);
   audit(state, ctx, { action: 'trip.arrive_airport', entity: 'Trip', entityId: trip.id, after: { bags: trip.bag_ids.length } });
   return trip;
@@ -920,6 +922,11 @@ export function rerouteTrip(state, tripId, input, ctx) {
     at: nowIso(ctx), by: ctx.user?.id ?? null,
   };
   state.rerouteLogs.push(log);
+  if (trip.type === 'Airport' && ['Dispatched', 'Loaded'].includes(trip.status)) { // not left yet: the paper must be right
+    const why = log.reason.replace(/[.\s]+$/, '');
+    if (toTruckId !== fromTruckId) withdrawVoucher(state, trip, { reason: `Truck changed to ${toTruckId}: ${why}`, reopen: true, recount: trip.bag_ids.length > 0, newSeal: true, rescan: true }, ctx);
+    else withdrawVoucher(state, trip, { reason: `Driver changed: ${why}` }, ctx);
+  }
   audit(state, ctx, { action: 'trip.reroute', entity: 'Trip', entityId: trip.id, before: { driver_id: fromDriverId, truck_id: fromTruckId }, after: { driver_id: toDriverId, truck_id: toTruckId }, note: log.reason });
   return { trip, log };
 }

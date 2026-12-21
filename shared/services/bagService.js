@@ -200,6 +200,21 @@ export function retagRebooked(state, bagId, tag, ctx = {}) {
 }
 
 /**
+ * Off an airport truck that is still being loaded -> back to "Screened", for another truck. The one step back on the
+ * line, so it is not `advanceBag`. Only warehouseService.takeOffBag calls it: it checks that the load is open.
+ * @param {object} state @param {string} bagId @param {{user?:object, now?:any, note?:string}} ctx
+ */
+export function unloadFromAirportTruck(state, bagId, ctx = {}) {
+  const bag = getBag(state, bagId);
+  authorize(ctx, 'bag:advance:Loaded to Airport Truck', bag);
+  if (bag.status !== 'Loaded to Airport Truck') throw new BagStateError('INVALID_TRANSITION', `A bag that is "${bag.status}" is not on an airport truck.`);
+  const before = bag.status;
+  record(bag, 'Screened', ctx, nowIso(ctx));
+  audit(state, ctx, { action: 'bag.unload', entity: 'Bag', entityId: bag.id, before: { status: before }, after: { status: bag.status }, note: ctx.note });
+  return bag;
+}
+
+/**
  * A bag that may not travel -> "Refused at Screening". Only securityCheckService.refuseBag calls this: it holds the
  * rules (set aside first, reason, storage place). From here a bag can only go back to its traveler.
  * @param {object} state @param {string} bagId @param {{user?:object, now?:any, note?:string}} ctx

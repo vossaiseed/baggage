@@ -11,6 +11,7 @@ import { renumberClashes } from '../../shared/sync/clashes.js';
 import { securityBlock } from '../../shared/securityBlock.js';
 import { advanceBag, holdForCancelledFlight } from '../../shared/services/bagService.js';
 import { resolveException } from '../../shared/services/exceptionService.js';
+import * as tv from '../../shared/services/transportVoucherService.js';
 import * as wh from '../../shared/services/warehouseService.js';
 import * as tr from '../../shared/services/transportService.js';
 import * as sc from '../../shared/services/securityCheckService.js';
@@ -208,8 +209,8 @@ describe('the truck, and other special cases', () => {
     const trip = airportTruck();
     expect(trip.expected_count).toBe(2);
     wh.loadBagsOntoTruck(s, trip.id, { bagIds: ids.slice(1), counted: 2 }, c());
-    wh.closeAirportLoad(s, trip.id, c());
-    tr.departForAirport(s, trip.id, { sealNo: 'S1' }, c(TM));
+    tv.issueVoucher(s, trip.id, { sealNo: 'S1', idChecked: true }, c());
+    tr.departForAirport(s, trip.id, c(TM));
     sc.clearBag(s, ids[0], { ...OK, note: 'ok' }, c());
     expect(s.notifications.some((n) => n.title === 'A checked bag needs an airport truck')).toBe(true);
     expect(airportPlan(s, WH, t).bags).toBe(1);
@@ -247,15 +248,11 @@ describe('the truck, and other special cases', () => {
     sc.addItem(other, ids[0], { type: 'Sharp object', quantity: 1 }, { user: WM, now: t + 5 });
     s = mergeStates(base, s, other);
     expect(bag()).toMatchObject({ status: 'Loaded to Airport Truck', security_check: { status: 'Clear' } });
-    const close = () => wh.closeAirportLoad(s, trip.id, c());
+    const close = () => tv.issueVoucher(s, trip.id, { sealNo: 'S1', idChecked: true }, c());
     let err; try { close(); } catch (e) { err = e; }
     expect(err).toMatchObject({ code: 'BAG_NOT_CLEARED', persist: true });
     expect(close).toThrow(/must be cleared first/);
     expect(s.exceptions.filter((e) => e.type === 'Prohibited Item')).toHaveLength(1);
-
-    s.trips.find((x) => x.id === trip.id).status = 'Loaded'; // closed before the other device's record arrived
-    expect(() => tr.departForAirport(s, trip.id, { sealNo: 'S1' }, c(TM))).toThrow(/must be cleared first/);
-    s.trips.find((x) => x.id === trip.id).status = 'Dispatched';
 
     expect(sc.setAsideQueue(s, WM).map((r) => r.bag.id)).toEqual([ids[0]]);
     store(s.prohibitedItems[0]);
@@ -263,6 +260,9 @@ describe('the truck, and other special cases', () => {
     sc.clearBag(s, ids[0], OK, c());
     expect(bag().status).toBe('Loaded to Airport Truck');
     expect(close).not.toThrow();
+
+    bag().security_check = { ...bag().security_check, status: 'Open' }; // the record arrived after the voucher was issued
+    expect(() => tr.departForAirport(s, trip.id, c(TM))).toThrow(/must be cleared first/);
   });
 
   it('two devices recording an item at once keep both records', () => {

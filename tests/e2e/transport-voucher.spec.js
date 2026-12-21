@@ -1,0 +1,114 @@
+/** The Transport voucher with real clicks, warehouse → Transport (docs/transport-voucher-plan.md §2, Phase 1). */
+import { test, expect } from '@playwright/test';
+
+const TAGS = ['0659000011', '0659000022', '0659000033'];
+const SIZES = /** @type {[string, {width:number,height:number}][]} */ ([['desktop', { width: 1366, height: 850 }], ['phone', { width: 390, height: 800 }]]);
+const shot = (page, name) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/voucher-${name}.png`, fullPage: true }) : null);
+const noSideways = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    window.CHECKIN_CONFIG = { demoData: true, ...window.CHECKIN_CONFIG };
+    window.print = () => { /** @type {any} */ (window).prints = (/** @type {any} */ (window).prints || 0) + 1; };
+  });
+});
+
+async function signIn(page, app, id) {
+  await page.goto(`/${app}/index.html#/login`);
+  await page.fill('#employeeId', id);
+  await page.fill('#pin', '1234');
+  await page.click('button[type="submit"]');
+  await expect(page.locator('#app-shell')).toBeVisible();
+}
+
+/** An airport truck at the warehouse with three bags on it, scanned and counted. @returns {Promise<string>} the trip id */
+async function prepare(page) {
+  await page.goto('/index.html');
+  return page.evaluate(async (tags) => {
+    const [{ getStore }, { makeBag }, wh, tr] = await Promise.all([import('/shared/store.js'), import('/shared/models.js'), import('/shared/services/warehouseService.js'), import('/shared/services/transportService.js')]);
+    const st = getStore(); const s = st.get(); const t = s.travelers.find((x) => x.nusuk_id === '2000000001');
+    const c = (id) => ({ user: s.users.find((u) => u.id === id), now: Date.now() });
+    s.bags = s.bags.filter((b) => !['Received at Warehouse', 'Screened'].includes(b.status) && b.traveler_id !== t.id);
+    const other = s.flights.find((f) => f.id !== t.flight_id && f.status !== 'Cancelled');
+    tags.forEach((tag, i) => s.bags.push(makeBag({ id: `BAG-90000${i}`, traveler_id: t.id, flight_id: i === 2 ? other.id : t.flight_id, warehouse_id: 'WH-MAKKAH', status: 'Screened', airline_tag_no: tag, weight_kg: 20 })));
+    const bagIds = tags.map((_, i) => `BAG-90000${i}`);
+    const run = tr.dispatchAirportTrip(s, { warehouseId: 'WH-MAKKAH', driverId: 'DRV-002', truckId: 'TRK-002' }, c('TM-001'));
+    wh.scanAirportTruck(s, run.id, { value: 'TRK-002', method: 'HANDHELD', symbology: 'QR' }, c('WM-001'));
+    wh.loadBagsOntoTruck(s, run.id, { bagIds, counted: 3 }, c('WM-001'));
+    st.save();
+    return run.id;
+  }, TAGS);
+}
+
+for (const [name, size] of SIZES) {
+  test(`issue, print, correct, issue again and depart (${name})`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.setViewportSize(size);
+    const id = await prepare(page);
+    const no = id.replace('TRIP-', 'TRV-');
+    const dialog = page.locator('.overlay');
+
+    await signIn(page, 'transport', 'TM-001');
+    await page.goto(`/transport/index.html#/trips/${id}`);
+    await expect(page.locator('#app-shell')).toContainText('issued the transport voucher');
+    await expect(page.locator('#depart-airport')).toHaveCount(0);
+
+    await signIn(page, 'warehouse-staff', 'WM-001');
+    await page.goto('/warehouse-staff/index.html#/loading');
+    const card = page.locator('.card', { hasText: 'TRK-002' }).first();
+    await expect(card).toBeVisible();
+    if (!(await page.locator('#issue-voucher').count())) await page.locator(`[href="#/loading/${id}"], [data-trip="${id}"]`).first().click();
+    await shot(page, `${name}-1-loading`);
+    await page.getByRole('button', { name: 'Issue transport voucher (3)' }).click();
+    await expect(dialog.locator('#sealNo')).toHaveValue('');
+    await dialog.getByRole('button', { name: 'Issue voucher' }).click();
+    await expect(page.locator('#toast-root')).toContainText('Type the seal number');
+    await dialog.locator('#sealNo').pressSequentially('SEAL-4471');
+    await shot(page, `${name}-2-dialog`);
+    await dialog.getByRole('button', { name: 'Issue voucher' }).click();
+    await expect(page.locator('#toast-root')).toContainText("Check the driver's ID");
+    await dialog.locator('[name="idChecked"]').check();
+    await dialog.getByRole('button', { name: 'Issue voucher' }).click();
+    await expect(page.locator('#voucher')).toContainText(no);
+    await noSideways(page);
+    await shot(page, `${name}-3-issued`);
+
+    await page.locator('#print-voucher').click();
+    await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).prints)).toBe(1);
+    const paper = await page.evaluate(() => document.getElementById('voucher-print')?.textContent);
+    for (const x of [no, 'SEAL-4471', ...TAGS]) expect(paper).toContain(x);
+    if (process.env.SHOTS && name === 'desktop') {
+      await page.pdf({ path: `${process.env.SHOTS}/voucher.pdf`, preferCSSPageSize: true });
+    }
+
+    // a mistake: open the load, take a bag off, new seal, new number
+    await expect(page.locator('#voucher .overflow-btn svg')).toBeVisible();
+    await page.locator('#voucher .overflow-btn').click();
+    await page.getByRole('menuitem', { name: 'Cancel voucher' }).click();
+    await dialog.locator('#reason').fill('Wrong bag loaded');
+    await dialog.getByRole('button', { name: 'Cancel this voucher' }).click();
+    await expect(page.locator('[data-cancelled]')).toContainText('Wrong bag loaded');
+    await page.getByRole('button', { name: `More for ${TAGS[2]}` }).click();
+    await page.getByRole('menuitem', { name: 'Take off the truck' }).click();
+    await shot(page, `${name}-4-reopened`);
+    await page.getByRole('button', { name: 'Issue transport voucher (2)' }).click();
+    await page.getByRole('button', { name: 'Leave them behind' }).click();
+    await expect(dialog).toContainText('New seal number');
+    await dialog.locator('#sealNo').pressSequentially('SEAL-4472');
+    await dialog.locator('[name="idChecked"]').check();
+    await dialog.getByRole('button', { name: 'Issue voucher' }).click();
+    await expect(page.locator('#voucher')).toContainText(`${no}-2`);
+
+    await page.goto(`/transport/index.html#/trips/${id}`);
+    await expect(page.locator('#voucher')).toContainText('SEAL-4472');
+    await expect(page.locator('#print-voucher')).toBeVisible();
+    await noSideways(page);
+    await shot(page, `${name}-5-transport`);
+    await page.locator('#depart-airport').click();
+    await expect(page.locator('#arrive-airport')).toBeVisible();
+    await shot(page, `${name}-6-road`);
+    expect(errors).toEqual([]);
+  });
+}

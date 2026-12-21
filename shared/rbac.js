@@ -81,7 +81,7 @@ export const ROLE_PRESETS = Object.freeze({
     id: ROLE.WAREHOUSE_MANAGER, label: 'Warehouse Manager', prefix: 'WM', home: '/warehouse', folder: 'warehouse-staff', scope: 'warehouse',
     permissions: [
       'trip:read', 'trip:update', 'bag:read', 'bag:update', 'bag:hold', 'bag:return_to_traveler', 'bag:release_to_loading',
-      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'handover:write', 'security:check', 'security:read',
+      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'handover:write', 'transport_voucher:issue', 'security:check', 'security:read',
       ...adv('Received at Warehouse', 'Screened', 'Loaded to Airport Truck'),
     ],
     manages: [],
@@ -134,7 +134,7 @@ export function roleFromEmployeeId(employeeId) {
 
 /** permission resource prefix -> collection used for row-scope checks */
 const PERM_COLLECTION = Object.freeze({
-  bag: 'bags', assignment: 'collectionAssignments', trip: 'trips', traveler: 'travelers', tag: 'bagTags',
+  bag: 'bags', assignment: 'collectionAssignments', trip: 'trips', transport_voucher: 'trips', traveler: 'travelers', tag: 'bagTags',
   residence: 'residences', collectionSlot: 'collectionSlots', collectionArea: 'collectionAreas', flight: 'flights',
   voucher: 'sgsVouchers', security: 'bags',
 });

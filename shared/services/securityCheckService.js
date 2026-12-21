@@ -13,6 +13,7 @@
 import { assertCan, scopeFilter } from '../rbac.js';
 import { ITEM_OUTCOMES, LEFT_BEHIND_STATUSES, OPEN_EXCEPTION_STATUSES, ROLE, SIDE_STATUSES, WINDOW } from '../constants.js';
 import { itemsOf, isSetAside, securityBlock } from '../securityBlock.js';
+import { withdrawVoucher } from '../transportVoucher.js';
 import { windowFor } from '../time/window.js';
 import { advanceBag, refuseAtScreening, returnToTraveler, tagOf } from './bagService.js';
 import { itemTypes } from './itemTypeService.js';
@@ -346,11 +347,11 @@ export function clearBag(state, bagId, input, ctx) {
   return bag;
 }
 
-/** Out of an airport truck that has not left. A closed load left empty is opened again, or the truck could never go. */
+/** Out of an airport truck that has not left. A closed one was opened for it: its voucher is cancelled and the rest is counted again. */
 function takeOffTruck(state, bag, ctx) {
   for (const trip of (state.trips || []).filter((t) => t.type === 'Airport' && ['Dispatched', 'Loaded'].includes(t.status) && t.bag_ids.includes(bag.id))) {
     trip.bag_ids = trip.bag_ids.filter((id) => id !== bag.id);
-    if (!trip.bag_ids.length && trip.status === 'Loaded') Object.assign(trip, { status: 'Dispatched', loaded_at: null });
+    if (trip.status === 'Loaded') withdrawVoucher(state, trip, { reason: `Bag ${tagOf(bag)} was taken off`, reopen: true, recount: trip.bag_ids.length > 0, newSeal: true }, ctx);
     notify(state, { role: 'transport_manager', title: `Bag taken off ${trip.truck_id}`, body: `Bag ${tagOf(bag)} may not travel. ${trip.bag_ids.length} bag(s) on board.` }, ctx);
     audit(state, ctx, { action: 'security.off_truck', entity: 'Trip', entityId: trip.id, after: { bag_id: bag.id, on_board: trip.bag_ids.length } });
   }

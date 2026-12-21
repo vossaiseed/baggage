@@ -96,6 +96,7 @@ export function makeTrip(p = {}) {
     bag_ids: p.bag_ids || [], expected_count: p.expected_count ?? null,
     dispatched_at: p.dispatched_at || new Date().toISOString(),
     loaded_at: p.loaded_at ?? null, departed_at: p.departed_at ?? null, arrived_at: p.arrived_at ?? null,
+    transport_voucher: null, cancelled_vouchers: [],
     seal_no: p.seal_no ?? null, seal_check: null, offload: null,
     note: p.note ?? null,
   };
