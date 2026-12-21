@@ -9,6 +9,10 @@
  */
 import { S, user, run, runScan, chip, esc } from '../data.js';
 import * as wh from '../../../shared/services/warehouseService.js';
+import { setAside, setAsideQueue } from '../../../shared/services/securityCheckService.js';
+import { isSetAside } from '../../../shared/securityBlock.js';
+import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
+import { navigate } from '../router.js';
 import { createScanner } from '../../../shared/ui/scanner.js';
 import { confirmDialog, fmtCountdown, fmtDateTime, toast } from '../ui.js';
 
@@ -36,8 +40,9 @@ function waitingHtml(groups, selectable) {
       <span class="fs-sm muted">cut-off ${g.flight?.cut_off_at ? esc(fmtCountdown(g.flight.cut_off_at)) : '—'}</span>
       <span class="grow"></span>${chip(`${g.bags.length} screened`, 'green')}
     </div>
-    ${selectable ? `<div class="fs-xs mono muted stack gap-1">${g.bags.map((b) => `<label class="pick-row"><input type="checkbox" data-pick="${esc(b.id)}" ${picked.has(b.id) ? 'checked' : ''} /> ${esc(b.airline_tag_no)}</label>`).join('')}</div>`
-    : `<div class="fs-xs mono muted">${g.bags.map((b) => esc(b.airline_tag_no)).join(' · ')}</div>`}
+    <div class="fs-xs mono muted stack gap-1">${g.bags.map((b) => `<div class="row gap-2" style="align-items:center;justify-content:space-between">${selectable
+    ? `<label class="pick-row"><input type="checkbox" data-pick="${esc(b.id)}" ${picked.has(b.id) ? 'checked' : ''} /> ${esc(b.airline_tag_no)}</label>` : `<span>${esc(b.airline_tag_no)}</span>`}
+      ${overflowHtml({ label: `More for ${b.airline_tag_no || b.id}`, items: [{ label: 'Problem found', iconName: 'shield-alert', data: { problem: b.id } }] })}</div>`).join('')}</div>
   </div>`;
   }).join('')}</div>`;
 }
@@ -58,7 +63,7 @@ function differenceHtml(trip, mismatch) {
       <p class="fs-sm">${mismatch.picked} bag(s) were picked but ${mismatch.counted} counted. There are more bags on ${esc(trip.truck_id)} than you picked — count again and pick the extra ones.</p>
       <div class="action-bar"><button type="button" class="btn btn-primary" id="back-to-count">Count again</button></div></div>`;
   }
-  const rows = S().bags.filter((b) => (mismatch.bag_ids ? mismatch.bag_ids.includes(b.id) : true) && b.status === 'Screened');
+  const rows = S().bags.filter((b) => (mismatch.bag_ids ? mismatch.bag_ids.includes(b.id) : true) && b.status === 'Screened' && !isSetAside(S(), b));
   const flight = (b) => S().flights.find((f) => f.id === b.flight_id)?.code || '—';
   const who = (b) => S().travelers.find((t) => t.id === b.traveler_id)?.name || '—';
   return `<div class="stack gap-2 alert-amber" style="padding:var(--s3);border-radius:var(--r)">${head}
@@ -105,8 +110,8 @@ function truckHtml(trip) {
 function draw() {
   if (!el) return;
   scanner?.destroy(); scanner = null;
-  let q;
-  try { q = wh.loadingQueue(S(), user(), { now: Date.now() }); } catch (err) {
+  let q; let aside;
+  try { q = wh.loadingQueue(S(), user(), { now: Date.now() }); aside = setAsideQueue(S(), user()); } catch (err) {
     el.innerHTML = `<div class="state-block error-state"><p>${esc(err.message)}</p></div>`;
     return;
   }
@@ -122,8 +127,16 @@ function draw() {
       <div><h1 class="page-title">Loading</h1><p class="page-subtitle" id="waiting-count">${q.waiting} screened bag(s) waiting for the airport</p></div>
     </div>
     ${trip ? truckHtml(trip) : '<div class="card"><p class="fs-sm">No airport truck here yet. Transport sends one to the screening area — there is nothing to request.</p></div>'}
+    ${aside.length ? `<div class="card" id="aside-note" style="margin-block-start:var(--s4)"><p class="fs-sm"><strong>${aside.length} bag(s) set aside at screening, not to be loaded:</strong>
+      ${aside.map((r) => `<a class="mono" href="#/screening/${esc(r.bag.id)}">${esc(r.bag.airline_tag_no || r.bag.id)}</a> (${esc(r.flight?.code || '—')})`).join(' · ')}. They go once they are cleared, or on a later truck.</p></div>` : ''}
     <h2 class="section-title" style="margin-block-start:var(--s6)">Waiting for the airport</h2>
     <div id="waiting-host">${waitingHtml(q.groups, pickable)}</div>`;
+
+  mountOverflows(el);
+  el.querySelectorAll('[data-problem]').forEach((b) => b.addEventListener('click', () => {
+    const id = /** @type {HTMLElement} */ (b).dataset.problem;
+    run((s, c) => setAside(s, id, c), (bag) => `${bag.airline_tag_no || bag.id} set aside.`, () => navigate(`#/screening/${id}`));
+  }));
 
   if (!tripId) return;
 
@@ -210,9 +223,10 @@ function draw() {
     // the truck can arrive before screening, so closing early is easy: say what would be left behind
     const toScreen = wh.screeningQueue(S(), user(), { now: Date.now() }).reduce((n, g) => n + g.bags.length, 0);
     const screened = wh.loadingQueue(S(), user(), { now: Date.now() }).waiting;
-    if (toScreen + screened && !(await confirmDialog({
-      title: `Close the load and leave ${toScreen + screened} bag(s) behind?`,
-      body: `${toScreen} still to screen, ${screened} screened but not on the truck. They will need another airport truck.`,
+    const aside = setAsideQueue(S(), user()).filter((r) => r.bag.status !== 'Loaded to Airport Truck').length;
+    if (toScreen + screened + aside && !(await confirmDialog({
+      title: `Close the load and leave ${toScreen + screened + aside} bag(s) behind?`,
+      body: `${toScreen} still to screen, ${screened} screened but not on the truck${aside ? `, ${aside} set aside at screening` : ''}. They will need another airport truck.`,
       confirmLabel: 'Close the load',
     }))) return;
     run((s, c) => wh.closeAirportLoad(s, tripId, c), (t) => `${t.bag_ids.length} bag(s) on their way to the airport.`, draw);

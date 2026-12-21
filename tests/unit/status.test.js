@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
 import {
   BAG_STATUSES, SIDE_STATUS_LIST, ASSIGNMENT_STATUSES, BAG_TAG_STATUSES,
   TRIP_STATUSES, FLIGHT_STATUSES, EXCEPTION_STATUSES, EXCEPTION_SEVERITIES,
-  EXCEPTION_TYPES_V7, DRIVER_STATUSES, TRUCK_STATUSES,
+  EXCEPTION_TYPES_V7, ITEM_STATUSES, DRIVER_STATUSES, TRUCK_STATUSES,
 } from '../../shared/constants.js';
 
 /** The five tones. Nothing else may be returned. */
@@ -31,6 +31,7 @@ export const VOCABULARIES = Object.freeze({
   exception: EXCEPTION_STATUSES,
   severity: EXCEPTION_SEVERITIES,
   exceptionType: EXCEPTION_TYPES_V7,
+  prohibitedItem: ITEM_STATUSES,
   driver: DRIVER_STATUSES,
   truck: TRUCK_STATUSES,
 });
@@ -54,6 +55,10 @@ export const ANCHOR_TONES = Object.freeze([
   ['exception', 'Resolved', 'done'],
   ['exceptionType', 'Seal Broken', 'stop'],
   ['exceptionType', 'Pickup Skipped', 'warn'],
+  ['exceptionType', 'Prohibited Item', 'stop'],
+  ['prohibitedItem', 'Found', 'warn'],
+  ['prohibitedItem', 'Removed', 'done'],
+  ['prohibitedItem', 'Recorded by mistake', 'neutral'],
   ['driver', 'Available', 'neutral'],
   ['truck', 'Rerouting', 'warn'],
 ]);
@@ -61,8 +66,8 @@ export const ANCHOR_TONES = Object.freeze([
 /* ── guards that hold today ─────────────────────────────────────────────────── */
 
 describe('the vocabulary fixture matches the real constants', () => {
-  it('names eleven vocabularies and every one is non-empty', () => {
-    expect(Object.keys(VOCABULARIES)).toHaveLength(11);
+  it('names twelve vocabularies and every one is non-empty', () => {
+    expect(Object.keys(VOCABULARIES)).toHaveLength(12);
     for (const [kind, list] of Object.entries(VOCABULARIES)) {
       expect(Array.isArray(list), kind).toBe(true);
       expect(list.length, kind).toBeGreaterThan(0);
@@ -72,9 +77,10 @@ describe('the vocabulary fixture matches the real constants', () => {
   it('is the ~68 words the plan counted, plus the ones added since', () => {
     const total = Object.values(VOCABULARIES).reduce((n, l) => n + l.length, 0);
     // 68 at the time of the plan; +1 for 'Pickup Skipped' (a truck leaving a building behind,
-    // added with address stops). Bumping this number is the point of the guard — a new word has
+    // added with address stops); +4 for prohibited items at screening (the exception type and the three states of
+    // a record). Bumping this number is the point of the guard — a new word has
     // to be noticed, and it still owes a stage and a tone when Phase 2 lands.
-    expect(total).toBe(69);
+    expect(total).toBe(73);
   });
 
   it('only anchors values that really exist in their vocabulary', () => {

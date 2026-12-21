@@ -1,0 +1,214 @@
+# Prohibited items found at screening
+
+> **Status: Phase 1 (record and block) is built**, with the recommended answers in §9. Phases 2 and 3 are not built.
+> **Before it goes live:** run `docs/supabase-schema.sql` in Supabase first (§7). **Still needed from the owner:** questions 6 and 7.
+> What was built differently from the plan is in §10.
+
+**In one line:** when screening finds a prohibited item, the Warehouse Manager records it against the bag's airline
+tag, and the app refuses to put that bag on the airport truck until every item is removed and the bag is screened again.
+
+```
+Received at Warehouse → screening ─┬─ clear ───────────────────────────────────────→ Screened → airport truck
+                                   └─ problem → SET ASIDE → record items → remove → screen again ─┘
+```
+
+---
+
+## 1 · What happens today
+
+| Gap found in the code | Effect |
+| --- | --- |
+| Screening has one answer: **Mark screened** | A bag with a problem can only be left unticked, and nobody knows why it is waiting |
+| No record of an item exists in the departure apps | Nothing shows what was taken, from which bag, by whom, or where it is now |
+| A bag left unticked looks the same as one not yet screened | The next person can tick it, and it goes on the truck with the item inside |
+| **Select all** ticks every bag of the flight | It would include a bag that has a problem |
+| No exception type for prohibited items | Ops cannot be told about a dangerous item |
+
+The arrival side of the Airport app has a simple version of this. It has its own data and stays unchanged.
+
+---
+
+## 2 · The work, step by step
+
+All of it is done by the **Warehouse Manager** on the Screening page.
+
+| Step | What the person does | What the app does |
+| --- | --- | --- |
+| 1 · Set aside | Finds the bag by its tag number, opens its ⋯ menu, taps **Problem found** | Moves the bag to a **Set aside** list. It can no longer be ticked as screened |
+| 2 · Record | Adds each item: type, description, quantity | Saves one record per item with the airline tag, traveler, flight, person and time |
+| 3 · Remove | For each item, taps **Removed** and says where it went (§3) | The item shows as removed. The page shows "1 of 2 items removed" |
+| 4 · Screen again | Closes the bag, checks the airline tag is still on it, passes it through again | **Clear bag** works only when every item is removed |
+| 5 · Clear | Taps **Clear bag** | The bag becomes `Screened` and appears on Loading. (Phase 2: the traveler is told what was removed) |
+
+If the bag is opened and nothing is found, **Nothing found** closes the check with a short note.
+If the second screening shows another item, it is added to the same check and steps 2–4 are repeated.
+
+### Example
+
+| Time | What happens |
+| --- | --- |
+| 14:00 | Screening starts for 20 bags of SV 123 |
+| 14:12 | Bag `0651234567` shows a problem → **Set aside**. The other 19 carry on |
+| 14:15 | Recorded: *Power bank × 1* and *Gas lighter × 2* |
+| 14:20 | Power bank → kept in store, box A-14. Lighters → destroyed |
+| 14:24 | Screened again, **Clear bag** → `Screened` |
+| 14:30 | 20 bags are loaded onto the airport truck |
+
+If the bag is not ready when the truck must go, the truck leaves with 19 and the bag takes the next one (§5).
+
+---
+
+## 3 · What is recorded
+
+**One record per kind of item**, numbered `PRH-000001`:
+
+| Field | Example | Filled by |
+| --- | --- | --- |
+| **Airline tag** | `0651234567` | App, from the bag. Kept as it was, even if the tag is replaced later |
+| Bag, traveler, flight, warehouse | Traveler and SV 123 | App |
+| Item type | Power bank | Person, from the list |
+| Description | "Black, 20,000 mAh" | Person. Required for *Other* and for dangerous items |
+| Quantity | 1 | Person. Starts empty |
+| Found by, found at | Warehouse Manager, 14:15 | App |
+| **Where it went** | Kept in store, box A-14 | Person, when removing |
+| Removed by, removed at | Warehouse Manager, 14:20 | App |
+
+**Where it went** is one of these, and each asks for its own proof:
+
+| Choice | Must also record |
+| --- | --- |
+| Kept in store | Box or shelf number |
+| Given to the traveler | Name of the person who took it, ID checked |
+| Destroyed | Short note |
+| Handed to the authorities | Officer's name and reference number |
+
+A saved record is **never deleted or silently changed**. A mistake is marked *Recorded by mistake* with a reason and
+stays in the list. Every step is also written to the audit trail.
+
+### Starting list of item types
+
+| Normal | Dangerous (tells Ops at once) |
+| --- | --- |
+| Power bank or loose battery · Lighter or matches · Aerosol or gas can · Sharp object · Liquid (for example Zamzam water) · Other | Fuel or flammable liquid · Weapon · Explosive or firework · Suspected drugs |
+
+This is only a starting point. **The owner should check it against each airline's and the airport's rules**, because
+the app will not know which rule applies.
+
+---
+
+## 4 · The rules that keep the bag off the truck
+
+A bag is **blocked** while its check is open **or** any of its items is not removed. The rule sits in the one function
+that moves every bag (`advanceBag`), so no screen can go around it:
+
+| Attempt | Result |
+| --- | --- |
+| Tick the bag and tap **Mark screened** | Skipped, with the reason. The other bags are screened |
+| **Select all** | Does not include set-aside bags |
+| **Clear bag** with one item not removed | Refused, and the item is named |
+| **Clear bag** while a dangerous item's exception is still open | Refused until Ops resolves it |
+| Load the bag onto the airport truck | Refused |
+| A problem is noticed after the bag was marked `Screened`, before loading | **Problem found** also works from Loading. The status stays `Screened`, but the bag leaves the list to load until it is cleared |
+
+**No new bag status is added.** The 13 statuses stay as they are; *Set aside* is worked out from the open check.
+
+**The tag is not scanned here.** The rule that a bag's tag is scanned once, by Check-in, stays. The person types the
+tag number, or its last 4 digits, and picks the bag from the matches. The app shows the full number and the traveler's
+name to compare with the bag.
+
+---
+
+## 5 · Special cases
+
+| Case | What happens |
+| --- | --- |
+| **Dangerous item** | The app shows "Stop. Do not remove it yourself." A **High** exception goes to Ops. The bag stays set aside, and the flight cannot close until Ops resolves the exception |
+| **The truck is about to leave** | Loading shows "1 bag set aside, not on this truck". The truck may leave without it. The bag needs a later truck, and Transport is told when it is cleared |
+| **Little time left** | The Set aside list shows the time left until the last truck must leave (cut-off − 2 h). At 30 min left, Ops is told once |
+| **The bag cannot travel at all** | Phase 3: *Bag refused*. Today a bag can only be returned when its flight is cancelled, so this needs a new, named way out |
+| **Flight cancelled meanwhile** | The bag goes to Holding as usual. The check stays open, so if it is rebooked it must still be cleared first |
+| **Tag damaged while opening the bag** | Backend → Tags → *Damaged tag* as today. The item record keeps the old number, and searching either number finds it |
+| **Two bags of one traveler** | Each bag has its own check. One can travel while the other waits |
+| **Two people on two devices** | Items are separate records, so both people's items are kept. If one clears the bag while the other adds an item, the bag is blocked again until it is loaded. After loading, the truck's load cannot be closed and the truck cannot leave until the bag is cleared, and Ops gets a High exception |
+
+---
+
+## 6 · Screens
+
+| Where | What is added |
+| --- | --- |
+| **Warehouse → Screening** | Tag search box. ⋯ on each row with **Problem found**. A **Set aside (n)** section on top: tag, traveler, items, "1 of 2 removed", time left |
+| **Set-aside bag page** (new) | The bag's details, its items, **Add item**, **Removed** on each item. One main button that follows the work: *Add item* → *Remove items* → *Clear bag* |
+| **Warehouse → Loading** | One line naming the bags set aside for these flights |
+| **Warehouse → Prohibited items** (new menu item) | All records. Search by airline tag or traveler; filter by flight, type and *Kept in store*. **Give back** for stored items. **Download CSV** |
+| **Ops → Exceptions / Reports** | Dangerous items. Bags checked, items by type, average time set aside, CSV |
+| **Backend → traveler details** | The traveler's items, read only, to answer phone calls |
+| **Traveler app** | A message when the bag is cleared, and the removed items on the bag. Not shown while the check is open |
+
+---
+
+## 7 · How it is stored, and who may do what
+
+* **Items:** a new shared table `prohibited_items` (`state.prohibitedItems`), one row per record.
+* **The check:** a field on the bag, `security_check` (opened by and at, closed by and at, result, note).
+* **Service:** a new `shared/services/securityCheckService.js` is the only place that writes either of them.
+* **Time to screen:** a set-aside bag must be left out of the measured screening time, or one slow bag would make every
+  later airport truck look late. The airport truck's plan also stops waiting for it.
+
+> **Important order.** The database refuses a **whole save** when it contains a table it does not know. So the new SQL
+> must be run in Supabase **before** the new website goes live. Otherwise, the first recorded item stops that device from
+> sharing anything, not only the item.
+
+| Role | Record, remove, clear | See records |
+| --- | --- | --- |
+| Warehouse Manager | Yes, own warehouse | Own warehouse |
+| Ops Manager | No. Works off the exceptions | All |
+| Backend | No | All |
+| Traveler | No | Own bags, after clearing |
+| Everyone else | No | No |
+
+**No photos in the first version.** Saved data is held in each browser and can be read by anyone who has the site
+(demo security). Photos of a traveler's belongings need proper private storage first.
+
+---
+
+## 8 · Build phases
+
+| Phase | What is built | Done when |
+| --- | --- | --- |
+| **1 · Record and block** | Service, table and SQL, the block in `advanceBag`, Set aside list, bag page, Loading line, dangerous-item exception, screening-time fix | A bag with an item cannot reach the truck by any route until every item is removed and it is cleared |
+| **2 · Records** | Prohibited items page, search by tag, give back, CSV, Ops report, Backend view, traveler message | Anyone allowed can type a tag number and see what was taken and where it is |
+| **3 · Hard cases** | Bag refused, 30-minute warning, item types edited by the Admin | A bag that may not travel is accounted for, and its flight can close |
+
+Until Phase 3, a refused bag stays set aside and its flight cannot close.
+
+**Tests:** every row of §4 and §5; that a set-aside bag is refused by each loading function, not only hidden on screen;
+that no role except the Warehouse Manager can clear a bag; that `scanScope.test.js` still passes unchanged; two devices
+adding items at once; and one browser run of the example in §2. The two testing guides and the role guide are updated.
+
+---
+
+## 9 · Decisions for the owner
+
+| # | Question | Recommended |
+| --- | --- | --- |
+| 1 | How is the bag found at screening? | **Type or pick the tag number.** Scanning would be faster, but changes the rule that a tag is scanned once |
+| 2 | Must Ops approve before a bag is cleared? | **No** for normal items, because it would hold up the truck. Dangerous items: Ops must resolve the exception before the bag can be cleared |
+| 3 | Is a second person (witness) needed when a bag is opened? | **Optional name box.** Make it required if your airport or airline asks for it |
+| 4 | Weigh the bag again after removal? | **Optional.** The bag only gets lighter, so it stays within the limit |
+| 5 | Tell the traveler? | **Yes, once, when the bag is cleared.** For dangerous items, Ops decides |
+| 6 | How long are stored items kept, and who gives them back? | **Your rule is needed.** The app will show how long each item has been stored and delete nothing |
+| 7 | Is the item list in §3 right? | **Your check is needed**, with each airline's rules |
+
+Phase 1 can start with the recommended answers. Question 7 should be answered before real use, and question 6 before Phase 2.
+
+---
+
+## 10 · What was built differently
+
+* **Dangerous items can only be *Handed to the authorities*.** The other three choices are not offered for them.
+* **Marking a dangerous item as a mistake does not get around Ops.** The bag still waits until Ops resolves the exception.
+* **Two new confirmations when clearing:** the bag is closed with its tag still on it, and it passed screening again.
+* **An uncleared bag that is already on the truck** (two devices crossed) stops the truck, not only raises an exception.
+* **The new weight is saved on the check only.** The bag's check-in weight stays as it was.
+* **Transport's Dispatch page** says how many bags are set aside, and no longer counts them as waiting for a truck.

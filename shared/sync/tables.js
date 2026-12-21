@@ -31,6 +31,7 @@ export const TABLES = Object.freeze([
   ['airports', 'airports', ['code', 'name']],
   ['integrations', 'integrations', []],
   ['handovers', 'handovers', ['flight_id', 'status']],
+  ['prohibitedItems', 'prohibited_items', ['airline_tag_no', 'type', 'quantity', 'status', 'outcome', 'bag_id', 'flight_id', 'found_at']],
 ]);
 
 /** Parts of the state that are not lists but must still be shared: id counters, simulator state and the

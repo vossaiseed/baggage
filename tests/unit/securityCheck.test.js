@@ -1,0 +1,282 @@
+/** Prohibited items at screening (docs/prohibited-items-plan.md §4–§5): a bag with an item cannot reach the airport truck by any route. */
+import { describe, it, expect, beforeEach } from 'vitest';
+import { createStore } from '../../shared/store.js';
+import { seedDeparture } from '../../shared/seed/departure.js';
+import { makeBag } from '../../shared/models.js';
+import { ROLE_IDS, PermissionError } from '../../shared/rbac.js';
+import { ITEM_OUTCOMES } from '../../shared/constants.js';
+import { validateState } from '../../shared/seed/validate.js';
+import { mergeStates } from '../../shared/sync/merge.js';
+import { renumberClashes } from '../../shared/sync/clashes.js';
+import { securityBlock } from '../../shared/securityBlock.js';
+import { advanceBag, holdForCancelledFlight } from '../../shared/services/bagService.js';
+import { resolveException } from '../../shared/services/exceptionService.js';
+import * as wh from '../../shared/services/warehouseService.js';
+import * as tr from '../../shared/services/transportService.js';
+import * as sc from '../../shared/services/securityCheckService.js';
+import { airportPlan } from '../../shared/services/truckTimingService.js';
+import { truckTimes } from '../../shared/services/truckTimesService.js';
+
+const NOW = new Date('2026-06-01T06:00:00Z').getTime();
+const WH = 'WH-MAKKAH';
+const [STORE, TRAVELER, DESTROYED, AUTHORITIES] = ITEM_OUTCOMES;
+const OK = { tagAttached: true, rescreened: true };
+
+let s; let WM; let TM; let OPS; let t; let ids;
+/** every call is a second later than the one before */
+const c = (user = WM) => ({ user, now: (t += 1000) });
+const bag = (id = ids[0]) => s.bags.find((b) => b.id === id);
+const ops = () => s.notifications.filter((n) => n.roles?.includes('ops_manager') || n.role === 'ops_manager');
+const powerBank = (id = ids[0]) => sc.addItem(s, id, { type: 'Power bank or loose battery', description: 'Black', quantity: 1 }, c());
+const store = (item) => sc.removeItem(s, item.id, { outcome: STORE, place: 'A-14' }, c());
+
+beforeEach(() => {
+  t = NOW;
+  s = createStore({ storage: null, baseAccounts: false }).get();
+  seedDeparture(s, { now: NOW });
+  s.bags = s.bags.filter((b) => b.status !== 'Received at Warehouse' && b.status !== 'Screened'); // only the bags below are at the warehouse
+  [WM, TM, OPS] = ['WM-001', 'TM-001', 'OPS-001'].map((id) => s.users.find((u) => u.id === id));
+  const who = s.travelers.find((x) => x.nusuk_id === '2000000001');
+  ids = ['BAG-900001', 'BAG-900002', 'BAG-900003'];
+  ids.forEach((id, i) => s.bags.push(makeBag({
+    id, traveler_id: who.id, flight_id: who.flight_id, warehouse_id: WH, status: 'Received at Warehouse', airline_tag_no: `065900000${i}`, weight_kg: 20,
+  })));
+});
+
+const airportTruck = () => {
+  const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, c(TM));
+  wh.scanAirportTruck(s, trip.id, { value: 'TRK-002', method: 'HANDHELD' }, c());
+  return trip;
+};
+
+describe('the normal case', () => {
+  it('records the item against the airline tag, and lets the bag on only after it is removed and cleared', () => {
+    sc.setAside(s, ids[0], c());
+    const item = powerBank();
+    expect(item).toMatchObject({ id: 'PRH-000001', airline_tag_no: '0659000000', bag_id: ids[0], traveler_id: bag().traveler_id, flight_id: bag().flight_id, warehouse_id: WH, quantity: 1, status: 'Found', found_by: 'WM-001' });
+    expect(bag().status).toBe('Received at Warehouse'); // no new status
+
+    expect(() => sc.clearBag(s, ids[0], OK, c())).toThrow(/Not removed yet: Power bank/);
+    store(item);
+    expect(item).toMatchObject({ status: 'Removed', outcome: STORE, place: 'A-14', removed_by: 'WM-001' });
+    expect(() => sc.clearBag(s, ids[0], { tagAttached: true }, c())).toThrow(/Screen the bag again/);
+    expect(() => sc.clearBag(s, ids[0], { rescreened: true }, c())).toThrow(/tag is still on it/);
+    sc.clearBag(s, ids[0], { ...OK, witness: 'Sami', weightAfter: '19.5' }, c());
+    expect(bag()).toMatchObject({ status: 'Screened', weight_kg: 20, security_check: { status: 'Clear', result: 'items_removed', witness: 'Sami', weight_after_kg: 19.5 } });
+    expect(wh.loadingQueue(s, WM).groups.flatMap((g) => g.bags.map((b) => b.id))).toEqual([ids[0]]);
+    expect(validateState(s)).toEqual([]);
+    expect(['security.set_aside', 'security.item_found', 'security.item_removed', 'security.clear'].every((a) => s.auditLog.some((x) => x.action === a))).toBe(true);
+  });
+
+  it('nothing found needs a note', () => {
+    sc.setAside(s, ids[0], c());
+    expect(() => sc.clearBag(s, ids[0], OK, c())).toThrow(/short note/);
+    sc.clearBag(s, ids[0], { ...OK, note: 'Metal bottle' }, c());
+    expect(bag().security_check.result).toBe('nothing_found');
+  });
+
+  it('a wrong record stays, marked, and no longer blocks', () => {
+    sc.setAside(s, ids[0], c());
+    const item = powerBank();
+    expect(() => sc.markMistake(s, item.id, '', c())).toThrow(/why/);
+    sc.markMistake(s, item.id, 'It was a radio', c());
+    expect(s.prohibitedItems).toHaveLength(1);
+    expect(sc.bagCheck(s, WM, ids[0])).toMatchObject({ live: [], blocked: null, setAside: true });
+  });
+
+  it('a second problem starts a new check and keeps the first in the history', () => {
+    sc.setAside(s, ids[0], c()); store(powerBank()); sc.clearBag(s, ids[0], OK, c());
+    sc.setAside(s, ids[0], c()); // now from Loading: the bag is Screened
+    expect(bag().status).toBe('Screened');
+    expect(sc.bagCheck(s, WM, ids[0]).items).toEqual([]); // the old item is not this check's work
+    expect(bag().security_check.previous).toHaveLength(1);
+    expect(wh.loadingQueue(s, WM).waiting).toBe(0);
+    sc.clearBag(s, ids[0], { ...OK, note: 'Nothing more' }, c());
+    expect(wh.loadingQueue(s, WM).waiting).toBe(1);
+  });
+});
+
+describe('what must be filled in', () => {
+  beforeEach(() => sc.setAside(s, ids[0], c()));
+
+  it('type, a whole quantity, and a description where it matters', () => {
+    const add = (over) => () => sc.addItem(s, ids[0], { type: 'Sharp object', quantity: 1, ...over }, c());
+    expect(add({ type: '' })).toThrow(/type of item/);
+    for (const quantity of ['', 0, -1, 1.5, undefined]) expect(add({ quantity })).toThrow(/how many/);
+    expect(add({ type: 'Other' })).toThrow(/Describe/);
+    expect(add({ type: 'Weapon' })).toThrow(/Describe/);
+    expect(s.prohibitedItems).toEqual([]);
+    expect(add({})).not.toThrow();
+  });
+
+  it('each place an item can go asks for its own proof', () => {
+    const item = powerBank();
+    const remove = (input) => () => sc.removeItem(s, item.id, input, c());
+    expect(remove({})).toThrow(/where the item went/);
+    expect(remove({ outcome: STORE })).toThrow(/box or shelf/);
+    expect(remove({ outcome: TRAVELER, givenTo: 'Ahmed' })).toThrow(/ID/);
+    expect(remove({ outcome: DESTROYED })).toThrow(/note/);
+    expect(remove({ outcome: AUTHORITIES, officer: 'A' })).toThrow(/reference/);
+    expect(item.status).toBe('Found');
+    expect(remove({ outcome: TRAVELER, givenTo: 'Ahmed', idChecked: true })).not.toThrow();
+    expect(remove({ outcome: STORE, place: 'B' })).toThrow(/already/);
+  });
+});
+
+describe('no way around the block', () => {
+  it('Mark screened skips the bag with the reason, and screens the others', () => {
+    sc.setAside(s, ids[0], c());
+    const r = wh.screenBags(s, ids, c());
+    expect(r.screened).toBe(2);
+    expect(r.skipped).toEqual([{ bag_id: ids[0], reason: expect.stringMatching(/Set aside/) }]);
+    expect(() => advanceBag(s, ids[0], 'Screened', { system: true })).toThrow(/Set aside/);
+  });
+
+  it('is in neither queue, and both ways of loading refuse it and move nothing', () => {
+    wh.screenBags(s, ids, c());
+    sc.setAside(s, ids[0], c());
+    const trip = airportTruck();
+    expect(() => wh.loadBagsOntoTruck(s, trip.id, { bagIds: ids, counted: 3 }, c())).toThrow(/0659000000: Set aside/);
+    wh.loadBagsOntoTruck(s, trip.id, { bagIds: ids.slice(1), counted: 1 }, c()); // a wrong count opens the checklist
+    trip.loading.mismatch.bag_ids.push(ids[0]);
+    expect(() => wh.loadCheckedBags(s, trip.id, { bagIds: [ids[0]] }, c())).toThrow(/Set aside/);
+    expect(() => advanceBag(s, ids[0], 'Loaded to Airport Truck', { system: true, countMatch: true })).toThrow(/Set aside/);
+    expect(trip.bag_ids).toEqual([]);
+    expect(wh.screeningQueue(s, WM)).toEqual([]);
+    expect(wh.warehouseSummary(s, WM, { now: NOW })).toMatchObject({ toScreen: 0, toLoad: 2, setAside: 1 });
+  });
+
+  it('only the Warehouse Manager of this warehouse may set aside, record, remove or clear', () => {
+    sc.setAside(s, ids[0], c());
+    const item = powerBank();
+    const others = [...ROLE_IDS.filter((r) => r !== 'warehouse_manager').map((role) => ({ id: 'X', role, all_areas: true, traveler_id: bag().traveler_id })), { ...WM, warehouse_id: 'WH-OTHER' }];
+    for (const u of others) {
+      expect(() => sc.setAside(s, ids[1], c(u)), u.role).toThrow(PermissionError);
+      expect(() => sc.addItem(s, ids[0], { type: 'Other', description: 'x', quantity: 1 }, c(u)), u.role).toThrow(PermissionError);
+      expect(() => sc.removeItem(s, item.id, { outcome: STORE, place: 'A' }, c(u)), u.role).toThrow(PermissionError);
+      expect(() => sc.markMistake(s, item.id, 'wrong bag', c(u)), u.role).toThrow(PermissionError);
+      expect(() => sc.clearBag(s, ids[0], OK, c(u)), u.role).toThrow(PermissionError);
+    }
+    expect(sc.setAsideQueue(s, { ...WM, warehouse_id: 'WH-OTHER' })).toEqual([]);
+  });
+
+  it('refuses to set aside a bag twice, or one that is not at screening', () => {
+    sc.setAside(s, ids[0], c());
+    expect(() => sc.setAside(s, ids[0], c())).toThrow(/already set aside/);
+    bag(ids[1]).status = 'In Transit to Airport';
+    expect(() => sc.setAside(s, ids[1], c())).toThrow(/before it is on the truck/);
+    expect(() => powerBank(ids[2])).toThrow(/not set aside/);
+  });
+});
+
+describe('dangerous items', () => {
+  it('tell Ops at once, go only to the authorities, and wait for Ops before the bag is cleared', () => {
+    sc.setAside(s, ids[0], c());
+    const item = sc.addItem(s, ids[0], { type: 'Weapon', description: 'Knife, 20 cm', quantity: 1 }, c());
+    const exc = s.exceptions.find((e) => e.id === item.exception_id);
+    expect(exc).toMatchObject({ type: 'Prohibited Item', severity: 'High', status: 'Open', bag_id: ids[0] });
+    expect(ops().some((n) => /Dangerous item: Weapon/.test(n.title))).toBe(true);
+    expect(() => sc.removeItem(s, item.id, { outcome: STORE, place: 'A' }, c())).toThrow(/only be handed to the authorities/);
+    sc.removeItem(s, item.id, { outcome: AUTHORITIES, officer: 'Lt. Saleh', reference: 'P-77' }, c());
+    expect(() => sc.clearBag(s, ids[0], OK, c())).toThrow(/Waiting for Ops/);
+    resolveException(s, exc.id, { resolution: 'Police took it' }, c(OPS));
+    sc.clearBag(s, ids[0], OK, c());
+    expect(bag().status).toBe('Screened');
+  });
+
+  it('marking it as a mistake does not get around Ops', () => {
+    sc.setAside(s, ids[0], c());
+    const item = sc.addItem(s, ids[0], { type: 'Weapon', description: 'Knife', quantity: 1 }, c());
+    sc.markMistake(s, item.id, 'It was a comb', c());
+    expect(() => sc.clearBag(s, ids[0], { ...OK, note: 'comb' }, c())).toThrow(/Waiting for Ops/);
+  });
+
+  it('a normal item raises no exception', () => {
+    const before = s.exceptions.length;
+    sc.setAside(s, ids[0], c()); powerBank();
+    expect(s.exceptions).toHaveLength(before);
+  });
+});
+
+describe('the truck, and other special cases', () => {
+  it('the truck leaves without the bag, and Transport is told when it is cleared later', () => {
+    wh.screenBags(s, ids.slice(1), c());
+    sc.setAside(s, ids[0], c());
+    const trip = airportTruck();
+    expect(trip.expected_count).toBe(2);
+    wh.loadBagsOntoTruck(s, trip.id, { bagIds: ids.slice(1), counted: 2 }, c());
+    wh.closeAirportLoad(s, trip.id, c());
+    tr.departForAirport(s, trip.id, { sealNo: 'S1' }, c(TM));
+    sc.clearBag(s, ids[0], { ...OK, note: 'ok' }, c());
+    expect(s.notifications.some((n) => n.title === 'A checked bag needs an airport truck')).toBe(true);
+    expect(airportPlan(s, WH, t).bags).toBe(1);
+  });
+
+  it('is left out of the airport truck plan and of the measured screening time', () => {
+    wh.startScreening(s, c());
+    sc.setAside(s, ids[0], c());
+    expect(airportPlan(s, WH, t).bags).toBe(2);
+    t += 20 * 60e3;
+    wh.screenBags(s, ids.slice(1), c());
+    expect(truckTimes(s, t).screenRate().trips).toBe(1); // the load counts as finished without the bag
+    const { middle } = truckTimes(s, t).screenRate();
+    t += 3 * 3600e3;
+    sc.clearBag(s, ids[0], { ...OK, note: 'ok' }, c());
+    expect(truckTimes(s, t).screenRate()).toMatchObject({ trips: 1, middle }); // 3 slow hours did not change it
+  });
+
+  it('flight cancelled: the bag goes to Holding, and stays blocked if it ever comes back', () => {
+    sc.setAside(s, ids[0], c()); powerBank();
+    s.flights.find((f) => f.id === bag().flight_id).status = 'Cancelled';
+    expect(sc.setAsideQueue(s, WM)).toEqual([]);
+    expect(() => sc.clearBag(s, ids[0], OK, c())).toThrow(/cancelled/);
+    holdForCancelledFlight(s, ids[0], { user: WM, holdingRack: 'R-1', now: t });
+    expect(securityBlock(s, bag())).toMatch(/Power bank/);
+  });
+
+  it('an item recorded on another device after the bag was cleared and loaded stops the truck, and Ops is told once', () => {
+    sc.setAside(s, ids[0], c());
+    const base = structuredClone(s);
+    const other = structuredClone(s);
+    sc.clearBag(s, ids[0], { ...OK, note: 'ok' }, c());
+    const trip = airportTruck();
+    wh.loadBagsOntoTruck(s, trip.id, { bagIds: [ids[0]], counted: 1 }, c());
+    sc.addItem(other, ids[0], { type: 'Sharp object', quantity: 1 }, { user: WM, now: t + 5 });
+    s = mergeStates(base, s, other);
+    expect(bag()).toMatchObject({ status: 'Loaded to Airport Truck', security_check: { status: 'Clear' } });
+    const close = () => wh.closeAirportLoad(s, trip.id, c());
+    let err; try { close(); } catch (e) { err = e; }
+    expect(err).toMatchObject({ code: 'BAG_NOT_CLEARED', persist: true });
+    expect(close).toThrow(/must be cleared first/);
+    expect(s.exceptions.filter((e) => e.type === 'Prohibited Item')).toHaveLength(1);
+
+    s.trips.find((x) => x.id === trip.id).status = 'Loaded'; // closed before the other device's record arrived
+    expect(() => tr.departForAirport(s, trip.id, { sealNo: 'S1' }, c(TM))).toThrow(/must be cleared first/);
+    s.trips.find((x) => x.id === trip.id).status = 'Dispatched';
+
+    expect(sc.setAsideQueue(s, WM).map((r) => r.bag.id)).toEqual([ids[0]]);
+    store(s.prohibitedItems[0]);
+    expect(sc.bagCheck(s, WM, ids[0])).toMatchObject({ removed: 1, setAside: true }); // it still has to be screened again
+    sc.clearBag(s, ids[0], OK, c());
+    expect(bag().status).toBe('Loaded to Airport Truck');
+    expect(close).not.toThrow();
+  });
+
+  it('two devices recording an item at once keep both records', () => {
+    sc.setAside(s, ids[0], c());
+    const base = structuredClone(s);
+    const other = structuredClone(s);
+    powerBank();
+    const theirs = sc.addItem(other, ids[0], { type: 'Sharp object', quantity: 2 }, { user: WM, now: t + 5 });
+    expect(theirs.id).toBe('PRH-000001'); // the same number, drawn twice
+    renumberClashes(s, new Map(base.bags.map((b) => [`bags/${b.id}`, { data: b }])), new Map([['prohibited_items/PRH-000001', { data: theirs }]]));
+    const merged = mergeStates(base, s, other).prohibitedItems;
+    expect(merged.map((i) => `${i.id} ${i.type}`).sort()).toEqual(['PRH-000001 Sharp object', 'PRH-000002 Power bank or loose battery']);
+  });
+
+  it('data saved before this list existed still opens', () => {
+    const old = structuredClone(s); delete old.prohibitedItems;
+    const opened = createStore({ storage: { getItem: () => JSON.stringify(old), setItem() {} } }).get();
+    expect(opened.prohibitedItems).toEqual([]);
+  });
+});

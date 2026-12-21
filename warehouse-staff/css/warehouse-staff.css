@@ -60,3 +60,11 @@ tr.row-muted td strong{color:var(--text-2, var(--muted))}
 /* Loading: tick-boxes beside a flight / a bag tag (the global input is sized for text fields) */
 .pick-row{display:inline-flex;align-items:center;gap:var(--s2);min-height:36px;cursor:pointer}
 .pick-row input[type="checkbox"]{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--accent)}
+
+/* Screening: "Find a bag" hides the rows and flights that do not match (a .stack or .btn sets its own display) */
+[data-group][hidden],[data-group] [hidden]{display:none!important}
+/* Set-aside bags and their items: rows that wrap, so the button is never off a phone's right edge */
+.check-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);padding-block:var(--s3);border-block-start:1px solid var(--border)}
+.check-row:first-child{border-block-start:0}
+.check-main{flex:1 1 220px;min-width:0}
+@media (max-width:600px){.col-weight{display:none}}

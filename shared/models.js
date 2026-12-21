@@ -9,7 +9,7 @@ export const COLLECTIONS = Object.freeze([
   'users', 'airlines', 'flights', 'travelers', 'residences', 'collectionAreas', 'collectionSlots',
   'collectionAssignments', 'bags', 'bagTags', 'tagImportBatches', 'scanEvents', 'drivers', 'trucks', 'trips',
   'sgsVouchers', 'rerouteLogs', 'exceptions', 'notifications', 'auditLog', 'warehouses', 'airports', 'integrations',
-  'handovers',
+  'handovers', 'prohibitedItems',
 ]);
 
 /** @param {{code?:string,name?:string,bags_allowed?:number,extra_bags_max?:number,max_bag_weight_kg?:number,btic_codes?:string[],data_feed_status?:string}} [p] */

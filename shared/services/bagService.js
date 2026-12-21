@@ -12,6 +12,7 @@
  */
 import { BAG_STATUSES, SIDE_STATUSES, IDEMPOTENT_STATUSES } from '../constants.js';
 import { assertCan } from '../rbac.js';
+import { securityBlock } from '../securityBlock.js';
 import { audit, nowIso } from './audit.js';
 
 export class BagStateError extends Error {
@@ -40,6 +41,8 @@ export const STATUS_GUARDS = {
   },
   'Loaded to Collection Truck': (_b, ctx) => (ctx.countMatch === true ? null : 'Pickup count must match the check-in log.'),
   'Received at Warehouse': (_b, ctx) => (ctx.countMatch === true ? null : 'Received count must match the truck count.'),
+  Screened: (bag, _ctx, state) => securityBlock(state, bag),
+  'Loaded to Airport Truck': (bag, _ctx, state) => securityBlock(state, bag),
   'Received at Airport': (_b, ctx) => (ctx.countMatch === true ? null : 'Offloaded count must match the loaded count.'),
   'SGS Voucher Accepted': (_b, ctx) => (ctx.voucherCountMatch === true ? null : 'Voucher count must match the handed-over count.'),
 };

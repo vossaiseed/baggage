@@ -81,8 +81,22 @@ export const SCAN_RESULTS = Object.freeze(['OK', 'DUPLICATE', 'UNKNOWN', 'WRONG_
 export const EXCEPTION_TYPES_V7 = Object.freeze([
   'Traveler Absent', 'Data Mismatch', 'Over Airline Limit', 'Count Mismatch', 'Pickup Skipped',
   'Invalid Tag Format', 'Duplicate Tag', 'Tag Not Released', 'Wrong Flight Tag', 'Damaged Tag',
-  'Seal Broken', 'SGS Voucher Mismatch', 'Manifest Gap',
+  'Seal Broken', 'SGS Voucher Mismatch', 'Manifest Gap', 'Prohibited Item',
 ]);
+
+/**
+ * What screening may find in a bag. `dangerous` tells Ops at once, and only the authorities may take it.
+ * A starting list: the owner still has to check it against each airline's and the airport's rules.
+ */
+export const PROHIBITED_ITEM_TYPES = Object.freeze([
+  { name: 'Power bank or loose battery' }, { name: 'Lighter or matches' }, { name: 'Aerosol or gas can' }, { name: 'Sharp object' },
+  { name: 'Liquid (for example Zamzam water)' }, { name: 'Other' },
+  { name: 'Fuel or flammable liquid', dangerous: true }, { name: 'Weapon', dangerous: true },
+  { name: 'Explosive or firework', dangerous: true }, { name: 'Suspected drugs', dangerous: true },
+]);
+/** Where a removed item went. The order matters: securityCheckService asks each for its own proof. */
+export const ITEM_OUTCOMES = Object.freeze(['Kept in store', 'Given to the traveler', 'Destroyed', 'Handed to the authorities']);
+export const ITEM_STATUSES = Object.freeze(['Found', 'Removed', 'Recorded by mistake']);
 
 /** Exception lifecycle. Ops is the only role that moves an exception past "Open". */
 export const EXCEPTION_STATUSES = Object.freeze(['Open', 'Assigned', 'Escalated', 'Resolved', 'Closed']);
