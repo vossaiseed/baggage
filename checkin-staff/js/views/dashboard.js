@@ -1,18 +1,18 @@
 /**
  * Departure v7 home for Check-in Staff: the flights I have collections for in MY collection area, most urgent first
- * (P1 = earliest cut-off). Tap a flight to see its customers. There is no counter: this list IS the loop.
+ * (the order and numbers Backend → Check-in shows). Tap a flight to see its customers. There is no counter: this list IS the loop.
  */
 import { S, me } from '../v7.js';
 import { listFlights } from '../../../shared/services/checkinService.js';
 import { esc, icon, fmtTime, fmtCountdown } from '../ui.js';
 import { navigate } from '../router.js';
 import { nextCardHtml } from '../../../shared/ui/dashboard.js';
+import { bandChip, provisionalChip, closesText, priorityBadge } from '../../../shared/ui/collectionBand.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, poll: draw, refresh: draw }; }
 export function destroy() { el = null; }
 
-const prio = (n) => `<span class="prio p${n > 3 ? 99 : n}">${n > 50 ? '—' : `P${n}`}</span>`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function flightCard(r) {
@@ -20,12 +20,14 @@ function flightCard(r) {
   const pct = r.customers ? Math.round((r.done / r.customers) * 100) : 0;
   const cutOff = f.cut_off_at ? `Cut-off ${fmtTime(f.cut_off_at)} · ${new Date(f.cut_off_at).getTime() > Date.now() ? `in ${fmtCountdown(f.cut_off_at)}` : 'passed'}` : '';
   return `<div class="flt-card" role="button" tabindex="0" data-open="${esc(f.id)}" aria-label="${esc(f.code)}: ${plural(r.customers, 'customer')}, ${r.toCollect + r.absent} still to collect">
-    <div class="asg-top">${prio(r.priority)}<strong class="fs-lg">${esc(f.code)}</strong><span class="asg-meta">${esc(f.route || '')}</span><span class="go">${icon('chevron-right', 18)}</span></div>
-    ${cutOff ? `<div class="asg-meta">${esc(cutOff)}</div>` : ''}
+    <div class="asg-top">${priorityBadge(r.priority)}<strong class="fs-lg">${esc(f.code)}</strong><span class="asg-meta">${esc(f.route || '')}</span><span class="go">${icon('chevron-right', 18)}</span></div>
+    ${cutOff ? `<div class="asg-meta">${esc(cutOff)}${r.band === 'done' ? '' : ` · ${esc(closesText(r.closesAt))}`}</div>` : ''}
     <div class="chips">
+      ${bandChip(r.band)}${r.band === 'done' ? '' : provisionalChip(f)}
       <span class="chip chip-blue">${plural(r.customers, 'customer')}</span>
       ${r.toCollect ? `<span class="chip chip-amber">${r.toCollect} to collect</span>` : ''}
       ${r.absent ? `<span class="chip chip-red">${r.absent} absent</span>` : ''}
+      ${r.toHandOver ? `<span class="chip chip-amber">${r.toHandOver} to hand to Transport</span>` : ''}
       ${r.done ? `<span class="chip chip-green">${r.done} done</span>` : ''}
       <span class="chip chip-grey">${plural(r.bags, 'bag')}</span>
     </div>
@@ -44,8 +46,8 @@ function draw() {
     <div class="page-wrap">
     <div class="page-header"><div><h1 class="page-title">Assignments</h1>
       <p class="page-subtitle">${esc(user.all_areas ? 'All areas' : (area?.name || 'No area assigned'))} · ${plural(flights.length, 'flight')} · ${left} to collect · ${done} done</p></div></div>
-    ${nextCardHtml(flights.filter((r) => r.toCollect > 0).slice(0, 1).map((r) => ({
-    count: r.toCollect, headline: (n) => `${r.flight.code}: ${n} customer${n === 1 ? '' : 's'} still to collect`, detail: 'Most urgent flight with collections left.', href: `#/f/${r.flight.id}`, label: 'Open the flight',
+    ${nextCardHtml(flights.filter((r) => r.toCollect + r.toHandOver > 0).slice(0, 1).map((r) => ({
+    count: r.toCollect || r.toHandOver, headline: (n) => (r.toCollect ? `${r.flight.code}: ${n} customer${n === 1 ? '' : 's'} still to collect` : `${r.flight.code}: hand the bags of ${n} customer${n === 1 ? '' : 's'} to Transport`), detail: `Most urgent flight with collections left. ${closesText(r.closesAt)}.`, href: `#/f/${r.flight.id}`, label: 'Open the flight',
   })), { idle: flights.length ? 'Every collection on your list is done.' : 'Collections appear here as Backend verifies travelers.' })}
     ${flights.length ? `<p class="fs-sm muted" style="margin-block-end:var(--s3)">Most urgent flight first. Tap a flight to see its customers.</p>
       <div class="asg-list">${flights.map(flightCard).join('')}</div>`

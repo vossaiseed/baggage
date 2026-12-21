@@ -6,8 +6,10 @@
  * All bag status changes go through bagService.advanceBag; permissions through rbac; scans through
  * scanService.recordScan.
  */
-import { assertCan, scopeFilter } from '../rbac.js';
-import { forecast } from '../time/window.js';
+import { can, assertCan, scopeFilter } from '../rbac.js';
+import { getConfig } from '../config.js';
+import { ROLE } from '../constants.js';
+import { collectionPriority } from '../time/window.js';
 import { makeBag } from '../models.js';
 import { advanceBag } from './bagService.js';
 import { audit, nextCounter, nowIso } from './audit.js';
@@ -26,10 +28,10 @@ const MAX_SCALE_KG = 60;
 
 /* ───────────────────────── lookups ───────────────────────── */
 
-function getAssignment(state, id, user) {
+function getAssignment(state, id, user, permission = 'assignment:update') {
   const a = state.collectionAssignments.find((x) => x.id === id);
   if (!a) throw new ServiceError('NOT_FOUND', 'Assignment not found.');
-  assertCan(user, 'assignment:update', a);
+  assertCan(user, permission, a);
   return a;
 }
 const travelerOf = (state, a) => state.travelers.find((t) => t.id === a.traveler_id);
@@ -70,6 +72,60 @@ export function routeOrder(origin, stops) {
 
 const OPEN_STATUSES = ['Assigned', 'Rescheduled', 'En Route', 'Arrived', 'Collected'];
 
+const TO_COLLECT = ['Assigned', 'Rescheduled', 'En Route', 'Arrived'];
+const DONE = ['Collected', 'Handed to Transport'];
+
+/** Finished visits needed before their own timing replaces the setting. */
+const MEASURED_VISITS = 10;
+
+/**
+ * Minutes one visit takes: the median of the last 24 h (route started → bags handed over) once there are enough of
+ * them, else the `minutesPerVisit` setting.
+ * @returns {{ minutes: number, measured: boolean }}
+ */
+export function visitMinutes(state, now = Date.now()) {
+  const took = (state.collectionAssignments || [])
+    .filter((a) => a.handed_at && a.route_started_at && ms(now) - ms(a.handed_at) < 24 * 3600e3)
+    .map((a) => (ms(a.handed_at) - ms(a.route_started_at)) / 60e3).filter((m) => m > 0).sort((a, b) => a - b);
+  if (took.length < MEASURED_VISITS) return { minutes: getConfig().minutesPerVisit, measured: false };
+  const mid = Math.floor(took.length / 2);
+  return { minutes: took.length % 2 ? took[mid] : (took[mid - 1] + took[mid]) / 2, measured: true };
+}
+
+/** The bags have left the residence, so nobody needs to come for them. */
+export const bagsPastTheDoor = (bags) => bags.some((b) => !['Declared', 'Data Verified', 'Tag Assigned'].includes(b.status));
+
+/**
+ * Every live flight with collections, in the order to work them (`collectionPriority` in time/window.js). Counts all
+ * areas, so every screen and every person sees the same number for a flight. A traveler who has no visit yet counts as
+ * a visit still to make — unless they were rejected, or their bags have already left the residence (a rebooked one).
+ */
+export function flightPriorities(state, { now = Date.now() } = {}) {
+  const live = new Map(state.flights.filter((f) => !f.legacy && !['Cancelled', 'Completed'].includes(f.status))
+    .map((f) => [f.id, { flight: f, visits: new Map(), pending: 0, any: false }]));
+  const byTraveler = (list) => { const m = new Map(); for (const x of list) { if (!m.has(x.traveler_id)) m.set(x.traveler_id, []); m.get(x.traveler_id).push(x); } return m; };
+  const visits = byTraveler(state.collectionAssignments || []);
+  const bags = byTraveler((state.bags || []).filter((b) => !b.legacy && !b.withdrawn));
+  for (const t of state.travelers || []) {
+    const row = !t.legacy && live.get(t.flight_id);
+    if (!row) continue;
+    const a = (visits.get(t.id) || []).filter((x) => x.flight_id === t.flight_id && x.status !== 'Cancelled').at(-1);
+    const st = a?.status;
+    const none = !a && !t.data_rejected && !bagsPastTheDoor(bags.get(t.id) || []);
+    if (a || none) row.any = true;
+    if (none || TO_COLLECT.includes(st) || st === 'Traveler Absent') {
+      const areaId = a?.collection_area_id ?? t.collection_area_id ?? null;
+      row.visits.set(areaId, (row.visits.get(areaId) || 0) + 1);
+      row.pending++;
+    } else if (st === 'Collected') row.pending++; // no visit left, but the bags are not with Transport yet
+  }
+  const collectors = (state.users || []).filter((u) => u.role === ROLE.CHECKIN && u.status !== 'Disabled')
+    .map((u) => ({ id: u.id, areaId: u.all_areas ? null : u.area_id }));
+  return collectionPriority([...live.values()].filter((r) => r.any)
+    .map((r) => ({ flight: r.flight, pending: r.pending, visits: [...r.visits].map(([areaId, count]) => ({ areaId, count })) })),
+  collectors, { now, minutesPerVisit: visitMinutes(state, now).minutes });
+}
+
 /**
  * My area's assignments, grouped by flight, most urgent flight first (P1), with everything the
  * staff card shows. Read-only.
@@ -78,7 +134,9 @@ const OPEN_STATUSES = ['Assigned', 'Rescheduled', 'En Route', 'Arrived', 'Collec
 export function listAssignments(state, user, { now = Date.now(), includeDone = false } = {}) {
   const mine = scopeFilter(user, 'collectionAssignments', state.collectionAssignments)
     .filter((a) => includeDone || OPEN_STATUSES.includes(a.status));
-  const ranks = new Map(forecast(state.flights, state.bags, now).map((f) => [f.id, f.priority_rank]));
+  const order = flightPriorities(state, { now });
+  const place = new Map(order.map((r, i) => [r.flight.id, i]));
+  const ranks = new Map(order.map((r) => [r.flight.id, r.priority]));
   const items = mine.map((a) => {
     const traveler = state.travelers.find((t) => t.id === a.traveler_id);
     const residence = state.residences.find((r) => r.id === a.residence_id) || null;
@@ -111,41 +169,45 @@ export function listAssignments(state, user, { now = Date.now(), includeDone = f
     arr.sort((x, y) => (x.routeOrder ?? 99) - (y.routeOrder ?? 99) || x.assignment.id.localeCompare(y.assignment.id));
     return { flight: arr[0].flight, items: arr };
   });
-  return groups.sort((a, b) => a.items[0].priority - b.items[0].priority || ms(a.flight?.cut_off_at ?? 0) - ms(b.flight?.cut_off_at ?? 0));
+  return groups.sort((a, b) => (place.get(a.flight?.id) ?? 99) - (place.get(b.flight?.id) ?? 99) || ms(a.flight?.cut_off_at ?? 0) - ms(b.flight?.cut_off_at ?? 0));
 }
 
-const TO_COLLECT = ['Assigned', 'Rescheduled', 'En Route', 'Arrived'];
-const DONE = ['Collected', 'Handed to Transport'];
-
 /**
- * My area's flights for the Assignments home, most urgent first. P1 = the earliest cut-off (the 24 h forecast rank).
- * A flight with nothing left to collect drops below the ones that still need a visit. Cancelled collections are left out.
- * Read-only.
- * @returns {{ flight: any, priority: number, customers: number, toCollect: number, done: number, absent: number, bags: number }[]}
+ * My area's flights for the Assignments home, most urgent first: the same order and numbers Backend → Check-in shows
+ * (`flightPriorities`). A flight I have finished — every bag handed to Transport — drops below the rest and reads
+ * `done`, even while another area still works on it. Cancelled collections are left out. Read-only.
+ * @returns {{ flight: any, priority: number|null, band: string, closesAt: string|null, customers: number, toCollect: number, toHandOver: number, done: number, absent: number, bags: number }[]}
  */
 export function listFlights(state, user, { now = Date.now() } = {}) {
+  const order = flightPriorities(state, { now });
+  const place = new Map(order.map((r, i) => [r.flight.id, i]));
   const items = listAssignments(state, user, { now, includeDone: true }).flatMap((g) => g.items)
     .filter((i) => i.flight && i.assignment.status !== 'Cancelled');
   const rows = new Map();
   for (const it of items) {
-    const r = rows.get(it.flight.id) || { flight: it.flight, priority: it.priority, customers: 0, toCollect: 0, done: 0, absent: 0, bags: 0 };
+    const r = rows.get(it.flight.id) || { flight: it.flight, priority: it.priority, band: 'done', closesAt: null, customers: 0, toCollect: 0, toHandOver: 0, done: 0, absent: 0, bags: 0 };
     r.customers++;
     r.bags += it.bags.length;
     const st = it.assignment.status;
     if (TO_COLLECT.includes(st)) r.toCollect++;
-    else if (DONE.includes(st)) r.done++;
+    else if (DONE.includes(st)) { r.done++; if (st === 'Collected') r.toHandOver++; }
     else if (st === 'Traveler Absent') r.absent++;
     rows.set(it.flight.id, r);
   }
-  const finished = (r) => (r.toCollect + r.absent === 0 ? 1 : 0);
-  return [...rows.values()].sort((a, b) => finished(a) - finished(b) || a.priority - b.priority
+  for (const r of rows.values()) {
+    const rank = order[place.get(r.flight.id)];
+    r.closesAt = rank?.closesAt ?? null;
+    if (r.toCollect + r.absent + r.toHandOver === 0) r.priority = null; else r.band = rank?.band ?? 'done';
+  }
+  const finished = (r) => (r.band === 'done' ? 1 : 0);
+  return [...rows.values()].sort((a, b) => finished(a) - finished(b) || (place.get(a.flight.id) ?? 99) - (place.get(b.flight.id) ?? 99)
     || ms(a.flight.cut_off_at ?? 0) - ms(b.flight.cut_off_at ?? 0) || a.flight.id.localeCompare(b.flight.id));
 }
 
 /**
  * One flight's customers in my area. The ones still to collect come first, in route order; collected ones follow.
  * Same item shape as `listAssignments`. Read-only.
- * @returns {{ flight: any, priority: number, customers: number, toCollect: number, done: number, absent: number, bags: number, items: any[] } | null}
+ * @returns {{ flight: any, priority: number|null, band: string, closesAt: string|null, customers: number, toCollect: number, toHandOver: number, done: number, absent: number, bags: number, items: any[] } | null}
  *   null when I have no collections for that flight
  */
 export function flightCustomers(state, user, flightId, { now = Date.now() } = {}) {
@@ -171,6 +233,7 @@ export function startRoute(state, id, { etaMinutes = 20 } = {}, ctx) {
     a.route_order = ord.indexOf(a.id) + 1;
   }
   a.status = 'En Route';
+  a.route_started_at = nowIso(ctx);
   a.eta = new Date(ms(nowIso(ctx)) + etaMinutes * 60e3).toISOString();
   a.check_in_staff_id = ctx.user.id;
   const t = travelerOf(state, a);
@@ -241,9 +304,12 @@ export function markAbsent(state, id, ctx) {
   return { assignment: a, revisitOffered, opsNotified: !revisitOffered };
 }
 
-/** Staff put an absent traveler back on their list to visit again (status "Rescheduled"). */
+/**
+ * Put an absent traveler back on the list to visit again (status "Rescheduled"): the Check-in Staff of the area, or
+ * Backend's check-in desk (`assignment:manage`).
+ */
 export function revisitAssignment(state, id, ctx) {
-  const a = getAssignment(state, id, ctx.user);
+  const a = getAssignment(state, id, ctx.user, can(ctx.user, 'assignment:manage') ? 'assignment:manage' : 'assignment:update');
   if (a.status !== 'Traveler Absent') throw new ServiceError('INVALID_STATE', 'Only an absent traveler can be visited again.');
   if (!collectionOpenFor(state.flights.find((f) => f.id === a.flight_id), ctx)) throw new ServiceError('COLLECTION_CLOSED', 'Residence collection for this flight has closed. Ask Operations.');
   Object.assign(a, { status: 'Rescheduled', eta: null, route_order: null });

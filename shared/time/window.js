@@ -106,3 +106,86 @@ export function computeAlerts(now, flight, bags) {
   }
   return out;
 }
+
+/** The order the bands are worked in. `done` is always last and never numbered. */
+export const COLLECTION_BANDS = Object.freeze(['overdue', 'at_risk', 'open', 'upcoming', 'done']);
+
+/**
+ * Which flight's residence collections come first — the one rule behind Backend → Check-in and the Check-in Staff
+ * home. (The 24 h `forecast` above ranks flights for every other role and is not used here: it forgets a flight the
+ * moment its cut-off passes, which is when an unfinished collection matters most.)
+ *
+ *   overdue   work left and collection has closed (cut-off − 4 h)
+ *   at_risk   collection is open, but the visits left need more time than there is
+ *   open      from cut-off − 12 h, on schedule
+ *   upcoming  before that (or no cut-off yet)
+ *   done      nothing left to visit or hand over
+ *
+ * Inside a band: earliest cut-off, most visits left, flight code. Every flight with work left gets a number.
+ *
+ * Time needed is worked out area by area with the collectors who may work there. A collector shared by two flights is
+ * given to the earlier cut-off first, so the later flight is not shown as safe when nobody is free for it. A flight
+ * past its cut-off takes nobody's time: those visits cannot make the flight.
+ *
+ * @param {{ flight: any, visits: { areaId: string|null, count: number }[], pending: number }[]} rows
+ *   `visits` still to make, per area; `pending` = visits left + bags checked in but not handed over
+ * @param {{ id: string, areaId: string|null }[]} collectors active collectors; `areaId: null` works every area
+ * @param {{ now: Date|string|number, minutesPerVisit: number }} opts
+ */
+export function collectionPriority(rows, collectors, { now, minutesPerVisit }) {
+  const t = ms(now);
+  const busy = new Map(collectors.map((c) => [c.id, 0])); // minutes from now already promised to more urgent flights
+  const code = (r) => String(r.flight.code || r.flight.id);
+  const cut = (r) => (r.flight.cut_off_at ? ms(r.flight.cut_off_at) : Infinity);
+  const left = (r) => r.visits.reduce((n, v) => n + v.count, 0);
+  const byUrgency = (a, b) => (cut(a) === cut(b) ? 0 : cut(a) - cut(b)) || left(b) - left(a) || code(a).localeCompare(code(b));
+
+  const out = [...rows].sort(byUrgency).map((r) => {
+    const w = r.flight.cut_off_at ? windowFor(r.flight.cut_off_at) : null;
+    const closesAt = w ? w.collection.end : null;
+    const minutesLeft = closesAt ? (ms(closesAt) - t) / M : Infinity;
+    const team = new Set();
+    let finish = 0; // minutes from now until the last visit is done; Infinity when an area has nobody
+    if (cut(r) > t) {
+      for (const v of r.visits.filter((x) => x.count > 0)) {
+        const able = collectors.filter((c) => c.areaId === null || c.areaId === v.areaId);
+        able.forEach((c) => team.add(c.id));
+        const done = shareWork(busy, able.map((c) => c.id), v.count * minutesPerVisit);
+        finish = Math.max(finish, done);
+      }
+    }
+    const visitsLeft = left(r);
+    let band = 'upcoming';
+    if (r.pending <= 0) band = 'done';
+    else if (minutesLeft <= 0) band = 'overdue';
+    else if (w && t >= ms(w.start)) band = finish > minutesLeft ? 'at_risk' : 'open';
+    return {
+      ...r, band, visitsLeft, closesAt, opensAt: w ? w.start : null,
+      collectors: team.size,
+      minutesNeeded: team.size ? (visitsLeft * minutesPerVisit) / team.size : 0,
+      minutesToFinish: finish,
+      waitsForOthers: Number.isFinite(finish) && team.size > 0 && finish > (visitsLeft * minutesPerVisit) / team.size + 1,
+    };
+  });
+  let n = 0;
+  return out
+    .sort((a, b) => COLLECTION_BANDS.indexOf(a.band) - COLLECTION_BANDS.indexOf(b.band) || byUrgency(a, b))
+    .map((r) => ({ ...r, priority: r.band === 'done' ? null : (n += 1) }));
+}
+
+/** Give `work` minutes to these people, evening out who finishes when. @returns {number} minutes until it is done */
+function shareWork(busy, ids, work) {
+  if (!ids.length) return Infinity;
+  const at = ids.map((id) => busy.get(id) || 0).sort((a, b) => a - b);
+  let level = at[0];
+  let rest = work;
+  for (let i = 0; i < at.length; i++) {
+    const next = at[i + 1] ?? Infinity;
+    const room = (next - level) * (i + 1);
+    if (rest <= room) { level += rest / (i + 1); break; }
+    rest -= room;
+    level = next;
+  }
+  for (const id of ids) busy.set(id, Math.max(busy.get(id) || 0, level));
+  return level;
+}

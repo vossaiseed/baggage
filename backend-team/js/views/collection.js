@@ -383,7 +383,8 @@ function openDetails(id) {
   openDrawer({ title: `${i.name} — details`, large: true, bodyHtml: `<div class="detail">${body}</div>` });
 }
 
-function openFix(id) {
+/** @param {string} id @param {() => void} [after] the screen that opened it redraws itself (Check-in uses this drawer too) */
+export function openFix(id, after = draw) {
   const t = S().travelers.find((x) => x.id === id);
   const m = be.matchStatus(t);
   const d = openDrawer({ title: `Fix mismatch — ${t.name}`, bodyHtml: `
@@ -393,7 +394,7 @@ function openFix(id) {
     footerHtml: '<button type="button" class="btn btn-primary" id="save">Apply fix</button>' });
   d.el.querySelector('#save').addEventListener('click', () => {
     const choices = Object.fromEntries(m.fields.map((f) => [f, d.el.querySelector(`input[name="c-${f}"]:checked`)?.value]));
-    run((s, c) => be.fixMismatch(s, id, choices, d.el.querySelector('#why').value, c), 'Mismatch fixed — you can now match & verify.', () => { closeDrawer(); draw(); });
+    run((s, c) => be.fixMismatch(s, id, choices, d.el.querySelector('#why').value, c), 'Mismatch fixed — you can now match & verify.', () => { closeDrawer(); after(); });
   });
 }
 
@@ -429,7 +430,7 @@ function openFlightDataBulk(n) {
  * One traveler, both sides. Read-only: every action on this traveler already has its own screen
  * and its own confirmation — this answers "what does the airline company actually say about them".
  */
-function openDetail(id) {
+export function openDetail(id) {
   const d = read((s, u) => cd.travelerDetail(s, u, id), null);
   if (!d) return;
   const t = d.traveler;

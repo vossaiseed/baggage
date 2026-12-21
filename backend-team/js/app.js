@@ -7,10 +7,13 @@ import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountT
 import { mountNav } from '../../shared/ui/nav.js';
 import { bellHtml, mountBell } from '../../shared/ui/bell.js';
 import { dashboardTiles } from '../../shared/services/backendService.js';
+import { deskSummary } from '../../shared/services/checkinDeskService.js';
 import { getPreset } from '../../shared/rbac.js';
 import * as loginView from './views/login.js';
 import * as dashboardView from './views/dashboard.js';
 import * as collectionView from './views/collection.js';
+import * as checkinView from './views/checkin.js';
+import * as checkinFlightView from './views/checkinFlight.js';
 import * as tagsView from './views/tags.js';
 import * as boardingView from './views/boarding.js';
 import * as manifestView from './views/manifest.js';
@@ -18,6 +21,7 @@ import * as manifestView from './views/manifest.js';
 const NAV = [
   { hash: '#/', match: '/', label: 'Dashboard', iconName: 'layout-dashboard' },
   { hash: '#/data', match: '/data', label: 'Data collection', iconName: 'database' },
+  { hash: '#/checkin', match: '/checkin', label: 'Check-in', iconName: 'clipboard-check' },
   { hash: '#/tags', match: '/tags', label: 'Tags', iconName: 'tag' },
   { hash: '#/boarding', match: '/boarding', label: 'Boarding pass', iconName: 'ticket' },
   { hash: '#/manifest', match: '/manifest', label: 'Manifest', iconName: 'plane' },
@@ -51,7 +55,7 @@ function mountShell() {
     onLogout: () => { logout(); location.hash = '#/login'; },
   });
   renderIcons();
-  mountNav({ badges: () => ({ '#/data': dashboardTiles(S()).data_rows_pending }) });
+  mountNav({ badges: () => ({ '#/data': dashboardTiles(S()).data_rows_pending, '#/checkin': user() ? deskSummary(S(), user()).needsDesk : 0 }) });
   mountBell({ getState: S, getUser: user, save });
 }
 function mountBare() {
@@ -65,6 +69,8 @@ const wrap = (view) => (params) => { mountShell(); const r = view.render(params,
 route('/login', () => { mountBare(); return loginView.render({}, document.getElementById('app')); });
 route('/', wrap(dashboardView));
 route('/data', wrap(collectionView));
+route('/checkin', wrap(checkinView));
+route('/checkin/f/:id', wrap(checkinFlightView));
 route('/tags', wrap(tagsView));
 route('/boarding', wrap(boardingView));
 route('/manifest', wrap(manifestView));

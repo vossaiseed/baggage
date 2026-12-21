@@ -210,7 +210,7 @@ export function createFlightsNamedByImport(state, codes, ctx) {
     const id = `FLT-${airline}-${code.slice(3)}`;
     if (!(state.airlines || []).some((a) => a.code === airline)) { unknownAirlines.add(airline); continue; }
     if ((state.flights || []).some((f) => f.id === id)) continue;
-    addFlight(state, { id, code, airline_code: airline, route: null, cut_off_at: new Date(ms(nowIso(ctx)) + PROVISIONAL_CUTOFF_HOURS * 3600e3).toISOString() },
+    addFlight(state, { id, code, airline_code: airline, route: null, cut_off_provisional: true, cut_off_at: new Date(ms(nowIso(ctx)) + PROVISIONAL_CUTOFF_HOURS * 3600e3).toISOString() },
       (flight) => `Created from an imported file. The cut-off (${flight.cut_off_at}) is provisional — set the real one.`, ctx);
     created.push(code);
   }
@@ -243,6 +243,7 @@ export function updateFlight(state, flightId, patch, ctx) {
     const next = makeFlight({ ...flight, cut_off_at: new Date(cut).toISOString() });
     flight.cut_off_at = next.cut_off_at;
     flight.window_start_at = next.window_start_at;
+    flight.cut_off_provisional = false; // Ops has given the real time
 
     if (!collectionOpen(flight.cut_off_at, nowIso(ctx))) {
       pastWindow = (state.collectionAssignments || []).filter((x) => x.flight_id === flight.id && PRE_COLLECTION_ASSIGNMENT_STATUSES.includes(x.status)).length;

@@ -78,10 +78,10 @@ describe('assignment list', () => {
     expect(ck.listFlights(s, CHK2, { now: NOW }).map((r) => r.flight.code)).toEqual(['SV 1821']); // only my area
   });
   it('a flight with nothing left to collect drops below the flights that still need a visit; absent counts as absent; cancelled is left out', () => {
-    asg('2000000001').status = 'Collected'; // Siti — SV 1821 is now finished in my area
+    asg('2000000001').status = 'Handed to Transport'; // Siti — SV 1821 is now finished in my area
     let rows = ck.listFlights(s, CHK1, { now: NOW });
     expect(rows.map((r) => r.flight.code)).toEqual(['PK 760', 'SV 1821']);
-    expect(rows[1]).toMatchObject({ toCollect: 0, done: 1 });
+    expect(rows[1]).toMatchObject({ toCollect: 0, done: 1, band: 'done', priority: null });
     asg('2000000007').status = 'Traveler Absent'; // Rizwan — PK 760 still needs attention (another visit)
     rows = ck.listFlights(s, CHK1, { now: NOW });
     expect(rows[0]).toMatchObject({ flight: { code: 'PK 760' }, toCollect: 0, absent: 1 });

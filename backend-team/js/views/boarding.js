@@ -27,14 +27,17 @@ function draw() {
     return { ok, flagged };
   }, (r) => `${r.ok} verified, ${r.flagged} flagged for the check-in supervisor.`, draw));
   el.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', () => run((s, c) => be.verifyBoardingPass(s, b.dataset.verify, c), (t) => (t.boarding_pass_verified ? 'Boarding pass verified.' : 'Flagged for check-in supervisor.'), draw)));
-  el.querySelectorAll('[data-fix]').forEach((b) => b.addEventListener('click', () => {
-    const t = S().travelers.find((x) => x.id === b.dataset.fix);
-    const d = openDrawer({ title: `Fix boarding pass — ${t.name}`, bodyHtml: `
+  el.querySelectorAll('[data-fix]').forEach((b) => b.addEventListener('click', () => openBoardingFix(b.dataset.fix)));
+}
+
+/** Correct a boarding-pass number and check it again. @param {string} id @param {() => void} [after] */
+export function openBoardingFix(id, after = draw) {
+  const t = S().travelers.find((x) => x.id === id);
+  const d = openDrawer({ title: `Fix boarding pass — ${t.name}`, bodyHtml: `
       <p class="fs-sm">Airline data: <span class="mono">${esc(t.airline?.boarding_pass_no)}</span></p>
       <div class="field"><label for="n">Correct number <span class="req">*</span></label><input id="n" class="mono" value="${esc(t.airline?.boarding_pass_no || '')}" /></div>
       <div class="field"><label for="why">Reason <span class="req">*</span></label><textarea id="why" rows="3"></textarea></div>`,
-    footerHtml: '<button type="button" class="btn btn-primary" id="save">Save &amp; re-verify</button>' });
-    d.el.querySelector('#save').addEventListener('click', () => run((s, c) => be.fixBoardingPass(s, t.id, d.el.querySelector('#n').value, d.el.querySelector('#why').value, c),
-      (r) => (r.boarding_pass_verified ? 'Fixed and verified.' : 'Still does not match airline data.'), () => { closeDrawer(); draw(); }));
-  }));
+  footerHtml: '<button type="button" class="btn btn-primary" id="save">Save &amp; re-verify</button>' });
+  d.el.querySelector('#save').addEventListener('click', () => run((s, c) => be.fixBoardingPass(s, t.id, d.el.querySelector('#n').value, d.el.querySelector('#why').value, c),
+    (r) => (r.boarding_pass_verified ? 'Fixed and verified.' : 'Still does not match airline data.'), () => { closeDrawer(); after(); }));
 }

@@ -52,6 +52,7 @@ function row(r) {
       </div>
       <div class="row gap-2 wrap">
         ${chip(f.status, flightColor(f.status))}
+        ${f.cut_off_provisional ? chip('Provisional cut-off', 'amber') : ''}
         ${r.priorityRank ? chip(`P${r.priorityRank}`, 'blue') : ''}
         ${alert ? chip(alert.level === 'red' ? 'Red' : 'Amber', levelColor(alert.level)) : (f.cut_off_at && !['Cancelled', 'Completed'].includes(f.status) ? chip('On schedule', 'green') : '')}
       </div>
@@ -169,14 +170,18 @@ function openEdit(id) {
     bodyHtml: `
       <div class="field"><label for="e-route">Route</label><input id="e-route" value="${esc(f.route || '')}" /></div>
       <div class="field"><label for="e-cut">Baggage cut-off (Riyadh time)</label><input id="e-cut" type="datetime-local" value="${esc(local)}" />
-        <div class="fs-xs muted">Moving this moves the whole 12 h window.</div></div>`,
+        <div class="fs-xs muted">Moving this moves the whole 12 h window.</div></div>
+      ${f.cut_off_provisional ? `<div class="field"><p class="fs-sm">${chip('Provisional cut-off', 'amber')} The import guessed this time. Enter the airline’s real one.</p>
+        <label class="checkbox-row"><input type="checkbox" id="e-real" /> <span>The time shown is already the real cut-off</span></label></div>` : ''}`,
     footerHtml: '<button type="button" class="btn btn-primary" id="e-go">Save</button>',
   });
   d.el.querySelector('#e-go').addEventListener('click', () => {
     const cut = /** @type {HTMLInputElement} */ (d.el.querySelector('#e-cut')).value;
+    const confirmed = /** @type {HTMLInputElement|null} */ (d.el.querySelector('#e-real'))?.checked;
     run((s, c) => fl.updateFlight(s, id, {
       route: /** @type {HTMLInputElement} */ (d.el.querySelector('#e-route')).value,
-      ...(cut && fromDateTimeInput(cut) !== f.cut_off_at ? { cut_off_at: fromDateTimeInput(cut) } : {}),
+      // Compare what the box shows, not the stored time: the box has no seconds, so an untouched one would look changed.
+      ...(cut && cut !== local ? { cut_off_at: fromDateTimeInput(cut) } : confirmed ? { cut_off_at: f.cut_off_at } : {}),
     }, c), (res) => (res.collectionsPastWindow
       ? `Saved. ${res.collectionsPastWindow} collection(s) are still to do, but the new collection window has already closed.`
       : 'Saved.'), () => { closeDrawer(); draw(); });

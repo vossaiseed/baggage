@@ -9,6 +9,8 @@ const DEFAULTS = Object.freeze({
   demoData: false,
   // One active staff account per login role (testing). Off = Admin/Ops may add more, e.g. one Check-in staff per area.
   singleAccountPerRole: true,
+  // How long one residence visit takes, until a day has enough finished visits to measure it (checkinService.visitMinutes).
+  minutesPerVisit: 30,
   demoOtp: '123456',
   defaultPin: '1234',
   // Shared data between devices (shared/sync/). Both values are public by design: they go to every
