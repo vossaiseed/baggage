@@ -18,6 +18,7 @@ import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { raiseException } from './exceptionService.js';
 import { forecast, computeAlerts, stageAt } from '../time/window.js';
+import { driveMinutes, truckTiming } from '../time/truckTiming.js';
 import { addressKey } from '../address.js';
 import { recordScan } from './scanService.js';
 import { ServiceError } from './errors.js';
@@ -261,12 +262,47 @@ export function tripStop(state, stop, { now = Date.now() } = {}) {
   const ready = new Set(handedOver);
   return {
     residence: state.residences.find((r) => r.id === stop.residence_id) || null,
-    bags, readiness, handedOver,
+    bags, readiness, handedOver, toCome: outstanding,
     toLoad: per(handedOver),
     withCheckin: per(outstanding.filter((b) => !ready.has(b))),
     leftBehind: outstanding.filter((b) => ready.has(b) || !notYetOpen.has(b.flight_id)).length,
   };
 }
+
+/** The collection truck now at, or on its way to, a residence. @returns {{ trip: any, stop: any }|null} */
+export function truckAtBuilding(state, residenceId) {
+  for (const trip of state.trips) {
+    if (trip.type !== 'Collection' || !AT_THE_DOOR.includes(trip.status)) continue;
+    const stop = (trip.stops || []).find((x) => x.status !== 'Skipped' && residencesAt(state, x).has(residenceId));
+    if (stop) return { trip, stop };
+  }
+  return null;
+}
+
+const notReceived = (state, trip) => trip.type === 'Collection' && !trip.receiving?.completed_at
+  && (ACTIVE_TRIP_STATUSES.includes(trip.status) || (trip.status === 'Arrived' && state.bags.some((b) => trip.bag_ids.includes(b.id) && b.status === 'Loaded to Collection Truck')));
+
+/** Collection trucks heading for this warehouse, or at its gate and not unloaded yet. */
+export const inboundTrips = (state, warehouseId) => state.trips.filter((t) => t.warehouse_id === warehouseId && notReceived(state, t));
+
+/** At the warehouse gate with its bags still on board: marked Available, but it cannot be sent anywhere yet. */
+const stillFull = (state, truck) => state.trips.some((t) => t.truck_id === truck.id && t.status === 'Arrived' && notReceived(state, t));
+
+/** Trucks that can be sent now. */
+export const freeTrucks = (state) => state.trucks.filter((t) => t.status === 'Available' && !stillFull(state, t));
+
+function assertTruckFree(state, truck) {
+  if (truck.status !== 'Available') throw new ServiceError('TRUCK_BUSY', `${truck.id} is not available.`);
+  if (stillFull(state, truck)) throw new ServiceError('TRUCK_BUSY', `${truck.id} is still full — the warehouse has not received its bags yet.`);
+}
+
+/** The collectors working a building now: they are the ones waiting for the truck. */
+function collectorsAt(state, stop) {
+  const at = residencesAt(state, stop);
+  return [...new Set(state.collectionAssignments.filter((a) => at.has(a.residence_id) && ON_SITE_ASSIGNMENT_STATUSES.concat('Handed to Transport').includes(a.status)).map((a) => a.check_in_staff_id).filter(Boolean))];
+}
+
+const riyadhTime = (at) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' }).format(new Date(at));
 
 /** Has this stop put anything on the truck? (It may have been loaded once and then left with a wrong second count.) */
 export const stopLoaded = (stop) => stop.status === 'Collected' || (stop.loaded_count || 0) > 0;
@@ -387,7 +423,7 @@ export function dispatchCollectionTrip(state, input, ctx) {
   const driver = findDriver(state, input.driverId);
   if (driver.status !== 'Available') throw new ServiceError('DRIVER_BUSY', `${driver.name} is not available.`);
   const truck = findTruck(state, input.truckId);
-  if (truck.status !== 'Available') throw new ServiceError('TRUCK_BUSY', `${truck.id} is not available.`);
+  assertTruckFree(state, truck);
 
   // What the run is going to collect if every stop is ready by the time the truck gets there.
   const n = buildings.reduce((sum, r) => sum + r.bags.outstanding, 0);
@@ -406,6 +442,10 @@ export function dispatchCollectionTrip(state, input, ctx) {
   truck.status = 'Busy'; truck.driver_id = driver.id;
   const where = buildings.map((r) => r.residence.building).join(', ');
   notify(state, { role: 'transport_manager', title: `Pickup dispatched — ${where}`, body: `${truck.id} / ${driver.name} is on the way to ${buildings.length} building(s) in ${area.name} for ${n} bag(s).`, link: `#/trips/${trip.id}` }, ctx);
+  const due = new Date(at).getTime() + driveMinutes(area) * 60e3;
+  for (const id of collectorsAt(state, trip.stops[0])) {
+    notify(state, { user_id: id, title: `Truck ${truck.id} is on its way`, body: `${buildings[0].residence.building}: about ${riyadhTime(due)} (Riyadh time).` }, ctx);
+  }
   audit(state, ctx, { action: 'trip.dispatch', entity: 'Trip', entityId: trip.id, after: { area_from: area.id, residence_ids: allResidenceIds, stops: buildings.length, driver_id: driver.id, truck_id: truck.id, expected_count: n } });
   return trip;
 }
@@ -425,31 +465,34 @@ export function dispatchAirportTrip(state, input, ctx) {
   const here = state.bags.filter((b) => b.warehouse_id === warehouseId && !cancelled.has(b.flight_id));
   const unscreened = here.filter((b) => b.status === 'Received at Warehouse').length;
   const waiting = unscreened + here.filter((b) => b.status === 'Screened').length;
-  if (waiting === 0) throw new ServiceError('NOTHING_TO_LOAD', 'No bags are waiting at this warehouse for the airport run.');
-  if (state.trips.some((t) => t.type === 'Airport' && t.warehouse_id === warehouseId && ACTIVE_TRIP_STATUSES.includes(t.status))) {
+  // The truck may be sent while the bags are still on the road: it has to be there before they are screened.
+  const coming = inboundTrips(state, warehouseId).reduce((n, t) => n + (t.bag_ids.length ? state.bags.filter((b) => t.bag_ids.includes(b.id) && !cancelled.has(b.flight_id)).length : t.expected_count || 0), 0);
+  if (waiting + coming === 0) throw new ServiceError('NOTHING_TO_LOAD', 'No bags are waiting at this warehouse for the airport run.');
+  if (state.trips.some((t) => t.type === 'Airport' && t.warehouse_id === warehouseId && AT_THE_DOOR.includes(t.status))) { // one that has left no longer blocks the next
     throw new ServiceError('ALREADY_DISPATCHED', 'An airport truck is already open at this warehouse.');
   }
   const driver = findDriver(state, input.driverId);
   if (driver.status !== 'Available') throw new ServiceError('DRIVER_BUSY', `${driver.name} is not available.`);
   const truck = findTruck(state, input.truckId);
-  if (truck.status !== 'Available') throw new ServiceError('TRUCK_BUSY', `${truck.id} is not available.`);
+  assertTruckFree(state, truck);
 
   const at = nowIso(ctx);
   const trip = makeTrip({
     id: `TRIP-${String(nextCounter(state, 'trip')).padStart(6, '0')}`, type: 'Airport', status: 'Dispatched',
     warehouse_id: warehouseId, airport_id: input.airportId || state.airports[0]?.id || null,
-    driver_id: driver.id, truck_id: truck.id, expected_count: waiting, dispatched_at: at,
+    driver_id: driver.id, truck_id: truck.id, expected_count: waiting + coming, dispatched_at: at,
   });
   state.trips.push(trip);
   driver.status = 'Busy'; driver.truck_id = truck.id;
   truck.status = 'Busy'; truck.driver_id = driver.id;
   notify(state, {
-    role: 'warehouse_manager', title: `Airport truck ${truck.id} is at the screening area`,
-    body: unscreened ? `${driver.name} is waiting. ${unscreened} bag(s) to screen, then scan them onto the truck.` : `${driver.name} is ready to load for the airport run.`,
-    link: unscreened ? '#/screening' : '#/loading',
+    role: 'warehouse_manager',
+    title: truckTiming().baseToWarehouseMinutes ? `Airport truck ${truck.id} is on its way to the screening area` : `Airport truck ${truck.id} is at the screening area`,
+    body: !waiting ? `${driver.name} is waiting for ${coming} bag(s) still on the way from the residences.` : unscreened ? `${driver.name} is waiting. ${unscreened} bag(s) to screen, then load them onto the truck.` : `${driver.name} is ready to load for the airport run.`,
+    link: unscreened || !waiting ? '#/screening' : '#/loading',
   }, ctx);
   notify(state, { role: 'transport_manager', title: `Airport run — ${truck.id}`, body: `${driver.name} is loading at the warehouse. Seal and drive it once the load is closed.`, link: `#/airport-trips` }, ctx);
-  audit(state, ctx, { action: 'trip.dispatch_airport', entity: 'Trip', entityId: trip.id, after: { warehouse_id: warehouseId, driver_id: driver.id, truck_id: truck.id, expected_count: waiting } });
+  audit(state, ctx, { action: 'trip.dispatch_airport', entity: 'Trip', entityId: trip.id, after: { warehouse_id: warehouseId, driver_id: driver.id, truck_id: truck.id, expected_count: waiting + coming } });
   return trip;
 }
 
@@ -491,6 +534,27 @@ export function scanCollectionTruck(state, tripId, scan, ctx) {
   recordScan(state, { ...base, result: 'OK' }, ctx);
   trip.truck_scan_at = trip.truck_scan_at || nowIso(ctx);
   return { ok: true, result: 'OK', message: `${truck.id} confirmed.` };
+}
+
+/**
+ * The driver has called: the truck is at this building. The collector there is told. Optional — loading works
+ * without it — but it is the only record of whether a truck was on time.
+ */
+export function markTruckArrived(state, tripId, residenceId, ctx) {
+  const trip = findTrip(state, tripId, ctx.user);
+  assertCan(ctx.user, 'trip:update', trip);
+  assertCan(ctx.user, 'dispatch:assign'); // running the trip is the Transport Manager's; the Warehouse also holds trip:update
+  if (!AT_THE_DOOR.includes(trip.status)) throw new ServiceError('INVALID_STATE', `This trip is "${trip.status}" — it has already left the area.`);
+  const stop = findStop(state, trip, residenceId);
+  if (stop.status === 'Skipped') throw new ServiceError('INVALID_STATE', 'This building was left behind.');
+  if (stop.arrived_at) throw new ServiceError('ALREADY_ARRIVED', 'The truck is already marked as arrived here.');
+  const { building } = findResidence(state, stop.residence_id);
+  stop.arrived_at = nowIso(ctx);
+  for (const id of collectorsAt(state, stop)) {
+    notify(state, { user_id: id, title: `Truck ${trip.truck_id} is here`, body: `${building}: hand the bags over when they are ready.` }, ctx);
+  }
+  audit(state, ctx, { action: 'trip.truck_arrived', entity: 'Trip', entityId: trip.id, after: { residence_id: stop.residence_id } });
+  return { trip, stop, building };
 }
 
 /**
@@ -548,6 +612,7 @@ export function loadStop(state, tripId, residenceId, { presented }, ctx) {
   stop.loaded_count = (stop.loaded_count || 0) + bags.length;
   stop.presented = stop.loaded_count;
   stop.arrived_at = stop.arrived_at || at;
+  stop.loaded_at = at;
   trip.status = 'Loaded';
   trip.loaded_at = trip.loaded_at || at;
   audit(state, ctx, { action: 'trip.load_stop', entity: 'Trip', entityId: trip.id, after: { residence_id: stop.residence_id, bags: bags.length } });
@@ -720,7 +785,7 @@ export function rerouteTrip(state, tripId, input, ctx) {
 
   if (input.newTruckId && input.newTruckId !== fromTruckId) {
     const newTruck = findTruck(state, input.newTruckId);
-    if (newTruck.status !== 'Available') throw new ServiceError('TRUCK_BUSY', `${newTruck.id} is not available.`);
+    assertTruckFree(state, newTruck);
     const oldTruck = state.trucks.find((t) => t.id === fromTruckId);
     if (oldTruck) { oldTruck.status = 'Off duty'; oldTruck.driver_id = null; }
     newTruck.status = 'Busy'; newTruck.driver_id = trip.driver_id;

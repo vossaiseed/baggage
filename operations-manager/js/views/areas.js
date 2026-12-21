@@ -11,6 +11,7 @@ import { S, run, read, chip, levelColor } from '../data.js';
 import * as ar from '../../../shared/services/areaService.js';
 import * as cd from '../../../shared/services/collectionDataService.js';
 import { esc, fmtDateTime, openDrawer, closeDrawer, emptyState } from '../ui.js';
+import { driveMinutes, hopMinutes, truckTiming } from '../../../shared/time/truckTiming.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
@@ -34,7 +35,8 @@ function areaCard(r) {
     </div>
     <div class="fs-sm muted">
       ${r.checkinStaff} check-in · ${r.residences} residence(s) ·
-      ${r.assignmentsOpen} collection(s) to do · ${r.pendingPickups} bag(s) waiting for pickup · ${r.activeTrips} active trip(s)
+      ${r.assignmentsOpen} collection(s) to do · ${r.pendingPickups} bag(s) waiting for pickup · ${r.activeTrips} active trip(s) ·
+      truck ${driveMinutes(a)} min from the warehouse, ${hopMinutes(a)} min between buildings
     </div>
     ${dataLine(r.data)}
     <div class="action-bar">
@@ -135,6 +137,11 @@ function openEdit(id) {
         <div class="field grow"><label for="e-lat">Latitude</label><input id="e-lat" inputmode="decimal" value="${esc(a.lat ?? '')}" /></div>
         <div class="field grow"><label for="e-lng">Longitude</label><input id="e-lng" inputmode="decimal" value="${esc(a.lng ?? '')}" /></div>
       </div>
+      <div class="row gap-2">
+        <div class="field grow"><label for="e-drive">Truck: minutes from the warehouse</label><input id="e-drive" type="number" min="0" max="300" inputmode="numeric" placeholder="${truckTiming().driveMinutes} (usual)" value="${esc(a.truck_drive_min ?? '')}" /></div>
+        <div class="field grow"><label for="e-hop">Truck: minutes between two buildings</label><input id="e-hop" type="number" min="0" max="300" inputmode="numeric" placeholder="${truckTiming().hopMinutes} (usual)" value="${esc(a.truck_hop_min ?? '')}" /></div>
+      </div>
+      <p class="fs-xs muted">Dispatch uses these to say when a truck must leave. Raise them when traffic is heavy; empty = the usual time.</p>
       <p class="fs-xs muted">The id <span class="mono">${esc(a.id)}</span> never changes.</p>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="e-go">Save</button>',
   });
@@ -142,6 +149,7 @@ function openEdit(id) {
   d.el.querySelector('#e-go').addEventListener('click', () => run((s, c) => ar.updateArea(s, id, {
     name: val('#e-name'), district: val('#e-district'), warehouse_id: val('#e-wh'),
     lat: val('#e-lat') === '' ? null : Number(val('#e-lat')), lng: val('#e-lng') === '' ? null : Number(val('#e-lng')),
+    truck_drive_min: val('#e-drive'), truck_hop_min: val('#e-hop'),
   }, c), 'Area saved.', () => { closeDrawer(); draw(); }));
 }
 

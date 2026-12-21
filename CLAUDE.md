@@ -93,7 +93,7 @@ Who sets what is derived from the presets (`bag:advance:<status>`): Backend (Dat
   * Holding (**cancelled flights only**): `holdingQueue` (`toHold` / `held` / `awaitingRetag` / `readyToRelease`), `holdBags` (rack required), `returnBag` (ID check + signature), `releaseRebooked`.
   * `warehouseExceptions` — read-only; the Warehouse Manager raises exceptions by working, only Ops resolves them.
 * **`bagService.releaseRebookedToLoading`** (the helper Phase 1 deferred): a re-tagged rebooked bag re-enters the line at **the stage it was held from** — `Received at Warehouse` → screen it again, `Screened` or beyond → straight back to loading (capped at `Screened`; it must go on a truck again). A bag held before it reached the warehouse must take the normal steps. `advanceBag` stays strictly one step.
-* **`transportService.dispatchAirportTrip`** — the Transport Manager assigns a driver + truck for the warehouse → airport run as soon as bags are `Received at Warehouse` or `Screened` (screening is not gated on the truck; only screened bags can be scanned onto it, and closing the load with bags left behind asks first) (one open airport truck per warehouse); it appears under "Airport runs" on the Dispatch screen. Driving it (`In Transit to Airport`) and the Airport Coordinator's screens are Phase 6.
+* **`transportService.dispatchAirportTrip`** — the Transport Manager assigns a driver + truck for the warehouse → airport run as soon as bags are `Received at Warehouse` or `Screened` — or while they are still on the road (see "Trucks on time") — (screening is not gated on the truck; only screened bags can be loaded onto it, and closing the load with bags left behind asks first) (one airport truck **at** a warehouse at a time; one already `En Route` does not block the next); it appears under "Airport runs" on the Dispatch screen. Driving it (`In Transit to Airport`) and the Airport Coordinator's screens are Phase 6.
 * **Scan steps** recorded: `RESIDENCE_AIRLINE_TAG` (the only bag scan, Check-in), then truck QR only — `COLLECTION_TRUCK_QR` (optional), `WAREHOUSE_TRUCK_QR`, `WAREHOUSE_AIRPORT_TRUCK_QR`, `AIRPORT_TRUCK_QR`. `WAREHOUSE_LOAD_LABEL`, `AIRPORT_OFFLOAD_LABEL` and `SGS_AIRLINE_TAG` are no longer written; old ScanEvents carrying them stay readable.
 
 ## Phase 6 additions (Airport run + Airport Coordinator)
@@ -203,6 +203,14 @@ door. The truck and check-in meet at the address.
   a stage and a tone — `tests/unit/status.test.js` counts the vocabulary so it cannot ship unnoticed.
 * Phase B (warehouse zones, the second truck assigned before screening) is **not built yet**.
 
+## Trucks on time (`docs/truck-timing-plan.md`, Phases 1–2 built)
+* **Rule**: send = ready − (10..15 min) − drive. Pure maths in `shared/time/truckTiming.js` (`sendWindow` → `late` / `send_now` / `get_ready` / `later`); read model in `shared/services/truckTimingService.js` (`collectionPlan`, `sendPlan`, `tripTimes`, `truckFor`, `airportPlan`). **Read-only and derived on every call: never store a ready or send time.** The app suggests, the Transport Manager sends.
+* **Ready time** = the collector's progress × `visitMinutes` (the pace Backend → Check-in uses). `basis: 'estimate'` = the collector has not set off; it never goes past *Get ready*. `late` = leaving now arrives after the bags are ready.
+* **Settings**: `getConfig().truckTiming` (`shared/config.js`); per area `truck_drive_min` / `truck_hop_min` (Ops → Areas; empty = usual 25 / 10 min, both guesses). `baseToWarehouseMinutes` is 0: free trucks wait at the warehouse.
+* **Saved facts**: `stop.arrived_at` (`markTruckArrived`, Transport Manager; tells the collector), `stop.loaded_at`, `bag.screening_started_at` (`startScreening`; no status change).
+* **Airport truck**: aimed at the **start** of screening; may be sent while the load is still on the road (`dispatchAirportTrip`), and a second one once the first is `En Route`. `assertTruckFree` refuses a truck whose collection load has not been received.
+* Not built: suggested truck, size check, two trucks for one big building, stop order (Phase 3); measured drive times and the on-time report (Phase 4).
+
 ## Navigation chrome: collapsible sidebar, phone tab bar, "Do this next" (`docs/ui-dashboard-plan.md`)
 Built in six phases (A–F); presentation only, no service or RBAC change.
 * **`shared/ui/nav.js` + `shared/ui/sidebar.css`** are the ONE definition of the sidebar, rail and phone tab bar for the seven apps with a menu (Backend, Check-in, Transport, Warehouse, Airport, Ops, Admin; Window Monitor has none). Each app still renders its own `#nav-list` and calls `mountNav({ badges })` once the shell is on the page — `nav.js` *enhances* that list (collapse button, tab bar, badges), so a menu item is declared in one place. **Never put behaviour in a per-app copy of the sidebar CSS** — `sidebar.css` is linked after each app's `base.css` and wins; the per-app `@media` blocks are dead weight kept only because removing them means reordering CSS (plan §11.3).
@@ -224,7 +232,7 @@ Built in six phases (A–F); presentation only, no service or RBAC change.
 See `docs/v7-departure-plan.md`. **All seven phases are done**: 1 foundation · 2 Traveler + Backend · 3 Check-in + scanner · 4 Transport · 5 Warehouse Manager · 6 Airport run + Coordinator · 7 Ops, Window Monitor, System Admin, seed tooling and e2e.
 Since then: **data collection is flight-wise / Nusuk-wise / area-wise with a flight-data-only fallback**
 (see the section above and `docs/data-collection-workflow.md`), and **Transport Staff was retired** — the Transport
-Manager dispatches a trip and runs it (plan §18). 524 unit/e2e tests (+11 `todo`) and 122 browser checks (2 skip: apps with five or fewer menu items have no "More").
+Manager dispatches a trip and runs it (plan §18). 539 unit/e2e tests (+11 `todo`) and 123 browser checks (2 skip: apps with five or fewer menu items have no "More").
 Known gaps, all recorded in the plan's §17: no pull-for-inspection exception type for screening, no airline approval workflow behind an extra bag, and the airline/ground-handler module stays outside the departure flow.
 
 **Four behaviours fixed after the role-guide pass (see `docs/testing-guide-by-role.md` §11).**

@@ -5,8 +5,10 @@
  * Cancelled-flight bags never appear here — they belong in Holding.
  */
 import { S, user, run, chip, esc } from '../data.js';
-import { screeningQueue, screenBags, loadingQueue } from '../../../shared/services/warehouseService.js';
-import { fmtCountdown, fmtWeight, toast } from '../ui.js';
+import { screeningQueue, screenBags, startScreening } from '../../../shared/services/warehouseService.js';
+import { airportPlan } from '../../../shared/services/truckTimingService.js';
+import { truckTiming } from '../../../shared/time/truckTiming.js';
+import { fmtTime, fmtCountdown, fmtWeight, toast } from '../ui.js';
 
 let el = null;
 /** Polling never re-draws while bags are ticked — it would wipe the selection. */
@@ -33,6 +35,21 @@ function group(g) {
   </section>`;
 }
 
+/** The airport truck should be here before screening starts: is it, when is it due, or has nobody sent one? */
+function truckHtml() {
+  const plan = user()?.warehouse_id ? airportPlan(S(), user().warehouse_id, Date.now()) : null;
+  const truck = plan?.truck || S().trips.find((t) => t.type === 'Airport' && t.warehouse_id === user()?.warehouse_id && t.status === 'Dispatched');
+  const card = (html) => `<div class="card" style="margin-block-end:var(--s4)"><p class="fs-sm">${html}</p></div>`;
+  if (truck?.status === 'Dispatched') {
+    const due = new Date(truck.dispatched_at).getTime() + truckTiming().baseToWarehouseMinutes * 60e3;
+    return card(due > Date.now() ? `Airport truck <strong>${esc(truck.truck_id)}</strong> is due about <strong>${esc(fmtTime(due))}</strong>.`
+      : `Airport truck <strong>${esc(truck.truck_id)}</strong> is at the screening area. Screen the bags, then <a href="#/loading">load them onto it</a>.`);
+  }
+  if (!plan || truck) return '';
+  return card(plan.basis === 'waiting' ? 'No airport truck has been sent yet. You can start screening; Transport sees that one is needed now.'
+    : `Next load: screening about <strong>${esc(fmtTime(plan.screeningAt))}</strong>. Transport should send the airport truck ${esc(fmtTime(plan.from))}–${esc(fmtTime(plan.to))}.`);
+}
+
 function draw() {
   if (!el) return;
   let groups;
@@ -41,11 +58,13 @@ function draw() {
     return;
   }
   const total = groups.reduce((n, g) => n + g.bags.length, 0);
-  const truck = loadingQueue(S(), user(), { now: Date.now() }).trips.find((t) => t.status === 'Dispatched');
+  const toStart = groups.flatMap((g) => g.bags).filter((b) => !b.screening_started_at).length;
+  const started = groups.flatMap((g) => g.bags).map((b) => b.screening_started_at).filter(Boolean).sort()[0];
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Screening</h1>
-      <p class="page-subtitle">${total} bag(s) waiting, most urgent flight first</p></div></div>
-    ${truck ? `<div class="card" style="margin-block-end:var(--s4)"><p class="fs-sm">Airport truck <strong>${esc(truck.truck_id)}</strong> is at the screening area. Screen the bags, then <a href="#/loading">scan them onto it</a>.</p></div>` : ''}
+      <p class="page-subtitle">${total} bag(s) waiting, most urgent flight first${started ? ` · started ${esc(fmtTime(started))}` : ''}</p></div>
+      ${toStart ? `<button type="button" class="btn btn-secondary" id="start-screening">Start screening ${toStart} bag(s)</button>` : ''}</div>
+    ${truckHtml()}
     ${total ? `<div class="stack gap-4">${groups.map(group).join('')}</div>
       <div class="save-bar"><span class="fs-sm" id="sel-count">0 selected</span>
         <button type="button" class="btn btn-primary btn-lg" id="screen-btn" disabled>Mark screened</button></div>`
@@ -71,6 +90,7 @@ function wire() {
     rows.forEach((c) => { /** @type {HTMLInputElement} */ (c).checked = turnOn; });
     sync();
   }));
+  el.querySelector('#start-screening')?.addEventListener('click', () => run((s, c) => startScreening(s, c), (r) => `Screening started for ${r.started} bag(s).`, draw));
   btn?.addEventListener('click', () => {
     const ids = selected();
     const r = run((s, c) => screenBags(s, ids, c));

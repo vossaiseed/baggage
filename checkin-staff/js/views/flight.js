@@ -5,6 +5,7 @@
 import { S, me } from '../v7.js';
 import { flightCustomers } from '../../../shared/services/checkinService.js';
 import { addressStops } from '../../../shared/services/addressVisitService.js';
+import { truckFor } from '../../../shared/services/truckTimingService.js';
 import { openAddressSheet } from './addressSheet.js';
 import { esc, icon, fmtTime, fmtCountdown } from '../ui.js';
 import { navigate } from '../router.js';
@@ -29,6 +30,7 @@ function customerRow(it, stop) {
   const r = it.residence;
   const phone = r?.contact_phone;
   const collected = ['Collected', 'Handed to Transport'].includes(a.status);
+  const truck = shared ? '' : truckText(r?.id);
   const bp = BP[it.boardingPass] || BP['Not verified'];
   return `<li><div class="cust tone-${STATUS_TONE[a.status] || 'grey'}${collected ? ' is-done' : ''}" role="button" tabindex="0" data-open="${esc(a.id)}">
     <span class="cust-stop" aria-hidden="true">${collected ? icon('check', 16) : shared ? '•' : stop.number}</span>
@@ -39,6 +41,7 @@ function customerRow(it, stop) {
         <span>${icon('briefcase', 14)} ${plural(it.bags.length, 'bag')}</span>
         <span class="${bp.tone}">${icon(bp.icon, 14)} ${bp.text}</span>
         <span class="${it.releasedTags ? 'ok' : ''}">${icon('tag', 14)} ${plural(it.releasedTags, 'tag')} ready</span>
+        ${truck ? `<span>${truck}</span>` : ''}
         ${a.extra_bags ? `<span class="warn">${icon('plus-circle', 14)} ${a.extra_bags} extra — approval ${esc(String(a.extra_approval || '').toLowerCase())}</span>` : ''}
       </div>
     </div>
@@ -74,17 +77,25 @@ function nextInLine(s) {
   return waiting.sort((a, b) => String(a.residence?.flat_no).localeCompare(String(b.residence?.flat_no), undefined, { numeric: true }))[0];
 }
 
+/** "Truck arrives about 11:25", once one has been sent. */
+export function truckText(residenceId) {
+  const t = residenceId ? truckFor(S(), residenceId, Date.now()) : null;
+  if (!t) return '';
+  return `${icon('truck', 14)} ${t.arrived ? `Truck ${esc(t.truckId)} is here since ${esc(fmtTime(t.eta))}` : `Truck ${esc(t.truckId)} arrives about ${esc(fmtTime(t.eta))}`}`;
+}
+
 /** An address shared by several customers: its heading and one button, then the people. */
 function sharedStop(s, primary) {
   const progress = [[s.toStart, 'to visit'], [s.onTheWay, 'on the way'], [s.atDoor, 'waiting for you'], [s.toHandOver, 'to hand over'], [s.absent, 'absent'], [s.done, 'done']]
     .filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(' · ');
   const [main, ...rest] = stopActions(s);
+  const truck = truckText(s.residence.id);
   const button = (x, cls) => (x.href ? `<a class="btn ${cls}" href="${esc(x.href)}">${esc(x.label)}</a>`
     : `<button type="button" class="btn ${cls}" data-step="${x.step}" data-visit="${esc(x.id)}">${esc(x.label)}</button>`);
   return `<section class="stop ${s.finished ? 'is-done' : ''}" aria-label="${esc(s.residence.building)}">
     <div class="stop-head"><span class="cust-stop" aria-hidden="true">${s.finished ? icon('check', 16) : s.number}</span>
       <div class="cust-main"><strong>${esc(s.residence.building)}${s.residence.district ? `, ${esc(s.residence.district)}` : ''}</strong>
-        <span class="asg-meta">${plural(s.items.length, 'traveler')} at this address · ${plural(s.bags, 'bag')}</span><span class="fs-xs muted">${esc(progress)}</span></div>
+        <span class="asg-meta">${plural(s.items.length, 'traveler')} at this address · ${plural(s.bags, 'bag')}</span><span class="fs-xs muted">${esc(progress)}</span>${truck ? `<span class="fs-xs truck-line">${truck}</span>` : ''}</div>
       ${s.mapsUrl ? `<a class="btn btn-secondary btn-icon" href="${esc(s.mapsUrl)}" target="_blank" rel="noopener" aria-label="Open ${esc(s.residence.building)} in Maps">${icon('map-pin', 18)}</a>` : ''}</div>
     ${main ? `<div class="stop-actions">${button(main, primary ? 'btn-primary' : 'btn-secondary')}${rest.map((x) => button(x, 'btn-secondary')).join('')}</div>` : ''}
     <ul class="stop-people">${s.items.map((i) => customerRow(i, s)).join('')}</ul></section>`;

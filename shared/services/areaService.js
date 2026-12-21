@@ -105,14 +105,24 @@ export function createArea(state, input, ctx) {
   return { area };
 }
 
+/** Whole minutes, or empty for the usual time (`getConfig().truckTiming`). */
+function minutesOrUsual(value, what) {
+  if (value === null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0 || n > 300) throw new ServiceError('INVALID', `${what} must be whole minutes from 0 to 300.`);
+  return n;
+}
+
 /**
  * @param {object} state @param {string} id
- * @param {{ name?: string, district?: string, warehouse_id?: string, lat?: number, lng?: number }} patch @param {object} ctx
+ * @param {{ name?: string, district?: string, warehouse_id?: string, lat?: number, lng?: number, truck_drive_min?: number|string|null, truck_hop_min?: number|string|null }} patch @param {object} ctx
  */
 export function updateArea(state, id, patch, ctx) {
   assertCan(ctx.user, 'collectionArea:update');
   const area = findArea(state, id);
-  const before = { name: area.name, warehouse_id: area.warehouse_id, lat: area.lat, lng: area.lng };
+  const before = { name: area.name, warehouse_id: area.warehouse_id, lat: area.lat, lng: area.lng, truck_drive_min: area.truck_drive_min ?? null, truck_hop_min: area.truck_hop_min ?? null };
+  const drive = patch?.truck_drive_min === undefined ? undefined : minutesOrUsual(patch.truck_drive_min, 'The drive from the warehouse');
+  const hop = patch?.truck_hop_min === undefined ? undefined : minutesOrUsual(patch.truck_hop_min, 'The drive between two buildings');
   if (patch?.name !== undefined) {
     const name = String(patch.name).trim();
     if (name.length < 2) throw new ServiceError('INVALID', 'The area name is required.');
@@ -128,6 +138,8 @@ export function updateArea(state, id, patch, ctx) {
   }
   if (patch?.lat !== undefined) area.lat = patch.lat == null ? null : Number(patch.lat);
   if (patch?.lng !== undefined) area.lng = patch.lng == null ? null : Number(patch.lng);
-  audit(state, ctx, { action: 'area.update', entity: 'CollectionArea', entityId: area.id, before, after: { name: area.name, warehouse_id: area.warehouse_id, lat: area.lat, lng: area.lng } });
+  if (drive !== undefined) area.truck_drive_min = drive;
+  if (hop !== undefined) area.truck_hop_min = hop;
+  audit(state, ctx, { action: 'area.update', entity: 'CollectionArea', entityId: area.id, before, after: { name: area.name, warehouse_id: area.warehouse_id, lat: area.lat, lng: area.lng, truck_drive_min: area.truck_drive_min ?? null, truck_hop_min: area.truck_hop_min ?? null } });
   return area;
 }
