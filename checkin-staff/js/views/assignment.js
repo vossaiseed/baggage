@@ -150,15 +150,15 @@ function absentSection() {
 function countSection(a, bags, isCurrent) {
   const c = a.count_check;
   const outcomeText = c ? ({
-    ok: 'Count matches the booking.', fewer: `${c.withdrawn} bag(s) not presented — left out.`,
+    ok: 'Count matches.', fewer: `${c.withdrawn} bag(s) not presented — left out.`,
     extra_requested: `${c.extraRequested} extra bag(s) accepted — tag request sent to Backend.${c.leftWithTraveler ? ` ${c.leftWithTraveler} stay with the traveler (over the limit).` : ''}`,
     over_limit: `Over the airline limit — ${c.leftWithTraveler} bag(s) stay with the traveler.`,
   }[c.outcome]) : '';
   return `<div class="step-card ${c ? 'done' : ''} ${isCurrent ? 'is-current' : ''}">
     ${isCurrent ? `<span class="step-hint">${icon('luggage', 14)} Do this now</span>` : ''}
     <h2>${icon('luggage', 18)} Bag count</h2>
-    <p class="fs-sm muted">Declared ${bags.length}. Count the bags the traveler presents.</p>
-    <div class="field"><label for="presented">Bags presented</label><input id="presented" type="number" min="0" max="10" inputmode="numeric" class="weigh-input" value="${c ? c.presented : bags.length}" /></div>
+    <p class="fs-sm muted">${a.count_assumed && !c ? `The airline allows ${bags.length}; the traveler may have fewer.` : `Expected ${bags.length}.`} Count the bags the traveler presents.</p>
+    <div class="field"><label for="presented">Bags presented</label><input id="presented" type="number" min="0" max="10" inputmode="numeric" class="weigh-input" value="${c ? c.presented : a.count_assumed ? '' : bags.length}" /></div>
     ${c ? `<p class="fs-sm">${esc(outcomeText)}</p>` : ''}
     <div class="action-bar"><button type="button" class="${stepBtn(isCurrent)}" data-act="count">${c ? 'Re-check count' : 'Check count'}</button></div></div>`;
 }

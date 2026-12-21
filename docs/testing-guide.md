@@ -11,11 +11,11 @@ What changed, and so what this guide covers:
 | Airlines | typed one at a time | Admin → **Import policy file** (CSV) |
 | Flights | typed by Ops before any upload | **made by the Nusuk / airline upload** that names them; cut-off is provisional (24 h ahead) until Ops corrects it |
 | Sample data | seeded travelers, bags, bookings | **none** — the files you upload are the data |
-| Late bags | a bag booked after verifying stayed untagged | **"Tag N bag(s) booked since verifying"** tags only those bags |
+| Late bags | a bag added after verifying (an extra bag at the door) stayed untagged | **"Tag N bag(s) added since verifying"** tags only those bags |
 | Verify all | ignored the screen's filters | stays inside the flight and airline filter |
 | Trucks | sent to a district | sent to **buildings** (address stops) |
 | Times | device time in some fields | **Riyadh time** everywhere, including the cut-off field |
-| Database | two devices could draw the same booking/bag/tag number and one booking vanished; tabs of one browser could overwrite each other | **fixed** — see Part E |
+| Database | two devices could draw the same collection/bag/tag number and one collection vanished; tabs of one browser could overwrite each other | **fixed** — see Part E |
 
 **Testing one role at a time?** Use [`testing-guide-by-role.md`](testing-guide-by-role.md).
 
@@ -115,16 +115,16 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | --- | --- | --- | --- |
 | 1 | Admin | Airline policy → **Import policy file** → paste → **Import** | "Airline policy: 2 added, 0 updated." SV and GA listed |
 | 2 | Backend | Data collection → import **Nusuk**, then **airline**, then **Hajj Mission** | "Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 24 h ahead, Ops can change it." · "Airline data: 2 rows (0 new)." · "Hajj Mission: 2 rows, 2 new." Both travelers **matched · To verify** |
-| 3 | Ops | Flights → card **⋯ → Edit** on SV 1821: set the cut-off (Riyadh time) to **now + 10 h** → Save. GA 981 → **now + 14 h** | "Saved." SV is **P1**, GA **P2**. Do this before anyone books |
-| 4 | Traveler (Siti) | `/pilgrim/`: Nusuk ID `2000000001` + passport `A1234567` → OTP → **Book bag collection** → **Confirm booking** (no time to choose) | "Booking confirmed" (collection ASG-000001). Log out |
-| 5 | Backend | Data collection → **Verify all 2 matched** → confirm | Both **Verified**. Siti's bags go Declared → Data Verified → Tag Assigned on their own |
-| 6 | Traveler (Dewi) | Book **after** the verify: `2000000002` + `B2345678` | Booking confirmed |
-| 7 | Backend | Dewi's row now shows the chip **"2 bag(s) to tag"** and a row button **"Verify & tag 2 new bag(s)"**. Use the bulk button **"Tag 2 bag(s) booked since verifying"** → confirm **Tag 2 bag(s)** | "2 bag(s) tagged across 1 traveler(s)." It tags **only** Dewi's late bags |
+| 3 | Ops | Flights → card **⋯ → Edit** on SV 1821: set the cut-off (Riyadh time) to **now + 10 h** → Save. GA 981 → **now + 14 h** | "Saved." SV is **P1**, GA **P2**. Do this before verifying: verifying opens the collections, and they close 4 h before the cut-off |
+| 4 | — | *(removed: travelers no longer book)* | Go to step 5 |
+| 5 | Backend | Data collection → **Verify all 2 matched** → confirm | Both **Verified**. Each gets a collection and 2 bags (the airline's allowance), already at Tag Assigned. Nobody books |
+| 6 | Traveler (Siti) | `/pilgrim/`: Nusuk ID `2000000001` + passport `A1234567` → OTP | Home shows **Bag tracking** and **Baggage handover receipt**. There is no booking. Tabs: Home · Track · Receipt · Support · Profile |
+| 7 | — | *(removed: verifying already created and tagged every bag)* | — |
 | 8 | Backend | **Tags** | "4 tagged bag(s)". Airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section |
 | 9 | Transport | Dispatch → tick **both buildings** → **Send truck to selected** | Both stops read **Verified**, "0 of 2 bag(s) handed over" → "Truck on its way to 2 building(s)." (TRIP-000001). The truck can go **before** check-in has finished |
 | 10 | Check-in | Home shows flight cards (**P1 SV 1821**, **P2 GA 981**). Open SV 1821 → Siti → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
-| 11 | Check-in | Passport last 4 `4567` + tick **Photo / ID matches the traveler** → **Confirm identity** → **Check count** → weights `19` each → **Save weights** | "Identity confirmed." → "Weights saved." |
-| 12 | Check-in | For each bag: **Manual entry**, type the **airline tag** (Enter). (**Show codes (demo)** reveals it.) | Each scan is accepted. Then **Complete check-in** (receipt `RCPT-ASG-000001`) → **Hand bags to Transport** → "2 bag(s) handed to Transport." |
+| 11 | Check-in | Passport last 4 `4567` + tick **Photo / ID matches the traveler** → **Confirm identity** → type **2** in the (empty) bag count → **Check count** → weights `19` each → **Save weights** | "Identity confirmed." → "Weights saved." |
+| 12 | Check-in | For each bag: **Manual entry**, type the **airline tag** (Enter). (**Show codes (demo)** reveals it.) | Each scan is accepted. Then **Complete check-in** (receipt `RCPT-ASG-000002`) → **Hand bags to Transport** → "2 bag(s) handed to Transport." |
 | 13 | Check-in | Repeat 10–12 for Dewi (flight GA 981, passport last 4 `5678`) | Same results |
 | 14 | Transport | Collection trips → open the trip card → per building count the bags, type the number in the (empty) box, **Confirm count & load** | "2 bag(s) loaded." twice. Leaving the box empty is refused |
 | 15 | Transport | **Depart for warehouse** → **Arrived at warehouse** | "Trip complete — 4 bag(s) from 2 building(s)" |
@@ -220,14 +220,15 @@ C3456789,Ahmad Yusuf,G-12
 
 ---
 
-## Part D · The late-bag path on its own (2 minutes)
+## Part D · Verified, but no bags (2 minutes)
 
-This is the fix users asked for. After step 5 (everyone verified) have one more traveler **book**:
-1. Their row shows the chip **"N bag(s) to tag"** and the button **"Verify & tag N new bag(s)"**.
-2. The bulk button **"Tag N bag(s) booked since verifying"** appears and counts **only** late bags — not
-   anyone already tagged and not an unverified traveler.
-3. With a flight or airline filter on, it tags only inside the filter.
-4. After it runs, the chip and the bulk button disappear and **Backend → Tags** lists the new tags.
+Verifying opens the collection, unless something stops it. Import one more traveler whose district is not a
+collection area (for example `Nowhere`) in all three files, then **Match & verify**:
+1. The row is **Verified** and shows **"No bags yet — The address is not linked to a collection area."**
+2. In the **Unmapped address** card pick an area → **Link area**. The bags are created and tagged at once.
+3. A traveler verified before this change who never booked shows **No collection yet**. Use **Arrange collection**
+   on the row, or the bulk button **"Arrange N missing collection(s)"** (it stays inside the filters).
+4. An extra bag presented at the door still needs a tag: **"Tag N bag(s) added since verifying"** or Backend → Tags.
 
 ---
 
@@ -241,25 +242,18 @@ private window) — each one is a "device" with its own storage.
 "Not syncing: no connection. Your changes are kept on this device." the browser is offline, "…tables are not
 set up yet" means the SQL (E5) was not run, "…refused the key" means the key or permissions are wrong.
 
-### E1 · Two devices book at the same time — **no booking is lost**
-*Fixed: both devices used to draw the same assignment and bag numbers, so the second sync silently overwrote
-the first booking.*
+### E1 · Two devices verify while apart — **nothing is lost, no duplicate tags**
+*Fixed: both devices used to draw the same collection and bag numbers, so the second sync silently overwrote
+the first.*
 
-1. Do steps 1–3 and 5 (everyone verified, nobody booked). Open `/pilgrim/` in **window 1**, sign in as Siti;
-   in **window 2** (private) sign in as Dewi. Let both reach the booking screen.
+1. Do steps 1–3 (both travelers **not** verified). Open Backend → Data collection in **window 1** and
+   **window 2** (private).
 2. In window 2: DevTools → Network → **Offline**. Within a few seconds the note "Not syncing: no connection…"
    shows.
-3. Book in window 2 (offline), then in window 1.
+3. Window 2 (offline): **Match & verify** Dewi. Window 1: **Match & verify** Siti.
 4. Window 2 back **Online**; wait about 10 seconds.
-5. **You should see:** Backend → Data collection shows **both** travelers with "2 bag(s) to tag" — four bags,
-   not two. Tag them: **Tags** lists 4 bags with **four different** airline tags. Ops → **Areas** shows **2** collection(s) to do for Aziziyah, not 1. Both windows agree.
-
-### E2 · Two devices verify while apart — **no duplicate tags**
-1. Both travelers booked and **not** verified. Both windows on Backend → Data collection, then window 2 goes
-   **Offline**.
-2. Window 1: **Match & verify** Siti. Window 2 (offline): **Match & verify** Dewi.
-3. Window 2 **Online**. **You should see:** 4 bags with four distinct airline tags. The second device's
-   tags are **renumbered** to follow the first's.
+5. **You should see:** **Tags** lists 4 bags with **four different** airline tags (the second device's are
+   renumbered). Ops → **Areas** shows **2** collection(s) to do for Aziziyah, not 1. Both windows agree.
 
 > A tag printed or handed out while a device was offline can be renumbered when it reconnects. In the
 > demo that is harmless; in real use, reprint after a reconnect.

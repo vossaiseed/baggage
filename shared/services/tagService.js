@@ -80,7 +80,7 @@ export function importTagBatch(state, input, ctx) {
 
 /** Bags of a flight that Backend can tag: Data Verified, no airline tag yet. */
 function untaggedBags(state, flightId) {
-  return state.bags.filter((b) => b.flight_id === flightId && b.status === 'Data Verified' && !b.airline_tag_no);
+  return state.bags.filter((b) => b.flight_id === flightId && b.status === 'Data Verified' && !b.airline_tag_no && !b.withdrawn);
 }
 
 /**

@@ -11,8 +11,6 @@ import { themeToggleHtml, avatarHtml, themeRowHtml, wireThemeRow, mountThemeTogg
 import * as loginView from './v7/login.js';
 import * as v7Api from './v7/api.js';
 import * as v7Home from './v7/home.js';
-import * as v7Book from './v7/book.js';
-import * as v7Booking from './v7/booking.js';
 import * as v7Track from './v7/track.js';
 import * as v7Receipt from './v7/receipt.js';
 import * as v7Support from './v7/support.js';
@@ -37,8 +35,8 @@ window.CHECKIN_DEBUG = window.CHECKIN_DEBUG || false;
 
 const TAB_ITEMS = [
   { hash: '#/', prefixes: ['/'], label: 'Home', iconName: 'home' },
-  { hash: '#/book', prefixes: ['/book', '/booking'], label: 'Book', iconName: 'calendar-plus', v7Only: true },
   { hash: '#/track', prefixes: ['/track', '/bag', '/receipt', '/arrival'], label: 'Track', iconName: 'package-search' },
+  { hash: '#/receipt/latest', prefixes: ['/receipt'], label: 'Receipt', iconName: 'clipboard-check', v7Only: true },
   { hash: '#/support', prefixes: ['/support', '/ticket'], label: 'Support', iconName: 'life-buoy' },
   { hash: '#/profile', prefixes: ['/profile', '/notifications'], label: 'Profile', iconName: 'user' },
 ];
@@ -52,6 +50,8 @@ function currentPath() {
 }
 
 function isTabActive(item, path) {
+  // Departure travelers have a Receipt tab of their own; for everyone else the receipt sits under Track.
+  if (item.hash === '#/track' && path.startsWith('/receipt') && v7Api.isV7()) return false;
   return item.prefixes.some((p) => (p === '/' ? path === '/' : path.startsWith(p)));
 }
 
@@ -308,8 +308,9 @@ function registerRoutes() {
     return loginView.render(params, document.getElementById('app')) || { destroy: loginView.destroy };
   });
   route('/', dual(v7Home, homeView));
-  route('/book', dual(v7Book, bookView));
-  route('/booking/:id', dual(v7Booking, bookingView));
+  // Departure travelers do not book: Backend's verify opens their collection. Old links land on tracking.
+  route('/book', dual(v7Track, bookView));
+  route('/booking/:id', dual(v7Track, bookingView));
   route('/track', dual(v7Track, trackView));
   route('/bag/:id', wrapView(bagView));
   route('/receipt/:id', dual(v7Receipt, receiptView));

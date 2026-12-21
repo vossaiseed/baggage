@@ -88,7 +88,7 @@ function draw() {
       <strong>Nusuk is not answering</strong> <span class="fs-sm muted">— ${esc(nusuk.note)}</span>
       <div class="fs-sm">Backend is collecting from the airline's flight data alone; those travelers carry a “flight data only” badge until Nusuk confirms them.</div></div>` : ''}
     ${unmapped ? `<div class="card" style="margin-block-end:var(--s3)"><strong>${unmapped.travelers} traveler(s) with no collection area</strong>
-      <span class="fs-sm muted">— Backend must link their residence before collection can be booked.</span>
+      <span class="fs-sm muted">— Backend must link their residence before their bags can be collected.</span>
       <div class="fs-xs muted">${unmapped.flights.map((f) => `${esc(f.label)}: ${f.travelers}`).join(' · ')}</div></div>` : ''}
     <div class="stack gap-3">${withData.map(areaCard).join('') || emptyState({ message: 'No collection areas yet.' })}</div>`;
 
@@ -158,7 +158,7 @@ function openDetail(areaId) {
           <td>${esc(r.flight?.code || '—')}</td>
           <td>${r.assignment.bags_declared ?? '—'}</td>
           <td>${esc(r.assignment.status)}</td>
-        </tr>`).join('') || '<tr><td colspan="4" class="muted">No collections booked in this area.</td></tr>'}</tbody></table></div>`,
+        </tr>`).join('') || '<tr><td colspan="4" class="muted">No collections in this area.</td></tr>'}</tbody></table></div>`,
   });
 }
 

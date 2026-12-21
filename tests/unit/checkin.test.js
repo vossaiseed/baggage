@@ -3,6 +3,7 @@ import { createStore } from '../../shared/store.js';
 import { seedDeparture, SAMPLE_TAG_FILES } from '../../shared/seed/departure.js';
 import * as tags from '../../shared/services/tagService.js';
 import * as be from '../../shared/services/backendService.js';
+import { closureChecklist } from '../../shared/services/flightService.js';
 import * as tv from '../../shared/services/travelerService.js';
 import * as ck from '../../shared/services/checkinService.js';
 import * as ar from '../../shared/services/areaService.js';
@@ -31,7 +32,7 @@ function prepare(code, file) {
 /** Book Ahmad (GA 981) so we have a GA collection. */
 function bookAhmad(bags = 2) {
   const t = trav('2000000004');
-  return tv.bookCollection(s, t.id, { bags }, { now: NOW }).assignment;
+  return tv.openCollection(s, t.id, { bags }, { system: true, now: NOW }).assignment;
 }
 /** Walk an assignment to "Arrived + identity verified". */
 function arrive(a, user, last4) {
@@ -181,8 +182,8 @@ describe('traveler absent', () => {
 
 describe('weigh — airline criteria per row', () => {
   it('GA 21 kg is rejected (max 20), SV 21 kg is accepted (max 23); only the heavy row says "repack"', () => {
-    prepare('GA 981', 'ga'); prepare('SV 1821', 'sv');
     const ga = bookAhmad(2);
+    prepare('GA 981', 'ga'); prepare('SV 1821', 'sv');
     arrive(ga, CHK1);
     const gaBags = ck.activeBags(s, ga);
     const rows = ck.recordWeights(s, ga.id, { [gaBags[0].id]: 21, [gaBags[1].id]: 19.5 }, ctx(CHK1));
@@ -196,8 +197,8 @@ describe('weigh — airline criteria per row', () => {
     expect(ck.recordWeights(s, sv.id, { [b1.id]: 21 }, ctx(CHK1))[0]).toMatchObject({ meets: true, max: 23, repack: false });
   });
   it('repack: re-weighing a bag under the limit clears the block', () => {
-    prepare('GA 981', 'ga');
-    const a = bookAhmad(1); arrive(a, CHK1);
+    const a = bookAhmad(1);
+    prepare('GA 981', 'ga'); arrive(a, CHK1);
     const [b] = ck.activeBags(s, a);
     ck.recordWeights(s, a.id, { [b.id]: 22 }, ctx(CHK1));
     expect(ck.countMatch(s, a.id).blockers.join()).toMatch(/repacking/);
@@ -277,7 +278,7 @@ describe('attach & scan tags', () => {
   it('a bag the airline has no tag for waits at "Data Verified" and cannot be scanned', () => {
     const t = trav('2000000014'); // GA 7005
     be.mapResidence(s, t.id, 'AREA-AL-AWALI', ctx(BE));
-    const a = tv.bookCollection(s, t.id, { bags: 1 }, { now: NOW }).assignment;
+    const a = tv.openCollection(s, t.id, { bags: 1 }, { system: true, now: NOW }).assignment;
     s.airlines.find((x) => x.code === 'GA').btic_codes = [];
     expect(be.matchAndVerify(s, t.id, ctx(BE))).toMatchObject({ tagMode: 'waiting', tagged: 0, waiting: 1 });
     arrive(a, CHK2);
@@ -358,7 +359,29 @@ describe('count match → complete → receipt → hand to transport', () => {
 });
 
 describe('bag count vs allowance', () => {
-  it('fewer bags presented → the missing ones are left out + Count Mismatch', () => {
+  it('a count assumed from the airline allowance: fewer is no exception, a re-count brings the bag back, and what is left out drops off tracking and the flight', () => {
+    be.matchAndVerify(s, trav('2000000004').id, ctx(BE)); // GA allows 2
+    const a = asg('2000000004');
+    expect(a).toMatchObject({ bags_declared: 2, count_assumed: true });
+    arrive(a, CHK1);
+    expect(() => ck.checkBagCount(s, a.id, { presented: '' }, ctx(CHK1))).toThrowError(expect.objectContaining({ code: 'INVALID' }));
+    const mine = () => s.bags.filter((b) => b.traveler_id === a.traveler_id);
+
+    expect(ck.checkBagCount(s, a.id, { presented: 1 }, ctx(CHK1))).toMatchObject({ outcome: 'fewer', withdrawn: 1 });
+    expect(s.exceptions.filter((e) => e.assignment_id === a.id)).toEqual([]);
+    expect(ck.checkBagCount(s, a.id, { presented: 2 }, ctx(CHK1))).toMatchObject({ outcome: 'ok', extraRequested: 0 });
+    expect(mine()).toHaveLength(2); // the same bag came back; no "extra" bag was made
+    ck.checkBagCount(s, a.id, { presented: 1 }, ctx(CHK1));
+
+    weighAndTag(a, CHK1, 18);
+    ck.completeCheckin(s, a.id, ctx(CHK1));
+    const tr = tv.trackingFor(s, a.traveler_id);
+    expect(tr.bags).toHaveLength(1);
+    expect(tr.receipt).toMatchObject({ at: a.collected_at, bags: [expect.objectContaining({ weight_kg: 18 })] });
+    const left = mine().find((b) => b.withdrawn).id;
+    expect(closureChecklist(s, a.flight_id, s.users.find((u) => u.id === 'OPS-001')).outstanding.map((o) => o.bag.id)).not.toContain(left);
+  });
+  it('fewer bags presented than a known count → the missing ones are left out + Count Mismatch', () => {
     prepare('SV 1821', 'sv');
     const a = asg('2000000001'); arrive(a, CHK1);
     const r = ck.checkBagCount(s, a.id, { presented: 1 }, ctx(CHK1));

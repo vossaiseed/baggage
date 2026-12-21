@@ -1,7 +1,7 @@
 import * as v7 from './api.js';
 import { esc, toast, fmtDateTime } from '../ui.js';
 import { navigate } from '../router.js';
-import { residenceHtml, maskPassport, bannersHtml } from './format.js';
+import { residenceHtml, maskPassport, bannersHtml, noCollectionText } from './format.js';
 import { statusChip } from '../components/status-chip.js';
 import { sampleRecordsOn } from '../../../shared/sample.js';
 
@@ -26,7 +26,21 @@ function draw() {
       <p class="muted fs-sm">${esc(tr.flight?.code || '')} · ${esc(tr.flight?.route || '')}</p>
     </div>
     ${bannersHtml(tr.banners)}
-    <div class="stack gap-5">
+    <div class="stack gap-4">
+      <div class="card stack gap-3" id="track-card">
+        <h2 class="section-title" style="margin:0">Bag tracking</h2>
+        ${a ? `<div class="row gap-2 wrap">${statusChip(a.status)}</div>` : tr.bags.length ? '' : `<p class="fs-sm muted">${esc(noCollectionText(tr))}</p>`}
+        ${a || tr.bags.length ? '<div class="action-bar"><button type="button" class="btn btn-primary btn-lg" data-go="#/track">Track my bags</button></div>' : ''}
+      </div>
+
+      <div class="card stack gap-3" id="receipt-card">
+        <h2 class="section-title" style="margin:0">Baggage handover receipt</h2>
+        ${tr.receipt
+    ? `<p class="fs-sm">${esc(tr.receipt.no)} · ${tr.receipt.bags.length} bag${tr.receipt.bags.length === 1 ? '' : 's'}</p>
+          <div class="action-bar"><button type="button" class="btn btn-secondary" data-go="#/receipt/latest">View receipt</button></div>`
+    : '<p class="fs-sm muted">Appears here once our collector has checked in your bags at your residence.</p>'}
+      </div>
+
       <div class="card stack gap-3" id="nusuk-card">
         <div class="row" style="justify-content:space-between;gap:var(--s2)">
           <h2 class="section-title" style="margin:0">Synced from Nusuk</h2>
@@ -41,42 +55,9 @@ function draw() {
         </dl>
         <p class="fs-sm">Bag allowance: <strong>${pol.bags_allowed}</strong>${pol.extra_bags_max ? ` (+${pol.extra_bags_max} extra with airline approval)` : ''} · up to <strong>${pol.max_bag_weight_kg} kg</strong> per bag (${esc(pol.airline.name)} policy).</p>
       </div>
-
-      <div class="card stack gap-3">
-        <h2 class="section-title" style="margin:0">Your collection</h2>
-        ${a ? `
-          <div class="row gap-2 wrap">${statusChip(a.status)}</div>
-          <p class="fs-sm">${a.bags_declared} bag${a.bags_declared === 1 ? '' : 's'}${a.extra_bags ? ` · ${a.extra_bags} extra — airline approval ${esc(String(a.extra_approval || '').toLowerCase())}` : ''}</p>
-          <div class="action-bar"><button type="button" class="btn btn-primary" data-go="#/track">Track my bags</button>
-          <span class="action-alt"><button type="button" class="btn" data-go="#/booking/${esc(a.id)}">Booking details</button></span></div>`
-          : tr.flight?.status === 'Cancelled'
-            ? '<p class="fs-sm muted">Your flight was cancelled. Collection cannot be booked.</p>'
-            : `<p class="fs-sm muted">Tell us how many bags you have and we will collect them from your residence.</p>
-               <div class="action-bar"><button type="button" class="btn btn-primary btn-lg" data-go="#/book">Book bag collection</button></div>`}
-      </div>
-
-      <form class="card stack gap-3" id="contact-form" novalidate>
-        <h2 class="section-title" style="margin:0">Check your contact details</h2>
-        <p class="fs-xs muted">You can correct only the flat number, landmark and phone. Every change is logged.</p>
-        <div class="field"><label for="flat_no">Flat number</label><input id="flat_no" value="${esc(res?.flat_no || '')}" ${res ? '' : 'disabled'} /></div>
-        <div class="field"><label for="landmark">Landmark</label><input id="landmark" value="${esc(res?.landmark || '')}" ${res ? '' : 'disabled'} /></div>
-        <div class="field"><label for="contact_phone">Contact phone</label><input id="contact_phone" inputmode="tel" value="${esc(res?.contact_phone || '')}" ${res ? '' : 'disabled'} /></div>
-        <div id="contact-msg" class="fs-sm" role="status"></div>
-        <button type="submit" class="btn btn-secondary" ${res ? '' : 'disabled'}>Save changes</button>
-        ${res?.change_log?.length ? `<p class="fs-xs muted">${res.change_log.length} change${res.change_log.length === 1 ? '' : 's'} logged — last ${esc(fmtDateTime(res.change_log.at(-1).at))}.</p>` : ''}
-      </form>
     </div>`;
   appEl.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => navigate(b.dataset.go)));
   appEl.querySelector('#sync-btn')?.addEventListener('click', () => {
     try { v7.sync(); toast('Synced from Nusuk.', 'success'); draw(); } catch (err) { toast(err.message, 'error'); }
-  });
-  appEl.querySelector('#contact-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const msg = appEl.querySelector('#contact-msg');
-    try {
-      const r = v7.saveContact({ flat_no: appEl.querySelector('#flat_no').value, landmark: appEl.querySelector('#landmark').value, contact_phone: appEl.querySelector('#contact_phone').value });
-      toast(r.changed ? `${r.changed} change${r.changed === 1 ? '' : 's'} saved.` : 'Nothing changed.', r.changed ? 'success' : 'info');
-      draw();
-    } catch (err) { msg.innerHTML = `<span style="color:var(--danger)">${esc(err.message)}</span>`; }
   });
 }

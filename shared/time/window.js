@@ -50,7 +50,7 @@ export function collectionOpen(cutOffAt, now) {
 
 /** Bags not yet accounted for / not yet past a given status. */
 function stillToMove(bags) {
-  return bags.filter((b) => !ACCOUNTED_STATUSES.includes(b.status)).length;
+  return bags.filter((b) => !b.withdrawn && !ACCOUNTED_STATUSES.includes(b.status)).length;
 }
 
 /**
@@ -84,7 +84,7 @@ export function computeAlerts(now, flight, bags) {
   if (!flight?.cut_off_at || ['Cancelled', 'Completed'].includes(flight.status)) return [];
   const t = ms(now);
   const w = windowFor(flight.cut_off_at);
-  const live = (bags || []).filter((b) => b.flight_id === flight.id && !ACCOUNTED_STATUSES.includes(b.status) && BAG_STATUSES.includes(b.status));
+  const live = (bags || []).filter((b) => b.flight_id === flight.id && !b.withdrawn && !ACCOUNTED_STATUSES.includes(b.status) && BAG_STATUSES.includes(b.status));
   const below = (status) => live.filter((b) => BAG_STATUSES.indexOf(b.status) < BAG_STATUSES.indexOf(status)).length;
   const out = [];
   const rules = [

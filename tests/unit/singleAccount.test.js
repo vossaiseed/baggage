@@ -51,7 +51,7 @@ describe('CHK-001 works every collection area', () => {
     const res = s.residences.find((r) => r.id === t.residence_id);
     res.collection_area_id = 'AREA-SHISHA';
     t.collection_area_id = 'AREA-SHISHA';
-    const { assignment } = tv.bookCollection(s, t.id, { bags: 1 }, { now: NOW });
+    const { assignment } = tv.openCollection(s, t.id, { bags: 1 }, { system: true, now: NOW });
     expect(assignment).toMatchObject({ collection_area_id: 'AREA-SHISHA', check_in_staff_id: 'CHK-001' });
   });
   it('opens only the collections the area scope already lists — nothing more', () => {

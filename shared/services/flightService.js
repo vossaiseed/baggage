@@ -43,7 +43,7 @@ function findFlight(state, id) {
  * read-only history — they can never move through the v7 line, so counting them would inflate
  * every flight and block a closure forever.
  */
-const liveBags = (state) => (state.bags || []).filter((b) => !b.legacy);
+const liveBags = (state) => (state.bags || []).filter((b) => !b.legacy && !b.withdrawn); // withdrawn = left with the traveler at the door
 const bagsOf = (state, flightId) => liveBags(state).filter((b) => b.flight_id === flightId);
 const idx = (status) => statusIndex(status);
 

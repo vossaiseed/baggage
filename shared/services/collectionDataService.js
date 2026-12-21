@@ -11,7 +11,8 @@
  *   verifyFromFlightData   the fallback: verify from the airline's flight data while Nusuk is down
  *   verifyAllFromFlightData        the same, for a whole flight
  *   verifyAllMatched               verify every unverified traveler whose three sources agree
- *   tagLateBookedBags              tag the bags booked after their traveler was verified
+ *   tagLateBookedBags              tag the bags added after their traveler was verified
+ *   openMissingCollections         open the visit for verified travelers who have none
  *
  * The matching rule itself stays in backendService.matchStatus — this service only classifies and
  * groups, so the Backend desk, the Ops "Areas" screen and the Admin airline-policy table
@@ -20,7 +21,7 @@
  * "The airline company" is the flight's `airline_code`, falling back to the code the traveler
  * record carries — an airline-only traveler whose flight Check In does not have still belongs to an
  * airline. The airline row it resolves to is the one `shared/models.js` `makeAirline` holds: the
- * policy the booking, the residence weigh-in and `validateLpn` all read.
+ * policy the collection, the residence weigh-in and `validateLpn` all read.
  *
  * The workflow it encodes:
  *   1. Nusuk answers  → sync Nusuk + import the airline file → match → verify (source "matched").
@@ -35,6 +36,7 @@ import { ROLE } from '../constants.js';
 import { integrations } from '../integrations/index.js';
 import { matchAndVerify, matchStatus } from './backendService.js';
 import { advanceBag, bagsAwaitingVerify } from './bagService.js';
+import { collectionBlock } from './travelerService.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
@@ -110,7 +112,7 @@ function stageOf(t, source, match, nusukOffline) {
 function airlineCodeOf(t, flight) { return flight?.airline_code || t.airline_code || null; }
 
 /** One row from one traveler — the shared core of every grouping and of `travelerDetail`. */
-function buildRow(state, t, nusukOffline) {
+function buildRow(state, t, nusukOffline, now) {
   const res = (state.residences || []).find((r) => r.id === t.residence_id) || null;
   const flight = (state.flights || []).find((f) => f.id === t.flight_id) || null;
   const area = (state.collectionAreas || []).find((a) => a.id === (res?.collection_area_id ?? t.collection_area_id)) || null;
@@ -120,7 +122,12 @@ function buildRow(state, t, nusukOffline) {
   const match = matchStatus(t);
   const stage = stageOf(t, source, match, nusukOffline);
   const bagsToTag = t.data_verified ? bagsAwaitingVerify(state, t.id).length : 0;
-  const bagCount = (state.bags || []).filter((b) => b.traveler_id === t.id && !b.legacy).length;
+  const bagCount = (state.bags || []).filter((b) => b.traveler_id === t.id && !b.legacy && !b.withdrawn).length;
+  // Verified but no bags: the visit could not open when they were verified (no area, collection closed…), or they were
+  // verified before verifying opened visits. `block` says why it still cannot; null = the desk can open it now.
+  const noBags = !!t.data_verified && bagCount === 0;
+  const block = noBags ? collectionBlock(state, t, { now }) : null;
+  const canOpenCollection = noBags && !block && stage === 'verified' && match.status === 'matched';
   return {
     traveler: t,
     flight,
@@ -141,14 +148,13 @@ function buildRow(state, t, nusukOffline) {
     verifiedSource: t.data_verified ? (t.verified_source || 'matched') : null,
     bags: bagCount,
     bagsToTag,
-    // Verified, but the traveler has not booked, so no bag exists yet and there is nothing to tag. Tags
-    // attach to bags and bags are made by the booking — this is the state that looked like "verified but
-    // no tags". It clears by itself when they book (the row then shows `bagsToTag`).
-    awaitingBooking: !!t.data_verified && bagCount === 0,
-    // Verified is a verdict on the DATA, so it stays — but bags booked after it was given still need
+    // Set only while a verified traveler has no bags AND no collection of any kind explains it.
+    noCollectionReason: block && block.code !== 'ALREADY_OPEN' ? block.message : null,
+    canOpenCollection,
+    // Verified is a verdict on the DATA, so it stays — but bags added after it was given still need
     // Backend's step, and `matchAndVerify` is what gives it to them. Only while all three sources
     // agree: anything else is a data question, and the row asks that first.
-    canVerify: stage === 'to_verify' || (stage === 'verified' && match.status === 'matched' && bagsToTag > 0),
+    canVerify: stage === 'to_verify' || (stage === 'verified' && match.status === 'matched' && bagsToTag > 0) || canOpenCollection,
     canVerifyFromFlightData: stage === 'flight_data_only' && !!t.flight_id,
   };
 }
@@ -165,7 +171,7 @@ export function collectionRows(state, user, filters = {}) {
   return live(scopeFilter(user, 'travelers', state.travelers))
     .filter((t) => (filters.flightId ? t.flight_id === filters.flightId : true))
     .filter((t) => (filters.areaId ? t.collection_area_id === filters.areaId : true))
-    .map((t) => buildRow(state, t, nusuk.offline))
+    .map((t) => buildRow(state, t, nusuk.offline, filters.now))
     .filter((r) => (filters.airlineCode ? r.airlineCode === filters.airlineCode : true))
     .sort((a, b) => String(a.flightCode || 'zz').localeCompare(String(b.flightCode || 'zz'))
       || String(a.traveler.name).localeCompare(String(b.traveler.name)));
@@ -185,11 +191,13 @@ function tally(rows) {
   let bagsToTag = 0;
   let travelersToTag = 0;
   let matchedToVerify = 0;
+  let collectionsToOpen = 0;
   for (const r of rows) {
     stages[r.stage]++;
     if (!r.mapped) unmapped++;
     if (r.verifiedSource === 'airline_only') airlineOnlyVerified++;
     if (isReadyToVerify(r)) matchedToVerify++;
+    if (r.canOpenCollection) collectionsToOpen++;
     if (r.canVerify && r.bagsToTag) { bagsToTag += r.bagsToTag; travelersToTag++; }
   }
   return {
@@ -202,6 +210,7 @@ function tally(rows) {
     bagsToTag,
     travelersToTag,
     matchedToVerify,
+    collectionsToOpen,
     stages,
   };
 }
@@ -393,7 +402,7 @@ export function travelerDetail(state, user, travelerId) {
       resolved: settled.includes(f.field),
     };
   });
-  const bags = (state.bags || []).filter((b) => b.traveler_id === t.id && !b.legacy)
+  const bags = (state.bags || []).filter((b) => b.traveler_id === t.id && !b.legacy && !b.withdrawn)
     .map((b) => ({
       bag: b,
       airlineTagNo: b.airline_tag_no || null,
@@ -441,13 +450,28 @@ export function collectionSummary(state, user, filters = {}) {
 export function verifyAllMatched(state, filters, ctx) {
   assertCan(ctx.user, 'traveler:verify');
   const rows = collectionRows(state, ctx.user, filters || {}).filter(isReadyToVerify);
-  for (const r of rows) matchAndVerify(state, r.traveler.id, ctx);
-  // `withoutBags`: verified, but they have not booked, so no bag was tagged for them.
-  return { verified: rows.length, withoutBags: rows.filter((r) => r.bags === 0).length };
+  // `withoutBags`: verified, but their visit could not be opened (each row states why), so they have no bags yet.
+  let withoutBags = 0;
+  for (const r of rows) if (matchAndVerify(state, r.traveler.id, ctx).collectionBlocked) withoutBags++;
+  return { verified: rows.length, withoutBags };
 }
 
 /**
- * Tag the bags booked after their traveler was verified — those travelers only, so nobody waiting to
+ * Open the residence visit (and create + tag the bags) for verified travelers who have none — those counted by
+ * `collectionsToOpen`, under the same filters.
+ * @param {object} state @param {{ flightId?: string|null, airlineCode?: string|null }} filters
+ * @returns {{ travelers: number, bags: number }}
+ */
+export function openMissingCollections(state, filters, ctx) {
+  assertCan(ctx.user, 'traveler:verify');
+  const rows = collectionRows(state, ctx.user, { ...filters, now: ctx.now }).filter((r) => r.canOpenCollection);
+  let bags = 0;
+  for (const r of rows) bags += matchAndVerify(state, r.traveler.id, ctx).bagsVerified;
+  return { travelers: rows.length, bags };
+}
+
+/**
+ * Tag the bags added after their traveler was verified — those travelers only, so nobody waiting to
  * be verified is swept up with them. Takes the rows `bagsToTag` is counted from, under the same
  * filters, so the button does exactly what its number says.
  * @param {object} state @param {{ flightId?: string|null, airlineCode?: string|null }} filters

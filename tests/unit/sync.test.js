@@ -264,7 +264,7 @@ describe('two devices creating records before either has seen the other', () => 
     return { first: free[0].id, second: free[1].id };
   }
   const book = (d, travelerId, bags) => {
-    tv.bookCollection(d.state, travelerId, { bags }, {});
+    tv.openCollection(d.state, travelerId, { bags }, { system: true });
     d.store.save();
   };
   const bagsOf = (d, travelerId) => d.state.bags.filter((x) => x.traveler_id === travelerId);

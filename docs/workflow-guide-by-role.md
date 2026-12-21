@@ -46,10 +46,10 @@ Do the steps in order. Each role's own steps, with more detail, are in sections 
 | 1 | Admin | imports the airline policy | SV and GA appear in the airline list |
 | 2 | Backend | imports Nusuk → airline → Hajj Mission | flights SV 1821 / GA 981 now exist |
 | 3 | Ops | sets the real cut-offs | flights re-rank P1 / P2; the collection window follows |
-| 4 | Traveler (Siti) | books a bag collection | booking appears in Backend |
-| 5 | Backend | **Verify all** | Transport gets "Pickup verified — building" |
-| 6 | Traveler (Dewi) | books **after** the verify (the late-bag path) | her row shows "2 bag(s) to tag" |
-| 7 | Backend | tags the late bags | all 4 bags are `Tag Assigned` |
+| 4 | — | *(removed: travelers no longer book)* | — |
+| 5 | Backend | **Verify all**: creates each collection and its tagged bags | Transport gets "Pickup verified — building"; Check-in sees the customers |
+| 6 | Traveler | signs in and follows the bags | — |
+| 7 | — | *(removed: step 5 already tagged every bag)* | — |
 | 8 | Backend | checks **Tags** | 4 tagged bags listed |
 | 9 | Transport | dispatches a truck to both buildings | Check-in sees the customers on its flight cards |
 | 10–13 | Check-in | goes to each residence: route, identity, weights, tags, hand-over | Transport's stop reads **Ready — 2 bag(s) handed over** |
@@ -154,7 +154,7 @@ the policy).
 ## 4 · Backend Team (`/backend-team/`, `BE-001`)
 
 **Your part:** turn three files into verified, tagged travelers; later, confirm the bags are on the aircraft. You
-work at the start, in the middle (late bags) and at the very end.
+work at the start, in the middle (if a row says **No bags yet**) and at the very end.
 **You can start when:** the airline policy is imported (AD-2).
 
 | Step | Do | You should see |
@@ -162,9 +162,9 @@ work at the start, in the middle (late bags) and at the very end.
 | BE-1 | **Data collection** → **Import Nusuk file** → paste → **Import** *(flow 2)* | "Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 24 h ahead, Ops can change it." |
 | BE-2 | **Import airline file** | "Airline data: 2 rows (0 new)." |
 | BE-3 | **Import Hajj Mission file** | "Hajj Mission: 2 rows, 2 new." Both travelers read **matched · To verify** *(matching needs all three; in between they are not matched yet)* |
-| BE-4 | Wait for **Ops (flow 3)** to set the cut-offs and for **Siti (flow 4)** to book | — |
-| BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**; Siti's bags go Declared → Data Verified → Tag Assigned on their own. The Transport Manager is told "Pickup verified — <building>" |
-| BE-6 | After **Dewi books (flow 6)**: her row shows **"2 bag(s) to tag"** and a button **"Verify & tag 2 new bag(s)"**. Use the bulk button **"Tag 2 bag(s) booked since verifying"** → confirm *(flow 7)* | "2 bag(s) tagged across 1 traveler(s)." — **only** Dewi's late bags |
+| BE-4 | Wait for **Ops (flow 3)** to set the cut-offs | — |
+| BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**. Each gets a collection and 2 bags (the airline's allowance), already at Tag Assigned. The Transport Manager is told "Pickup verified — <building>" |
+| BE-6 | *(only if a row says **No bags yet**)* clear the reason it gives, for example **Link area** | the bags are created and tagged at once |
 | BE-7 | **Tags** *(flow 8)* | "4 tagged bag(s)". Airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section. **Print** is on each row (the tag number with its barcode) |
 | BE-8 | Much later — after the Airport has accepted the vouchers: **Manifest** → **Confirm loaded** per flight *(flow 26)* | "2 bag(s) → Loaded on Aircraft." (twice) |
 
@@ -178,18 +178,18 @@ manual confirmation with a reason, Nusuk down (collect from the airline's data a
 
 ## 5 · Ops Manager (`/operations-manager/`, `OPS-001`)
 
-**Your part:** set the real cut-offs before anyone books, keep an eye on exceptions, and close the flight at the
+**Your part:** set the real cut-offs before Backend verifies, keep an eye on exceptions, and close the flight at the
 end. You are the only role that may work an exception off.
 **You can start when:** Backend has imported the files (the flights exist).
 
 | Step | Do | You should see |
 | --- | --- | --- |
-| OP-1 | **Flights** → SV 1821 card **⋯ → Edit** → set the cut-off (Riyadh time) to **now + 10 h** → Save; GA 981 → **now + 14 h** *(flow 3)* | "Saved." SV is **P1**, GA **P2**. **Do this before anyone books** — residence collection closes 4 h before the cut-off |
+| OP-1 | **Flights** → SV 1821 card **⋯ → Edit** → set the cut-off (Riyadh time) to **now + 10 h** → Save; GA 981 → **now + 14 h** *(flow 3)* | "Saved." SV is **P1**, GA **P2**. **Do this before Backend verifies** — residence collection closes 4 h before the cut-off |
 | OP-2 | *(any time)* **Exceptions** | everything the other roles raised; empty on a clean run |
 | OP-3 | After the flight is **Loaded on Aircraft**: **Flights** → SV 1821 card → **Closure** | the checklist: every bag accounted for, no High/Critical exception open |
 | OP-4 | **Close flight** → note → confirm *(flow 27)* | "SV 1821 closed." All operational roles are notified |
 
-**Hands on:** OP-1 → Traveler (booking is open); OP-4 → everyone.
+**Hands on:** OP-1 → Backend (verify); OP-4 → everyone.
 **Branches:** cancel a flight → rebook → re-tag from Backend → release in Warehouse (by-role O15–O16d); exceptions
 lifecycle (O2–O7); staff accounts (O10–O14); reports and CSV (O17).
 
@@ -197,16 +197,16 @@ lifecycle (O2–O7); staff accounts (O10–O14); reports and CSV (O17).
 
 ## 6 · Traveler (`/pilgrim/`)
 
-**Your part:** confirm your contact details, book your bag collection (bags only, no time to choose), and follow your bags.
+**Your part:** follow your bags and see your baggage handover receipt. There is nothing to book.
 **You can start when:** Backend has imported the Nusuk file **and** Ops has set the cut-off (otherwise there are
 the flight may still carry its provisional cut-off).
 
 | Step | Do | You should see |
 | --- | --- | --- |
-| TR-1 | Sign in: Nusuk ID `2000000001` + passport `A1234567` → OTP `123456` | signed in; Home offers **Book bag collection / Track my bags / Booking details** |
-| TR-2 | *(optional)* edit contact | only **Flat no., Landmark, Contact phone** are editable → "3 changes saved." |
-| TR-3 | **Book bag collection** → **Confirm booking** *(flow 4)* | only the number of bags is asked → "Booking confirmed" (collection ASG-000001). Log out |
-| TR-4 | **Dewi** (`2000000002` + `B2345678`), in a **private window**, books **after** Backend has verified *(flow 6)* | "Booking confirmed" |
+| TR-1 | Sign in: Nusuk ID `2000000001` + passport `A1234567` → OTP `123456` | signed in; Home shows **Bag tracking** and **Baggage handover receipt** |
+| TR-2 | *(optional)* **Profile** → edit contact | only **Flat no., Landmark, Contact phone** are editable → "3 changes saved." |
+| TR-3 | After Backend has verified: **Track** | the collection is **Assigned** and 2 bags are listed |
+| TR-4 | After Check-in has collected the bags: **Receipt** | the **Baggage handover receipt**: number, handover time, and each bag's airline tag and weight |
 | TR-5 | **Track my bags** at any time *(flow 28)* | **three stages** — Preparing · On the way · At the airport — and each bag with its exact status chip. At the end: **Loaded on Aircraft** |
 
 **You are told:** "Your collector is on the way" and "Bags checked in — digital receipt" (each with a simulated SMS).
@@ -240,14 +240,13 @@ traveler is absent; retired Transport Staff login → by-role section 4 (X1–X1
 **Your part:** go to the traveler's residence and do the whole check-in there: confirm who they are, count and
 weigh the bags, scan the airline tag on each bag, hand the bags to the truck. There is no
 check-in counter.
-**You can start when:** the traveler has booked **and** Backend has verified them (so the bags are tagged and
-`Tag Assigned`). `CHK-001` is the one Check-in account and works every collection area, so you see the whole list.
+**You can start when:** Backend has verified the traveler (that creates the collection and the tagged bags). `CHK-001` is the one Check-in account and works every collection area, so you see the whole list.
 
 | Step | Do | You should see |
 | --- | --- | --- |
 | CI-1 | **Assignments** home: flight cards in priority order *(flow 10)* | **P1 SV 1821**, **P2 GA 981**, each with customers, bags to collect |
 | CI-2 | Open **SV 1821** → **Siti** → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
-| CI-3 | Passport last 4 `4567` + tick **Photo / ID matches the traveler** → **Confirm identity** → **Check count** → weights `19` each → **Save weights** *(flow 11)* | "Identity confirmed." → "Weights saved." (each row says "Meets airline criteria ✓") |
+| CI-3 | Passport last 4 `4567` + tick **Photo / ID matches the traveler** → **Confirm identity** → type **2** in the (empty) bag count → **Check count** → weights `19` each → **Save weights** *(flow 11)* | "Identity confirmed." → "Weights saved." (each row says "Meets airline criteria ✓") |
 | CI-4 | For each bag: **Manual entry**, type the **airline tag** (Enter). **Show codes (demo)** reveals it *(flow 12)* | each scan is accepted |
 | CI-5 | **Complete check-in** | receipt `RCPT-ASG-000001`; bags `Checked-in`; the traveler is told |
 | CI-6 | **Hand bags to Transport** | "2 bag(s) handed to Transport." |
