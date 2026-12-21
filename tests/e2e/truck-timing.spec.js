@@ -55,7 +55,7 @@ test('the collection truck and the airport truck are sent on time', async ({ pag
   // The collector sees it coming.
   await signIn(page, 'checkin-staff', 'CHK-001');
   await page.goto(`/checkin-staff/index.html#/a/${visit}`);
-  await expect(page.locator('.truck-line')).toContainText('Truck TRK-001 arrives about');
+  await expect(page.locator('.truck-line')).toContainText('Truck TRK-003 arrives about');
   await shot(page, 'collector');
 
   await page.goto('/transport/index.html#/collection-trips');

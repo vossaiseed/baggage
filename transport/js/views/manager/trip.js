@@ -60,7 +60,7 @@ function timeLine(stop, t) {
 function stopCard(trip, stop, time) {
   const now = tr.tripStop(S(), stop);
   const { residence, readiness, toLoad, withCheckin } = now;
-  const waiting = now.handedOver.length;
+  const waiting = now.fits.length;
   const onBoard = stop.loaded_count || 0;
   const atDoor = ['Dispatched', 'Loaded'].includes(trip.status);
   // Loaded once, and check-in has handed more over since: the same building is counted again, new bags only.
@@ -78,10 +78,11 @@ function stopCard(trip, stop, time) {
     ${onBoard ? `<p class="fs-sm muted">${onBoard} bag(s) on board.${stop.left_count ? ` ${stop.left_count} were not ready and stayed; Ops has been told.` : ''}</p>` : ''}
     ${stop.status === 'Skipped' ? `<p class="fs-sm muted">${onBoard ? 'The rest was left' : 'Left'} behind${stop.note ? `: ${esc(stop.note)}` : ''}. Ops has been told.</p>` : ''}
     ${open && waiting ? `<p class="fs-sm">${more || onBoard ? 'Handed over since' : 'Handed over'}: <strong data-logged="${waiting}">${waiting} bag(s)</strong> from ${toLoad.length} traveler(s).<br /><span class="fs-xs muted">${people(toLoad)}</span></p>` : ''}
+    ${atDoor && now.tooMany ? `<p class="fs-sm text-danger">${esc(trip.truck_id)} has no room for ${now.tooMany} more bag(s) handed over here. ${now.needTruck ? '<a href="#/">Send another truck from Dispatch</a>.' : 'Another truck is already coming for them.'}</p>` : ''}
     ${atDoor && rest && stop.status !== 'Skipped' ? `<p class="fs-xs muted">Still with check-in: ${rest} bag(s) — ${people(withCheckin)}</p>` : ''}
     ${open ? `
       <p class="fs-sm muted">${waiting
-    ? `Count ${onBoard ? 'the new bags only' : 'all the bags presented at this building, together'}, and type the number. A wrong count loads nothing here and blocks this building only.`
+    ? `Count ${onBoard ? 'the new bags only' : now.tooMany ? 'only the bags of the travelers named above' : 'all the bags presented at this building, together'}, and type the number. A wrong count loads nothing here and blocks this building only.`
     : 'Nothing has been handed over here yet. Wait for check-in, or do another building first.'}</p>
       <form class="row gap-2 wrap" data-load="${esc(stop.residence_id)}" style="align-items:center">
         <input type="number" name="presented" min="0" inputmode="numeric" required placeholder="Bags counted" aria-label="Bags presented at ${esc(residence?.building || '')}" />

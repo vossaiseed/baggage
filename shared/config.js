@@ -18,6 +18,7 @@ const DEFAULTS = Object.freeze({
     driveMinutes: 25,                // warehouse ↔ area
     hopMinutes: 10,                  // between two buildings of one area
     baseToWarehouseMinutes: 0,       // free trucks wait at the warehouse
+    airportDriveMinutes: 120,        // warehouse ↔ airport, one way: a truck is only back after the return drive
     collectorTravelMinutes: 20,      // a collector's way to the next building (the ETA travelers are given)
     loadMinutes: 5, loadMinutesPerBag: 0.5,
     receiveMinutes: 10,

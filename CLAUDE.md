@@ -75,7 +75,7 @@ Who sets what is derived from the presets (`bag:advance:<status>`): Backend (Dat
 * **`shared/services/transportService.js`** — the only place driver/truck/trip state changes:
   * Fleet: `listDrivers`/`createDriver`/`setDriverStatus`, `listTrucks`/`createTruck`/`setTruckStatus` (a `Busy` resource must be rerouted off its trip before it can be set `Off duty`).
   * `windowBoard` — read-only per-area rows (pending pickups, flight priority via `forecast()`, worst `computeAlerts()` level amber/red) for both the Manager's Window board and the Dispatch screen.
-  * **A truck is sent to BUILDINGS, not a district** (see "Address stops" below): `pickupStops` / `dispatchableStops` are the read model, `dispatchCollectionTrip(state, {residenceIds, driverId, truckId}, ctx)` creates the `Trip` with a stop per building, marks the driver/truck `Busy`, notifies the Transport Manager. One active trip per **building** — two trucks may work one district at once.
+  * **A truck is sent to BUILDINGS, not a district** (see "Address stops" below): `pickupStops` / `dispatchableStops` are the read model, `dispatchCollectionTrip(state, {residenceIds, driverId, truckId}, ctx)` creates the `Trip` with a stop per building, marks the driver/truck `Busy`, notifies the Transport Manager. A second truck to one **building** only when the first cannot take it all; two trucks may work one district at once.
   * Collection trip lifecycle (Transport Manager, `scope: 'all'` — every area's trips): `loadStop(tripId, residenceId, {presented})` per building (count match against check-in's `handed_bag_ids` log — **not** just any "Checked-in" bag — a mismatch raises a `Count Mismatch` and blocks **that stop only**; nothing handed over yet returns `NOT_READY` and raises nothing) · `skipStop` (reason required → `Pickup Skipped` to Ops) → `departTrip` (needs one loaded stop; stops still pending become `Skipped` + `Pickup Skipped`; → En Route, notifies the Warehouse Manager) → `arriveAtWarehouse` (→ Arrived, frees the driver/truck back to `Available`).
   * `rerouteTrip` — swaps the driver and/or truck on an active trip (reason required; a replaced **truck** goes `Off duty`, a replaced **driver** goes back to `Available`); logged to `rerouteLogs`.
   * `reportSummary` — trips dispatched/completed, bags moved, average pickup-to-warehouse time, reroutes.
@@ -179,7 +179,7 @@ door. The truck and check-in meet at the address.
 * **A stop is one BUILDING** (every residence with the same `addressKey`; no building name = its own stop), and it is a
   **read model, not an entity** — `transportService.pickupStops` groups `collectionAssignments` by it (the shape `collectionDataService.collectionRows`
   uses), so the Dispatch screen and the trip screen can never disagree. `dispatchableStops` is the
-  same list minus the ones already on a truck, collected, or blocked.
+  same list minus the ones collected, blocked, or whose truck can take it all.
 * **`readiness`** (`STOP_READINESS`) is the one new word, derived, never stored:
   `Verified` (dispatchable, check-in has not arrived) · `Checking in` (assignment `En Route`/`Arrived`/`Collected`)
   · `Ready` (`Handed to Transport` — load it) · `Collected` (on a truck) · `Blocked`
@@ -203,13 +203,15 @@ door. The truck and check-in meet at the address.
   a stage and a tone — `tests/unit/status.test.js` counts the vocabulary so it cannot ship unnoticed.
 * Phase B (warehouse zones, the second truck assigned before screening) is **not built yet**.
 
-## Trucks on time (`docs/truck-timing-plan.md`, Phases 1–2 built)
+## Trucks on time (`docs/truck-timing-plan.md`, Phases 1–3 built)
 * **Rule**: send = ready − (10..15 min) − drive. Pure maths in `shared/time/truckTiming.js` (`sendWindow` → `late` / `send_now` / `get_ready` / `later`); read model in `shared/services/truckTimingService.js` (`collectionPlan`, `sendPlan`, `tripTimes`, `truckFor`, `airportPlan`). **Read-only and derived on every call: never store a ready or send time.** The app suggests, the Transport Manager sends.
 * **Ready time** = the collector's progress × `visitMinutes` (the pace Backend → Check-in uses). `basis: 'estimate'` = the collector has not set off; it never goes past *Get ready*. `late` = leaving now arrives after the bags are ready.
 * **Settings**: `getConfig().truckTiming` (`shared/config.js`); per area `truck_drive_min` / `truck_hop_min` (Ops → Areas; empty = usual 25 / 10 min, both guesses). `baseToWarehouseMinutes` is 0: free trucks wait at the warehouse.
 * **Saved facts**: `stop.arrived_at` (`markTruckArrived`, Transport Manager; tells the collector), `stop.loaded_at`, `bag.screening_started_at` (`startScreening`; no status change).
 * **Airport truck**: aimed at the **start** of screening; may be sent while the load is still on the road (`dispatchAirportTrip`), and a second one once the first is `En Route`. `assertTruckFree` refuses a truck whose collection load has not been received.
-* Not built: suggested truck, size check, two trucks for one big building, stop order (Phase 3); measured drive times and the on-time report (Phase 4).
+* **The right truck** (`shared/services/truckChoiceService.js`, read-only): `truckPlan` works through every waiting building and warehouse in the order the trucks must leave and gives each the smallest truck that fits, reserving it until it is back, so no truck is suggested twice at once. `fleetTimes` = when each truck/driver is free: unloaded **and** driven back (`airportDriveMinutes` 120). `planRun` = the ticked buildings: order by ready time, truck for all, `better` = where a second truck saves more than 15 min.
+* **A truck takes only what it has room for** (`transportService`: `pack` = whole travelers, handed-over first; `truckShares` = who takes what). `tripStop().fits` is the number the typed count must equal, `tooMany` stays. A building stays dispatchable while `bags.toSend > 0` (**not** simply "no open trip"), so two trucks can hold one building. Several buildings on one truck must fit together (`TRUCK_TOO_SMALL`). `departTrip` raises nothing for bags another truck is coming for.
+* Not built: measured drive times and the on-time report (Phase 4). The warehouse does not check the airport truck's size when loading; Dispatch only warns.
 
 ## Navigation chrome: collapsible sidebar, phone tab bar, "Do this next" (`docs/ui-dashboard-plan.md`)
 Built in six phases (A–F); presentation only, no service or RBAC change.
@@ -232,7 +234,7 @@ Built in six phases (A–F); presentation only, no service or RBAC change.
 See `docs/v7-departure-plan.md`. **All seven phases are done**: 1 foundation · 2 Traveler + Backend · 3 Check-in + scanner · 4 Transport · 5 Warehouse Manager · 6 Airport run + Coordinator · 7 Ops, Window Monitor, System Admin, seed tooling and e2e.
 Since then: **data collection is flight-wise / Nusuk-wise / area-wise with a flight-data-only fallback**
 (see the section above and `docs/data-collection-workflow.md`), and **Transport Staff was retired** — the Transport
-Manager dispatches a trip and runs it (plan §18). 539 unit/e2e tests (+11 `todo`) and 123 browser checks (2 skip: apps with five or fewer menu items have no "More").
+Manager dispatches a trip and runs it (plan §18). 548 unit/e2e tests (+11 `todo`) and 124 browser checks (2 skip: apps with five or fewer menu items have no "More").
 Known gaps, all recorded in the plan's §17: no pull-for-inspection exception type for screening, no airline approval workflow behind an extra bag, and the airline/ground-handler module stays outside the departure flow.
 
 **Four behaviours fixed after the role-guide pass (see `docs/testing-guide-by-role.md` §11).**
