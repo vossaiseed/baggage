@@ -15,6 +15,7 @@ export function render(params, app) { el = app; draw(); return { destroy, refres
 export function destroy() { el = null; }
 
 const stat = (k, v) => `<div><span class="k">${esc(k)}</span><span class="v">${esc(v ?? '—')}</span></div>`;
+const onTime = (t) => (t.judged ? `${t.onTime} of ${t.judged} (${t.percent}%)` : '—');
 const mins = (n) => (n == null ? '—' : `${n} min`);
 
 function section(title, body) {
@@ -76,6 +77,9 @@ function draw() {
         ${stat('Airport runs', r.transport.airportTrips)}
         ${stat('Bags moved', r.transport.bagsMoved + r.transport.airportBagsMoved)}
         ${stat('Average pickup → warehouse', mins(r.transport.avgMinutes))}
+        ${stat('Collection trucks on time', onTime(r.trucksOnTime.collection))}
+        ${stat('Airport trucks on time', onTime(r.trucksOnTime.airport))}
+        ${stat('Bags waited for trucks', mins(r.trucksOnTime.collection.bagsWaited + r.trucksOnTime.airport.bagsWaited))}
         ${stat('Reroutes', r.transport.reroutes)}
       </div>`)}
       ${section('Warehouse', `<div class="stat-list">

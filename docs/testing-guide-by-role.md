@@ -195,6 +195,8 @@ Airport. **Menu:** Dispatch · Collection trips · Airport trips · Drivers · T
 | X11 | Reroute with a reason | "Trip rerouted." A replaced **truck** goes **Off duty** (new one Busy); a replaced **driver** goes back to **Available** (new one Busy) | ✅ run |
 | X12 | Window board | one row per area: pending pickups, flight priority, worst amber/red | ✅ run |
 | X13 | Reports | trips dispatched / completed, bags moved, avg pickup-to-warehouse (min), reroutes, airport runs | ✅ run |
+| X13b | Reports → **Trucks on time** | each arrival is **On time** (0–15 min before loading), **Too early**, **Late** ("Bags waited 18 min") or **Not recorded** (nobody tapped Truck arrived); the percentages leave out the last kind | 🤖 auto (`truck-report.spec.js`, `truckTimes.test.js`) |
+| X13c | Reports → **Real times**, after 10 trips to one area in 24 h | "Measured"; Dispatch then says "drive 40 min (measured)". With fewer: "N more needed" and the setting is used | 🤖 auto (`truck-report.spec.js`, `truckTimes.test.js`) |
 | X14 | Dispatch → Airport runs → **Dispatch airport truck**, with bags received and **none screened** (flow step 17) | row reads "4 bag(s) waiting for the airport — 4 to screen, 0 screened"; "Airport truck dispatched to the warehouse." With no bags at the warehouse there is no airport row | ✅ run |
 | X14b | Dispatch → Airport runs **while the collection truck is still on the road** | "Screening starts about 12:11 · 2 bag(s) · send the airport truck 11:56–12:01" and **Send now**; it can be dispatched before any bag is received | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
 | X14c | The first airport truck has left the warehouse and more bags are waiting | a second airport truck can be sent. While the first is still at the warehouse it cannot | 🤖 auto (`truckTiming.test.js`) |
@@ -278,6 +280,7 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | --- | --- | --- | --- |
 | O1 | Flights → ⋯ → **Edit** → set the cut-off (Riyadh time) | "Saved."; the flight's priority re-ranks; collections left outside the new window are reported | ✅ run (flow step 3) |
 | O1b | Areas → ⋯ → **Edit** → truck minutes (whole numbers, 0–300) | saved; Dispatch uses them at once. Empty = the usual time | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
+| O1c | Areas, when a drive is already measured → enter another number | Areas shows "40 min (measured)"; the new number counts at once until 10 newer trips | 🤖 auto (`truck-report.spec.js`, `truckTimes.test.js`) |
 | O2 | Exceptions | everything raised by every role. After a Check-in absence: **Traveler Absent · EXC-000001 · Medium · Open · "Dewi Lestari was not at the residence."**, raised by the Check-in user | ✅ run |
 | O3 | Exception → **Assign** | "Assigned." | ✅ run |
 | O4 | **Resolve** with an empty text | "Record how this was resolved." | ✅ run |

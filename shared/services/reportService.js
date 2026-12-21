@@ -12,6 +12,7 @@ import { computeAlerts, windowFor, stageAt } from '../time/window.js';
 import { bagGroups } from './flightService.js';
 import { isOpenException } from './exceptionService.js';
 import { reportSummary } from './transportService.js';
+import { truckReport } from './truckTimesService.js';
 
 const ms = (d) => new Date(d).getTime();
 const H = 3600e3;
@@ -108,6 +109,7 @@ export function opsReport(state, user, opts = {}) {
       cancelled: assignments.filter((a) => a.status === 'Cancelled').length,
     },
     transport: reportSummary(state, { since: new Date(since).toISOString() }),
+    trucksOnTime: truckReport(state, user, { since, now: until }),
     warehouse: {
       received: bags.filter((b) => inRange(reachedAt(b, 'Received at Warehouse'))).length,
       screened: bags.filter((b) => inRange(reachedAt(b, 'Screened'))).length,

@@ -186,7 +186,7 @@ end. You are the only role that may work an exception off.
 | Step | Do | You should see |
 | --- | --- | --- |
 | OP-1 | **Flights** → SV 1821 card **⋯ → Edit** → set the cut-off (Riyadh time) to **now + 10 h** → Save; GA 981 → **now + 14 h** *(flow 3)* | "Saved." SV is **P1**, GA **P2**. **Do this before Backend verifies** — residence collection closes 4 h before the cut-off |
-| OP-1b | *(once)* **Areas** → ⋯ → **Edit** → *Truck: minutes from the warehouse* and *between two buildings* | Dispatch uses them at once. Empty = the usual 25 and 10 minutes. Raise them when traffic is heavy |
+| OP-1b | *(once)* **Areas** → ⋯ → **Edit** → *Truck: minutes from the warehouse* and *between two buildings* | Dispatch uses them at once. Empty = the usual 25 and 10 minutes. After 10 trips in 24 hours the app uses the real time by itself. Raise the number when traffic is heavy: it counts at once |
 | OP-2 | *(any time)* **Exceptions** | everything the other roles raised; empty on a clean run |
 | OP-3 | After the flight is **Loaded on Aircraft**: **Flights** → SV 1821 card → **Closure** | the checklist: every bag accounted for, no High/Critical exception open |
 | OP-4 | **Close flight** → note → confirm *(flow 27)* | "SV 1821 closed." All operational roles are notified |
@@ -234,6 +234,7 @@ truck to the airport. You dispatch **and** run the trip — there is no separate
 | TM-4 | **Depart for warehouse** → **Arrived at warehouse** *(flow 15)* | "Trip complete — 4 bag(s) from 2 building(s)". The Warehouse Manager is told |
 | TM-5 | As soon as the Warehouse has received the load (you are told "Airport truck can go to …"): **Dispatch** → Airport runs → **Dispatch airport truck** *(flow 17)*. Do not wait for screening. Even better: send it while the load is still on the road, when the row says **Send now** | "Airport truck dispatched to the warehouse." (TRIP-000002) |
 | TM-6 | After the Warehouse closes the load: **Airport trips** → open the run → seal `SEAL-4471` → **Seal & depart** → **Arrived at the airport** *(flow 21)* | "Sealed SEAL-4471 — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." |
+| TM-7 | *(any time)* **Reports** → 24 h / 3 days / All | how many trucks were on time, too early or late, how long bags waited, and the real drive times. **Always tap Truck arrived** (TM-1c): without it a truck cannot be judged and its drive out is not measured |
 
 **Hands on:** TM-4 → Warehouse; TM-6 → Airport.
 **Branches:** a driver/truck that is Busy cannot be set Off duty; reroute a trip; building blocked after the

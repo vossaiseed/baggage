@@ -1,7 +1,7 @@
 # Trucks that arrive on time: 10–15 minutes before loading, and before screening
 
-> **Status: Phases 1, 2 and 3 are built** (both trucks on time, and the right truck suggested). Phase 4 is not. The recommended
-> answers in §8 were used. **Still needed from the owner: the real drive times** (question 5); until then every area uses 25 min.
+> **Status: all four phases are built** (both trucks on time, the right truck suggested, real times measured and reported). The recommended
+> answers in §8 were used. **Still needed from the owner: the real drive times** (question 5); until an area has 10 trips in 24 hours it uses 25 min.
 > What was built differently from the plan is in §9.
 
 **In one line:** the app works out when each building's bags will be ready, takes off the drive and 15 minutes, and
@@ -216,3 +216,6 @@ cut-off · two airport trucks one after the other · one browser run from *Send 
 | Several buildings on one truck | They must fit together. A single building may be bigger than the truck |
 | A second truck is advised after 15 minutes' wait | The wait is compared with a truck sent straight to that building, so bags already waiting do not always trigger it |
 | Late truck: the collector and Transport are told | The time on their screens moves by itself. A message goes out when the truck is sent and when it arrives |
+| Measured times replace the setting | As planned (10 trips, last 24 hours, the middle value). A number Ops enters counts at once and is replaced only by 10 **newer** trips, so raising it in heavy traffic still works |
+| Measured: drive, loading, screening | Also the drive between buildings, the drive to the airport and receiving. A trip with a swapped truck or driver, and two buttons tapped within 2 minutes, are not counted as a drive |
+| Report: on time, early, late | On time = up to 15 minutes before the bags are ready (airport truck: before screening starts). Early = more than that. Late = the bags waited. No **Truck arrived** tap = "Not recorded" |

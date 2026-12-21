@@ -18,7 +18,8 @@ import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { raiseException } from './exceptionService.js';
 import { forecast, computeAlerts, stageAt } from '../time/window.js';
-import { driveMinutes, truckTiming } from '../time/truckTiming.js';
+import { truckTiming } from '../time/truckTiming.js';
+import { truckTimes } from './truckTimesService.js';
 import { addressKey } from '../address.js';
 import { recordScan } from './scanService.js';
 import { ServiceError } from './errors.js';
@@ -523,7 +524,7 @@ export function dispatchCollectionTrip(state, input, ctx) {
   truck.status = 'Busy'; truck.driver_id = driver.id;
   const where = buildings.map((r) => r.residence.building).join(', ');
   notify(state, { role: 'transport_manager', title: `Pickup dispatched — ${where}`, body: `${truck.id} / ${driver.name} is on the way to ${buildings.length} building(s) in ${area.name} for ${n} bag(s).`, link: `#/trips/${trip.id}` }, ctx);
-  const due = new Date(at).getTime() + driveMinutes(area) * 60e3;
+  const due = new Date(at).getTime() + truckTimes(state, ctx.now ?? Date.now()).drive(area).minutes * 60e3;
   for (const id of collectorsAt(state, trip.stops[0])) {
     notify(state, { user_id: id, title: `Truck ${truck.id} is on its way`, body: `${buildings[0].residence.building}: about ${riyadhTime(due)} (Riyadh time).` }, ctx);
   }
@@ -631,6 +632,7 @@ export function markTruckArrived(state, tripId, residenceId, ctx) {
   if (stop.arrived_at) throw new ServiceError('ALREADY_ARRIVED', 'The truck is already marked as arrived here.');
   const { building } = findResidence(state, stop.residence_id);
   stop.arrived_at = nowIso(ctx);
+  stop.arrived_marked = true; // a real tap: `loadStop` fills in a missing arrival with the loading time, which measures nothing
   for (const id of collectorsAt(state, stop)) {
     notify(state, { user_id: id, title: `Truck ${trip.truck_id} is here`, body: `${building}: hand the bags over when they are ready.` }, ctx);
   }
