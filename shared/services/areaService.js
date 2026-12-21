@@ -7,7 +7,7 @@
 import { assertCan, scopeFilter } from '../rbac.js';
 import { ROLE, PRE_COLLECTION_ASSIGNMENT_STATUSES } from '../constants.js';
 import { forecast, computeAlerts } from '../time/window.js';
-import { audit } from './audit.js';
+import { audit, nowIso } from './audit.js';
 import { ServiceError } from './errors.js';
 
 const ACTIVE_TRIP_STATUSES = ['Dispatched', 'Loaded', 'En Route'];
@@ -138,8 +138,9 @@ export function updateArea(state, id, patch, ctx) {
   }
   if (patch?.lat !== undefined) area.lat = patch.lat == null ? null : Number(patch.lat);
   if (patch?.lng !== undefined) area.lng = patch.lng == null ? null : Number(patch.lng);
-  if (drive !== undefined) area.truck_drive_min = drive;
-  if (hop !== undefined) area.truck_hop_min = hop;
+  // A new number counts from now: only trips made after it can replace it with a measured one (truckTimesService).
+  if (drive !== undefined && drive !== (area.truck_drive_min ?? null)) Object.assign(area, { truck_drive_min: drive, truck_drive_set_at: drive === null ? null : nowIso(ctx) });
+  if (hop !== undefined && hop !== (area.truck_hop_min ?? null)) Object.assign(area, { truck_hop_min: hop, truck_hop_set_at: hop === null ? null : nowIso(ctx) });
   audit(state, ctx, { action: 'area.update', entity: 'CollectionArea', entityId: area.id, before, after: { name: area.name, warehouse_id: area.warehouse_id, lat: area.lat, lng: area.lng, truck_drive_min: area.truck_drive_min ?? null, truck_hop_min: area.truck_hop_min ?? null } });
   return area;
 }

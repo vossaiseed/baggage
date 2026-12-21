@@ -11,7 +11,8 @@
 import { ROLE } from '../constants.js';
 import { addressKey } from '../address.js';
 import { stageAt, windowFor } from '../time/window.js';
-import { driveMinutes, hopMinutes, loadMinutes, screenMinutes, sendWindow, truckTiming } from '../time/truckTiming.js';
+import { sendWindow, truckTiming } from '../time/truckTiming.js';
+import { truckTimes } from './truckTimesService.js';
 import { flightPriorities, visitMinutes } from './checkinService.js';
 import { inboundTrips, truckAtBuilding, truckShares } from './transportService.js';
 
@@ -117,10 +118,11 @@ export function collectionPlan(state, now) {
  */
 export function sendPlan(state, now, plan = collectionPlan(state, now)) {
   const areaOf = new Map(state.residences.map((r) => [buildingKey(r), state.collectionAreas.find((a) => a.id === r.collection_area_id)]));
+  const times = truckTimes(state, now);
   return new Map([...plan].map(([key, row]) => {
-    const drive = driveMinutes(areaOf.get(key));
-    if (row.readyAt === null) return [key, { ...row, drive, from: null, to: null, label: 'later', waitMinutes: 0 }];
-    return [key, { ...row, drive, ...sendWindow({ readyAt: row.readyAt, drive, now, estimate: row.basis === 'estimate' }) }];
+    const { minutes: drive, measured: driveMeasured } = times.drive(areaOf.get(key));
+    if (row.readyAt === null) return [key, { ...row, drive, driveMeasured, from: null, to: null, label: 'later', waitMinutes: 0 }];
+    return [key, { ...row, drive, driveMeasured, ...sendWindow({ readyAt: row.readyAt, drive, now, estimate: row.basis === 'estimate' }) }];
   }));
 }
 
@@ -129,9 +131,9 @@ export function sendPlan(state, now, plan = collectionPlan(state, now)) {
  * being confirmed is taken as "now", never as something that already happened.
  * @returns {{ stops: { stop: any, eta: number, arrived: boolean, readyAt: number|null, waitMinutes: number }[], warehouseAt: number, estimate: boolean }}
  */
-export function tripTimes(state, trip, now, plan = collectionPlan(state, now), shares = truckShares(state, now)) {
+export function tripTimes(state, trip, now, plan = collectionPlan(state, now), shares = truckShares(state, now), times = truckTimes(state, now)) {
   const area = state.collectionAreas.find((a) => a.id === trip.area_from);
-  const drive = driveMinutes(area) * M;
+  const drive = times.drive(area).minutes * M;
   if (trip.status === 'Arrived') return { stops: [], warehouseAt: ms(trip.arrived_at), estimate: false };
   if (trip.status === 'En Route') return { stops: [], warehouseAt: Math.max(ms(trip.departed_at) + drive, now), estimate: false };
   let next = ms(trip.dispatched_at) + drive;
@@ -146,11 +148,11 @@ export function tripTimes(state, trip, now, plan = collectionPlan(state, now), s
     const collected = stop.status === 'Collected';
     if (collected) leaves = ms(stop.loaded_at || trip.loaded_at || now);
     else {
-      leaves = Math.max(eta, readyAt ?? 0, now) + loadMinutes((shares.ofStop.get(stop) || []).length) * M;
+      leaves = Math.max(eta, readyAt ?? 0, now) + times.load((shares.ofStop.get(stop) || []).length) * M;
       if (row?.basis === 'estimate') estimate = true;
     }
     stops.push({ stop, eta, arrived, readyAt: collected ? null : readyAt, waitMinutes: readyAt && !collected ? Math.round((eta - readyAt) / M) : 0 });
-    next = leaves + hopMinutes(area) * M;
+    next = leaves + times.hop(area).minutes * M;
   }
   return { stops, warehouseAt: Math.max(leaves, now) + drive, estimate };
 }
@@ -170,14 +172,15 @@ export function truckFor(state, residenceId, now) {
  */
 export function airportPlan(state, warehouseId, now, plan = collectionPlan(state, now), shares = truckShares(state, now)) {
   const t = truckTiming();
+  const times = truckTimes(state, now);
   const live = new Set(state.flights.filter((f) => f.status !== 'Cancelled').map((f) => f.id));
   const here = state.bags.filter((b) => b.warehouse_id === warehouseId && !b.legacy && live.has(b.flight_id) && ['Received at Warehouse', 'Screened'].includes(b.status));
   const unscreened = here.filter((b) => b.status === 'Received at Warehouse');
   const loads = inboundTrips(state, warehouseId).map((trip) => {
-    const times = tripTimes(state, trip, now, plan, shares);
+    const road = tripTimes(state, trip, now, plan, shares, times);
     const onBoard = state.bags.filter((b) => trip.bag_ids.includes(b.id) && live.has(b.flight_id));
     const stillToLoad = ['Dispatched', 'Loaded'].includes(trip.status) ? (trip.stops || []).filter((x) => x.status !== 'Skipped' && x.status !== 'Collected').flatMap((x) => shares.ofStop.get(x) || []) : [];
-    return { bags: [...onBoard, ...stillToLoad], at: Math.max(times.warehouseAt + t.receiveMinutes * M, now), estimate: times.estimate };
+    return { bags: [...onBoard, ...stillToLoad], at: Math.max(road.warehouseAt + times.receive().minutes * M, now), estimate: road.estimate };
   }).filter((l) => l.bags.length).sort((a, b) => a.at - b.at);
   if (!here.length && !loads.length) return null;
 
@@ -188,7 +191,7 @@ export function airportPlan(state, warehouseId, now, plan = collectionPlan(state
   const bags = first ? first.bags : here;
   const cutOffs = [...new Set(bags.map((b) => b.flight_id))].map((id) => state.flights.find((f) => f.id === id)?.cut_off_at).filter(Boolean).map((c) => ms(windowFor(c).drive.start));
   const leaveBy = cutOffs.length ? Math.min(...cutOffs) : null;
-  const leavesAt = Math.max(screeningAt, now) + (screenMinutes(first ? bags.length : unscreened.length) + loadMinutes(bags.length)) * M;
+  const leavesAt = Math.max(screeningAt, now) + (times.screen(first ? bags.length : unscreened.length) + times.load(bags.length)) * M;
   const largest = Math.max(0, ...state.trucks.filter((x) => x.status !== 'Off duty').map((x) => x.capacity_bags || 0));
   return {
     truck: state.trips.find((x) => x.type === 'Airport' && x.warehouse_id === warehouseId && ['Dispatched', 'Loaded'].includes(x.status)) || null,

@@ -11,7 +11,8 @@ import { S, run, read, chip, levelColor } from '../data.js';
 import * as ar from '../../../shared/services/areaService.js';
 import * as cd from '../../../shared/services/collectionDataService.js';
 import { esc, fmtDateTime, openDrawer, closeDrawer, emptyState } from '../ui.js';
-import { driveMinutes, hopMinutes, truckTiming } from '../../../shared/time/truckTiming.js';
+import { truckTiming } from '../../../shared/time/truckTiming.js';
+import { MEASURED_TRIPS, truckTimes } from '../../../shared/services/truckTimesService.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
@@ -20,7 +21,10 @@ let openAreaId = null;
 export function render(params, app) { el = app; openAreaId = params?.id || openAreaId; draw(); return { destroy, refresh: draw, poll: draw }; }
 export function destroy() { el = null; }
 
+const driveText = (x) => `${x.minutes} min${x.measured ? ' (measured)' : ''}`;
+
 function areaCard(r) {
+  const times = truckTimes(S(), Date.now());
   const a = r.area;
   return `<article class="board-row ${r.alertLevel ? `alert-${r.alertLevel}` : ''}">
     <div class="board-top">
@@ -36,7 +40,7 @@ function areaCard(r) {
     <div class="fs-sm muted">
       ${r.checkinStaff} check-in · ${r.residences} residence(s) ·
       ${r.assignmentsOpen} collection(s) to do · ${r.pendingPickups} bag(s) waiting for pickup · ${r.activeTrips} active trip(s) ·
-      truck ${driveMinutes(a)} min from the warehouse, ${hopMinutes(a)} min between buildings
+      truck ${driveText(times.drive(a))} from the warehouse, ${driveText(times.hop(a))} between buildings
     </div>
     ${dataLine(r.data)}
     <div class="action-bar">
@@ -125,6 +129,7 @@ function openCreate() {
 }
 
 function openEdit(id) {
+  const times = truckTimes(S(), Date.now());
   const a = S().collectionAreas.find((x) => x.id === id);
   const d = openDrawer({
     title: `Edit ${a.name}`,
@@ -141,7 +146,8 @@ function openEdit(id) {
         <div class="field grow"><label for="e-drive">Truck: minutes from the warehouse</label><input id="e-drive" type="number" min="0" max="300" inputmode="numeric" placeholder="${truckTiming().driveMinutes} (usual)" value="${esc(a.truck_drive_min ?? '')}" /></div>
         <div class="field grow"><label for="e-hop">Truck: minutes between two buildings</label><input id="e-hop" type="number" min="0" max="300" inputmode="numeric" placeholder="${truckTiming().hopMinutes} (usual)" value="${esc(a.truck_hop_min ?? '')}" /></div>
       </div>
-      <p class="fs-xs muted">Dispatch uses these to say when a truck must leave. Raise them when traffic is heavy; empty = the usual time.</p>
+      <p class="fs-xs muted">In use now: ${driveText(times.drive(a))} from the warehouse, ${driveText(times.hop(a))} between buildings. Dispatch uses them to say when a truck must leave.</p>
+      <p class="fs-xs muted">A new number counts at once, for example in heavy traffic. After ${MEASURED_TRIPS} trips in 24 hours the app uses the time they really took. Empty = the usual time until then.</p>
       <p class="fs-xs muted">The id <span class="mono">${esc(a.id)}</span> never changes.</p>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="e-go">Save</button>',
   });

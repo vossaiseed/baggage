@@ -7,7 +7,8 @@
  *
  * A truck is only free when it is empty AND back: after an airport run the return drive counts too.
  */
-import { driveMinutes, hopMinutes, loadMinutes, truckTiming } from '../time/truckTiming.js';
+import { truckTiming } from '../time/truckTiming.js';
+import { truckTimes } from './truckTimesService.js';
 import { dispatchableStops, freeTrucks, inboundTrips, truckShares } from './transportService.js';
 import { airportPlan, buildingKey, collectionPlan, sendPlan, tripTimes } from './truckTimingService.js';
 
@@ -15,10 +16,9 @@ const M = 60e3;
 const ms = (d) => new Date(d).getTime();
 
 /** When a trip gives its truck back, empty and at the warehouse; a time that has passed is taken as "now". */
-function backAt(state, trip, now, plan, shares) {
-  const t = truckTiming();
-  const drive = t.airportDriveMinutes * M;
-  if (trip.type === 'Collection') return Math.max(tripTimes(state, trip, now, plan, shares).warehouseAt + t.receiveMinutes * M, now);
+function backAt(state, trip, now, plan, shares, times) {
+  const drive = times.airport().minutes * M;
+  if (trip.type === 'Collection') return Math.max(tripTimes(state, trip, now, plan, shares, times).warehouseAt + times.receive().minutes * M, now);
   if (trip.offload?.completed_at) return ms(trip.offload.completed_at) + drive;
   if (trip.status === 'Arrived') return now + drive;
   if (trip.status === 'En Route') return Math.max(ms(trip.departed_at) + drive, now) + drive;
@@ -30,7 +30,7 @@ function backAt(state, trip, now, plan, shares) {
  * Every truck and driver on duty with the time it can leave again.
  * @returns {{ trucks: { truck: any, at: number }[], drivers: { driver: any, at: number }[] }}
  */
-export function fleetTimes(state, now, plan = collectionPlan(state, now), shares = truckShares(state, now)) {
+export function fleetTimes(state, now, plan = collectionPlan(state, now), shares = truckShares(state, now), times = truckTimes(state, now)) {
   const truckAt = new Map(); const driverAt = new Map();
   const later = (map, id, at) => map.set(id, Math.max(map.get(id) ?? now, at));
   const full = new Set(state.warehouses.flatMap((w) => inboundTrips(state, w.id)));
@@ -38,7 +38,7 @@ export function fleetTimes(state, now, plan = collectionPlan(state, now), shares
     const out = trip.type === 'Collection' ? full.has(trip)
       : ['Dispatched', 'Loaded', 'En Route', 'Arrived'].includes(trip.status);
     if (!out) continue;
-    const at = backAt(state, trip, now, plan, shares);
+    const at = backAt(state, trip, now, plan, shares, times);
     if (at <= now && trip.offload?.completed_at) continue;
     later(truckAt, trip.truck_id, at);
     // At the gate the driver is free while the warehouse still unloads the truck.
@@ -73,8 +73,8 @@ const bestDriver = (drivers, truck) => drivers.find((d) => d.truck_id === truck?
 export function truckPlan(state, user, now) {
   const visits = collectionPlan(state, now);
   const shares = truckShares(state, now);
-  const { trucks, drivers } = fleetTimes(state, now, visits, shares);
-  const t = truckTiming();
+  const times = truckTimes(state, now);
+  const { trucks, drivers } = fleetTimes(state, now, visits, shares, times);
   const send = sendPlan(state, now, visits);
   const canGo = new Set(freeTrucks(state));
   // Free this minute. A truck that is overdue counts as "back now" but is not here to be sent.
@@ -84,13 +84,13 @@ export function truckPlan(state, user, now) {
     const key = buildingKey(stop.residence);
     const row = send.get(key);
     if (!row || row.readyAt === null || !stop.bags.toSend) continue;
-    const drive = driveMinutes(stop.area) * M;
-    const doneAt = (from, bags) => Math.max(from + drive, row.readyAt) + loadMinutes(bags) * M + drive + t.receiveMinutes * M;
+    const drive = times.drive(stop.area).minutes * M;
+    const doneAt = (from, bags) => Math.max(from + drive, row.readyAt) + times.load(bags) * M + drive + times.receive().minutes * M;
     jobs.push({ key, bags: stop.bags.toSend, from: row.from, to: row.to, rank: stop.priorityRank, doneAt });
   }
   for (const w of state.warehouses) {
     const p = airportPlan(state, w.id, now, visits, shares);
-    if (p && !p.truck) jobs.push({ key: w.id, bags: p.bags, from: p.from, to: p.to, rank: 0, one: true, doneAt: (from) => Math.max(p.leavesAt, from) + 2 * t.airportDriveMinutes * M });
+    if (p && !p.truck) jobs.push({ key: w.id, bags: p.bags, from: p.from, to: p.to, rank: 0, one: true, doneAt: (from) => Math.max(p.leavesAt, from) + 2 * times.airport().minutes * M });
   }
   jobs.sort((a, b) => a.from - b.from || a.rank - b.rank || String(a.key).localeCompare(String(b.key)));
 
@@ -134,12 +134,13 @@ export function planRun(state, user, residenceIds, now) {
     .sort((a, b) => (a.send?.readyAt ?? Infinity) - (b.send?.readyAt ?? Infinity) || a.r.priorityRank - b.r.priorityRank);
   const bags = rows.reduce((n, x) => n + x.r.bags.toSend, 0);
   const area = rows[0]?.r.area;
-  const direct = now + driveMinutes(area) * M; // it leaves when the Manager taps
+  const times = truckTimes(state, now);
+  const direct = now + times.drive(area).minutes * M; // it leaves when the Manager taps
   let next = direct;
   const stops = rows.map(({ r, send: s }) => {
     const readyAt = s?.readyAt ?? now;
     const eta = next;
-    next = Math.max(eta, readyAt) + loadMinutes(r.bags.toSend) * M + hopMinutes(area) * M;
+    next = Math.max(eta, readyAt) + times.load(r.bags.toSend) * M + times.hop(area).minutes * M;
     return { name: r.residence.building, bags: r.bags.toSend, eta, extraWait: Math.max(0, Math.round((eta - Math.max(readyAt, direct)) / M)) };
   });
   const fleet = fleetTimes(state, now);
