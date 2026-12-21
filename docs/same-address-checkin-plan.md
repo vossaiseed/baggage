@@ -1,7 +1,12 @@
 # Check-in Staff → one arrival for everyone at the same address
 
-> **Status: Phases 1 and 2 are built** (the owner accepted the recommendations in §7). Phase 3, one truck stop per
-> building, is not: the Transport Manager still gets one stop per traveler.
+> **Status: all three phases are built** (the owner accepted the recommendations in §7).
+>
+> **Phase 3 as built.** One stop and one typed count per building, for all flights in it. If only part of the group is
+> ready, the truck loads that part; when more bags come before it leaves, the same stop is counted again for the new
+> bags only. When it leaves, Ops is told once per building what stayed, and the building goes back on Dispatch for
+> the next truck. Absent or cancelled travelers do not hold a building open. Trips already on the road when this was
+> released keep their old stops.
 >
 > As built, the group actions live in `shared/services/addressVisitService.js` and the matching rule in
 > `shared/address.js`. Time per visit now ends when check-in is **completed**, not at the hand-over, because one

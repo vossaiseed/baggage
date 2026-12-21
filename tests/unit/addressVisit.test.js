@@ -33,6 +33,8 @@ function guests(people) {
 }
 const many = (n, flight = 'SV 1821') => guests(Array.from({ length: n }, () => ({ flight })));
 const ids = (as) => as.map((a) => a.id);
+/** The truck stops these visits belong to. */
+const stopsOf = (as) => tr.pickupStops(s, TM, { now: NOW }).filter((x) => as.some((a) => x.residenceIds.includes(a.residence_id)));
 const statuses = (as) => as.map((a) => a.status);
 function checkIn(a, min = 0) {
   const c = ctx(CHK, min);
@@ -143,7 +145,7 @@ describe('one tap for everyone', () => {
     expect(told().length).toBe(before + 1);
     expect(told().at(-1).title).toMatch(/^4 bag/);
     expect(statuses(as)).toEqual(['Handed to Transport', 'Handed to Transport', 'Arrived']);
-    expect(tr.pickupStops(s, TM, { now: NOW }).filter((x) => as.slice(0, 2).some((a) => a.residence_id === x.residence.id)).map((x) => x.readiness)).toEqual(['Ready', 'Ready']);
+    expect(stopsOf(as)).toMatchObject([{ readiness: 'Ready', bags: { handedOver: 4, total: 8 } }]); // one truck stop, with the seed's own guest there
     checkIn(as[2]);
     expect(av.nextAtAddress(s, CHK, as[2].id)).toBeNull();
     expect(av.handOverAtAddress(s, [as[2].id], ctx(CHK)).bags).toBe(2);
@@ -178,5 +180,156 @@ describe('the Backend desk is not misled', () => {
     expect(desk.deskSummary(s, BE, { now: NOW }).collectorWaiting).toBe(1);
     const needs = desk.deskFlight(s, BE, 'FLT-SV-1821', { now: NOW }).groups[0];
     expect(needs.items[0].traveler.id).toBe(last.traveler_id);
+  });
+});
+
+describe('the truck: one stop and one count per building', () => {
+  /** The seed's own guest lives in the Al-Safwa Hotel, so these tests use a hotel of their own. */
+  const hotel = (n) => guests(Array.from({ length: n }, (_, i) => ({ flight: 'SV 1821', building: ['Truck Hotel', 'TRUCK  HOTEL', 'truck-hotel'][i % 3] })));
+  const send = (as, n = 1) => tr.dispatchCollectionTrip(s, { residenceIds: as.map((a) => a.residence_id), driverId: `DRV-00${n}`, truckId: `TRK-00${n}` }, ctx(TM));
+  const load = (trip, a, presented) => tr.loadStop(s, trip.id, a.residence_id, { presented }, ctx(TM));
+  const skipped = () => s.exceptions.filter((e) => e.type === 'Pickup Skipped');
+  const onTruck = () => s.bags.filter((b) => b.status === 'Loaded to Collection Truck').length;
+  function handOver(as) {
+    av.arriveAtAddress(s, ids(as), {}, ctx(CHK));
+    as.forEach((a) => checkIn(a));
+    av.handOverAtAddress(s, ids(as), ctx(CHK));
+  }
+
+  it('10 travelers are 1 stop and 1 count; a wrong count loads nothing', () => {
+    const as = hotel(10);
+    expect(stopsOf(as)).toHaveLength(1);
+    const trip = send(as);
+    expect(trip.stops).toHaveLength(1);
+    expect(trip).toMatchObject({ expected_count: 20 });
+    expect(trip.residence_ids).toHaveLength(10);
+    handOver(as);
+    expect(load(trip, as[7], 19)).toMatchObject({ ok: false, code: 'COUNT_MISMATCH', expected: 20 });
+    expect(onTruck()).toBe(0);
+    expect(s.exceptions.filter((e) => e.type === 'Count Mismatch')).toHaveLength(1);
+    expect(load(trip, as[3], 20)).toMatchObject({ ok: true, bagsLoaded: 20 }); // any of them names the building
+    expect(onTruck()).toBe(20);
+    expect(stopsOf(as)[0].readiness).toBe('Collected');
+    tr.departTrip(s, trip.id, ctx(TM));
+    expect(skipped()).toHaveLength(0);
+  });
+
+  it('naming one traveler sends the truck for the whole building, and a second truck is refused', () => {
+    const as = hotel(3);
+    const trip = send([as[1]]);
+    expect(trip.residence_ids).toHaveLength(3);
+    expect(() => send([as[2]], 2)).toThrow(/already on trip/);
+  });
+
+  it('a different hotel is a different stop; no building name is never grouped', () => {
+    const as = guests([{ flight: 'SV 1821', building: 'Truck Hotel' }, { flight: 'SV 1821', building: 'Other Hotel' }, { flight: 'SV 1821', building: 'Truck Hotel' }, { flight: 'SV 1821', building: 'Truck Hotel' }]);
+    expect(stopsOf(as)).toHaveLength(2);
+    for (const a of as.slice(2)) s.residences.find((r) => r.id === a.residence_id).building = '';
+    expect(stopsOf(as)).toHaveLength(4);
+    expect(send(as).stops).toHaveLength(4);
+  });
+
+  it('partly ready: loads what is handed over, then counts only the new bags at the same stop', () => {
+    const as = hotel(3);
+    const trip = send(as);
+    handOver(as.slice(0, 1));
+    expect(load(trip, as[0], 2).ok).toBe(true);
+    expect(() => load(trip, as[0], 2)).toThrow(/already been loaded/);
+    handOver(as.slice(1, 2));
+    expect(load(trip, as[0], 4)).toMatchObject({ ok: false, expected: 2 }); // the first two are on the truck already
+    expect(load(trip, as[0], 2)).toMatchObject({ ok: true, bagsLoaded: 2 });
+    expect(trip.stops[0]).toMatchObject({ status: 'Collected', loaded_count: 4, presented: 4 });
+    expect(trip.bag_ids).toHaveLength(4);
+  });
+
+  it('bags checked in but not handed over are not in the count', () => {
+    const as = hotel(2);
+    const trip = send(as);
+    handOver(as.slice(0, 1));
+    av.arriveAtAddress(s, [as[1].id], {}, ctx(CHK));
+    checkIn(as[1]);
+    expect(stopsOf(as)[0].bags).toMatchObject({ checkedIn: 4, handedOver: 2, outstanding: 4 });
+    expect(load(trip, as[0], 2).ok).toBe(true);
+  });
+
+  it('leaving with part of a building tells Ops once and offers the rest to the next truck at once', () => {
+    const as = hotel(3);
+    const trip = send(as);
+    handOver(as.slice(0, 1));
+    load(trip, as[0], 2);
+    expect(tr.dispatchableStops(s, TM, { now: NOW }).some((x) => x.residenceIds.includes(as[1].residence_id))).toBe(false);
+    tr.departTrip(s, trip.id, ctx(TM));
+    expect(skipped()).toHaveLength(1);
+    expect(skipped()[0].notes).toMatch(/with 2 bag\(s\); 4 more/);
+    const second = send([as[0]], 2);
+    expect(second.expected_count).toBe(4);
+    handOver(as.slice(1));
+    expect(load(second, as[2], 4).ok).toBe(true);
+    expect(trip.bag_ids).toHaveLength(2);
+  });
+
+  it('a wrong second count does not lose the first load, also when the rest is given up', () => {
+    const as = hotel(2);
+    const trip = send(as);
+    handOver(as.slice(0, 1));
+    load(trip, as[0], 2);
+    handOver(as.slice(1));
+    load(trip, as[0], 1);
+    expect(trip.stops[0]).toMatchObject({ status: 'Mismatch', loaded_count: 2 });
+    tr.departTrip(s, trip.id, ctx(TM));
+    expect(tr.stopLoaded(trip.stops[0])).toBe(true);
+    expect(skipped()).toHaveLength(1);
+    expect(skipped()[0].notes).toMatch(/with 2 bag\(s\) but without the rest/);
+    expect(s.notifications.at(-1).body).toMatch(/2 bag\(s\) from 1 building/);
+  });
+
+  it('someone absent or cancelled does not keep the building open, nor block the others', () => {
+    const as = hotel(3);
+    as[2].status = 'Traveler Absent';
+    expect(stopsOf(as)[0]).toMatchObject({ readiness: 'Verified', bags: { outstanding: 4 } });
+    const trip = send(as);
+    handOver(as.slice(0, 2));
+    load(trip, as[0], 4);
+    expect(stopsOf(as)[0].readiness).toBe('Collected');
+    tr.departTrip(s, trip.id, ctx(TM));
+    expect(skipped()).toHaveLength(0);
+    as[2].status = 'Assigned'; // visit again
+    expect(stopsOf(as)[0]).toMatchObject({ readiness: 'Verified', openTrip: null });
+    for (const a of as) a.status = 'Cancelled';
+    expect(['Blocked', 'Collected']).toContain(stopsOf(as)[0].readiness);
+  });
+
+  it('a traveler verified after the truck was sent is part of the same stop', () => {
+    const as = hotel(1);
+    const trip = send(as);
+    const late = guests([{ flight: 'SV 1821', building: 'TRUCK-HOTEL', id: 2990000900, name: 'Late Guest', pass: 'Q9000000' }]);
+    expect(stopsOf(late)[0].openTrip.id).toBe(trip.id);
+    handOver([...as, ...late]);
+    expect(load(trip, as[0], 4)).toMatchObject({ ok: true, bagsLoaded: 4 });
+  });
+
+  it('two flights in one hotel: ranked by the earliest cut-off still waiting; a flight not yet open is not "left behind"', () => {
+    const as = guests([{ flight: 'SV 1821', building: 'Truck Hotel' }, { flight: 'PK 760', building: 'Truck Hotel' }]);
+    const later = s.flights.find((f) => f.code === 'PK 760');
+    later.cut_off_at = new Date(NOW + 20 * 60 * MIN).toISOString();
+    expect(stopsOf(as)[0].flights.map((f) => f.code)).toEqual(['SV 1821', 'PK 760']);
+    const trip = send(as);
+    handOver(as.slice(0, 1));
+    load(trip, as[0], 2);
+    expect(stopsOf(as)[0].flight.code).toBe('PK 760');
+    tr.departTrip(s, trip.id, ctx(TM));
+    expect(skipped()).toHaveLength(0);
+    expect(stopsOf(as)[0]).toMatchObject({ openTrip: null, readiness: 'Verified' });
+  });
+
+  it('a trip saved before this change keeps one stop and one count per residence', () => {
+    const as = hotel(2);
+    const trip = send(as);
+    trip.stops = as.map((a) => ({ residence_id: a.residence_id, status: 'Pending', arrived_at: null, presented: null, loaded_count: 0, note: null }));
+    handOver(as);
+    expect(load(trip, as[0], 4)).toMatchObject({ ok: false, expected: 2 });
+    expect(load(trip, as[0], 2).ok).toBe(true);
+    expect(load(trip, as[1], 2).ok).toBe(true);
+    expect(trip.stops.map((x) => x.status)).toEqual(['Collected', 'Collected']);
   });
 });

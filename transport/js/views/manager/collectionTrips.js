@@ -13,7 +13,7 @@ function card(t) {
   const truck = S().trucks.find((x) => x.id === t.truck_id);
   const driver = S().drivers.find((d) => d.id === t.driver_id);
   const stops = t.stops || [];
-  const done = stops.filter((x) => x.status === 'Collected').length;
+  const done = stops.filter(tr.stopLoaded).length;
   // The buildings are the run; the area is just where they are.
   const where = stops.map((x) => S().residences.find((r) => r.id === x.residence_id)?.building).filter(Boolean);
   const title = where.length ? where.join(' · ') : (area?.name || '');

@@ -977,7 +977,7 @@ test.describe('transport: one console does the whole leg', () => {
     await expect(page.locator('[data-load]').first()).toBeVisible();
     // the count box starts empty: the person counts and types it (the log number is only shown in the sentence above)
     await expect(page.locator('[data-load] input[name="presented"]').first()).toHaveValue('');
-    const logged = await page.locator('[data-load]').first().locator('xpath=preceding-sibling::p[1]/strong').innerText();
+    const logged = await page.locator('[data-logged]').first().getAttribute('data-logged');
     await page.locator('[data-load] input[name="presented"]').first().fill(logged);
     await page.locator('[data-load] button[type="submit"]').first().click();
     await page.locator('#depart').click();

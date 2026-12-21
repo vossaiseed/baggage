@@ -17,11 +17,14 @@ import { advanceBag } from './bagService.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { raiseException } from './exceptionService.js';
-import { forecast, computeAlerts } from '../time/window.js';
+import { forecast, computeAlerts, stageAt } from '../time/window.js';
+import { addressKey } from '../address.js';
 import { recordScan } from './scanService.js';
 import { ServiceError } from './errors.js';
 
 const ACTIVE_TRIP_STATUSES = ['Dispatched', 'Loaded', 'En Route'];
+/** The truck has not left the area: it can still load. */
+const AT_THE_DOOR = ['Dispatched', 'Loaded'];
 
 function findArea(state, id) {
   const a = (state.collectionAreas || []).find((x) => x.id === id);
@@ -124,52 +127,97 @@ const BLOCKED_ASSIGNMENT_STATUSES = Object.freeze(['Traveler Absent', 'Reschedul
 /** Assignment statuses that mean check-in is on site but has not handed over yet. */
 const ON_SITE_ASSIGNMENT_STATUSES = Object.freeze(['En Route', 'Arrived', 'Collected']);
 
-/** @param {object[]} assignments every assignment at one residence @returns {string} a STOP_READINESS */
-function readinessOf(assignments, bags) {
-  if (bags.loaded && bags.loaded === bags.total) return 'Collected';
-  if (assignments.some((a) => a.status === 'Handed to Transport')) return 'Ready';
-  if (assignments.some((a) => ON_SITE_ASSIGNMENT_STATUSES.includes(a.status))) return 'Checking in';
-  if (assignments.every((a) => BLOCKED_ASSIGNMENT_STATUSES.includes(a.status))) return 'Blocked';
-  return 'Verified';
+/** Bag statuses before the collection truck: the bag is still at (or on its way out of) the residence. */
+const BEFORE_TRUCK = Object.freeze(['Declared', 'Data Verified', 'Tag Assigned', 'Checked-in']);
+
+/**
+ * What one building owes and how ready it is, from its visits. Travelers who are absent, rescheduled or
+ * cancelled are left out: they must not keep a building open that everybody else has finished with.
+ *   `handedOver`  what a truck can load now (check-in's hand-off log) — the number the typed count must equal
+ *   `outstanding` every bag still to come onto a truck, handed over or not
+ * @param {any} state @param {any[]} assignments every visit at the address
+ */
+function buildingStatus(state, assignments) {
+  const live = assignments.filter((a) => !BLOCKED_ASSIGNMENT_STATUSES.includes(a.status));
+  const ids = new Set(live.map((a) => a.traveler_id));
+  const all = (state.bags || []).filter((b) => ids.has(b.traveler_id) && !b.legacy && !b.withdrawn);
+  const outstanding = all.filter((b) => !b.collection_trip_id && BEFORE_TRUCK.includes(b.status));
+  const handedOver = eligibleBags(state, { assignments });
+  const owing = new Set(outstanding.map((b) => b.traveler_id));
+  const waiting = live.filter((a) => owing.has(a.traveler_id));
+  const loaded = all.filter((b) => b.collection_trip_id).length;
+
+  let readiness = 'Verified';
+  if (!waiting.length) readiness = loaded ? 'Collected' : 'Blocked';
+  else if (waiting.some((a) => a.status === 'Handed to Transport')) readiness = 'Ready';
+  else if (waiting.some((a) => ON_SITE_ASSIGNMENT_STATUSES.includes(a.status))) readiness = 'Checking in';
+  return {
+    bags: {
+      total: all.length, loaded, handedOver: handedOver.length, outstanding: outstanding.length,
+      tagged: all.filter((b) => b.status === 'Tag Assigned').length,
+      checkedIn: all.filter((b) => b.status === 'Checked-in' && !b.collection_trip_id).length,
+    },
+    waiting, outstanding, handedOver, readiness,
+  };
 }
 
 /**
- * One row per BUILDING with a collection open — the unit a truck is sent to. A stop is a read
- * model derived from `collectionAssignments` grouped by `residence_id` (the same shape
- * `collectionDataService.collectionRows` uses), so the Dispatch screen and the trip screen can
- * never disagree about what is waiting where.
+ * The residences one stop on a trip collects from. A stop is a BUILDING, and every traveler has their own residence
+ * record, so it is everyone written at the same address — including anyone verified after the truck was sent.
+ * A trip saved before stops were buildings has no `residence_ids` on its stops; those keep their one residence.
+ * @param {any} state @param {any} stop @returns {Set<string>}
+ */
+function residencesAt(state, stop) {
+  if (!Array.isArray(stop.residence_ids)) return new Set([stop.residence_id]);
+  const residences = state.residences || [];
+  const key = addressKey(residences.find((r) => r.id === stop.residence_id));
+  return new Set([stop.residence_id, ...stop.residence_ids, ...(key ? residences.filter((r) => addressKey(r) === key).map((r) => r.id) : [])]);
+}
+
+/**
+ * One row per BUILDING with a collection open — the unit a truck is sent to. A stop is a read model: the visits in
+ * `collectionAssignments` grouped by written address (`addressKey`), so ten travelers in one hotel are one stop and
+ * one count. No building name = never grouped. `residence` is one of them, for its name; `residenceIds` is all.
  *
- * `bags.checkedIn` is what a truck can actually load right now; `bags.total` is what the building
- * owes the flight. The two differ exactly while check-in is still working the door.
+ * `bags.handedOver` is what a truck can actually load right now; `bags.total` is what the building owes its flights.
+ * The two differ exactly while check-in is still working the door.
  * @param {object} state @param {object} user @param {{now?:number, areaId?:string|null}} [opts]
  */
 export function pickupStops(state, user, { now = Date.now(), areaId = null } = {}) {
   assertCan(user, 'assignment:read');
   const ranks = new Map(forecast(state.flights, state.bags, now).map((f) => [f.id, f.priority_rank]));
-  const live = scopeFilter(user, 'collectionAssignments', state.collectionAssignments)
-    .filter((a) => a.residence_id && (!areaId || a.collection_area_id === areaId));
+  const residences = new Map((state.residences || []).map((r) => [r.id, r]));
+  const flightsById = new Map(state.flights.map((f) => [f.id, f]));
+  const travelers = new Map((state.travelers || []).map((t) => [t.id, t]));
+  const visits = scopeFilter(user, 'collectionAssignments', state.collectionAssignments)
+    .filter((a) => residences.has(a.residence_id) && (!areaId || a.collection_area_id === areaId));
 
-  const byResidence = new Map();
-  for (const a of live) {
-    if (!byResidence.has(a.residence_id)) byResidence.set(a.residence_id, []);
-    byResidence.get(a.residence_id).push(a);
+  const byBuilding = new Map();
+  for (const a of visits) {
+    const key = addressKey(residences.get(a.residence_id)) || a.residence_id;
+    if (!byBuilding.has(key)) byBuilding.set(key, []);
+    byBuilding.get(key).push(a);
+  }
+
+  // A truck holds a building only while it can still load there: once it has left, or given the building up,
+  // whoever was not finished goes back on the list for the next truck.
+  const heldBy = new Map();
+  for (const trip of state.trips) {
+    if (trip.type !== 'Collection' || !AT_THE_DOOR.includes(trip.status)) continue;
+    for (const stop of trip.stops || []) {
+      if (stop.status !== 'Skipped') for (const id of residencesAt(state, stop)) heldBy.set(id, trip);
+    }
   }
 
   const rows = [];
-  for (const [residenceId, assignments] of byResidence) {
-    const residence = (state.residences || []).find((r) => r.id === residenceId);
-    if (!residence) continue;
-    const travelerIds = new Set(assignments.map((a) => a.traveler_id));
-    const bagRows = (state.bags || []).filter((b) => travelerIds.has(b.traveler_id) && !b.legacy && !b.withdrawn);
-    const bags = {
-      total: bagRows.length,
-      tagged: bagRows.filter((b) => b.status === 'Tag Assigned').length,
-      checkedIn: bagRows.filter((b) => b.status === 'Checked-in' && !b.collection_trip_id).length,
-      loaded: bagRows.filter((b) => b.collection_trip_id).length,
-    };
-    const flightIds = [...new Set(assignments.map((a) => a.flight_id).filter(Boolean))];
-    const flights = flightIds.map((id) => state.flights.find((f) => f.id === id)).filter(Boolean);
-    const flight = flights.slice().sort((a, b) => String(a.cut_off_at).localeCompare(String(b.cut_off_at)))[0] || null;
+  for (const assignments of byBuilding.values()) {
+    const residence = residences.get(assignments[0].residence_id);
+    const residenceIds = [...new Set(assignments.map((a) => a.residence_id))];
+    const { bags, waiting, readiness } = buildingStatus(state, assignments);
+    // Ranked by who is still waiting there; a flight already collected must not keep the building urgent.
+    const flights = [...new Set((waiting.length ? waiting : assignments).map((a) => a.flight_id).filter(Boolean))]
+      .map((id) => flightsById.get(id)).filter(Boolean)
+      .sort((a, b) => String(a.cut_off_at).localeCompare(String(b.cut_off_at)));
     let alertLevel = null;
     for (const f of flights) {
       for (const al of computeAlerts(now, f, state.bags)) {
@@ -178,25 +226,50 @@ export function pickupStops(state, user, { now = Date.now(), areaId = null } = {
       }
     }
     rows.push({
-      residence,
+      residence, residenceIds,
       area: (state.collectionAreas || []).find((x) => x.id === residence.collection_area_id) || null,
-      flight,
-      travelers: assignments.map((a) => ({
-        assignment: a,
-        traveler: (state.travelers || []).find((t) => t.id === a.traveler_id) || null,
-      })),
+      flight: flights[0] || null,
+      flights,
+      travelers: assignments.map((a) => ({ assignment: a, traveler: travelers.get(a.traveler_id) || null, residence: residences.get(a.residence_id) })),
       assignments,
       bags,
-      readiness: readinessOf(assignments, bags),
-      priorityRank: flightIds.length ? Math.min(...flightIds.map((id) => ranks.get(id) ?? 99)) : 99,
+      readiness,
+      priorityRank: flights.length ? Math.min(...flights.map((f) => ranks.get(f.id) ?? 99)) : 99,
       alertLevel,
-      openTrip: state.trips.find((t) => t.type === 'Collection' && ACTIVE_TRIP_STATUSES.includes(t.status)
-        && (t.residence_ids || []).includes(residenceId)) || null,
+      openTrip: residenceIds.map((id) => heldBy.get(id)).find(Boolean) || null,
     });
   }
   return rows.sort((a, b) => a.priorityRank - b.priorityRank
     || String(a.residence.building).localeCompare(String(b.residence.building)));
 }
+
+/**
+ * One stop of a trip as it stands now: what may be counted and loaded, who it belongs to, and what would be left
+ * behind if the truck went. A later flight whose collection has not opened yet is not "left behind".
+ * @param {any} state @param {any} stop @param {{now?:number}} [opts]
+ */
+export function tripStop(state, stop, { now = Date.now() } = {}) {
+  const at = residencesAt(state, stop);
+  const assignments = state.collectionAssignments.filter((a) => at.has(a.residence_id));
+  const { bags, readiness, handedOver, outstanding, waiting } = buildingStatus(state, assignments);
+  const notYetOpen = new Set(state.flights.filter((f) => stageAt(now, f.cut_off_at) === 'before').map((f) => f.id));
+  const per = (list) => waiting.map((a) => ({
+    traveler: state.travelers.find((t) => t.id === a.traveler_id) || null,
+    residence: state.residences.find((r) => r.id === a.residence_id) || null,
+    bags: list.filter((b) => b.traveler_id === a.traveler_id).length,
+  })).filter((x) => x.bags);
+  const ready = new Set(handedOver);
+  return {
+    residence: state.residences.find((r) => r.id === stop.residence_id) || null,
+    bags, readiness, handedOver,
+    toLoad: per(handedOver),
+    withCheckin: per(outstanding.filter((b) => !ready.has(b))),
+    leftBehind: outstanding.filter((b) => ready.has(b) || !notYetOpen.has(b.flight_id)).length,
+  };
+}
+
+/** Has this stop put anything on the truck? (It may have been loaded once and then left with a wrong second count.) */
+export const stopLoaded = (stop) => stop.status === 'Collected' || (stop.loaded_count || 0) > 0;
 
 /** The stops a truck may still be sent to: not already collected, not blocked, no open trip. */
 export function dispatchableStops(state, user, opts = {}) {
@@ -237,12 +310,11 @@ export function windowBoard(state, user, { now = Date.now() } = {}) {
  * that no trip has claimed yet. This is "the check-in log" the pickup count is matched against —
  * not just any "Checked-in" bag, which may still be with check-in staff mid-flow.
  */
-function eligibleBags(state, { areaId = null, residenceId = null } = {}) {
+function eligibleBags(state, { areaId = null, assignments = state.collectionAssignments } = {}) {
   const handed = new Set(
-    state.collectionAssignments
+    assignments
       .filter((a) => a.status === 'Handed to Transport')
       .filter((a) => (areaId ? a.collection_area_id === areaId : true))
-      .filter((a) => (residenceId ? a.residence_id === residenceId : true))
       .flatMap((a) => a.handed_bag_ids || []),
   );
   return state.bags.filter((b) => handed.has(b.id) && b.status === 'Checked-in' && !b.collection_trip_id);
@@ -257,7 +329,7 @@ function findResidence(state, id) {
 
 /**
  * Send a driver + truck to one or more BUILDINGS — creates a Collection trip with a stop per
- * residence, in the order given. Dispatch is allowed from `Verified` onward: the truck and the
+ * building, in the order given (any residence at the address names it). Dispatch is allowed from `Verified` onward: the truck and the
  * Check-in Staff meet at the address, and the truck loads whatever check-in has handed over by the
  * time it is there.
  *
@@ -277,15 +349,17 @@ export function dispatchCollectionTrip(state, input, ctx) {
   if (areaIds.length > 1) throw new ServiceError('MIXED_AREAS', 'Every stop on one truck must be in the same collection area.');
   const area = findArea(state, areaIds[0]);
 
-  const stopRows = pickupStops(state, ctx.user, { now: ctx.now ?? Date.now(), areaId: area.id });
-  const byId = new Map(stopRows.map((r) => [r.residence.id, r]));
-  for (const id of residenceIds) {
-    const row = byId.get(id);
-    if (!row) throw new ServiceError('NOTHING_TO_COLLECT', `${findResidence(state, id).building} has no collection to pick up.`);
+  const rowOf = new Map(pickupStops(state, ctx.user, { now: ctx.now ?? Date.now(), areaId: area.id })
+    .flatMap((r) => r.residenceIds.map((id) => [id, r])));
+  for (const r of residences) {
+    const row = rowOf.get(r.id);
+    if (!row) throw new ServiceError('NOTHING_TO_COLLECT', `${r.building} has no collection to pick up.`);
     if (row.openTrip) throw new ServiceError('ALREADY_DISPATCHED', `${row.residence.building} is already on trip ${row.openTrip.id}.`);
     if (row.readiness === 'Collected') throw new ServiceError('NOTHING_TO_COLLECT', `${row.residence.building} has already been collected.`);
     if (row.readiness === 'Blocked') throw new ServiceError('STOP_BLOCKED', `Nobody is expecting a truck at ${row.residence.building} — the collection was cancelled or rescheduled.`);
   }
+  // Two travelers of one building name the same stop once.
+  const buildings = [...new Set(residences.map((r) => rowOf.get(r.id)))];
 
   const driver = findDriver(state, input.driverId);
   if (driver.status !== 'Available') throw new ServiceError('DRIVER_BUSY', `${driver.name} is not available.`);
@@ -293,22 +367,23 @@ export function dispatchCollectionTrip(state, input, ctx) {
   if (truck.status !== 'Available') throw new ServiceError('TRUCK_BUSY', `${truck.id} is not available.`);
 
   // What the run is going to collect if every stop is ready by the time the truck gets there.
-  const n = residenceIds.reduce((sum, id) => sum + (byId.get(id)?.bags.total ?? 0) - (byId.get(id)?.bags.loaded ?? 0), 0);
+  const n = buildings.reduce((sum, r) => sum + r.bags.outstanding, 0);
+  const allResidenceIds = buildings.flatMap((r) => r.residenceIds);
 
   const at = nowIso(ctx);
   const trip = makeTrip({
     id: `TRIP-${String(nextCounter(state, 'trip')).padStart(6, '0')}`, type: 'Collection', status: 'Dispatched',
     area_from: area.id, warehouse_id: area.warehouse_id, driver_id: driver.id, truck_id: truck.id,
-    residence_ids: residenceIds,
-    stops: residenceIds.map((id) => ({ residence_id: id, status: 'Pending', arrived_at: null, presented: null, loaded_count: 0, note: null })),
+    residence_ids: allResidenceIds,
+    stops: buildings.map((r) => ({ residence_id: r.residence.id, residence_ids: r.residenceIds, status: 'Pending', arrived_at: null, presented: null, loaded_count: 0, note: null })),
     expected_count: n, dispatched_at: at,
   });
   state.trips.push(trip);
   driver.status = 'Busy'; driver.truck_id = truck.id;
   truck.status = 'Busy'; truck.driver_id = driver.id;
-  const where = residences.map((r) => r.building).join(', ');
-  notify(state, { role: 'transport_manager', title: `Pickup dispatched — ${where}`, body: `${truck.id} / ${driver.name} is on the way to ${residenceIds.length} building(s) in ${area.name} for ${n} bag(s).`, link: `#/trips/${trip.id}` }, ctx);
-  audit(state, ctx, { action: 'trip.dispatch', entity: 'Trip', entityId: trip.id, after: { area_from: area.id, residence_ids: residenceIds, driver_id: driver.id, truck_id: truck.id, expected_count: n } });
+  const where = buildings.map((r) => r.residence.building).join(', ');
+  notify(state, { role: 'transport_manager', title: `Pickup dispatched — ${where}`, body: `${truck.id} / ${driver.name} is on the way to ${buildings.length} building(s) in ${area.name} for ${n} bag(s).`, link: `#/trips/${trip.id}` }, ctx);
+  audit(state, ctx, { action: 'trip.dispatch', entity: 'Trip', entityId: trip.id, after: { area_from: area.id, residence_ids: allResidenceIds, stops: buildings.length, driver_id: driver.id, truck_id: truck.id, expected_count: n } });
   return trip;
 }
 
@@ -364,25 +439,14 @@ export function listCollectionTrips(state, user, { includeDone = false } = {}) {
     .sort((a, b) => b.dispatched_at.localeCompare(a.dispatched_at));
 }
 
-/** @param {object} trip @param {string} residenceId @returns {object} the stop row on the trip */
-function findStop(trip, residenceId) {
-  const stop = (trip.stops || []).find((x) => x.residence_id === residenceId);
+/** The stop on this trip that collects from a residence (any one at the address). */
+function findStop(state, trip, residenceId) {
+  const stops = trip.stops || [];
+  const stop = stops.find((x) => x.residence_id === residenceId) || stops.find((x) => residencesAt(state, x).has(residenceId));
   if (!stop) throw new ServiceError('NOT_FOUND', `${residenceId} is not a stop on trip ${trip.id}.`);
   return stop;
 }
 
-/**
- * Count match at ONE building, then load that building's bags (Checked-in -> Loaded to Collection
- * Truck). There is no per-bag scan here — the count is matched against check-in's hand-off log.
- *
- * Three outcomes, and they mean different things:
- *   `NOT_READY`  the truck is early — check-in has not handed anything over yet. A scheduling
- *                miss, NOT a missing bag, so it raises no exception.
- *   `ok: false`  the counts disagree — a Count Mismatch exception, and THIS STOP is blocked.
- *                The rest of the run is unaffected.
- *   `ok: true`   loaded; the stop is Collected and the truck can move on.
- * @returns {{ ok: boolean, code?: string, expected: number, presented: number, bagsLoaded?: number, message?: string, readiness?: string }}
- */
 /**
  * Optional at the pickup building: scan the COLLECTION truck's QR (its id or plate) to confirm which truck
  * is taking the bags. The count match in `loadStop` is unchanged and does not require this scan.
@@ -406,20 +470,30 @@ export function scanCollectionTruck(state, tripId, scan, ctx) {
   return { ok: true, result: 'OK', message: `${truck.id} confirmed.` };
 }
 
+/**
+ * ONE count for ONE building, whoever its bags belong to, then load them all (Checked-in -> Loaded to Collection
+ * Truck). There is no per-bag scan here — the count is matched against check-in's hand-off log.
+ *
+ * Three outcomes, and they mean different things:
+ *   `NOT_READY`  the truck is early — check-in has not handed anything over yet. A scheduling
+ *                miss, NOT a missing bag, so it raises no exception.
+ *   `ok: false`  the counts disagree — a Count Mismatch exception, and nothing at THIS BUILDING is loaded.
+ *                The rest of the run is unaffected.
+ *   `ok: true`   loaded; the stop is Collected and the truck can move on.
+ * When check-in hands more over before the truck has left, the same stop is counted again for the new bags only.
+ * @returns {{ ok: boolean, code?: string, expected: number, presented: number, bagsLoaded?: number, message?: string, readiness?: string }}
+ */
 export function loadStop(state, tripId, residenceId, { presented }, ctx) {
   const trip = findTrip(state, tripId, ctx.user);
   assertCan(ctx.user, 'trip:update', trip);
-  if (!['Dispatched', 'Loaded'].includes(trip.status)) throw new ServiceError('INVALID_STATE', `This trip is "${trip.status}" — it has already left the area.`);
-  const stop = findStop(trip, residenceId);
-  if (stop.status === 'Collected') throw new ServiceError('ALREADY_LOADED', `${findResidence(state, residenceId).building} has already been loaded onto this truck.`);
-
-  const residence = findResidence(state, residenceId);
-  const bags = eligibleBags(state, { residenceId });
+  if (!AT_THE_DOOR.includes(trip.status)) throw new ServiceError('INVALID_STATE', `This trip is "${trip.status}" — it has already left the area.`);
+  const stop = findStop(state, trip, residenceId);
+  const residence = findResidence(state, stop.residence_id);
+  const { handedOver: bags, readiness } = tripStop(state, stop, { now: ctx.now });
+  if (!bags.length && stop.status === 'Collected') throw new ServiceError('ALREADY_LOADED', `${residence.building} has already been loaded onto this truck.`);
 
   // Early arrival: nothing has been handed over yet. Not an exception — nothing is missing.
   if (!bags.length) {
-    const row = pickupStops(state, ctx.user, { now: ctx.now ?? Date.now() }).find((r) => r.residence.id === residenceId);
-    const readiness = row?.readiness ?? 'Verified';
     return {
       ok: false, code: 'NOT_READY', readiness, expected: 0, presented: Number(presented) || 0,
       message: `Nothing has been handed over at ${residence.building} yet — check-in is "${readiness}". Wait, or move on and come back.`,
@@ -448,14 +522,17 @@ export function loadStop(state, tripId, residenceId, { presented }, ctx) {
   }
   trip.bag_ids = [...new Set([...(trip.bag_ids || []), ...bags.map((b) => b.id)])];
   stop.status = 'Collected';
-  stop.presented = n;
-  stop.loaded_count = bags.length;
+  stop.loaded_count = (stop.loaded_count || 0) + bags.length;
+  stop.presented = stop.loaded_count;
   stop.arrived_at = stop.arrived_at || at;
   trip.status = 'Loaded';
   trip.loaded_at = trip.loaded_at || at;
-  audit(state, ctx, { action: 'trip.load_stop', entity: 'Trip', entityId: trip.id, after: { residence_id: residenceId, bags: bags.length } });
+  audit(state, ctx, { action: 'trip.load_stop', entity: 'Trip', entityId: trip.id, after: { residence_id: stop.residence_id, bags: bags.length } });
   return { ok: true, expected: bags.length, presented: n, bagsLoaded: bags.length };
 }
+
+/** "without its bags", or how much of the building did get on when some of it had been loaded already. */
+const without = (stop) => (stop.loaded_count ? `with ${stop.loaded_count} bag(s) but without the rest` : 'without its bags');
 
 /**
  * Give up on one stop and leave it behind (nobody home, bags not ready and the window is closing).
@@ -465,23 +542,24 @@ export function skipStop(state, tripId, residenceId, reason, ctx) {
   const trip = findTrip(state, tripId, ctx.user);
   assertCan(ctx.user, 'trip:update', trip);
   if (!String(reason || '').trim()) throw new ServiceError('REASON_REQUIRED', 'Say why this building is being left behind.');
-  const stop = findStop(trip, residenceId);
+  const stop = findStop(state, trip, residenceId);
   if (stop.status === 'Collected') throw new ServiceError('ALREADY_LOADED', 'This building has already been loaded.');
-  const residence = findResidence(state, residenceId);
+  const residence = findResidence(state, stop.residence_id);
   stop.status = 'Skipped';
   stop.note = String(reason).trim();
   raiseException(state, {
     type: 'Pickup Skipped', severity: 'Medium', area_id: trip.area_from,
-    notes: `${trip.truck_id} left ${residence.building} (${residence.district}) without its bags: ${stop.note}`,
+    notes: `${trip.truck_id} left ${residence.building} (${residence.district}) ${without(stop)}: ${stop.note}`,
   }, ctx);
-  audit(state, ctx, { action: 'trip.skip_stop', entity: 'Trip', entityId: trip.id, after: { residence_id: residenceId }, note: stop.note });
+  audit(state, ctx, { action: 'trip.skip_stop', entity: 'Trip', entityId: trip.id, after: { residence_id: stop.residence_id }, note: stop.note });
   return { trip, stop };
 }
 
 /**
  * Leave the area for the warehouse. Allowed once AT LEAST ONE stop is loaded — a truck that
  * collected two of its three buildings should not be held at the kerb. Stops still Pending are
- * recorded as Skipped and Ops is told, so nothing is silently abandoned.
+ * recorded as Skipped, and a building that was only partly ready is recorded with what stayed there:
+ * Ops is told once per building, so nothing is silently abandoned, and Dispatch offers it again.
  */
 export function departTrip(state, tripId, ctx) {
   const trip = findTrip(state, tripId, ctx.user);
@@ -495,12 +573,21 @@ export function departTrip(state, tripId, ctx) {
     stop.note = stop.note || (was === 'Mismatch' ? 'Count mismatch unresolved at departure.' : 'Not collected before the truck left.');
     raiseException(state, {
       type: 'Pickup Skipped', severity: 'Medium', area_id: trip.area_from,
-      notes: `${trip.truck_id} departed without ${residence.building} (${residence.district}): ${stop.note}`,
+      notes: `${trip.truck_id} left ${residence.building} (${residence.district}) ${without(stop)}: ${stop.note}`,
+    }, ctx);
+  }
+  for (const stop of (trip.stops || []).filter((x) => x.status === 'Collected')) {
+    const { leftBehind, residence } = tripStop(state, stop, { now: ctx.now });
+    if (!leftBehind) continue;
+    stop.left_count = leftBehind;
+    raiseException(state, {
+      type: 'Pickup Skipped', severity: 'Medium', area_id: trip.area_from,
+      notes: `${trip.truck_id} left ${residence?.building} (${residence?.district}) with ${stop.loaded_count} bag(s); ${leftBehind} more were not ready and need another truck.`,
     }, ctx);
   }
   trip.status = 'En Route';
   trip.departed_at = nowIso(ctx);
-  const collected = (trip.stops || []).filter((x) => x.status === 'Collected').length;
+  const collected = (trip.stops || []).filter(stopLoaded).length;
   notify(state, {
     role: 'warehouse_manager', title: `${trip.truck_id} en route`,
     body: `${trip.bag_ids.length} bag(s) from ${collected} building(s) in ${findArea(state, trip.area_from).name}, ETA shortly.`,
