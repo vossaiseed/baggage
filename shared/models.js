@@ -39,6 +39,7 @@ export function makeFlight(p = {}) {
     cancelled_at: p.cancelled_at ?? null, cancel_reason: p.cancel_reason ?? null,
     rebooked_to_flight_id: p.rebooked_to_flight_id ?? null,
     no_airline_tag: !!p.no_airline_tag,
+    cut_off_provisional: !!p.cut_off_provisional, // a guess made by an import; Ops saving a cut-off clears it
   };
 }
 

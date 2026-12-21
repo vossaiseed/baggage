@@ -165,6 +165,7 @@ work at the start, in the middle (if a row says **No bags yet**) and at the very
 | BE-4 | Wait for **Ops (flow 3)** to set the cut-offs | — |
 | BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**. Each gets a collection and 2 bags (the airline's allowance), already at Tag Assigned. The Transport Manager is told "Pickup verified — <building>" |
 | BE-6 | *(only if a row says **No bags yet**)* clear the reason it gives, for example **Link area** | the bags are created and tagged at once |
+| BE-6b | **Check-in**, while the collectors work | every flight in priority order. Open one to see who needs you; a **Collector waiting** row always comes first. Use **Visit again** for an absent traveler |
 | BE-7 | **Tags** *(flow 8)* | "4 tagged bag(s)". Airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section. **Print** is on each row (the tag number with its barcode) |
 | BE-8 | Much later — after the Airport has accepted the vouchers: **Manifest** → **Confirm loaded** per flight *(flow 26)* | "2 bag(s) → Loaded on Aircraft." (twice) |
 
@@ -172,7 +173,7 @@ work at the start, in the middle (if a row says **No bags yet**) and at the very
 **Not yours:** advancing bags to Checked-in, Screened, Received at Airport… (other roles' steps).
 **Branches:** mismatch / missing / fix / reject, unmapped address (**Link area**), boarding-pass verify/fix,
 manual confirmation with a reason, Nusuk down (collect from the airline's data alone) → by-role section 2
-(B1–B16, B13 series); filters and the late-bag path alone → `testing-guide.md` C3, D.
+(B1–B17, B13 series); filters and the late-bag path alone → `testing-guide.md` C3, D.
 
 ---
 

@@ -94,7 +94,7 @@ cancelled / rebooked messages.
 
 **Owns:** the three imports, matching, **verify** (which also tags), fixes/rejects, tags list + print,
 boarding-pass check, manifest → **Loaded on Aircraft**. **May set bag status:** Data Verified · Tag Assigned ·
-Loaded on Aircraft. **Menu:** Dashboard · Data collection · Tags · Boarding pass · Manifest.
+Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · Tags · Boarding pass · Manifest.
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
@@ -118,6 +118,12 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Tags · Boarding p
 | B13e | Outage ends; Nusuk later lists the same person (same passport, e.g. a different spelling of the name) | No second traveler is created; the row reads **Re-check against Nusuk** with **Fix the mismatch** (stage `recheck`), until you fix it | ✅ run (was Finding F3, fixed) |
 | B14 | Unmapped address → **Link area** | row leaves the "unmapped" group | ✅ run — a traveler whose district is "Mina" appears under **Unmapped address (1)**, offered Aziziyah / Al-Awali / Shisha; **Link area** → "Address linked to the collection area."; the section disappears and the traveler's area is set |
 | B15 | Boarding pass → verify / fix | per-traveler boarding-pass number checked against the airline file | ✅ run — equal numbers: **Verify** → "Boarding pass verified."; Nusuk BPX111 vs airline BPY222: "Flagged for check-in supervisor." and the row offers **Fix & re-verify**; no reason (or no number) → "A reason is required."; number + reason → "Fixed and verified." |
+| B17 | **Check-in** | flights in priority order (P1, P2…), the same order and numbers as the Check-in Staff home; each with a band (Overdue / At risk / Open / Coming up / Done), when collection closes, the time the visits need, and what needs you. The filters never change a number | 🤖 auto (`checkinDesk.test.js`, `checkin-desk.spec.js`) |
+| B17b | Check-in → open a flight | travelers grouped: Needs Backend · Absent · In progress · To visit · Not ready · Done. Empty groups are hidden. A name opens the visit's timeline | 🤖 auto |
+| B17c | Check-in Staff count one bag more than expected at the door | the traveler moves to the top of **Needs Backend** with **Collector waiting**; **Issue tag(s)** clears it and the collector can go on | 🤖 auto (`checkin-desk.spec.js`) |
+| B17d | Traveler absent | **Visit again** puts them back on the collector's list. After collection has closed it is **Tell Ops** instead, once | 🤖 auto (unit) |
+| B17e | Leave a flight past its collection time with visits left | it is **Overdue** and stays at the top, even after the cut-off, until Ops closes or cancels it | 🤖 auto (unit) |
+| B17f | A flight made by an import | **Provisional cut-off** chip here, on the Check-in Staff home and on Ops → Flights, until Ops changes the time or ticks "The time shown is already the real cut-off". Changing only the route keeps it | 🤖 auto (`checkin-desk.spec.js`) |
 | B16 | Try to open **Dispatch** or any Transport/Warehouse screen | not possible: those are other consoles; Backend cannot advance bags to Checked-in, Screened, Received at Airport… | 🤖 auto (`rbac`, `departure-line.test.js`) |
 
 **Notified:** new flight (SV/GA) · "Voucher SGS-… accepted" · "<flight> handed to the Authority" · flight closed.
@@ -132,7 +138,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Tags · Boarding p
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
-| C1 | Home | **Flight-first**: flight cards, most urgent first (P1 = earliest cut-off) with customers / to collect / done / absent / bags | ✅ run |
+| C1 | Home | **Flight-first**: flight cards, most urgent first (the order Backend → Check-in shows: overdue, at risk, open, coming up, then earliest cut-off; a flight nobody has a visit on yet keeps its number, so yours can skip one) with customers / to collect / done / absent / bags | ✅ run |
 | C2 | Open a flight → customer | that flight's customers, still-to-collect first, with address, bags, tags ready, Maps + phone | ✅ run |
 | C3 | **Start route** | "On the way — the traveler has your ETA." | ✅ run |
 | C4 | **Arrived — capture location** | "Arrived — location captured." | ✅ run |

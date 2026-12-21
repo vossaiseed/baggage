@@ -50,6 +50,7 @@ export const ROLE_PRESETS = Object.freeze({
       'tag:read', 'tag:import', 'tag:assign', 'tag:release', 'tag:void', 'tag:print_labels',
       'boarding_pass:verify', 'manifest:read', 'manifest:confirm', 'manifest:notify_ops',
       'flight:read', 'bag:read', 'exception:create', 'exception:read', 'residence:read', 'assignment:read', 'assignment:create',
+      'assignment:manage', // send a collector back / tell Ops — never `assignment:update`, which opens every step at the door
       ...adv('Data Verified', 'Tag Assigned', 'Loaded on Aircraft'),
       'bag:rebook_retag',
     ],

@@ -6,6 +6,7 @@ import { S, me } from '../v7.js';
 import { flightCustomers } from '../../../shared/services/checkinService.js';
 import { esc, icon, fmtTime, fmtCountdown } from '../ui.js';
 import { navigate } from '../router.js';
+import { bandChip, provisionalChip, closesText, priorityBadge } from '../../../shared/ui/collectionBand.js';
 
 let el = null;
 let flightId = null;
@@ -14,7 +15,6 @@ export function destroy() { el = null; }
 
 const STATUS_TONE = { Assigned: 'blue', Rescheduled: 'blue', 'En Route': 'amber', Arrived: 'amber', Collected: 'green', 'Handed to Transport': 'green', 'Traveler Absent': 'red' };
 const BP = { Verified: { tone: 'ok', icon: 'badge-check', text: 'Boarding pass verified' }, Flagged: { tone: 'bad', icon: 'alert-triangle', text: 'Boarding pass flagged' }, 'Not verified': { tone: '', icon: 'ticket', text: 'Boarding pass not verified' } };
-const prio = (n) => `<span class="prio p${n > 3 ? 99 : n}">${n > 50 ? '—' : `P${n}`}</span>`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** One customer as a row of a plain list (stop number, name, address, small facts, round Maps / call buttons). */
@@ -54,8 +54,8 @@ function draw() {
     <div class="page-wrap">
     ${back}
     <div class="step-card flt-head">
-      <div class="asg-top">${prio(data.priority)}<strong class="fs-lg">${esc(f.code)}</strong><span class="asg-meta">${esc(f.route || '')}</span></div>
-      ${f.cut_off_at ? `<div class="asg-meta">Cut-off ${esc(fmtTime(f.cut_off_at))} · ${upcoming ? `in ${esc(fmtCountdown(f.cut_off_at))}` : 'passed'}</div>` : ''}
+      <div class="asg-top">${priorityBadge(data.priority)}<strong class="fs-lg">${esc(f.code)}</strong><span class="asg-meta">${esc(f.route || '')}</span>${bandChip(data.band)}${data.band === 'done' ? '' : provisionalChip(f)}</div>
+      ${f.cut_off_at ? `<div class="asg-meta">Cut-off ${esc(fmtTime(f.cut_off_at))} · ${upcoming ? `in ${esc(fmtCountdown(f.cut_off_at))}` : 'passed'}${data.band === 'done' ? '' : ` · ${esc(closesText(data.closesAt))}`}</div>` : ''}
       <div class="flt-stats">
         <div title="${plural(data.customers, 'customer')}"><b>${data.customers}</b><span>Total</span></div>
         <div class="warn" title="${data.toCollect} still to collect"><b>${data.toCollect}</b><span>To do</span></div>
