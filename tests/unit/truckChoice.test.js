@@ -158,6 +158,25 @@ describe('a building bigger than the truck', () => {
   });
 });
 
+describe('changing the size of a truck', () => {
+  it('counts at once for the suggestion and the load, never below what is on board, and only for Transport', () => {
+    const as = hotel(5); handOver(as); // 10 bags
+    expect(pick(as[0], '10:00').trucks).toEqual(['TRK-002']);
+    tr.setTruckCapacity(s, 'TRK-003', '10', ctx(TM, '10:00'));
+    expect(pick(as[0], '10:00').trucks).toEqual(['TRK-003']);
+    const trip = send([as[0]], 3, '10:00');
+    tr.setTruckCapacity(s, 'TRK-003', 6, ctx(TM, '10:05')); // on its way: the rest goes back on the list
+    expect(stop(as[0]).bags.toSend).toBe(4);
+    tr.loadStop(s, trip.id, as[0].residence_id, { presented: 6 }, ctx(TM, '10:25'));
+    expect(() => tr.setTruckCapacity(s, 'TRK-003', 5, ctx(TM, '10:26'))).toThrow(/6 bags on board/);
+    tr.departTrip(s, trip.id, ctx(TM, '10:30')); tr.arriveAtWarehouse(s, trip.id, ctx(TM, '10:55'));
+    expect(() => tr.setTruckCapacity(s, 'TRK-003', 5, ctx(TM, '10:56'))).toThrow(/6 bags on board/); // at the gate, still full
+    for (const bad of ['', '0', '-1', '7.5', 'x']) expect(() => tr.setTruckCapacity(s, 'TRK-001', bad, ctx(TM, '11:00'))).toThrow(/how many bags/);
+    expect(() => tr.setTruckCapacity(s, 'TRK-001', 90, ctx(CHK, '11:00'))).toThrow(/not allowed/);
+    expect(s.auditLog.filter((a) => a.action === 'truck.capacity')).toHaveLength(2);
+  });
+});
+
 describe('several buildings on one truck', () => {
   it('visits them as they become ready, picks a truck for all, and advises a second when bags would wait', () => {
     const slow = hotel(5, 'Slow House'); const quick = hotel(1, 'Quick House');

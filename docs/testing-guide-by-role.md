@@ -190,6 +190,7 @@ Airport. **Menu:** Dispatch · Collection trips · Airport trips · Drivers · T
 | X6 | Drivers → **New driver** (name, phone, licence) | "Test Driver added as DRV-004." | ✅ run |
 | X7 | Driver row → **Set off duty** / **Set available** | "Test Driver is now Off duty." / "…is now Available." | ✅ run |
 | X8 | Trucks → **New truck** (plate, capacity) | "TRK-004 added." | ✅ run |
+| X8b | Trucks → **Change size** on a truck → a new number of bags → **Save** | "TRK-003 now holds 45 bags." Dispatch uses it at once. Refused: empty, 0, a decimal, or fewer bags than are on the truck now | 🤖 auto (`truck-choice.spec.js`, `truckChoice.test.js`) |
 | X9 | A driver or truck that is **Busy on a trip** cannot be set Off duty — reroute first | refused | ✅ run — the screen does not even offer **Set off duty** for a Busy row (it says "On an active trip"); asked through the service: `BUSY — Hamza Qureshi is on an active trip — reroute the trip first.` / `BUSY — TRK-001 is on an active trip — reroute the trip first.` |
 | X10 | Active trip → **Reroute** with no new driver/truck chosen | "Choose a different driver or truck to reroute to." Reason empty → "A reason is required." | ✅ run |
 | X11 | Reroute with a reason | "Trip rerouted." A replaced **truck** goes **Off duty** (new one Busy); a replaced **driver** goes back to **Available** (new one Busy) | ✅ run |

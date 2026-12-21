@@ -72,6 +72,22 @@ test('the right truck is suggested, and a hotel bigger than the truck is loaded 
   await expect(card.locator('form')).toHaveCount(0);
 
   await page.goto('/transport/index.html#/');
+  // Transport corrects the size of a truck, and Dispatch uses it at once.
+  await page.goto('/transport/index.html#/trucks');
+  const truck = page.locator('tr', { hasText: 'TRK-003' });
+  await truck.getByRole('button', { name: /^Change how many bags/ }).click();
+  await page.fill('#s-cap', '0');
+  await page.locator('#s-cap').evaluate((n) => { n.form.noValidate = true; }); // the service refuses it too
+  await page.click('#s-go');
+  await expect(page.locator('body')).toContainText('Enter how many bags the truck holds');
+  await page.fill('#s-cap', '45');
+  await shot(page, 'truck-size');
+  await page.click('#s-go');
+  await expect(truck).toContainText('45');
+  await shot(page, 'trucks');
+  await page.goto('/transport/index.html#/');
+  await expect(page.locator('[data-dispatch] select[name="truckId"]').first()).toContainText('TRK-003 (45 bags)');
+
   await hotel.getByRole('button', { name: /^Send TRK-/ }).click();
   await expect(hotel).toHaveCount(0);
   expect(errors).toEqual([]);
