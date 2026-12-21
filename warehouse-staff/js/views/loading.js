@@ -13,6 +13,7 @@ import * as wh from '../../../shared/services/warehouseService.js';
 import { cancelVoucher, issueVoucher, voucherNeeds } from '../../../shared/services/transportVoucherService.js';
 import { voucherNo, voucherProblem } from '../../../shared/transportVoucher.js';
 import { printVoucher } from '../../../shared/ui/transportVoucherPrint.js';
+import { vouchersLink } from '../../../shared/ui/transportVoucherPage.js';
 import { ask, field } from './securityCheck.js';
 import { setAside, setAsideQueue } from '../../../shared/services/securityCheckService.js';
 import { isSetAside } from '../../../shared/securityBlock.js';
@@ -191,6 +192,7 @@ function draw() {
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Loading</h1><p class="page-subtitle" id="waiting-count">${q.waiting} screened bag(s) waiting for the airport</p></div>
+      ${vouchersLink('#/loading/vouchers')}
     </div>
     ${trip ? truckHtml(trip) : '<div class="card"><p class="fs-sm">No airport truck here yet. Transport sends one to the screening area — there is nothing to request.</p></div>'}
     ${aside.length ? `<div class="card" id="aside-note" style="margin-block-start:var(--s4)"><p class="fs-sm"><strong>${aside.length} bag(s) set aside at screening, not to be loaded:</strong>

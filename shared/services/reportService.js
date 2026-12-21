@@ -13,6 +13,7 @@ import { bagGroups } from './flightService.js';
 import { isOpenException } from './exceptionService.js';
 import { reportSummary } from './transportService.js';
 import { truckReport } from './truckTimesService.js';
+import { voucherSummary } from './transportVoucherRecords.js';
 import { isInStore } from './securityCheckService.js';
 
 const ms = (d) => new Date(d).getTime();
@@ -115,6 +116,7 @@ export function opsReport(state, user, opts = {}) {
       cancelled: assignments.filter((a) => a.status === 'Cancelled').length,
     },
     transport: reportSummary(state, { since: new Date(since).toISOString() }),
+    transportVouchers: voucherSummary(scopeFilter(user, 'trips', state.trips), inRange),
     trucksOnTime: truckReport(state, user, { since, now: until }),
     warehouse: {
       received: bags.filter((b) => inRange(reachedAt(b, 'Received at Warehouse'))).length,

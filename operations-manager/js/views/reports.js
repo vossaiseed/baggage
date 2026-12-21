@@ -5,6 +5,8 @@
 import { S, read, chip, levelColor, store, user } from '../data.js';
 import * as rep from '../../../shared/services/reportService.js';
 import { itemLedger, ITEM_COLUMNS } from '../../../shared/services/securityCheckService.js';
+import { voucherLedger, VOUCHER_COLUMNS } from '../../../shared/services/transportVoucherRecords.js';
+import { vouchersLink } from '../../../shared/ui/transportVoucherPage.js';
 import { resetDemoData } from '../../../shared/services/adminService.js';
 import { esc, fmtDateTime, downloadBlob, emptyState, toast, confirmDialog } from '../ui.js';
 import { kpiTile } from '../components/kpi-tile.js';
@@ -83,6 +85,14 @@ function draw() {
         ${stat('Bags waited for trucks', mins(r.trucksOnTime.collection.bagsWaited + r.trucksOnTime.airport.bagsWaited))}
         ${stat('Reroutes', r.transport.reroutes)}
       </div>`)}
+      ${section('Transport vouchers', `<div class="stat-list">
+        ${stat('Issued in range', r.transportVouchers.issued)}
+        ${stat('Cancelled in range', r.transportVouchers.cancelled)}
+        ${stat('Received in full', r.transportVouchers.received)}
+        ${stat('Received with a difference', r.transportVouchers.difference)}
+        ${stat('Bags missing', r.transportVouchers.missingBags)}
+        ${stat('On the road or at the airport now', r.transportVouchers.onRoad)}
+      </div><div class="mt">${vouchersLink('#/reports/vouchers')}</div>`)}
       ${section('Warehouse', `<div class="stat-list">
         ${stat('Received in range', r.warehouse.received)}
         ${stat('Screened in range', r.warehouse.screened)}
@@ -102,7 +112,7 @@ function draw() {
         ${stat('Received at the airport', r.airport.receivedAtAirport)}
         ${stat('Handed to the Airport Authority', r.airport.handedOver)}
         ${stat('SGS vouchers accepted', r.airport.vouchersAccepted)}
-        ${stat('Vouchers pending', r.airport.vouchersPending)}
+        ${stat('SGS vouchers pending', r.airport.vouchersPending)}
         ${stat('Loaded on aircraft', r.airport.loadedOnAircraft)}
       </div>`)}
       ${section('Exceptions', `<div class="stat-list">
@@ -126,6 +136,7 @@ function draw() {
       <button type="button" class="btn btn-secondary" data-csv="exceptions">Export exceptions CSV</button>
       <button type="button" class="btn btn-secondary" data-csv="scans">Export scans CSV</button>
       <button type="button" class="btn btn-secondary" data-csv="prohibited-items">Export prohibited items CSV</button>
+      <button type="button" class="btn btn-secondary" data-csv="transport-vouchers">Export transport vouchers CSV</button>
     </div>
 
     <section class="card mt danger-zone">
@@ -165,12 +176,13 @@ const COLUMNS = {
   exceptions: ['id', 'type', 'severity', 'status', 'raised_at', 'raised_by', 'owner', 'bag_id', 'flight_id', 'area_id', 'value', 'notes', 'resolution', 'resolved_at', 'closed_at'],
   scans: ['id', 'at', 'step', 'method', 'symbology', 'result', 'raw_value', 'user_id', 'bag_id', 'flight_id', 'device_id'],
   'prohibited-items': [...ITEM_COLUMNS],
+  'transport-vouchers': [...VOUCHER_COLUMNS],
 };
 
 function exportCsv(kind) {
   const since = Date.now() - hours * 3600e3;
   const rows = read((s, u) => (kind === 'bags' ? rep.bagLedger(s, u, {})
-    : kind === 'prohibited-items' ? itemLedger(s, u) : kind === 'exceptions' ? rep.exceptionLedger(s, u)
+    : kind === 'prohibited-items' ? itemLedger(s, u) : kind === 'transport-vouchers' ? voucherLedger(s, u) : kind === 'exceptions' ? rep.exceptionLedger(s, u)
       : rep.scanLedger(s, u, { since })), []);
   if (!rows) return;
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');

@@ -2,6 +2,7 @@
 import { S, user } from '../../data.js';
 import * as tr from '../../../../shared/services/transportService.js';
 import { voucherNo, voucherStatus } from '../../../../shared/transportVoucher.js';
+import { vouchersLink } from '../../../../shared/ui/transportVoucherPage.js';
 import { esc, fmtRelative, icon } from '../../ui.js';
 import { tripCard, wireTripCards } from './tripCard.js';
 
@@ -30,7 +31,7 @@ function draw() {
 
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Airport trips</h1>
-      <p class="page-subtitle">Warehouse to airport. The warehouse loads and seals the truck and issues its transport voucher; then drive it to the gate</p></div></div>
+      <p class="page-subtitle">Warehouse to airport. The warehouse loads and seals the truck and issues its transport voucher; then drive it to the gate</p></div>${vouchersLink('#/airport-trips/vouchers')}</div>
     ${trips.length
     ? `<div class="stack gap-3">${trips.map(card).join('')}</div>`
     : `<div class="placeholder-card">${icon('route', 28)}<p class="mt">No airport runs yet. Dispatch one from the Dispatch screen once a warehouse has screened bags waiting.</p></div>`}`;

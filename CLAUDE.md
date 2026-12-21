@@ -230,12 +230,14 @@ door. The truck and check-in meet at the address.
 * **Item types**: read `itemTypes(state)` (`shared/services/itemTypeService.js`), never `PROHIBITED_ITEM_TYPES`. Admin → Prohibited items (`security:manage_types`) adds, hides, marks dangerous; no rename or delete. `state.itemTypes` holds only the changes and is an `app_meta` row (`META_KEYS`), so it needs no SQL; keep it `{}`, never absent, or a reset does not reach other devices.
 * Not built: a storage time limit (owner's answer needed).
 
-## Transport voucher for the airport truck (`docs/transport-voucher-plan.md`, Phases 1–2 of 3 built)
+## Transport voucher for the airport truck (`docs/transport-voucher-plan.md`, all three phases built)
 * Warehouse → Loading → **Issue transport voucher** (seal number typed there, driver's ID ticked) closes the load and prints. `shared/services/transportVoucherService.js` (`issueVoucher`, `cancelVoucher`, `voucherNeeds`) is the only way to close an airport load; `departForAirport(state, tripId, ctx)` refuses without a valid one. Always "Transport voucher" on screen: the other one is the **SGS voucher**.
 * **It is a fixed copy** on the trip (`trip.transport_voucher`; cancelled ones in `trip.cancelled_vouchers`, never deleted), with no traveler name and no barcode (no new scan). The number is derived, never stored: `voucherNo(trip, voucher)` = `TRV-` + the trip's digits, `-2` for the second.
 * `voucherProblem(trip)` (`shared/transportVoucher.js`) compares it with the truck, driver and bags on every call. Anything that changes one of them before the truck leaves calls `withdrawVoucher` (`rerouteTrip`, a refused bag): new code that changes an airport load must too. `sealOpened` = the doors were opened since, so the old seal is refused.
 * `warehouseService.takeOffBag` is the one step back (Loaded to Airport Truck → Screened, `bagService.unloadFromAirportTruck`), only while the load is open.
-* Permission `transport_voucher:issue` = Warehouse Manager only. Not built: list page, search, CSV, Ops report (Phase 3).
+* Permission `transport_voucher:issue` = Warehouse Manager only; `transport_voucher:read` = Warehouse Manager, Transport, Airport Coordinator (each in scope), Ops.
+* **Records**: `shared/services/transportVoucherRecords.js` (read-only: `voucherRecords`, `voucherLedger` + `VOUCHER_COLUMNS`, `voucherSummary` for `opsReport().transportVouchers`) behind one page, `shared/ui/transportVoucherPage.js`, mounted at `#/loading/vouchers`, `#/airport-trips/vouchers`, `#/dep/incoming/vouchers`, `#/reports/vouchers`. It returns `seal: null` to the Coordinator until the seal check and never matches a search on it: keep it so.
+* Not built: an official form or Arabic (owner's answer needed).
 * **State and notes are derived**: `voucherStatus(trip, voucher)` (Issued · On the road · At the airport · Received n of m · Cancelled) and `roadChanges(state, trip)` (reroute logs with `on_road: true`). A reroute after departure never touches the copy; `newSealNo` moves `trip.seal_no` to the replacement truck's seal. Exceptions name it through `onVoucher(trip)`.
 * **Airport** (`airport-coordinator/js/v7/transportVoucher.js`): never show a seal number or offer Print before `trip.seal_check`. Offload lists `receivedTrips` (24 h).
 
@@ -260,7 +262,7 @@ Built in six phases (A–F); presentation only, no service or RBAC change.
 See `docs/v7-departure-plan.md`. **All seven phases are done**: 1 foundation · 2 Traveler + Backend · 3 Check-in + scanner · 4 Transport · 5 Warehouse Manager · 6 Airport run + Coordinator · 7 Ops, Window Monitor, System Admin, seed tooling and e2e.
 Since then: **data collection is flight-wise / Nusuk-wise / area-wise with a flight-data-only fallback**
 (see the section above and `docs/data-collection-workflow.md`), and **Transport Staff was retired** — the Transport
-Manager dispatches a trip and runs it (plan §18). 635 unit/e2e tests (+11 `todo`) and 141 browser checks (1 skip: apps with five or fewer menu items have no "More").
+Manager dispatches a trip and runs it (plan §18). 641 unit/e2e tests (+11 `todo`) and 143 browser checks (1 skip: apps with five or fewer menu items have no "More").
 Known gaps, all recorded in the plan's §17: no airline approval workflow behind an extra bag, and the airline/ground-handler module stays outside the departure flow.
 
 **Four behaviours fixed after the role-guide pass (see `docs/testing-guide-by-role.md` §11).**

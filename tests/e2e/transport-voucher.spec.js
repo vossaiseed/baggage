@@ -1,4 +1,5 @@
-/** The Transport voucher with real clicks, warehouse → Transport (docs/transport-voucher-plan.md §2, Phase 1), then at the airport (§5, Phase 2). */
+/** The Transport voucher with real clicks, warehouse → Transport (docs/transport-voucher-plan.md §2, Phase 1), then at the airport (§5, Phase 2) and in the records (§6, Phase 3). */
+import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 
 const TAGS = ['0659000011', '0659000022', '0659000033'];
@@ -183,6 +184,59 @@ for (const [name, size] of SIZES) {
     await expect(page.locator('#received')).toContainText('Received 2 of 3');
     await noSideways(page);
     await shot(page, `${name}-12-list`);
+    expect(errors).toEqual([]);
+  });
+
+  test(`every voucher is found by a tag, printed again and downloaded, in all four apps (${name})`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.setViewportSize(size);
+    const id = await prepare(page);
+    const no = id.replace('TRIP-', 'TRV-');
+    await page.evaluate(async (tripId) => {
+      const [{ getStore }, tv, tr] = await Promise.all([import('/shared/store.js'), import('/shared/services/transportVoucherService.js'), import('/shared/services/transportService.js')]);
+      const s = getStore().get(); const c = (u) => ({ user: s.users.find((x) => x.id === u), now: Date.now() });
+      tv.issueVoucher(s, tripId, { sealNo: 'SEAL-4471', idChecked: true }, c('WM-001'));
+      tv.cancelVoucher(s, tripId, 'Wrong seal typed', c('WM-001'));
+      tv.issueVoucher(s, tripId, { sealNo: 'SEAL-4472', idChecked: true }, c('WM-001'));
+      tr.departForAirport(s, tripId, c('TM-001'));
+      getStore().save();
+    }, id);
+
+    const apps = [['warehouse-staff', 'WM-001', '#/loading'], ['transport', 'TM-001', '#/airport-trips'], ['operations-manager', 'OPS-001', '#/reports'], ['airport-coordinator', 'APC-001', '#/dep/incoming']];
+    for (const [app, who, hash] of apps) {
+      const airport = who === 'APC-001';
+      await signIn(page, app, who);
+      await page.goto(`/${app}/index.html${hash}`);
+      if (app === 'operations-manager') await shot(page, `${name}-13-report`);
+      await page.click('#all-vouchers');
+      await expect(page.locator('[data-voucher]')).toHaveCount(2);
+      await noSideways(page);
+      await shot(page, `${name}-14-${app}`);
+      await page.locator('#q').pressSequentially(TAGS[1]);
+      await expect(page.locator('#q')).toBeFocused();
+      const row = page.locator(`[data-voucher="${no}-2"]`);
+      await expect(row.locator('[data-match]')).toContainText('In Transit to Airport');
+      await page.selectOption('#state', 'cancelled');
+      await expect(page.locator('[data-voucher]')).toHaveCount(1);
+      await expect(page.locator('[data-voucher]')).toContainText('Wrong seal typed');
+      await page.selectOption('#state', '');
+      await expect(page.locator('#records')).toContainText(airport ? 'seal shown after the seal check' : 'SEAL-4472');
+      await expect(page.locator('[data-print]')).toHaveCount(airport ? 0 : 2);
+      const [file] = await Promise.all([page.waitForEvent('download'), page.click('#csv')]);
+      const csv = await readFile(await file.path(), 'utf8');
+      expect(csv.split('\r\n')).toHaveLength(3);
+      expect(csv.includes('SEAL-')).toBe(!airport);
+      if (!airport) {
+        await row.locator('[data-print]').click();
+        await expect.poll(() => page.evaluate(() => document.getElementById('voucher-print')?.textContent || '')).toContain(`${no}-2`);
+        await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+      }
+      await page.fill('#q', 'nothing');
+      await expect(page.locator('#records')).toContainText('No voucher matches');
+      await expect(page.locator('#csv')).toBeDisabled();
+    }
     expect(errors).toEqual([]);
   });
 }

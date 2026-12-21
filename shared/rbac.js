@@ -69,7 +69,7 @@ export const ROLE_PRESETS = Object.freeze({
   [ROLE.TRANSPORT_MANAGER]: {
     id: ROLE.TRANSPORT_MANAGER, label: 'Transport Manager', prefix: 'TM', home: '/transport', folder: 'transport', scope: 'all',
     permissions: [
-      'trip:*', 'driver:*', 'truck:*', 'dispatch:assign', 'reroute:create', 'report:read',
+      'trip:*', 'transport_voucher:read', 'driver:*', 'truck:*', 'dispatch:assign', 'reroute:create', 'report:read',
       'flight:read', 'bag:read', 'assignment:read', 'exception:read', 'exception:create', 'collectionArea:read',
       'scan:record',
       // Transport Staff was retired: the Manager dispatches a trip AND runs it (shared/migrations/004).
@@ -81,7 +81,7 @@ export const ROLE_PRESETS = Object.freeze({
     id: ROLE.WAREHOUSE_MANAGER, label: 'Warehouse Manager', prefix: 'WM', home: '/warehouse', folder: 'warehouse-staff', scope: 'warehouse',
     permissions: [
       'trip:read', 'trip:update', 'bag:read', 'bag:update', 'bag:hold', 'bag:return_to_traveler', 'bag:release_to_loading',
-      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'handover:write', 'transport_voucher:issue', 'security:check', 'security:read',
+      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'handover:write', 'transport_voucher:issue', 'transport_voucher:read', 'security:check', 'security:read',
       ...adv('Received at Warehouse', 'Screened', 'Loaded to Airport Truck'),
     ],
     manages: [],
@@ -90,7 +90,7 @@ export const ROLE_PRESETS = Object.freeze({
     id: ROLE.AIRPORT_COORDINATOR, label: 'Airport Coordinator', prefix: 'APC', home: '/airport', folder: 'airport-coordinator', scope: 'airport',
     permissions: [
       'trip:read', 'trip:update', 'trip:accept', 'bag:read', 'bag:hold', 'seal:check', 'voucher:create', 'voucher:accept',
-      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'return_trip:request', 'handover:write',
+      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'return_trip:request', 'handover:write', 'transport_voucher:read',
       ...adv('Received at Airport', 'Handed to Airport Authority', 'SGS Voucher Accepted'),
     ],
     manages: [],
@@ -105,7 +105,7 @@ export const ROLE_PRESETS = Object.freeze({
     permissions: [
       'flight:*', 'staff:manage', 'collectionArea:*', 'exception:*', 'report:read', 'demo:reset',
       'bag:read', 'trip:read', 'traveler:read', 'assignment:read', 'tag:read', 'audit:read', 'seal:release', 'handover:write',
-      'notification:send', 'security:read',
+      'notification:send', 'security:read', 'transport_voucher:read',
     ],
     manages: [ROLE.CHECKIN, ROLE.WAREHOUSE_MANAGER, ROLE.BACKEND, ROLE.WINDOW_MONITOR],
   },

@@ -203,6 +203,12 @@
 
 /* Form row: label-less controls and the button that submits them, on one grid so their heights and
    baselines line up. The submit is the primary and sits last; on a phone each takes its own row. */
+/* One record of a list page (Transport vouchers): text left, its button right, stacked when narrow. */
+.record-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s3); padding-block: var(--s3); border-block-start: 1px solid var(--border) }
+.record-row:first-child { border-block-start: 0 }
+.record-main { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere }
+.record-main summary { cursor: pointer; padding-block: var(--s1) }
+
 .form-row { display: grid; gap: var(--s3); grid-template-columns: 1fr; align-items: end }
 .form-row > select, .form-row > input { width: 100%; min-height: var(--btn-h) }
 .form-row > .btn { width: 100% }

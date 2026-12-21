@@ -1,6 +1,6 @@
 # Transport voucher for the airport truck
 
-> **Status: Phases 1 and 2 are built** (questions 1–3 of §9 as recommended). Phase 3 is not. Question 4, an official form or Arabic, still needs the owner's answer. §10 and §11 say what was built differently.
+> **Status: all three phases are built** (questions 1–3 of §9 as recommended). Question 4, an official form or Arabic, still needs the owner's answer; it changes only the print page. §10–§12 say what was built differently.
 
 **In one line:** when the airport truck is loaded, the Warehouse Manager issues one numbered voucher that says which truck, driver, seal
 and bags are leaving. The truck cannot leave without it, and the airport checks the truck against it.
@@ -202,3 +202,15 @@ Question 4 should be answered before real use. It changes only the print page, s
 | Notes for changes on the road | Read from the reroute log, so the printed copy is never changed. They are printed above the table when the voucher is printed again. The airport gets a message |
 | Received trucks | **Offload** lists those of the last 24 hours with their voucher and result. The page with all vouchers is Phase 3 |
 | Names | The airport menu item *Voucher* is now **SGS voucher**, so the two cannot be mixed up |
+
+---
+
+## 12 · Phase 3 as built: what differs from the plan
+
+| Point | What was built |
+| --- | --- |
+| Where the page is | One page for four apps, opened with **All transport vouchers**: Warehouse → Loading, Transport → Airport trips, Airport → Incoming trucks, Ops → Reports. The menus did not grow |
+| Search | Also finds the plate, the driver, a truck or seal that took over on the road, and the new number of a tag that was replaced. A tag search says where that bag is now |
+| Filters | State and flight. The CSV holds what is shown; the one in Ops → Reports holds everything |
+| Airport Coordinator | Sees no seal before the seal check: not on the page, not in the CSV, and a search for a seal finds nothing |
+| Long lists | The newest 50 are shown. The search and the CSV cover all of them |

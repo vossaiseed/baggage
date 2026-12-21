@@ -11,6 +11,7 @@ import { mountNav } from '../../shared/ui/nav.js';
 import { S as v7State, user as v7User } from './v7/data.js';
 import { airportExceptions } from '../../shared/services/airportService.js';
 
+import { voucherPage } from '../../shared/ui/transportVoucherPage.js';
 import * as loginView from './views/login.js';
 import * as dashboardView from './views/dashboard.js';
 import * as depIncomingView from './v7/incoming.js';
@@ -360,6 +361,7 @@ function registerRoutes() {
   });
   route('/', wrapView(dashboardView));
   route('/dep/incoming', wrapView(depIncomingView));
+  route('/dep/incoming/vouchers', wrapView(voucherPage({ getState: v7State, getUser: v7User, back: { href: '#/dep/incoming', label: 'Back to incoming trucks' } })));
   route('/dep/seal', wrapView(depSealView));
   route('/dep/offload', wrapView(depOffloadView));
   route('/dep/offload/:id', wrapView(depOffloadView));

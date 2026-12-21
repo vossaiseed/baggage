@@ -6,6 +6,7 @@
 import { S, user, chip, esc, blockedHtml } from './data.js';
 import * as ap from '../../../shared/services/airportService.js';
 import { flightsText, voucherLines } from './transportVoucher.js';
+import { vouchersLink } from '../../../shared/ui/transportVoucherPage.js';
 import { fmtDateTime, fmtRelative, icon } from '../ui.js';
 import { kpiTile } from '../components/kpi-tile.js';
 
@@ -55,7 +56,7 @@ function draw() {
 
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Incoming trucks</h1>
-      <p class="page-subtitle">${rows.length} airport truck(s) inbound or at the gate</p></div></div>
+      <p class="page-subtitle">${rows.length} airport truck(s) inbound or at the gate</p></div>${vouchersLink('#/dep/incoming/vouchers')}</div>
     <div class="grid grid-auto" style="margin-block-end:var(--s6)">
       ${kpiTile({ label: 'En route', value: sum.enRoute })}
       ${kpiTile({ label: 'Awaiting seal check', value: sum.atGate })}

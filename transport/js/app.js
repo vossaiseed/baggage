@@ -7,6 +7,7 @@ import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountT
 import { mountNav } from '../../shared/ui/nav.js';
 import { bellHtml, mountBell } from '../../shared/ui/bell.js';
 import { getPreset } from '../../shared/rbac.js';
+import { voucherPage } from '../../shared/ui/transportVoucherPage.js';
 import * as loginView from './views/login.js';
 import * as dispatchView from './views/manager/dispatch.js';
 import * as windowBoardView from './views/manager/windowBoard.js';
@@ -74,6 +75,7 @@ route('/login', () => { mountBare(); return loginView.render({}, document.getEle
 route('/', wrap(dispatchView));
 route('/collection-trips', wrap(collectionTripsView));
 route('/airport-trips', wrap(airportTripsView));
+route('/airport-trips/vouchers', wrap(voucherPage({ getState: S, getUser: user, back: { href: '#/airport-trips', label: 'Back to airport trips' }, tripHref: (id) => `#/trips/${id}` })));
 route('/trips/:id', wrap(tripView));
 route('/drivers', wrap(driversView));
 route('/trucks', wrap(trucksView));

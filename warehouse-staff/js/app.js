@@ -14,6 +14,7 @@ import { mountNav } from '../../shared/ui/nav.js';
 import { getPreset } from '../../shared/rbac.js';
 import { fmtShift, currentShiftStart } from '../../shared/ui/shift.js';
 
+import { voucherPage } from '../../shared/ui/transportVoucherPage.js';
 import * as loginView from './views/login.js';
 import * as monitorView from './views/monitor.js';
 import * as upcomingView from './views/upcoming.js';
@@ -188,6 +189,7 @@ route('/receiving/:id', wrap(receivingView));
 route('/screening', wrap(screeningView));
 route('/screening/:id', wrap(securityCheckView));
 route('/loading', wrap(loadingView));
+route('/loading/vouchers', wrap(voucherPage({ getState: S, getUser: user, back: { href: '#/loading', label: 'Back to loading' } })));
 route('/holding', wrap(holdingView));
 route('/items', wrap(itemsView));
 route('/exceptions', wrap(exceptionsView));
