@@ -9,6 +9,7 @@ import * as ck from '../../shared/services/checkinService.js';
 import * as be from '../../shared/services/backendService.js';
 import * as desk from '../../shared/services/checkinDeskService.js';
 import * as tr from '../../shared/services/transportService.js';
+import { notificationsFor } from '../../shared/services/notify.js';
 import { areaStaff } from './helpers.js';
 
 const NOW = new Date('2026-06-01T08:00:00Z').getTime();
@@ -180,6 +181,39 @@ describe('the Backend desk is not misled', () => {
     expect(desk.deskSummary(s, BE, { now: NOW }).collectorWaiting).toBe(1);
     const needs = desk.deskFlight(s, BE, 'FLT-SV-1821', { now: NOW }).groups[0];
     expect(needs.items[0].traveler.id).toBe(last.traveler_id);
+  });
+});
+
+describe('"Pickup verified": one message per building', () => {
+  const told = () => s.notifications.filter((n) => /^Pickup verified/.test(n.title) && /hotel/i.test(n.title) && /message/i.test(n.title));
+  const verify = (people) => guests(people.map((p, i) => ({ flight: 'SV 1821', building: ['Message Hotel', 'MESSAGE-HOTEL'][i % 2], ...p })));
+  const late = { id: 2990000900, name: 'Late Guest', pass: 'Q9000000' };
+
+  it('ten travelers are one message with the total, back at the top of the bell', () => {
+    verify([...Array.from({ length: 9 }, () => ({})), { flight: 'PK 760' }]);
+    expect(told()).toHaveLength(1);
+    expect(told()[0].body).toBe('20 bag(s) for 10 travelers at MESSAGE-HOTEL, Aziziyah. Flight SV 1821 · PK 760.');
+    expect(told()[0].unread).toBe(true);
+    told()[0].at = new Date(NOW + MIN).toISOString();
+    expect(notificationsFor(s, TM)[0].id).toBe(told()[0].id);
+  });
+  it('one traveler is named, and another building has its own message', () => {
+    verify([{}, { building: 'Message Hotel 2' }]);
+    expect(told().map((n) => n.body)).toEqual([
+      '2 bag(s) for Guest A at Message Hotel, Aziziyah. Flight SV 1821.', '2 bag(s) for Guest B at Message Hotel 2, Aziziyah. Flight SV 1821.']);
+  });
+  it('a new message once the first was read, counting only the newcomer', () => {
+    verify([{}, {}]);
+    told()[0].unread = false;
+    verify([late]);
+    expect(told()).toHaveLength(2);
+    expect(told()[1].body).toMatch(/^2 bag\(s\) for Late Guest/);
+  });
+  it('a new message once a truck was sent there', () => {
+    const as = verify([{}, {}]);
+    tr.dispatchCollectionTrip(s, { residenceIds: [as[0].residence_id], driverId: 'DRV-001', truckId: 'TRK-001' }, ctx(TM));
+    verify([late]);
+    expect(told()).toHaveLength(2);
   });
 });
 
