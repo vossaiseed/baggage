@@ -143,6 +143,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · Tags �
 | C2b | A flight with several travelers in one building (names typed `Al-Safwa Hotel`, `AL SAFWA HOTEL`… still match) | one stop with one button: **Start route for N** → a tick list (this flight ticked; another flight of the same airline listed, not ticked) → **Arrived: confirm N** → **Next traveler** | 🤖 auto (`same-address.spec.js`, `addressVisit.test.js`) |
 | C2c | …then check each traveler | passport, bag count, weights, scans and receipt are still one person at a time. The receipt offers **Next traveler here** | 🤖 auto |
 | C2d | …then **Hand N bags to Transport** | everyone checked in at the address is handed over together; the unfinished are named and can follow later. Transport gets one message and one stop for the building (X3b) | 🤖 auto |
+| C2e | Transport sends a truck to the building | the flight page and the customer page show "Truck TRK-001 arrives about 12:29"; a message says the same. After **Truck arrived** it says the truck is there | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
 | C3 | **Start route** | "On the way — the traveler has your ETA." | ✅ run |
 | C4 | **Arrived — capture location** | "Arrived — location captured." | ✅ run |
 | C5 | Identity: passport last 4 + tick photo match → **Confirm identity** | "Identity confirmed." | ✅ run (flow step 11) |
@@ -176,6 +177,10 @@ Airport. **Menu:** Dispatch · Collection trips · Airport trips · Drivers · T
 | X3b | Several travelers in one hotel (spelled a little differently), only some handed over → send the truck → type the total | Dispatch shows **one** building, "5 travelers", "6 of 10 bag(s) handed over"; the trip has **one** card and one count box, and names whose bags are in the pile and who is still with check-in. A wrong total loads nothing | 🤖 auto (`building-truck-stop.spec.js`, `addressVisit.test.js`) |
 | X3c | …Check-in hands over another traveler **before** the truck leaves | the same card asks again: "Handed over since: 2 bag(s)". Count the new bags only | 🤖 auto |
 | X3d | …**Depart** while someone in the building is not finished | Ops gets one **Pickup Skipped** saying how many bags stayed; the building is back on Dispatch at once ("0 of 2 bag(s) handed over · 8 already collected") for another truck | 🤖 auto |
+| X3e | Dispatch, with the collector on the way | the building reads **Send now**, "Ready 12:43 · drive 30 min · send 11:58–12:03". Sent then, the truck is there 10–15 min before loading. Nobody has set off yet → "Ready about … (estimate)" and never more than **Get ready** | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
+| X3f | Check-in is slower, or a traveler is absent | the ready time and the send time move by themselves | 🤖 auto (`truckTiming.test.js`) |
+| X3g | Trip → **Truck arrived** | the time is saved and the collector is told. The count box works with or without it | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
+| X3h | Send a truck whose bags have not been received at the warehouse yet | refused: the truck is still full | 🤖 auto (`truckTiming.test.js`) |
 | X4 | Collection trip → **Leave behind** on a building | reason empty → "Say why this building is being left behind."; with a reason → "Building left behind — Ops notified." and a **Pickup Skipped · Medium** ("TRK-002 left Dar Al Salam (Aziziyah) without its bags: Nobody at the door") — raised **at that moment**, not at departure. Depart stays disabled ("Load at least one building before departing.") until one building is loaded; after Depart the skipped stop stays **Skipped** | ✅ run |
 | X5 | **Depart for warehouse** → **Arrived at warehouse** | "Trip complete — 4 bag(s) from 2 building(s)"; driver and truck back to Available | ✅ run |
 | X6 | Drivers → **New driver** (name, phone, licence) | "Test Driver added as DRV-004." | ✅ run |
@@ -187,6 +192,8 @@ Airport. **Menu:** Dispatch · Collection trips · Airport trips · Drivers · T
 | X12 | Window board | one row per area: pending pickups, flight priority, worst amber/red | ✅ run |
 | X13 | Reports | trips dispatched / completed, bags moved, avg pickup-to-warehouse (min), reroutes, airport runs | ✅ run |
 | X14 | Dispatch → Airport runs → **Dispatch airport truck**, with bags received and **none screened** (flow step 17) | row reads "4 bag(s) waiting for the airport — 4 to screen, 0 screened"; "Airport truck dispatched to the warehouse." With no bags at the warehouse there is no airport row | ✅ run |
+| X14b | Dispatch → Airport runs **while the collection truck is still on the road** | "Screening starts about 12:11 · 2 bag(s) · send the airport truck 11:56–12:01" and **Send now**; it can be dispatched before any bag is received | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
+| X14c | The first airport truck has left the warehouse and more bags are waiting | a second airport truck can be sent. While the first is still at the warehouse it cannot | 🤖 auto (`truckTiming.test.js`) |
 | X15 | Airport trips → seal `SEAL-4471` → **Seal & depart** → **Arrived at the airport** | "Sealed SEAL-4471 — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." | ✅ run |
 | X16 | One truck, buildings in two different areas | not allowed — every stop on one truck is in the same area | 🤖 auto |
 
@@ -205,10 +212,12 @@ Exceptions. **Needs:** flow step 15.
 | # | Do | You should see | |
 | --- | --- | --- | --- |
 | W1 | Upcoming | the inbound collection trip, most urgent flight first | ✅ run |
+| W1b | Upcoming, with a truck on the road | "Due about 12:01 · screening about 12:11" | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
 | W2 | Receiving → **Start receiving** → Manual entry `TRK-001` (the id or the plate) | after the scan **every bag on the truck is listed** (airline tag, traveler, flight, weight) | ✅ run |
 | W3 | Scan something that is not the truck | refused | 🤖 auto (`warehouseService` tests) |
 | W4 | **Receive the bags** | "4 bag(s) received." and the 2-hour clock starts (amber 90 min, red 120 min) | ✅ run |
 | W5 | A bag that is no longer on the truck / an empty truck | High **Count Mismatch** naming it; receipt **blocked** | ✅ run, with one artificial step: a bag was set to `Held – Cancelled Flight` by editing the saved copy (it stands in for a bag moved off the truck after loading). The list says "1 can't be received"; **Receive the bags** → "1 of the 4 bag(s) on TRK-001 cannot be received: RBL-D-000004 (Held – Cancelled Flight). Sort them out before receiving."; a High Count Mismatch is open, no bag moved, the trip stays Arrived. With all 4 bags moved off: "4 of the 4 bag(s) … cannot be received", same block. |
+| W5b | Screening → **Start screening N bag(s)** | the start time is saved; bags stay `Received at Warehouse` until **Mark screened** | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
 | W6 | Screening → **Select all** per flight → **Mark screened** | 4 bags Screened; cancelled-flight bags are excluded; with an airport truck there the page says "Airport truck TRK-001 is at the screening area." | ✅ run |
 | W7 | Loading with no airport truck | **no request button** — "No airport truck here yet. Transport sends one to the screening area — there is nothing to request." | ✅ run |
 | W8 | Loading → scan the airport truck's QR (`TRK-002`, manual entry) → tick the screened bags → type the count → **Load the picked bags** | all picked bags Loaded to Airport Truck in one step, no bag scanned; a wrong truck code is refused; a wrong count loads nothing, raises a Count Mismatch and opens **Find the difference**: a checklist (no scanner) — tick the bags really on the truck, the number ticked must equal the typed count, **Load the ticked bags** loads those and leaves the rest Screened | 🤖 auto (units + `tests/e2e/find-the-difference.spec.js`) |
@@ -264,6 +273,7 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | # | Do | You should see | |
 | --- | --- | --- | --- |
 | O1 | Flights → ⋯ → **Edit** → set the cut-off (Riyadh time) | "Saved."; the flight's priority re-ranks; collections left outside the new window are reported | ✅ run (flow step 3) |
+| O1b | Areas → ⋯ → **Edit** → truck minutes (whole numbers, 0–300) | saved; Dispatch uses them at once. Empty = the usual time | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
 | O2 | Exceptions | everything raised by every role. After a Check-in absence: **Traveler Absent · EXC-000001 · Medium · Open · "Dewi Lestari was not at the residence."**, raised by the Check-in user | ✅ run |
 | O3 | Exception → **Assign** | "Assigned." | ✅ run |
 | O4 | **Resolve** with an empty text | "Record how this was resolved." | ✅ run |

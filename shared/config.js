@@ -11,6 +11,18 @@ const DEFAULTS = Object.freeze({
   singleAccountPerRole: true,
   // How long one residence visit takes, until a day has enough finished visits to measure it (checkinService.visitMinutes).
   minutesPerVisit: 30,
+  // Minutes used to send trucks on time (shared/time/truckTiming.js). Drive times can be set per area in Ops → Areas.
+  truckTiming: {
+    earlyMin: 10, earlyMax: 15,      // arrive this long before loading / screening starts
+    getReadyMinutes: 15,             // warn this long before the time to send
+    driveMinutes: 25,                // warehouse ↔ area
+    hopMinutes: 10,                  // between two buildings of one area
+    baseToWarehouseMinutes: 0,       // free trucks wait at the warehouse
+    collectorTravelMinutes: 20,      // a collector's way to the next building (the ETA travelers are given)
+    loadMinutes: 5, loadMinutesPerBag: 0.5,
+    receiveMinutes: 10,
+    screenMinutesPerBag: 1,
+  },
   demoOtp: '123456',
   defaultPin: '1234',
   // Shared data between devices (shared/sync/). Both values are public by design: they go to every
@@ -29,6 +41,7 @@ export function getConfig() {
     ...DEFAULTS,
     ...override,
     integrations: { ...DEFAULTS.integrations, ...(override.integrations || {}) },
+    truckTiming: { ...DEFAULTS.truckTiming, ...(override.truckTiming || {}) },
     supabase: { ...DEFAULTS.supabase, ...(override.supabase || {}) },
   };
 }

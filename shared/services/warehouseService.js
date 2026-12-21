@@ -224,7 +224,7 @@ export function completeReceiving(state, tripId, ctx) {
  * screening area before anything is screened, and nobody has to ask. Quiet while one is already open.
  */
 function tellTransportBagsAreIn(state, warehouseId, offTruckId, ctx) {
-  const open = state.trips.some((t) => t.type === 'Airport' && t.warehouse_id === warehouseId && ['Dispatched', 'Loaded', 'En Route'].includes(t.status));
+  const open = state.trips.some((t) => t.type === 'Airport' && t.warehouse_id === warehouseId && ['Dispatched', 'Loaded'].includes(t.status));
   const waiting = state.bags.filter((b) => b.warehouse_id === warehouseId && ['Received at Warehouse', 'Screened'].includes(b.status) && !isCancelled(state, b)).length;
   if (open || !waiting) return;
   notify(state, {
@@ -273,6 +273,20 @@ export function screeningQueue(state, user, { now = Date.now() } = {}) {
 }
 
 /**
+ * Screening begins now, for every received bag it has not begun for yet. Records the real start, which the airport
+ * truck is timed against. No bag changes status, and bags can still be marked screened without it.
+ * @returns {{ started: number }}
+ */
+export function startScreening(state, ctx) {
+  assertCan(ctx.user, 'bag:advance:Screened');
+  const bags = myBags(state, ctx.user).filter((b) => b.status === 'Received at Warehouse' && !isCancelled(state, b) && !b.screening_started_at);
+  if (!bags.length) throw new ServiceError('NOTHING_TO_SCREEN', 'There are no received bags waiting for screening to start.');
+  for (const b of bags) b.screening_started_at = nowIso(ctx);
+  audit(state, ctx, { action: 'warehouse.screening_start', entity: 'Warehouse', entityId: myWarehouseId(ctx.user), after: { bags: bags.length } });
+  return { started: bags.length };
+}
+
+/**
  * Screened: Received at Warehouse → Screened, one or many bags at a time (no per-bag scan at this
  * step — the bags were scanned on the way in and are scanned again onto the airport truck).
  * @param {string[]} bagIds @returns {{ screened: number, skipped: {bag_id:string, reason:string}[] }}
@@ -289,6 +303,7 @@ export function screenBags(state, bagIds, ctx) {
     try {
       advanceBag(state, id, 'Screened', { user: ctx.user, now: ctx.now, note: ctx.note || 'Screened at the warehouse' });
       bag.screened_at = nowIso(ctx);
+      bag.screening_started_at = bag.screening_started_at || bag.screened_at;
       out.screened++;
     } catch (err) { out.skipped.push({ bag_id: id, reason: err.message }); }
   }

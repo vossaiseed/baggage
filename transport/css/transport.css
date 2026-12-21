@@ -80,3 +80,4 @@ table.data-table tbody tr{cursor:default}
   #label-print{display:block;padding:8mm}
   .label-sheet{grid-template-columns:repeat(3,1fr)}
 }
+.text-danger{color:var(--danger)}

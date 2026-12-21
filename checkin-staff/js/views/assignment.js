@@ -4,6 +4,7 @@
  * Complete check-in → hand bags to Transport → Next assignment.
  */
 import { S, run, me } from '../v7.js';
+import { truckText } from './flight.js';
 import * as ck from '../../../shared/services/checkinService.js';
 import { airlinePolicyFor } from '../../../shared/services/travelerService.js';
 import { addressGroup, nextAtAddress, ADDRESS_STEPS } from '../../../shared/services/addressVisitService.js';
@@ -81,6 +82,7 @@ function draw() {
         ${res?.lat != null ? `<span class="row-actions"><a class="btn overflow-btn" href="https://www.google.com/maps?q=${res.lat},${res.lng}" target="_blank" rel="noopener" aria-label="Open this residence in Maps" title="Open in Maps">${icon('map-pin', 18)}</a></span>` : ''}</div>
       <div class="asg-meta">${esc(flight?.code || '')} · ${esc(flight?.route || '')}</div>
       <div class="asg-meta" style="margin-block-start:var(--s2)"><strong>${esc(res?.building || '')}</strong>, flat ${esc(res?.flat_no || '')} · ${esc(res?.street || '')}, ${esc(res?.district || '')}${res?.landmark ? ` · ${esc(res.landmark)}` : ''}<br>${icon('phone', 14)} ${esc(res?.contact_phone || '')}</div>
+      ${truckText(res?.id) ? `<div class="asg-meta truck-line">${truckText(res?.id)}</div>` : ''}
       <div class="chips" style="margin-block-start:var(--s2)"><span class="chip chip-blue">${bags.length} bag(s)</span>
         <span class="chip chip-grey">Max ${pol.max_bag_weight_kg} kg / bag (${esc(pol.airline.code)})</span>
         ${a.extra_bags ? `<span class="chip chip-amber">${a.extra_bags} extra — approval ${esc(String(a.extra_approval || '').toLowerCase())}</span>` : ''}
