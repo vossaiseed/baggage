@@ -90,7 +90,7 @@ export function makeTrip(p = {}) {
     id: p.id, type: p.type, status: p.status || 'Dispatched',
     area_from: p.area_from ?? null, area_to: p.area_to ?? null,
     residence_ids: p.residence_ids || [],
-    stops: p.stops || /** @type {{residence_id:string,status:string,arrived_at:string|null,presented:number|null,loaded_count:number,note:string|null}[]} */ ([]),
+    stops: p.stops || /** @type {{residence_id:string,residence_ids?:string[],status:string,arrived_at:string|null,presented:number|null,loaded_count:number,note:string|null}[]} */ ([]),
     warehouse_id: p.warehouse_id ?? null, airport_id: p.airport_id ?? null,
     driver_id: p.driver_id ?? null, truck_id: p.truck_id ?? null, staff_id: p.staff_id ?? null,
     bag_ids: p.bag_ids || [], expected_count: p.expected_count ?? null,

@@ -44,42 +44,50 @@ function draw() {
 
 const STOP_TONE = { Pending: 'blue', Collected: 'green', Mismatch: 'red', Skipped: 'grey' };
 
-/** How many bags are waiting at one building right now, from check-in's hand-off log. */
-function waitingAt(residenceId) {
-  const stop = tr.pickupStops(S(), user(), { now: Date.now() }).find((r) => r.residence.id === residenceId);
-  return { waiting: stop?.bags.checkedIn ?? 0, total: stop?.bags.total ?? 0, readiness: stop?.readiness ?? null };
-}
+/** "Siti Rahmah, flat 412 (2)" for each traveler: whose bags are in the pile. */
+const people = (list) => list.map((x) => `${esc(x.traveler?.name || '—')}${x.residence?.flat_no ? `, flat ${esc(x.residence.flat_no)}` : ''} (${x.bags})`).join(' · ');
 
-/** One building on the run: count it, load it, or leave it behind. */
+/** One building on the run: one count for everyone living there, load it, or leave it behind. */
 function stopCard(trip, stop) {
-  const residence = S().residences.find((r) => r.id === stop.residence_id);
-  const { waiting, total, readiness } = waitingAt(stop.residence_id);
-  const open = ['Dispatched', 'Loaded'].includes(trip.status) && ['Pending', 'Mismatch'].includes(stop.status);
+  const now = tr.tripStop(S(), stop);
+  const { residence, readiness, toLoad, withCheckin } = now;
+  const waiting = now.handedOver.length;
+  const onBoard = stop.loaded_count || 0;
+  const atDoor = ['Dispatched', 'Loaded'].includes(trip.status);
+  // Loaded once, and check-in has handed more over since: the same building is counted again, new bags only.
+  const more = stop.status === 'Collected' && waiting > 0;
+  const open = atDoor && (['Pending', 'Mismatch'].includes(stop.status) || more);
+  const rest = withCheckin.reduce((n, x) => n + x.bags, 0);
 
-  return `<div class="card stack gap-3">
+  return `<div class="card stack gap-3" data-stop="${esc(stop.residence_id)}">
     <div class="row gap-2 wrap" style="justify-content:space-between;align-items:baseline">
       <h2 class="section-title" style="margin:0">${esc(residence?.building || stop.residence_id)}</h2>
       ${chip(stop.status, STOP_TONE[stop.status] || 'grey')}
     </div>
-    <p class="fs-xs muted">${esc([residence?.street, residence?.district].filter(Boolean).join(', '))}${readiness ? ` · check-in is “${esc(readiness)}”` : ''}</p>
-    ${stop.status === 'Collected' ? `<p class="fs-sm muted">${stop.loaded_count} bag(s) on board.</p>` : ''}
-    ${stop.status === 'Skipped' ? `<p class="fs-sm muted">Left behind${stop.note ? `: ${esc(stop.note)}` : ''}. Ops has been told.</p>` : ''}
+    <p class="fs-xs muted">${esc([residence?.street, residence?.district].filter(Boolean).join(', '))}${open ? ` · check-in is “${esc(readiness)}”` : ''}</p>
+    ${onBoard ? `<p class="fs-sm muted">${onBoard} bag(s) on board.${stop.left_count ? ` ${stop.left_count} were not ready and stayed; Ops has been told.` : ''}</p>` : ''}
+    ${stop.status === 'Skipped' ? `<p class="fs-sm muted">${onBoard ? 'The rest was left' : 'Left'} behind${stop.note ? `: ${esc(stop.note)}` : ''}. Ops has been told.</p>` : ''}
+    ${open && waiting ? `<p class="fs-sm">${more || onBoard ? 'Handed over since' : 'Handed over'}: <strong data-logged="${waiting}">${waiting} bag(s)</strong> from ${toLoad.length} traveler(s).<br /><span class="fs-xs muted">${people(toLoad)}</span></p>` : ''}
+    ${atDoor && rest && stop.status !== 'Skipped' ? `<p class="fs-xs muted">Still with check-in: ${rest} bag(s) — ${people(withCheckin)}</p>` : ''}
     ${open ? `
-      <p class="fs-sm muted">The check-in log shows <strong>${waiting}</strong> of ${total} bag(s) handed over here. Count the bags actually presented and type the number — a mismatch raises an exception and blocks this building only.</p>
+      <p class="fs-sm muted">${waiting
+    ? `Count ${onBoard ? 'the new bags only' : 'all the bags presented at this building, together'}, and type the number. A wrong count loads nothing here and blocks this building only.`
+    : 'Nothing has been handed over here yet. Wait for check-in, or do another building first.'}</p>
       <form class="row gap-2 wrap" data-load="${esc(stop.residence_id)}" style="align-items:center">
         <input type="number" name="presented" min="0" inputmode="numeric" required placeholder="Bags counted" aria-label="Bags presented at ${esc(residence?.building || '')}" />
         <button type="submit" class="btn btn-secondary">Confirm count &amp; load</button>
-        <button type="button" class="btn btn-ghost" data-skip="${esc(stop.residence_id)}">Leave behind</button>
+        ${more ? '' : `<button type="button" class="btn btn-ghost" data-skip="${esc(stop.residence_id)}">Leave behind</button>`}
       </form>` : ''}
   </div>`;
 }
 
 function collectionBody(trip) {
   const stops = trip.stops || [];
-  const collected = stops.filter((x) => x.status === 'Collected').length;
+  const collected = stops.filter(tr.stopLoaded).length;
   const left = stops.filter((x) => x.status === 'Pending' || x.status === 'Mismatch').length;
 
   if (['Dispatched', 'Loaded'].includes(trip.status)) {
+    const partly = stops.filter((x) => x.status === 'Collected').reduce((n, x) => n + tr.tripStop(S(), x).leftBehind, 0);
     return `<div class="stack gap-3">
       <div class="card stack gap-2">
         <div class="row gap-2 wrap" style="align-items:center"><h2 class="section-title" style="margin:0">Confirm the truck</h2>
@@ -90,7 +98,7 @@ function collectionBody(trip) {
       <div class="card stack gap-3">
         <h2 class="section-title">${collected ? `${trip.bag_ids.length} bag(s) on board from ${collected} building(s)` : 'Nothing loaded yet'}</h2>
         <p class="fs-sm muted">${collected
-    ? `Depart when you are done here.${left ? ` ${left} building(s) not collected will be left behind and reported to Ops.` : ''}`
+    ? `Depart when you are done here.${left ? ` ${left} building(s) not collected will be left behind and reported to Ops.` : ''}${partly ? ` ${partly} bag(s) at buildings already loaded are not on board; they go back on Dispatch and Ops is told.` : ''}`
     : 'Load at least one building before departing.'}</p>
         <button type="button" class="btn btn-primary btn-lg" id="depart" ${collected ? '' : 'disabled'}>Depart for warehouse</button>
       </div>

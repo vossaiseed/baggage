@@ -1,7 +1,7 @@
 /**
  * Transport Manager home: the buildings waiting for a truck, grouped by collection area.
  *
- * A stop is ONE BUILDING. Tick the buildings one truck should visit, pick a driver and a truck, and
+ * A stop is ONE BUILDING, however many travelers live there. Tick the buildings one truck should visit, pick a driver and a truck, and
  * dispatch — a building becomes dispatchable the moment Backend verifies it, so the truck can be on
  * its way before the Check-in Staff have finished at the door. Every stop on one truck must be in
  * the same area, which is why the tick boxes live inside an area's own form.
@@ -40,20 +40,20 @@ const READINESS_HINT = {
 
 /** One building: who lives there, what it owes the flight, and how ready it is. */
 function stopRow(stop) {
-  const who = stop.travelers
-    .map((x) => `${esc(x.traveler?.name || '—')}${x.assignment.flat_no || stop.residence.flat_no ? ` · flat ${esc(x.assignment.flat_no || stop.residence.flat_no)}` : ''}`)
-    .join(' · ');
-  const ready = stop.bags.checkedIn;
+  const people = stop.travelers.map((x) => `${esc(x.traveler?.name || '—')}${x.residence?.flat_no ? `, flat ${esc(x.residence.flat_no)}` : ''}`);
+  // A hotel can hold a whole group: name the first few, count the rest.
+  const who = people.slice(0, 3).join(' · ') + (people.length > 3 ? ` · and ${people.length - 3} more` : '');
   return `<label class="stop-row">
     <input type="checkbox" name="stop" value="${esc(stop.residence.id)}" />
     <span class="stop-main">
       <span class="stop-top">
         <strong>${esc(stop.residence.building)}</strong>
         ${chip(stop.readiness, READINESS_TONE[stop.readiness] || 'grey')}
-        ${stop.flight ? `<span class="fs-xs muted mono">${esc(stop.flight.code || '')}</span>` : ''}
+        ${people.length > 1 ? `<span class="fs-xs">${people.length} travelers</span>` : ''}
+        ${stop.flights.length ? `<span class="fs-xs muted mono">${esc(stop.flights.map((f) => f.code).join(' · '))}</span>` : ''}
       </span>
       <span class="fs-xs muted">${esc(stop.residence.street || stop.residence.district || '')}${who ? ` — ${who}` : ''}</span>
-      <span class="fs-xs muted">${ready} of ${stop.bags.total} bag(s) handed over · ${esc(READINESS_HINT[stop.readiness] || '')}</span>
+      <span class="fs-xs muted">${stop.bags.handedOver} of ${stop.bags.outstanding} bag(s) handed over${stop.bags.loaded ? ` · ${stop.bags.loaded} already collected` : ''} · ${esc(READINESS_HINT[stop.readiness] || '')}</span>
     </span>
   </label>`;
 }
@@ -61,7 +61,7 @@ function stopRow(stop) {
 function row(r) {
   const alertClass = r.alertLevel ? `alert-${r.alertLevel}` : '';
   const stops = r.stops;
-  const waiting = stops.reduce((n, x) => n + x.bags.checkedIn, 0);
+  const waiting = stops.reduce((n, x) => n + x.bags.handedOver, 0);
   const drivers = S().drivers.filter((d) => d.status === 'Available');
   const trucks = S().trucks.filter((t) => t.status === 'Available');
   return `<div class="board-row ${alertClass}">
@@ -176,7 +176,7 @@ function draw() {
     if (!residenceIds.length) { toast('Tick at least one building for this truck.', 'error'); return; }
     run(
       (s, c) => tr.dispatchCollectionTrip(s, { residenceIds, driverId, truckId }, c),
-      (t) => `Truck on its way to ${t.residence_ids.length} building(s).`,
+      (t) => `Truck on its way to ${t.stops.length} building(s).`,
       draw,
     );
   }));

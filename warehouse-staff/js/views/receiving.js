@@ -5,6 +5,7 @@
  */
 import { S, user, run, runScan, chip, esc } from '../data.js';
 import * as wh from '../../../shared/services/warehouseService.js';
+import { stopLoaded } from '../../../shared/services/transportService.js';
 import { createScanner } from '../../../shared/ui/scanner.js';
 import { fmtDateTime, toast } from '../ui.js';
 import { navigate } from '../router.js';
@@ -71,7 +72,7 @@ function drawTruck() {
   if (!t) { el.innerHTML = '<div class="state-block"><p>Truck not found.</p><a class="btn btn-primary" href="#/receiving">Back to receiving</a></div>'; return; }
   const area = S().collectionAreas.find((a) => a.id === t.area_from);
   // Which doors this truck actually collected from — a run now visits buildings, not a district.
-  const from = (t.stops || []).filter((x) => x.status === 'Collected')
+  const from = (t.stops || []).filter(stopLoaded)
     .map((x) => S().residences.find((r) => r.id === x.residence_id)?.building).filter(Boolean);
   const truckScanned = !!t.receiving?.truck_scan_at;
   const done = !!t.receiving?.completed_at;
