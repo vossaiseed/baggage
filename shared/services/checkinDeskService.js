@@ -12,6 +12,7 @@
  * call those. Backend never performs a check-in: it holds `assignment:manage`, not `assignment:update`.
  */
 import { assertCan } from '../rbac.js';
+import { addressKey } from '../address.js';
 import { ROLE } from '../constants.js';
 import { collectionRows } from './collectionDataService.js';
 import { bagsPastTheDoor, flightPriorities, visitMinutes } from './checkinService.js';
@@ -114,8 +115,16 @@ function indexes(state) {
     for (const x of list) { if (!m.has(x.traveler_id)) m.set(x.traveler_id, []); m.get(x.traveler_id).push(x); }
     return m;
   };
+  // One collector works a whole address at once: their latest step there counts for everyone still in the queue.
+  const residences = new Map((state.residences || []).map((r) => [r.id, r]));
+  const placeOf = (a) => `${a.check_in_staff_id}|${addressKey(residences.get(a.residence_id)) || a.id}`;
+  const lastAtPlace = new Map();
+  for (const a of state.collectionAssignments || []) {
+    const step = ['Assigned', 'Rescheduled', 'Cancelled'].includes(a.status) ? null : at([a.route_started_at, a.arrived_at, a.collected_at, a.handed_at, lastStep.get(a.id)]);
+    if (step && !(lastAtPlace.get(placeOf(a)) > step)) lastAtPlace.set(placeOf(a), step);
+  }
   return {
-    lastStep,
+    lastStep, placeOf, lastAtPlace,
     open: byTraveler((state.exceptions || []).filter(isOpenException)),
     visits: byTraveler((state.collectionAssignments || []).filter((a) => a.status !== 'Cancelled')),
     bags: byTraveler((state.bags || []).filter((b) => !b.withdrawn && !b.legacy)),
@@ -133,6 +142,8 @@ function deskItem(state, row, ix, now) {
   const since = a ? at([a.created_at, a.route_started_at, a.arrived_at, a.absent_at, a.collected_at, a.handed_at, ix.lastStep.get(a.id)]) : null;
   const minutes = since ? Math.max(0, Math.round((ms(now) - ms(since)) / 60e3)) : null;
   const moving = ['En Route', 'Arrived', 'Collected'].includes(a?.status);
+  const quietSince = moving ? at([since, ix.lastAtPlace.get(ix.placeOf(a))]) : null;
+  const quietMinutes = quietSince ? Math.max(0, Math.round((ms(now) - ms(quietSince)) / 60e3)) : 0;
   const collector = a && a.status !== 'Assigned' && a.status !== 'Rescheduled' ? state.users.find((u) => u.id === a.check_in_staff_id) || null : null;
   const open = collectionOpenFor(row.flight, { now });
   return {
@@ -143,7 +154,8 @@ function deskItem(state, row, ix, now) {
     tagged: bags.filter((b) => b.airline_tag_no).length,
     boardingPass: t.boarding_pass_verified ? 'Verified' : t.boarding_pass_flag ? 'Flagged' : t.airline?.boarding_pass_no ? 'Not verified' : 'No airline data',
     // Only while the collector is the one who has to move: at the door waiting for the desk is not "stuck".
-    stuck: moving && minutes !== null && minutes >= STUCK_AFTER_MIN && !needs.some((n) => n.waiting),
+    quietMinutes, place: a ? ix.placeOf(a) : null,
+    stuck: moving && quietMinutes >= STUCK_AFTER_MIN && !needs.some((n) => n.waiting),
     identityFailed: a?.status === 'Arrived' && !a.identity?.verified && (a.identity_attempts || 0) >= 3,
     waitingForTruck: a?.status === 'Handed to Transport' && bags.some((b) => b.status === 'Checked-in'),
     canRevisit: a?.status === 'Traveler Absent' && open,
@@ -174,7 +186,8 @@ function tally(items) {
     noVisit: n((i) => !i.assignment),
     done: n((i) => i.status === 'Handed to Transport'),
     waitingForTruck: n((i) => i.waitingForTruck),
-    collectorWaiting: n((i) => i.needs.some((x) => x.waiting)),
+    // Collectors, not travelers: one of them may be waiting with ten people of the same hotel.
+    collectorWaiting: new Set(items.filter((i) => i.needs.some((x) => x.waiting)).map((i) => i.place)).size,
     stuck: n((i) => i.stuck),
     needsDesk: n(needsDesk),
     canVerify: n((i) => i.group === 'not_ready' && i.row.canVerify && i.row.match.status === 'matched'),
@@ -210,8 +223,11 @@ export function deskFlights(state, user, { now = Date.now(), flightId = null, ar
     .map((r) => ({ ...r, counts: tally(items.get(r.flight.id)) }));
 }
 
-/** Within a group: a waiting collector, then failed identity and stuck visits, then whoever has waited longest. */
-const urgency = (i) => (i.needs.some((n) => n.waiting) ? 0 : i.identityFailed ? 1 : i.stuck ? 2 : 3);
+/**
+ * Within a group: the person being checked in while the collector waits, then the others at that door, then failed
+ * identity and stuck visits, then whoever has waited longest.
+ */
+const urgency = (i) => (i.needs.some((n) => n.waiting) ? (i.assignment?.identity?.verified ? 0 : 1) : i.identityFailed ? 2 : i.stuck ? 3 : 4);
 
 /**
  * One flight's travelers, grouped by what they need. Empty groups are left out.

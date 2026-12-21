@@ -1,9 +1,11 @@
 /**
  * One flight's customers in my area: who to collect from, where, how many bags, what is ready. Still-to-collect
- * first in route order. Tap a customer to start the collection (`#/a/:id`).
+ * first in route order. People at one address are ONE stop, with one button for all of them. Tap a customer to start the collection (`#/a/:id`).
  */
 import { S, me } from '../v7.js';
 import { flightCustomers } from '../../../shared/services/checkinService.js';
+import { addressStops } from '../../../shared/services/addressVisitService.js';
+import { openAddressSheet } from './addressSheet.js';
 import { esc, icon, fmtTime, fmtCountdown } from '../ui.js';
 import { navigate } from '../router.js';
 import { bandChip, provisionalChip, closesText, priorityBadge } from '../../../shared/ui/collectionBand.js';
@@ -17,18 +19,22 @@ const STATUS_TONE = { Assigned: 'blue', Rescheduled: 'blue', 'En Route': 'amber'
 const BP = { Verified: { tone: 'ok', icon: 'badge-check', text: 'Boarding pass verified' }, Flagged: { tone: 'bad', icon: 'alert-triangle', text: 'Boarding pass flagged' }, 'Not verified': { tone: '', icon: 'ticket', text: 'Boarding pass not verified' } };
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** One customer as a row of a plain list (stop number, name, address, small facts, round Maps / call buttons). */
-function customerRow(it) {
+/**
+ * One customer as a row of a plain list (stop number, name, address, small facts, round Maps / call buttons).
+ * Inside a shared address the stop number and Maps are on the stop's heading, so the row shows the flat instead.
+ */
+function customerRow(it, stop) {
+  const shared = stop.items.length > 1;
   const a = it.assignment;
   const r = it.residence;
   const phone = r?.contact_phone;
   const collected = ['Collected', 'Handed to Transport'].includes(a.status);
   const bp = BP[it.boardingPass] || BP['Not verified'];
   return `<li><div class="cust tone-${STATUS_TONE[a.status] || 'grey'}${collected ? ' is-done' : ''}" role="button" tabindex="0" data-open="${esc(a.id)}">
-    <span class="cust-stop" aria-hidden="true">${collected ? icon('check', 16) : esc(it.routeOrder || '•')}</span>
+    <span class="cust-stop" aria-hidden="true">${collected ? icon('check', 16) : shared ? '•' : stop.number}</span>
     <div class="cust-main">
       <div class="cust-name"><strong>${esc(it.traveler?.name || '')}</strong><span class="cust-status">${esc(a.status)}</span></div>
-      <div class="cust-addr">${esc(r ? `${r.building}, flat ${r.flat_no}${r.street ? `, ${r.street}` : ''}` : 'no residence')}${r?.landmark ? ` · ${esc(r.landmark)}` : ''}</div>
+      <div class="cust-addr">${esc(shared ? `Flat ${r.flat_no || '—'}` : r ? `${r.building}, flat ${r.flat_no}${r.street ? `, ${r.street}` : ''}` : 'no residence')}${r?.landmark ? ` · ${esc(r.landmark)}` : ''}</div>
       <div class="cust-meta">
         <span>${icon('briefcase', 14)} ${plural(it.bags.length, 'bag')}</span>
         <span class="${bp.tone}">${icon(bp.icon, 14)} ${bp.text}</span>
@@ -36,10 +42,64 @@ function customerRow(it) {
         ${a.extra_bags ? `<span class="warn">${icon('plus-circle', 14)} ${a.extra_bags} extra — approval ${esc(String(a.extra_approval || '').toLowerCase())}</span>` : ''}
       </div>
     </div>
-    ${it.mapsUrl || phone ? `<div class="cust-actions">
-      ${it.mapsUrl ? `<a class="btn btn-secondary btn-icon" href="${esc(it.mapsUrl)}" target="_blank" rel="noopener" data-ext aria-label="Open ${esc(it.traveler?.name || 'the address')} in Maps">${icon('map-pin', 18)}</a>` : ''}
+    ${(it.mapsUrl && !shared) || phone ? `<div class="cust-actions">
+      ${it.mapsUrl && !shared ? `<a class="btn btn-secondary btn-icon" href="${esc(it.mapsUrl)}" target="_blank" rel="noopener" data-ext aria-label="Open ${esc(it.traveler?.name || 'the address')} in Maps">${icon('map-pin', 18)}</a>` : ''}
       ${phone ? `<a class="btn btn-secondary btn-icon" href="tel:${esc(phone)}" data-ext aria-label="Call ${esc(phone)}">${icon('phone', 18)}</a>` : ''}</div>` : ''}
   </div></li>`;
+}
+
+/**
+ * What this stop needs next, most pressing first: carry on at the door, arrive, set off, hand over.
+ * @returns {{ label: string, step?: string, id?: string, href?: string }[]}
+ */
+function stopActions(s) {
+  const out = [];
+  const visit = (...st) => s.items.find((i) => st.includes(i.assignment.status))?.assignment.id;
+  if (s.atDoor) {
+    // Whoever is half-way through comes before the next in line.
+    const current = s.items.find((i) => i.assignment.status === 'Arrived' && i.assignment.identity?.verified) || nextInLine(s);
+    out.push({ label: `Next traveler: ${current.traveler.name}`, href: `#/a/${current.assignment.id}` });
+  }
+  if (s.onTheWay || (s.atDoor && s.toStart)) out.push({ label: `${s.atDoor ? 'Also arrived' : 'Arrived'}: confirm ${s.onTheWay + s.toStart}`, step: 'arrive', id: visit('En Route', 'Assigned', 'Rescheduled') });
+  else if (s.toStart) out.push({ label: `Start route for ${s.toStart}`, step: 'start', id: visit('Assigned', 'Rescheduled') });
+  if (s.toHandOver) {
+    const bags = s.items.filter((i) => i.assignment.status === 'Collected').reduce((n, i) => n + i.bags.length, 0);
+    out.push({ label: `Hand ${plural(bags, 'bag')} to Transport`, step: 'handover', id: visit('Collected') });
+  }
+  return out;
+}
+/** First at the door by flat number, the order `nextAtAddress` walks. */
+function nextInLine(s) {
+  const waiting = s.items.filter((i) => i.assignment.status === 'Arrived');
+  return waiting.sort((a, b) => String(a.residence?.flat_no).localeCompare(String(b.residence?.flat_no), undefined, { numeric: true }))[0];
+}
+
+/** An address shared by several customers: its heading and one button, then the people. */
+function sharedStop(s, primary) {
+  const progress = [[s.toStart, 'to visit'], [s.onTheWay, 'on the way'], [s.atDoor, 'waiting for you'], [s.toHandOver, 'to hand over'], [s.absent, 'absent'], [s.done, 'done']]
+    .filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(' · ');
+  const [main, ...rest] = stopActions(s);
+  const button = (x, cls) => (x.href ? `<a class="btn ${cls}" href="${esc(x.href)}">${esc(x.label)}</a>`
+    : `<button type="button" class="btn ${cls}" data-step="${x.step}" data-visit="${esc(x.id)}">${esc(x.label)}</button>`);
+  return `<section class="stop ${s.finished ? 'is-done' : ''}" aria-label="${esc(s.residence.building)}">
+    <div class="stop-head"><span class="cust-stop" aria-hidden="true">${s.finished ? icon('check', 16) : s.number}</span>
+      <div class="cust-main"><strong>${esc(s.residence.building)}${s.residence.district ? `, ${esc(s.residence.district)}` : ''}</strong>
+        <span class="asg-meta">${plural(s.items.length, 'traveler')} at this address · ${plural(s.bags, 'bag')}</span><span class="fs-xs muted">${esc(progress)}</span></div>
+      ${s.mapsUrl ? `<a class="btn btn-secondary btn-icon" href="${esc(s.mapsUrl)}" target="_blank" rel="noopener" aria-label="Open ${esc(s.residence.building)} in Maps">${icon('map-pin', 18)}</a>` : ''}</div>
+    ${main ? `<div class="stop-actions">${button(main, primary ? 'btn-primary' : 'btn-secondary')}${rest.map((x) => button(x, 'btn-secondary')).join('')}</div>` : ''}
+    <ul class="stop-people">${s.items.map((i) => customerRow(i, s)).join('')}</ul></section>`;
+}
+
+/** Stops in order. Single customers next to each other stay one plain list, as before. */
+function stopsHtml(stops) {
+  const first = stops.find((s) => s.items.length > 1 && stopActions(s).length);
+  let html = ''; let singles = '';
+  const flush = () => { if (singles) html += `<ul class="cust-list">${singles}</ul>`; singles = ''; };
+  for (const s of stops) {
+    if (s.items.length > 1) { flush(); html += sharedStop(s, s === first); } else singles += customerRow(s.items[0], s);
+  }
+  flush();
+  return html;
 }
 
 function draw() {
@@ -64,8 +124,9 @@ function draw() {
         <div title="${plural(data.bags, 'bag')}"><b>${data.bags}</b><span>${data.bags === 1 ? 'Bag' : 'Bags'}</span></div>
       </div>
     </div>
-    <ul class="cust-list">${data.items.map(customerRow).join('')}</ul>
+    ${stopsHtml(addressStops(data.items))}
     </div>`;
+  el.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => openAddressSheet({ assignmentId: b.dataset.visit, step: b.dataset.step, after: draw })));
   el.querySelectorAll('[data-open]').forEach((c) => {
     const open = () => navigate(`#/a/${c.dataset.open}`);
     c.addEventListener('click', (e) => { if (!e.target.closest('[data-ext]')) open(); });

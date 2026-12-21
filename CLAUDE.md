@@ -157,10 +157,17 @@ See `docs/data-collection-workflow.md`.
 
 ## Backend → Check-in: the check-in desk (`docs/backend-checkin-plan.md`, Phases 1–2 built)
 * **One flight order for residence collection**: `collectionPriority` (pure, `shared/time/window.js`) through `checkinService.flightPriorities(state)`, used by Backend → Check-in **and** the Check-in Staff home (`listFlights` / `listAssignments`), so numbers always agree. Bands: `overdue` (work left, now ≥ cut-off − 4 h, stays past the cut-off) · `at_risk` (visits left × minutes per visit, shared out over the area's collectors, earlier cut-off served first, > time left) · `open` · `upcoming` (before cut-off − 12 h, decided before at_risk) · `done` (no number). It counts **all** areas and travelers who have no visit yet. Every other role still uses `forecast()`; do not swap one for the other. Shown through `shared/ui/collectionBand.js`.
-* **Minutes per visit**: `getConfig().minutesPerVisit` (30) until 10 visits finished in 24 h, then their median (`visitMinutes`; `assignment.route_started_at` → `handed_at`).
+* **Minutes per visit**: `getConfig().minutesPerVisit` (30) until 10 visits finished in 24 h, then their median (`visitMinutes`; from `route_started_at`, or the same collector's previous check-in if later, to `collected_at`).
 * **`flight.cut_off_provisional`** is set by `createFlightsNamedByImport` and cleared by `updateFlight` when a `cut_off_at` is sent. Ops' edit form sends one only if the time was changed or "already the real cut-off" is ticked. Flights imported before this flag existed are not marked.
 * **`shared/services/checkinDeskService.js`** is the read model (`deskFlights` · `deskFlight` groups: needs, absent, progress, to_visit, not_ready, done · `deskTraveler` timeline · `deskSummary` badge) plus one write, `tellOps`. The desk's buttons call the existing services (`matchAndVerify`, `issueExtraBagTags`, `voidAndReplace`, `mapResidence`, `verifyBoardingPass`, `revisitAssignment`…). `waiting: true` on a need = a collector is at the door until Backend acts: always first. The Tags, Boarding pass and Data collection pages are unchanged; `openFix`, `openDetail` and `openBoardingFix` are exported from their views for reuse.
 * **RBAC**: Backend holds `assignment:manage` (visit again, tell Ops), **never `assignment:update`**, which opens every step at the door; `checkinDesk.test.js` proves each one is refused. Not built: move up / assign a collector (Phase 3), reporting (Phase 4).
+
+## Same address = one stop for Check-in Staff (`docs/same-address-checkin-plan.md`, Phases 1–2 built)
+* Every traveler has their **own** `Residence`, so "same place" is `addressKey()` (`shared/address.js`): area + district + building, ignoring case, spaces and punctuation. Flat and street are ignored; a different spelling is never guessed; no building name = never grouped. Do not match on lat/lng: imported addresses all carry their area's centre.
+* **`shared/services/addressVisitService.js`**: `addressStops` (the flight page), `addressGroup`, `nextAtAddress`, and the group taps `startRouteAtAddress` / `arriveAtAddress` / `handOverAtAddress`. Each calls checkinService's single-visit function per traveler (own RBAC, times, audit). Everything is checked before anything moves; someone already moved is skipped and named. **A group tap never sets identity, count, weight or a scan** (`addressVisit.test.js`).
+* The tick list (`checkin-staff/js/views/addressSheet.js`) is always shown when others share the address: same flight ticked, other flights of the same airline unticked. One GPS reading, one SMS per phone number, one Transport message per hand-over.
+* The desk follows: `collectorWaiting` counts collectors, not travelers, and "stuck" uses the collector's latest step anywhere at that address (`quietMinutes`).
+* Not built (Phase 3): Transport still has one stop, and one typed count, per traveler's residence.
 
 ## Address stops: a truck is sent to a building (`docs/truck-workflow-plan.md` Phase A)
 
@@ -208,7 +215,7 @@ Built in six phases (A–F); presentation only, no service or RBAC change.
 See `docs/v7-departure-plan.md`. **All seven phases are done**: 1 foundation · 2 Traveler + Backend · 3 Check-in + scanner · 4 Transport · 5 Warehouse Manager · 6 Airport run + Coordinator · 7 Ops, Window Monitor, System Admin, seed tooling and e2e.
 Since then: **data collection is flight-wise / Nusuk-wise / area-wise with a flight-data-only fallback**
 (see the section above and `docs/data-collection-workflow.md`), and **Transport Staff was retired** — the Transport
-Manager dispatches a trip and runs it (plan §18). 496 unit/e2e tests (+11 `todo`) and 120 browser checks (2 skip: apps with five or fewer menu items have no "More").
+Manager dispatches a trip and runs it (plan §18). 509 unit/e2e tests (+11 `todo`) and 121 browser checks (2 skip: apps with five or fewer menu items have no "More").
 Known gaps, all recorded in the plan's §17: no pull-for-inspection exception type for screening, no airline approval workflow behind an extra bag, and the airline/ground-handler module stays outside the departure flow.
 
 **Four behaviours fixed after the role-guide pass (see `docs/testing-guide-by-role.md` §11).**

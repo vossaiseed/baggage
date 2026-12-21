@@ -79,14 +79,21 @@ const DONE = ['Collected', 'Handed to Transport'];
 const MEASURED_VISITS = 10;
 
 /**
- * Minutes one visit takes: the median of the last 24 h (route started → bags handed over) once there are enough of
- * them, else the `minutesPerVisit` setting.
+ * Minutes one visit takes: the median of the visits checked in during the last 24 h once there are enough of them, else
+ * the `minutesPerVisit` setting. A visit's clock starts at its route or at the same collector's previous check-in,
+ * whichever is later: ten people in one hotel share one route start, and nine of them were waiting, not being visited.
  * @returns {{ minutes: number, measured: boolean }}
  */
 export function visitMinutes(state, now = Date.now()) {
+  const last = new Map(); // collector → when they finished their previous visit
   const took = (state.collectionAssignments || [])
-    .filter((a) => a.handed_at && a.route_started_at && ms(now) - ms(a.handed_at) < 24 * 3600e3)
-    .map((a) => (ms(a.handed_at) - ms(a.route_started_at)) / 60e3).filter((m) => m > 0).sort((a, b) => a - b);
+    .filter((a) => a.collected_at && a.route_started_at && ms(now) - ms(a.collected_at) < 24 * 3600e3)
+    .sort((a, b) => ms(a.collected_at) - ms(b.collected_at))
+    .map((a) => {
+      const from = Math.max(ms(a.route_started_at), last.get(a.check_in_staff_id) ?? 0);
+      last.set(a.check_in_staff_id, ms(a.collected_at));
+      return (ms(a.collected_at) - from) / 60e3;
+    }).filter((m) => m > 0).sort((a, b) => a - b);
   if (took.length < MEASURED_VISITS) return { minutes: getConfig().minutesPerVisit, measured: false };
   const mid = Math.floor(took.length / 2);
   return { minutes: took.length % 2 ? took[mid] : (took[mid - 1] + took[mid]) / 2, measured: true };
@@ -222,7 +229,11 @@ export function flightCustomers(state, user, flightId, { now = Date.now() } = {}
 
 /* ───────────────────────── route / arrival / absent ───────────────────────── */
 
-export function startRoute(state, id, { etaMinutes = 20 } = {}, ctx) {
+/**
+ * Options: `announce: false` tells the traveler nothing (the collector is already in the building); `sms: false` leaves
+ * out only the text message (another visit already sent it to this phone).
+ */
+export function startRoute(state, id, { etaMinutes = 20, announce = true, sms = true } = {}, ctx) {
   const a = getAssignment(state, id, ctx.user);
   if (!['Assigned', 'Rescheduled'].includes(a.status)) throw new ServiceError('INVALID_STATE', `A collection that is "${a.status}" cannot start a route.`);
   const area = state.collectionAreas.find((x) => x.id === a.collection_area_id);
@@ -237,8 +248,8 @@ export function startRoute(state, id, { etaMinutes = 20 } = {}, ctx) {
   a.eta = new Date(ms(nowIso(ctx)) + etaMinutes * 60e3).toISOString();
   a.check_in_staff_id = ctx.user.id;
   const t = travelerOf(state, a);
-  notify(state, { traveler_id: t.id, title: 'Your collector is on the way', body: `${ctx.user.name} will arrive around ${riyadhTime(a.eta)} (Riyadh time).` }, ctx);
-  integrations().sms.send(state, { traveler_id: t.id, phone: res?.contact_phone, text: `Check In: ${ctx.user.name} is on the way to collect your bags (ETA ${etaMinutes} min).` }, ctx);
+  if (announce) notify(state, { traveler_id: t.id, title: 'Your collector is on the way', body: `${ctx.user.name} will arrive around ${riyadhTime(a.eta)} (Riyadh time).` }, ctx);
+  if (announce && sms) integrations().sms.send(state, { traveler_id: t.id, phone: res?.contact_phone, text: `Check In: ${ctx.user.name} is on the way to collect your bags (ETA ${etaMinutes} min).` }, ctx);
   audit(state, ctx, { action: 'assignment.start_route', entity: 'CollectionAssignment', entityId: a.id, after: { eta: a.eta, route_order: a.route_order } });
   return a;
 }
@@ -534,7 +545,7 @@ export function completeCheckin(state, id, ctx) {
 }
 
 /** Hand the checked-in bags to Transport at the door — the building becomes a "Ready" pickup stop. */
-export function handToTransport(state, id, ctx) {
+export function handToTransport(state, id, ctx, { announce = true } = {}) {
   const a = getAssignment(state, id, ctx.user);
   if (a.status !== 'Collected') throw new ServiceError('INVALID_STATE', 'Complete check-in before handing bags to Transport.');
   const n = activeBags(state, a).filter((b) => b.status === 'Checked-in').length;
@@ -546,7 +557,7 @@ export function handToTransport(state, id, ctx) {
   // pickup count match — `transportService.pickupStops` derives everything else from it, so there
   // is no stored `area.pending_pickups` to keep in step any more.
   a.handed_bag_ids = activeBags(state, a).map((b) => b.id);
-  notify(state, { role: 'transport_manager', title: `${n} bag(s) ready at ${residence?.building || 'a residence'}`, body: `${residence?.building || 'Residence'}, ${residence?.district || area?.name || ''} — ready for the truck.`, link: '#/' }, ctx);
+  if (announce) notify(state, { role: 'transport_manager', title: `${n} bag(s) ready at ${residence?.building || 'a residence'}`, body: `${residence?.building || 'Residence'}, ${residence?.district || area?.name || ''} — ready for the truck.`, link: '#/' }, ctx);
   audit(state, ctx, { action: 'assignment.handed_to_transport', entity: 'CollectionAssignment', entityId: a.id, after: { bags: n, residence_id: a.residence_id } });
   return { assignment: a, bags: n };
 }

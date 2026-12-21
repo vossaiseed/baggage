@@ -66,7 +66,7 @@ function noteHtml(i) {
   if (i.identityFailed) notes.push('<li class="is-bad">Passport did not match 3 times. Check the traveler’s details; Ops has the exception.</li>');
   if (i.missed) notes.push('<li class="is-bad">Collection has closed, so nobody can go back.</li>');
   if (i.toldAt) notes.push(`<li>Ops was told at ${esc(fmtTime(i.toldAt))}</li>`);
-  if (i.stuck) notes.push(`<li class="is-warn">No step for ${esc(ago(i.minutes))}. Call the collector or the traveler.</li>`);
+  if (i.stuck) notes.push(`<li class="is-warn">No step for ${esc(ago(i.quietMinutes))}. Call the collector or the traveler.</li>`);
   if (i.waitingForTruck) notes.push('<li>Waiting for the truck</li>');
   for (const e of i.exceptions.filter((x) => ['Over Airline Limit', 'Count Mismatch'].includes(x.type))) notes.push(`<li>${esc(e.type)}: ${esc(e.notes || '')}</li>`);
   return notes.length ? `<ul class="desk-notes">${notes.join('')}</ul>` : '';

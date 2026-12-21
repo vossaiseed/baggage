@@ -251,6 +251,7 @@ check-in counter.
 | CI-4 | For each bag: **Manual entry**, type the **airline tag** (Enter). **Show codes (demo)** reveals it *(flow 12)* | each scan is accepted |
 | CI-5 | **Complete check-in** | receipt `RCPT-ASG-000001`; bags `Checked-in`; the traveler is told |
 | CI-6 | **Hand bags to Transport** | "2 bag(s) handed to Transport." |
+| CI-6b | *(only when several travelers share a building)* use the stop's own button: **Start route for N**, **Arrived: confirm N**, later **Hand N bags to Transport** | one confirmation for the address. Each passport and bag is still checked one person at a time |
 | CI-7 | Repeat CI-2 to CI-6 for **Dewi** (flight GA 981, passport last 4 `5678`) *(flow 13)* | same results |
 
 **Hands on:** CI-6 → Transport (the stop reads **Ready**).
