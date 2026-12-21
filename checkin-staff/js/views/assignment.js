@@ -3,9 +3,11 @@
  * Start route → Arrived (GPS) → identity → bag count → weigh → attach & scan tags → count match →
  * Complete check-in → hand bags to Transport → Next assignment.
  */
-import { S, run } from '../v7.js';
+import { S, run, me } from '../v7.js';
 import * as ck from '../../../shared/services/checkinService.js';
 import { airlinePolicyFor } from '../../../shared/services/travelerService.js';
+import { addressGroup, nextAtAddress, ADDRESS_STEPS } from '../../../shared/services/addressVisitService.js';
+import { openAddressSheet, gps } from './addressSheet.js';
 import { createScanner } from '../../../shared/ui/scanner.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { esc, icon, fmtTime, fmtDate, toast, confirmDialog, openModal } from '../ui.js';
@@ -26,15 +28,17 @@ export function destroy() { scanner?.destroy(); scanner = null; el = null; }
 
 const asg = () => S().collectionAssignments.find((a) => a.id === id);
 
-function gps() {
-  return new Promise((resolve) => {
-    const a = asg();
-    const res = S().residences.find((r) => r.id === a.residence_id);
-    const fallback = () => resolve({ lat: res?.lat ?? null, lng: res?.lng ?? null, accuracy: null, simulated: true });
-    if (!navigator.geolocation) { fallback(); return; }
-    navigator.geolocation.getCurrentPosition((p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, simulated: false }), fallback, { timeout: 4000, maximumAge: 60000 });
-  });
+/** Others at this address who can take the same step (same flight, or another flight of this airline). */
+const othersFor = (a, step) => addressGroup(S(), me(), a.id).visits.filter((v) => v.assignment.id !== a.id && ADDRESS_STEPS[step].includes(v.assignment.status));
+/** "Next traveler" once this one is finished, or '' when nobody else is waiting here. `alt` = not the screen's main action. */
+function nextButton(a) {
+  const next = nextAtAddress(S(), me(), a.id);
+  return next ? `<a class="btn btn-primary big-btn" href="#/a/${esc(next.assignment.id)}">Next traveler here: ${esc(next.traveler.name)}, flat ${esc(next.residence?.flat_no || '—')}</a>` : '';
 }
+const alsoHere = (a, step) => {
+  const n = othersFor(a, step).length;
+  return n ? `<p class="fs-sm">${icon('users', 14)} ${n} more traveler${n === 1 ? '' : 's'} at this address. You can confirm them together.</p>` : '';
+};
 
 /**
  * Which of the four in-residence cards is the one to act on now, derived from the state the
@@ -100,11 +104,13 @@ function routeSection(a, t) {
   if (a.status === 'Assigned' || a.status === 'Rescheduled') {
     return `<div class="step-card is-current"><span class="step-hint">${icon('navigation', 14)} Do this now</span><h2>${icon('navigation', 18)} Route</h2>
       <p class="fs-sm muted">Travelers get an ETA when you start. Stops are ordered by flight priority, then distance.</p>
+      ${alsoHere(a, 'start')}
       <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="start">Start route</button></div></div>`;
   }
   if (a.status === 'En Route') {
     return `<div class="step-card is-current"><span class="step-hint">${icon('navigation', 14)} Do this now</span><h2>${icon('navigation', 18)} On the way</h2>
       <p class="fs-sm">ETA ${esc(fmtTime(a.eta))}${a.route_order ? ` · stop ${a.route_order}` : ''}</p>
+      ${alsoHere(a, 'arrive')}
       <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="arrived">Arrived — capture location</button>
         <span class="action-alt"><button type="button" class="btn is-danger" data-act="absent">${icon('user-x', 16)} Traveler not at residence</button></span></div></div>`;
   }
@@ -137,13 +143,13 @@ function routeSection(a, t) {
   return '';
 }
 
-function absentSection() {
+function absentSection(a) {
   if (!absent) return '';
   return `<div class="step-card"><h2>${icon('clock', 18)} Traveler absent</h2>
     ${absent.revisitOffered ? `<p class="fs-sm">The traveler was asked to tell us when they are back. You can also visit again yourself.</p>
       <div class="action-bar"><button type="button" class="btn btn-secondary" data-act="revisit">Visit again</button></div>`
       : '<p class="fs-sm"><strong>The flight window is closing.</strong> Residence collection has closed, so Operations has been notified.</p>'}
-    <div class="action-bar"><a class="btn btn-primary big-btn" href="#/">Next assignment</a></div></div>`;
+    <div class="action-bar">${nextButton(a) || '<a class="btn btn-primary big-btn" href="#/">Next assignment</a>'}</div></div>`;
 }
 
 /* ───────── bag count ───────── */
@@ -305,19 +311,24 @@ function receiptSection(a) {
   return `<div class="step-card done"><h2>${icon('receipt', 18)} Digital receipt ${esc(a.receipt.no)}</h2>
     <p class="fs-sm muted">Sent to the traveler (SMS + app).</p>
     <ul class="fs-sm">${a.receipt.bags.map((b, i) => `<li>Bag ${i + 1}: ${esc(b.airline_tag_no || 'no airline tag')} · ${esc(b.tag_no)} · ${esc(String(b.weight_kg))} kg</li>`).join('')}</ul>
-    <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="handoff">${icon('truck', 18)} Hand bags to Transport</button></div></div>`;
+    ${nextButton(a)
+    ? `<div class="action-bar">${nextButton(a)}<span class="action-alt"><button type="button" class="btn" data-act="handoff">${icon('truck', 16)} Hand bags to Transport</button></span></div>
+      <p class="fs-xs muted">Finish everyone here first and you can hand over all the bags at once.</p>`
+    : `<div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="handoff">${icon('truck', 18)} Hand bags to Transport</button></div>`}</div>`;
 }
 function doneSection(a) {
   return `<div class="step-card done"><h2>${icon('check-circle', 18)} Handed to Transport</h2>
     <p class="fs-sm">${a.handed_bag_ids?.length ?? 0} bag(s) are waiting at the residence pickup point. Transport counts them against your check-in log.</p>
-    <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="next">Next assignment</button></div></div>`;
+    <div class="action-bar">${nextButton(a) || '<button type="button" class="btn btn-primary big-btn" data-act="next">Next assignment</button>'}</div></div>`;
 }
 
 /* ───────── wiring ───────── */
 function wire(a) {
   const on = (sel, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener('click', fn));
-  on('[data-act="start"]', () => { run((s, c) => ck.startRoute(s, a.id, {}, c), 'On the way — the traveler has your ETA.'); draw(); });
-  on('[data-act="arrived"]', async () => { const g = await gps(); run((s, c) => ck.markArrived(s, a.id, { gps: g }, c), 'Arrived — location captured.'); draw(); });
+  /** With others at the address the tap opens the tick list; alone it acts at once, as before. */
+  const together = (step) => { if (!othersFor(a, step).length) return false; openAddressSheet({ assignmentId: a.id, step, after: draw }); return true; };
+  on('[data-act="start"]', () => { if (together('start')) return; run((s, c) => ck.startRoute(s, a.id, {}, c), 'On the way — the traveler has your ETA.'); draw(); });
+  on('[data-act="arrived"]', async () => { if (together('arrive')) return; const g = await gps(a); run((s, c) => ck.markArrived(s, a.id, { gps: g }, c), 'Arrived — location captured.'); draw(); });
   on('[data-act="identity"]', () => {
     const last4 = el.querySelector('#last4').value;
     const photoOk = el.querySelector('#photo-ok').checked;
@@ -330,9 +341,9 @@ function wire(a) {
     const ok = await confirmDialog({ title: 'Traveler not at residence?', body: 'This is recorded as an exception and the traveler is asked to request another visit.', confirmLabel: 'Mark absent', danger: true });
     if (!ok) return;
     const r = run((s, c) => ck.markAbsent(s, a.id, c));
-    if (r) { absent = r; el.innerHTML = `<div class="page-wrap"><a href="#/" class="btn btn-ghost">${icon('arrow-left', 16)} Assignments</a>${absentSection()}</div>`; wireAbsent(a); }
+    if (r) { absent = r; el.innerHTML = `<div class="page-wrap"><a href="#/" class="btn btn-ghost">${icon('arrow-left', 16)} Assignments</a>${absentSection(a)}</div>`; wireAbsent(a); }
   });
-  on('[data-act="handoff"]', () => { const r = run((s, c) => ck.handToTransport(s, a.id, c), (x) => `${x.bags} bag(s) handed to Transport.`); if (r) draw(); });
+  on('[data-act="handoff"]', () => { if (together('handover')) return; const r = run((s, c) => ck.handToTransport(s, a.id, c), (x) => `${x.bags} bag(s) handed to Transport.`); if (r) draw(); });
   on('[data-act="next"]', () => navigate('#/'));
   on('[data-act="revisit"]', () => { if (run((s, c) => ck.revisitAssignment(s, a.id, c), 'Back on your list.')) draw(); });
 }

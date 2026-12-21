@@ -71,7 +71,7 @@ describe('flight order', () => {
   });
   it('the measured pace replaces the setting after 10 finished visits', () => {
     expect(ck.visitMinutes(s, NOW)).toEqual({ minutes: 30, measured: false });
-    const add = (n) => { for (let i = 0; i < n; i++) s.collectionAssignments.push({ id: `X${i}`, route_started_at: new Date(NOW - 2 * H).toISOString(), handed_at: new Date(NOW - 2 * H + (18 + i) * 60e3).toISOString() }); };
+    const add = (n) => { for (let i = 0; i < n; i++) s.collectionAssignments.push({ id: `X${i}`, check_in_staff_id: `C${i}`, route_started_at: new Date(NOW - 2 * H).toISOString(), collected_at: new Date(NOW - 2 * H + (18 + i) * 60e3).toISOString() }); };
     add(9);
     expect(ck.visitMinutes(s, NOW).measured).toBe(false);
     s.collectionAssignments.length -= 9; add(11);

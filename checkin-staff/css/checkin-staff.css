@@ -145,3 +145,17 @@
 .stopper{background:var(--danger-soft);border:2px solid var(--danger);border-radius:var(--r-lg);padding:var(--s4);margin-block-end:var(--s4)}
 @media (min-width:720px){.bag-row{grid-template-columns:140px 1fr 1fr}}
 .page-wrap{max-width:760px;margin-inline:auto}
+
+/* One address, several travelers: a stop with one button (views/flight.js) and its tick list (views/addressSheet.js) */
+.stop{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--shadow-1);overflow:hidden;margin-block:var(--s4)}
+.stop-head{display:flex;align-items:center;gap:var(--s3);padding:var(--s4) var(--s4) var(--s3)}
+.stop-actions{display:flex;flex-wrap:wrap;gap:var(--s2);padding:0 var(--s4) var(--s4)}
+.stop-actions>.btn{flex:1 1 200px;min-height:48px}
+.stop-people{list-style:none;margin:0;padding:0;border-top:1px solid var(--border)}
+.stop-people>li:last-child .cust{border-bottom:0}
+.stop.is-done{opacity:.8}
+.sheet-list{max-height:46vh;overflow-y:auto;margin-block:var(--s3)}
+.sheet-flight{border:0;padding:0;margin:0 0 var(--s3)}
+.sheet-flight legend{font-weight:var(--fw-semibold);padding:0 0 var(--s1)}
+.sheet-row{display:flex;gap:var(--s3);align-items:center;min-height:48px;padding:var(--s2) 0;border-bottom:1px solid var(--border);cursor:pointer}
+.sheet-row input{width:22px;height:22px;flex:none}
