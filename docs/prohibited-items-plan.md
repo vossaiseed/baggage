@@ -1,7 +1,7 @@
 # Prohibited items found at screening
 
-> **Status: Phase 1 (record and block) is built**, with the recommended answers in §9. Phases 2 and 3 are not built.
-> **Before it goes live:** run `docs/supabase-schema.sql` in Supabase first (§7). **Still needed from the owner:** questions 6 and 7.
+> **Status: Phases 1 (record and block) and 2 (records) are built**, with the recommended answers in §9. Phase 3 is not built.
+> **Before it goes live:** run `docs/supabase-schema.sql` in Supabase first (§7); Phase 2 needs no new SQL. **Still needed from the owner:** questions 6 and 7.
 > What was built differently from the plan is in §10.
 
 **In one line:** when screening finds a prohibited item, the Warehouse Manager records it against the bag's airline
@@ -38,7 +38,7 @@ All of it is done by the **Warehouse Manager** on the Screening page.
 | 2 · Record | Adds each item: type, description, quantity | Saves one record per item with the airline tag, traveler, flight, person and time |
 | 3 · Remove | For each item, taps **Removed** and says where it went (§3) | The item shows as removed. The page shows "1 of 2 items removed" |
 | 4 · Screen again | Closes the bag, checks the airline tag is still on it, passes it through again | **Clear bag** works only when every item is removed |
-| 5 · Clear | Taps **Clear bag** | The bag becomes `Screened` and appears on Loading. (Phase 2: the traveler is told what was removed) |
+| 5 · Clear | Taps **Clear bag** | The bag becomes `Screened` and appears on Loading. The traveler is told what was removed |
 
 If the bag is opened and nothing is found, **Nothing found** closes the check with a short note.
 If the second screening shows another item, it is added to the same check and steps 2–4 are repeated.
@@ -212,3 +212,8 @@ Phase 1 can start with the recommended answers. Question 7 should be answered be
 * **An uncleared bag that is already on the truck** (two devices crossed) stops the truck, not only raises an exception.
 * **The new weight is saved on the check only.** The bag's check-in weight stays as it was.
 * **Transport's Dispatch page** says how many bags are set aside, and no longer counts them as waiting for a truck.
+* **Phase 2, until question 6 is answered:** the Warehouse Manager gives items back (name and ID check), the page shows how long each has been stored,
+  and nothing leaves the store by itself.
+* **The traveler also gets a message when an item is given back**, naming who took it, so a wrong hand-over is noticed.
+* **The traveler is never told about a dangerous item by the app.** Ops decides what to say.
+* **The traveler message says nothing when nothing was found.**

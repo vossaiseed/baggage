@@ -11,6 +11,7 @@ import { integrations } from '../integrations/index.js';
 import { makeBag } from '../models.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
+import { takenFrom } from './securityCheckService.js';
 import { ServiceError } from './errors.js';
 
 const pad = (n, w) => String(n).padStart(w, '0');
@@ -323,6 +324,8 @@ export function trackingFor(state, travelerId, ctx = {}) {
   const checkedIn = bags.length > 0 && bags.every((b) => BAG_STATUSES.indexOf(b.status) >= BAG_STATUSES.indexOf('Checked-in') || side);
   return {
     traveler: t, flight, rebookedTo, assignment, canRevisit, residence, bags, timeline, stages, side, banners, airline: state.airlines.find((a) => a.code === flight?.airline_code) || null,
+    /** bag id → items taken out at screening */
+    taken: Object.fromEntries(bags.map((b) => [b.id, takenFrom(state, b)])),
     collector: assignment && assignment.status === 'En Route'
       ? { name: state.users.find((u) => u.id === assignment.check_in_staff_id)?.name || 'Collector', eta: assignment.eta } : null,
     receipt: checkedIn && bags.length ? { no: `RCPT-${assignment?.id || t.id}`, at: assignment?.collected_at ?? null, bags: bags.map((b) => ({ airline_tag_no: b.airline_tag_no, weight_kg: b.weight_kg })) } : null,

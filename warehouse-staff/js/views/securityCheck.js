@@ -21,13 +21,8 @@ export function destroy() { el = null; bagId = null; }
 
 const personName = (id) => S().users.find((u) => u.id === id)?.name || id || '—';
 
-/** Where the item went, with its proof, in one line. */
-function whereHtml(i) {
-  if (i.status === 'Recorded by mistake') return esc(i.mistake_reason);
-  if (i.status === 'Found') return '<span class="muted">Still in the bag</span>';
-  const proof = i.place || i.given_to || i.note || [i.officer, i.reference].filter(Boolean).join(', ref. ');
-  return `${esc(i.outcome)}: ${esc(proof)} <span class="muted">(${esc(personName(i.removed_by))}, ${esc(fmtTime(i.removed_at))})</span>`;
-}
+/** Where the item went, with its proof and who removed it. */
+const whereHtml = (i) => `<span class="${i.status === 'Found' ? 'muted' : ''}">${esc(sc.whereIsIt(i))}</span>${i.status === 'Removed' ? ` <span class="muted">(${esc(personName(i.removed_by))}, ${esc(fmtTime(i.removed_at))})</span>` : ''}`;
 
 function itemsHtml(row) {
   if (!row.items.length) return '<p class="fs-sm muted">No item recorded yet.</p>';
@@ -82,8 +77,8 @@ function draw() {
   el.querySelectorAll('[data-mistake]').forEach((b) => b.addEventListener('click', () => askMistake(/** @type {HTMLElement} */ (b).dataset.mistake)));
 }
 
-/** A form in a dialog. The dialog stays open, with what was typed, when the service refuses. */
-function ask({ title, body, submit, save, onMount }) {
+/** A form in a dialog; the records page (items.js) uses it too. The dialog stays open, with what was typed, when the service refuses. */
+export function ask({ title, body, submit, save, onMount, after = draw }) {
   const close = openModal({
     title,
     bodyHtml: `<form class="stack gap-3" novalidate>${body}<div class="modal-actions"><button type="button" class="btn btn-secondary" data-act="close">Cancel</button>
@@ -91,13 +86,13 @@ function ask({ title, body, submit, save, onMount }) {
     onMount: (overlay) => {
       const form = /** @type {HTMLFormElement} */ (overlay.querySelector('form'));
       onMount?.(form);
-      form.addEventListener('submit', (e) => { e.preventDefault(); if (save(Object.fromEntries(new FormData(form)))) { close(); draw(); } });
+      form.addEventListener('submit', (e) => { e.preventDefault(); if (save(Object.fromEntries(new FormData(form)))) { close(); after(); } });
       /** @type {HTMLElement|null} */ (form.querySelector('select, input'))?.focus();
     },
   });
 }
 
-const field = (id, label, attrs = '', required = true) => `<div class="field"><label for="${id}">${esc(label)}${required ? ' <span class="req">*</span>' : ''}</label><input id="${id}" name="${id}" type="text" autocomplete="off" ${attrs} /></div>`;
+export const field = (id, label, attrs = '', required = true) => `<div class="field"><label for="${id}">${esc(label)}${required ? ' <span class="req">*</span>' : ''}</label><input id="${id}" name="${id}" type="text" autocomplete="off" ${attrs} /></div>`;
 
 function askItem() {
   const option = (t) => `<option value="${esc(t.name)}">${esc(t.name)}</option>`;

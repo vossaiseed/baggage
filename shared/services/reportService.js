@@ -13,6 +13,7 @@ import { bagGroups } from './flightService.js';
 import { isOpenException } from './exceptionService.js';
 import { reportSummary } from './transportService.js';
 import { truckReport } from './truckTimesService.js';
+import { isInStore } from './securityCheckService.js';
 
 const ms = (d) => new Date(d).getTime();
 const H = 3600e3;
@@ -82,6 +83,11 @@ export function opsReport(state, user, opts = {}) {
   for (const e of exceptions) byType[e.type] = (byType[e.type] || 0) + 1;
   const resolvedInRange = exceptions.filter((e) => inRange(e.resolved_at));
 
+  // ── prohibited items at screening
+  const checks = bags.flatMap((b) => (b.security_check ? [...(b.security_check.previous || []), b.security_check] : []));
+  const itemsByType = /** @type {Record<string, number>} */ ({});
+  for (const i of state.prohibitedItems || []) if (inRange(i.found_at) && i.status !== 'Recorded by mistake') itemsByType[i.type] = (itemsByType[i.type] || 0) + i.quantity;
+
   // ── scans
   const byMethod = Object.fromEntries(SCAN_METHODS.map((m) => [m, scans.filter((s) => s.method === m).length]));
   const byStep = /** @type {Record<string, number>} */ ({});
@@ -120,6 +126,11 @@ export function opsReport(state, user, opts = {}) {
         const at = b.received_at_warehouse_at || reachedAt(b, 'Received at Warehouse');
         return at && b.status === 'Received at Warehouse' && (now - ms(at)) / 60000 > WINDOW.warehouseRedMin;
       }).length,
+    },
+    security: {
+      bagsChecked: checks.filter((c) => inRange(c.opened_at)).length, byType: itemsByType,
+      avgSetAsideMin: avg(checks.filter((c) => inRange(c.closed_at)).map((c) => Math.round((ms(c.closed_at) - ms(c.opened_at)) / 60000))),
+      inStore: (state.prohibitedItems || []).filter(isInStore).length,
     },
     airport: {
       receivedAtAirport: bags.filter((b) => inRange(reachedAt(b, 'Received at Airport'))).length,

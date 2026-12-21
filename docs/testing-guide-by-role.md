@@ -80,6 +80,7 @@ its baggage handover receipt, messaging support. It does **not** book. **Needs:*
 | T9 | **Save changes** again without editing | "Nothing changed." | ✅ run |
 | T10 | Open an old booking link (`#/book`) | it lands on **Track my bags**; there is no booking form | 🤖 auto (`apps.spec.js`) |
 | T11 | Track my bags | **Three stages only** — Preparing · On the way · At the airport — and each bag with its current status chip (`Tag Assigned`…). Never 13 steps | ✅ run |
+| T11b | After the warehouse clears a bag that had an item | a message and SMS "Items removed from your bag"; the item shows under that bag on Track. A dangerous item is never shown | 🤖 auto (`prohibited-items.spec.js`, `securityCheck.test.js`) |
 | T12 | Track my bags → **Contact support** → type a message → send | "Message sent to support." | ✅ run |
 | T13 | After Check-in marks you absent: Track my bags | "We missed you — ask us to visit again" → **Visit me again** → toast "We will visit you again.", status back to **Assigned**. Once collection has closed there is no button: "please contact support" | ✅ run; closed case 🤖 auto |
 | T14 | After Check-in: **View handover receipt** (or the Receipt tab) | receipt `RCPT-ASG-…` with the handover time, tags and weights | 📖 code (flow step 12 creates it) |
@@ -107,6 +108,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · Tags �
 | B6 | Tags | every tagged bag: airline tag (10 digits, issuer in the airline's codes), status; flight filter; **Print** | ✅ run |
 | B7 | Tags page has **no** import box or label generator | correct — do not report as missing | 🤖 auto (`apps.spec.js` pins it) |
 | B8 | A traveler whose name differs between files | **mismatch**; ⋯ → **Traveler details** shows all three sources side by side | ✅ run (guide C3) |
+| B8b | ⋯ → **Traveler details** of someone whose bag had a prohibited item | a **Prohibited items** list: item, where it is now, tag, date. Read only | 🤖 auto (`prohibited-items.spec.js`) |
 | B9 | **Apply fix** needs a reason and one choice per field | refused until both are given | ✅ run (guide C3) |
 | B10 | A traveler on only two of the three lists | **missing**, naming the absent source | ✅ run (guide C3) |
 | B11 | Manifest → **Confirm loaded** per flight after the voucher is accepted (flow step 26) | "2 bag(s) → Loaded on Aircraft." | ✅ run |
@@ -227,6 +229,7 @@ Exceptions. **Needs:** flow step 15.
 | W5b | Screening → **Start screening N bag(s)** | the start time is saved; bags stay `Received at Warehouse` until **Mark screened** | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
 | W5c | Screening → type the last 4 digits in **Find a bag** → ⋯ → **Problem found** → **Add item** twice → **Mark screened** the others → each item **Removed** → **Clear bag** | the bag is under **Set aside**, cannot be ticked or loaded, and "0 of 2 removed" counts up; **Clear bag** works only at 2 of 2; then it is on Loading | 🤖 auto (`prohibited-items.spec.js`, `securityCheck.test.js`) |
 | W5d | The same with a dangerous item (Weapon) | "Stop. Do not remove a dangerous item yourself."; Ops → Exceptions shows a High **Prohibited Item**; **Clear bag** waits until Ops resolves it | 🤖 auto (`prohibited-items.spec.js`, `securityCheck.test.js`) |
+| W5e | **Prohibited items** → type part of a tag → **Give back** with no ID tick, then with it → **Download CSV** | one record left; "Check the ID of the person who takes the item."; then "Given back to …"; the CSV holds the records shown | 🤖 auto (`prohibited-items.spec.js`, `securityCheck.test.js`) |
 | W6 | Screening → **Select all** per flight → **Mark screened** | 4 bags Screened; cancelled-flight bags are excluded; with an airport truck there the page says "Airport truck TRK-001 is at the screening area." | ✅ run |
 | W7 | Loading with no airport truck | **no request button** — "No airport truck here yet. Transport sends one to the screening area — there is nothing to request." | ✅ run |
 | W8 | Loading → scan the airport truck's QR (`TRK-002`, manual entry) → tick the screened bags → type the count → **Load the picked bags** | all picked bags Loaded to Airport Truck in one step, no bag scanned; a wrong truck code is refused; a wrong count loads nothing, raises a Count Mismatch and opens **Find the difference**: a checklist (no scanner) — tick the bags really on the truck, the number ticked must equal the typed count, **Load the ticked bags** loads those and leaves the rest Screened | 🤖 auto (units + `tests/e2e/find-the-difference.spec.js`) |
@@ -301,6 +304,7 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | O16c | Backend → Tags → **Rebooked bags — new tag needed** → **Issue new tag(s)** | "2 rebooked bag(s) re-tagged." New airline tags for the new flight; bags `Tag Assigned`; the Warehouse Manager is told | ✅ run (was Finding F2, fixed) |
 | O16d | Warehouse → Holding → **Release back to the line** | "<airline tag> is back on the line at “Screened”." (the stage the bag was held from) | ✅ run |
 | O17 | Reports → **Export bags / exceptions / scans CSV** | Three downloads `check-in-<kind>-<date-time>.csv`. Bags: `bag_id,tag_no,airline_tag_no,status,traveler,nusuk_id,flight,flight_status,area,weight_kg,extra,checked_in_at,received_at_warehouse_at,screened_at,received_at_airport_at,loaded_on_aircraft_at,updated_at`. Exceptions: `id,type,severity,status,raised_at,raised_by,owner,bag_id,flight_id,area_id,value,notes,resolution,resolved_at,closed_at`. Scans: `id,at,step,method,symbology,result,raw_value,user_id,bag_id,flight_id,device_id`. Row counts matched the data (4 bags, 2 exceptions, 17 scans); no PIN or secret in any file | ✅ run |
+| O17b | Reports → **Prohibited items** card and **Export prohibited items CSV** | bags set aside, average time, kept in store now, items by type; one CSV row per record | 🤖 auto (`prohibited-items.spec.js`, `securityCheck.test.js`) |
 | O18 | Reports → **Reset demo data** | empties the data for **everyone** on a shared database — tell the other testers first | ✅ run (live reset done) |
 
 ---

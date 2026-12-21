@@ -137,3 +137,88 @@ test('a dangerous item: stop, Ops sees it, and only the authorities are offered'
   await page.goto('/operations-manager/index.html#/exceptions');
   await expect(page.locator('#app')).toContainText('Prohibited Item');
 });
+
+/** Signs in to a staff console. */
+async function signIn(page, app, id) {
+  await page.goto(`/${app}/index.html#/login`);
+  await page.fill('#employeeId', id);
+  await page.fill('#pin', '1234');
+  await page.click('button[type="submit"]');
+  await expect(page.locator('#app-shell')).toBeVisible();
+}
+
+for (const [name, size] of /** @type {[string, {width:number,height:number}][]} */ ([['desktop', { width: 1366, height: 850 }], ['phone', { width: 390, height: 800 }]])) {
+  test(`records: search by tag, give back, CSV, and what Ops, Backend and the traveler see (${name})`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.setViewportSize(size);
+    await open(page);
+    await page.evaluate(async () => {
+      const { getStore } = await import('/shared/store.js'); const sc = await import('/shared/services/securityCheckService.js');
+      const st = getStore(); const s = st.get(); let now = Date.now() - 3 * 24 * 3600e3 - 60e3;
+      const c = () => ({ user: s.users.find((u) => u.id === 'WM-001'), now: (now += 1000) });
+      const put = (id, type, removal) => { const i = sc.addItem(s, id, { type, description: 'Black, big', quantity: 1 }, c()); sc.removeItem(s, i.id, removal, c()); };
+      for (const id of ['BAG-900000', 'BAG-900001']) sc.setAside(s, id, c());
+      put('BAG-900000', 'Power bank or loose battery', { outcome: 'Kept in store', place: 'A-14' });
+      put('BAG-900001', 'Lighter or matches', { outcome: 'Destroyed', note: 'Gas released' });
+      for (const id of ['BAG-900000', 'BAG-900001']) sc.clearBag(s, id, { tagAttached: true, rescreened: true }, c());
+      st.save();
+    });
+    await page.goto('/warehouse-staff/index.html#/items');
+    await page.reload();
+    await expect(page.locator('[data-record]')).toHaveCount(2);
+    await page.locator('#q').pressSequentially('0011');
+    await expect(page.locator('[data-record]')).toHaveCount(1);
+    await expect(page.locator('[data-record]')).toContainText('In store 3 days');
+    await expect(page.locator('#q')).toBeFocused();
+    const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#csv').click()]);
+    expect(file.suggestedFilename()).toMatch(/^check-in-prohibited-items-.*\.csv$/);
+    const csv = (await (await import('node:fs/promises')).readFile(await file.path(), 'utf8')).split('\r\n');
+    expect(csv).toHaveLength(2); // the header and the one record shown
+    expect(csv[1]).toContain(TAGS[0]);
+    await page.fill('#q', '');
+    await expect(page.locator('[data-record]')).toHaveCount(2);
+    await shot(page, `${name}-records`);
+    const box = await page.locator('[data-give]').boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+
+    await page.locator('[data-give]').click();
+    await page.fill('#givenTo', 'Ahmed Rahmah');
+    await page.getByRole('button', { name: 'Give back', exact: true }).last().click();
+    await expect(page.locator('#toast-root')).toContainText('Check the ID');
+    await page.check('[name="idChecked"]');
+    await page.locator('.overlay').getByRole('button', { name: 'Give back', exact: true }).click();
+    await expect(page.locator('#records')).toContainText('Given back to Ahmed Rahmah');
+    await expect(page.locator('[data-give]')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+    if (name === 'desktop') {
+      await signIn(page, 'operations-manager', 'OPS-001');
+      await page.goto('/operations-manager/index.html#/reports');
+      const [ops] = await Promise.all([page.waitForEvent('download'), page.locator('[data-csv="prohibited-items"]').click()]);
+      expect(ops.suggestedFilename()).toContain('prohibited-items');
+      await expect(page.locator('section', { hasText: 'Bags set aside in range' }).last()).toContainText('Kept in store now');
+
+      await signIn(page, 'backend-team', 'BE-001');
+      await page.goto('/backend-team/index.html#/data');
+      const id = (await readState(page)).travelers.find((x) => x.nusuk_id === '2000000001').id;
+      await page.locator(`[data-detail="${id}"]`).first().evaluate((b) => /** @type {HTMLElement} */ (b).click());
+      await expect(page.locator('#prohibited-items li')).toHaveCount(2);
+      await shot(page, 'backend');
+    }
+
+    const trav = (await readState(page)).travelers.find((x) => x.nusuk_id === '2000000001');
+    await page.goto('/pilgrim/index.html#/login');
+    await page.fill('#idOrRef', '2000000001');
+    await page.fill('#passport', trav.passport);
+    await page.click('#login-submit');
+    await page.fill('#otp', '123456');
+    await page.click('button[type="submit"]');
+    await expect(page.locator('#otp')).toHaveCount(0);
+    await page.goto('/pilgrim/index.html#/track');
+    await expect(page.locator('[data-taken]')).toHaveText([/Power bank.*Given back to Ahmed Rahmah/, /Lighter.*Destroyed/]);
+    await shot(page, `${name}-traveler`);
+    expect(errors).toEqual([]);
+  });
+}

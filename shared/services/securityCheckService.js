@@ -3,6 +3,7 @@
  * writes `bag.security_check` and `state.prohibitedItems`.
  *
  *   setAside → addItem → removeItem (each item, saying where it went) → clearBag (→ Screened)
+ *   itemRecords / itemLedger   every record, searchable by tag; giveBack   a stored item leaves the store
  *
  * No bag status is added: "set aside" is worked out by `securityBlock`, which `advanceBag` also asks. The bag's tag is
  * typed or picked from the list, never scanned (a tag is scanned once, by Check-in).
@@ -16,6 +17,7 @@ import { advanceBag, tagOf } from './bagService.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { raiseException } from './exceptionService.js';
+import { integrations } from '../integrations/index.js';
 import { ServiceError } from './errors.js';
 
 /** Bags still inside the warehouse: here a problem can be found, or found out about late. */
@@ -101,6 +103,50 @@ export function setAsideQueue(state, user) {
     .sort((a, b) => (a.leaveBy ?? Infinity) - (b.leaveBy ?? Infinity) || a.bag.id.localeCompare(b.bag.id));
 }
 
+/** An item waiting in the store for its owner. Nothing removes one by itself, however long it has been there. */
+export const isInStore = (i) => i.status === 'Removed' && i.outcome === ITEM_OUTCOMES[0] && !i.returned_at;
+
+/** Where an item is, or went, in one line. */
+export function whereIsIt(i) {
+  if (i.status === 'Recorded by mistake') return `Recorded by mistake: ${i.mistake_reason}`;
+  if (i.status === 'Found') return 'Still in the bag';
+  if (i.returned_at) return `Given back to ${i.returned_to}`;
+  return `${i.outcome}: ${i.place || i.given_to || i.note || `${i.officer}, ref. ${i.reference}`}`;
+}
+
+/**
+ * Every record this person may see, newest first; with `inStore`, only what is in the store, the longest-stored first.
+ * `query` is a tag number (or part of it), a traveler's name or a record number. A bag whose tag was replaced is found by both.
+ * @param {any} state @param {any} user @param {{ query?: string, flightId?: string, type?: string, inStore?: boolean }} [filters]
+ */
+export function itemRecords(state, user, { query = '', flightId = '', type = '', inStore = false } = {}) {
+  assertCan(user, 'security:read');
+  const q = text(query).toUpperCase();
+  const by = (list) => new Map((list || []).map((x) => [x.id, x]));
+  const [bags, travelers, flights] = [by(state.bags), by(state.travelers), by(state.flights)];
+  return scopeFilter(user, 'prohibitedItems', state.prohibitedItems)
+    .map((item) => ({ item, bag: bags.get(item.bag_id) || null, traveler: travelers.get(item.traveler_id) || null, flight: flights.get(item.flight_id) || null }))
+    .filter((r) => (!flightId || r.item.flight_id === flightId) && (!type || r.item.type === type) && (!inStore || isInStore(r.item))
+      && (!q || [r.item.airline_tag_no, r.bag?.airline_tag_no, r.item.id, r.traveler?.name].some((v) => String(v || '').toUpperCase().includes(q))))
+    .sort((a, b) => (inStore ? a.item.removed_at.localeCompare(b.item.removed_at) : b.item.found_at.localeCompare(a.item.found_at) || b.item.id.localeCompare(a.item.id)));
+}
+
+export const ITEM_COLUMNS = Object.freeze(['id', 'airline_tag_no', 'current_tag_no', 'bag_id', 'traveler', 'nusuk_id', 'flight', 'type', 'dangerous', 'description', 'quantity',
+  'status', 'outcome', 'place', 'given_to', 'officer', 'reference', 'note', 'found_at', 'found_by', 'removed_at', 'removed_by', 'returned_to', 'returned_at', 'returned_by', 'mistake_reason']);
+
+/** The same records as flat rows, ready for CSV. */
+export function itemLedger(state, user, filters = {}) {
+  return itemRecords(state, user, filters).map(({ item, bag, traveler, flight }) => ({
+    ...item, dangerous: item.dangerous ? 'yes' : 'no', current_tag_no: bag?.airline_tag_no || '', traveler: traveler?.name || '', nusuk_id: traveler?.nusuk_id || '', flight: flight?.code || '',
+  }));
+}
+
+/** What the traveler is shown for a bag: normal items taken out in a finished check. Never while a check is open, never a dangerous item. */
+export function takenFrom(state, bag) {
+  const open = isSetAside(state, bag) ? bag.security_check?.since || '' : null;
+  return itemsOf(state, bag.id).filter((i) => i.status === 'Removed' && !i.dangerous && (open === null || i.found_at < open));
+}
+
 /* ───────────────────────── the work ───────────────────────── */
 
 /** "Problem found": the bag stops here until it is cleared. Its status does not change. */
@@ -174,6 +220,25 @@ export function removeItem(state, itemId, input, ctx) {
   return item;
 }
 
+/**
+ * A stored item goes back to its owner, or to someone they sent. The record stays, with who took it.
+ * @param {{ givenTo?: string, idChecked?: boolean }} input
+ */
+export function giveBack(state, itemId, input, ctx) {
+  const item = (state.prohibitedItems || []).find((i) => i.id === itemId);
+  if (!item) throw new ServiceError('NOT_FOUND', `Record ${itemId} not found.`);
+  assertCan(ctx.user, 'security:check', item);
+  if (item.returned_at) throw new ServiceError('INVALID_STATE', `${item.id} was already given back to ${item.returned_to}.`);
+  if (!isInStore(item)) throw new ServiceError('INVALID_STATE', `${item.id} is not in the store.`);
+  const givenTo = text(input?.givenTo);
+  if (!givenTo) throw new ServiceError('INVALID', 'Record who took the item.');
+  if (!input?.idChecked) throw new ServiceError('INVALID', 'Check the ID of the person who takes the item.');
+  Object.assign(item, { returned_to: givenTo, returned_by: ctx.user.id, returned_at: nowIso(ctx) });
+  notify(state, { traveler_id: item.traveler_id, title: 'Item given back', body: `${item.type} × ${item.quantity} was given to ${givenTo}. If you did not agree to this, contact support.` }, ctx);
+  audit(state, ctx, { action: 'security.item_given_back', entity: 'ProhibitedItem', entityId: item.id, after: { bag_id: item.bag_id, returned_to: givenTo } });
+  return item;
+}
+
 /** A wrong record stays in the list, marked, with the reason. Ops still decides on a dangerous one. */
 export function markMistake(state, itemId, reason, ctx) {
   const { item, bag } = findItem(state, itemId, ctx);
@@ -216,6 +281,14 @@ export function clearBag(state, bagId, input, ctx) {
     advanceBag(state, bag.id, 'Screened', { user: ctx.user, now: ctx.now, note: row.live.length ? `Cleared: ${row.live.length} prohibited item record(s) removed` : 'Checked: nothing found' });
     bag.screened_at = at;
     bag.screening_started_at = bag.screening_started_at || at;
+  }
+  const taken = row.live.filter((i) => !i.dangerous); // Ops decides what is said about a dangerous item
+  if (taken.length) {
+    const list = taken.map((i) => `${i.type} × ${i.quantity}`).join(', ');
+    const stored = taken.some(isInStore) ? ' Items kept in our store can be given back: contact support.' : '';
+    const message = `We removed ${list} from bag ${tagOf(bag)}: not allowed on the flight. The bag continues its journey.${stored}`;
+    notify(state, { traveler_id: bag.traveler_id, title: 'Items removed from your bag', body: message, severity: 'warning' }, ctx);
+    integrations().sms.send(state, { traveler_id: bag.traveler_id, text: `Check In: ${message}` }, ctx);
   }
   const truckHere = (state.trips || []).some((t) => t.type === 'Airport' && t.warehouse_id === bag.warehouse_id && t.status === 'Dispatched');
   if (bag.status === 'Screened' && !truckHere) {
