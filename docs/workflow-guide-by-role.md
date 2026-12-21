@@ -237,6 +237,7 @@ truck to the airport. You dispatch **and** run the trip — there is no separate
 | TM-4 | **Depart for warehouse** → **Arrived at warehouse** *(flow 15)* | "Trip complete — 4 bag(s) from 2 building(s)". The Warehouse Manager is told |
 | TM-5 | As soon as the Warehouse has received the load (you are told "Airport truck can go to …"): **Dispatch** → Airport runs → **Dispatch airport truck** *(flow 17)*. Do not wait for screening. Even better: send it while the load is still on the road, when the row says **Send now** | "Airport truck dispatched to the warehouse." (TRIP-000002) |
 | TM-6 | After the Warehouse issues the Transport voucher: **Airport trips** → open the run → check that the driver has the signed paper → **Depart** → **Arrived at the airport** *(flow 21)* | "TRV-000002 is on the road — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." Before that the page says "Waiting for the transport voucher" |
+| TM-6b | **Only when the truck breaks down or the driver changes on the road:** Dispatch → **Reroute** → the new truck or driver, the seal fitted to the new truck, the reason | the voucher stays valid and gets a note; the airport is told. Tell the driver to write the change on the paper by hand |
 | TM-7 | *(any time)* **Reports** → 24 h / 3 days / All | how many trucks were on time, too early or late, how long bags waited, and the real drive times. **Always tap Truck arrived** (TM-1c): without it a truck cannot be judged and its drive out is not measured |
 
 **Hands on:** TM-4 → Warehouse; TM-6 → Airport.
@@ -302,10 +303,10 @@ bags of a cancelled flight; releasing a rebooked bag; exceptions list (read-only
 
 | Step | Do | You should see |
 | --- | --- | --- |
-| AP-1 | **Seal check** → type `SEAL-4471` → **Record the seal check** *(flow 22)* | "Seal SEAL-4471 matches — start the offload." |
+| AP-1 | Take the paper from the driver and check the Transport voucher number. **Seal check** → read the seal off the door → type `SEAL-4471` → **Record the seal check** *(flow 22)* | "Seal SEAL-4471 matches — start the offload." |
 | AP-2 | **Offload** → **Offload this truck** → scan the truck QR (`TRK-002`, Manual entry) → type `4` → **Receive the bags at the airport** *(flow 23)* | 4 bags `Received at Airport` — no bag is scanned |
 | AP-3 | **SGS handover** → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** *(flow 24)* | vouchers `SGS-000001`, `SGS-000002` |
-| AP-4 | **Voucher** → **Accept the voucher** (each) *(flow 25)* | "Voucher SGS-000001 accepted — 2 bag(s) cleared." Bags are `SGS Voucher Accepted`; Backend is told |
+| AP-4 | **SGS voucher** → **Accept the voucher** (each) *(flow 25)* | "Voucher SGS-000001 accepted — 2 bag(s) cleared." Bags are `SGS Voucher Accepted`; Backend is told |
 
 **Hands on:** AP-4 → Backend (BE-8: **Confirm loaded**).
 **Branches:** broken or wrong seal, a short offload count, a voucher with a short count (moves **no** bag), holding a

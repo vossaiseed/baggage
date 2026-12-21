@@ -6,6 +6,7 @@
  */
 import { S, user, run, chip, esc, blockedHtml } from './data.js';
 import * as ap from '../../../shared/services/airportService.js';
+import { flightsText, voucherLines } from './transportVoucher.js';
 import { fmtDateTime, toast } from '../ui.js';
 import { navigate } from '../router.js';
 
@@ -20,7 +21,9 @@ function truckCard(r) {
       <strong class="fs-md">${esc(t.truck_id)}</strong>${chip('At the gate', 'amber')}
       ${r.priority <= 3 ? chip(`P${r.priority}`, 'blue') : ''}
     </div>
-    <div class="fs-sm">${esc(r.warehouse?.name || 'Warehouse')} · <strong>${t.bag_ids.length}</strong> bag(s) · ${esc(r.flights.join(', ') || '—')}</div>
+    <div class="fs-sm">${esc(r.warehouse?.name || 'Warehouse')} · <strong>${t.bag_ids.length}</strong> bag(s) · ${esc(flightsText(t, r.flights))}</div>
+    ${voucherLines(t)}
+    ${t.transport_voucher ? '<p class="fs-sm muted">Take the paper from the driver and check that it has this number.</p>' : ''}
     <div class="fs-xs muted">${esc(r.driver?.name || '')} · arrived ${esc(fmtDateTime(t.arrived_at))}</div>
     <form class="stack gap-3" data-seal="${esc(t.id)}">
       <div class="field">

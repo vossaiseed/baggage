@@ -1,7 +1,7 @@
 /** Transport Manager: the warehouse → airport runs — drive a load that has its Transport voucher, arrive at the gate. */
 import { S, user } from '../../data.js';
 import * as tr from '../../../../shared/services/transportService.js';
-import { voucherNo } from '../../../../shared/transportVoucher.js';
+import { voucherNo, voucherStatus } from '../../../../shared/transportVoucher.js';
 import { esc, fmtRelative, icon } from '../../ui.js';
 import { tripCard, wireTripCards } from './tripCard.js';
 
@@ -17,7 +17,7 @@ function card(t) {
   const onBoard = t.bag_ids.length || t.expected_count || 0;
   return tripCard(
     `${warehouse?.name || 'Warehouse'} → ${airport?.code || 'airport'}`,
-    `${truck?.id || ''} / ${driver?.name || ''} · ${onBoard} bag(s)${t.transport_voucher ? ` · ${voucherNo(t)}` : ''}${t.seal_no ? ` · seal ${t.seal_no}` : ''} · dispatched ${fmtRelative(t.dispatched_at)}`,
+    `${truck?.id || ''} / ${driver?.name || ''} · ${onBoard} bag(s)${t.transport_voucher ? ` · ${voucherNo(t)}${t.offload?.completed_at ? ` ${voucherStatus(t).label.toLowerCase()}` : ''}` : ''}${t.seal_no ? ` · seal ${t.seal_no}` : ''} · dispatched ${fmtRelative(t.dispatched_at)}`,
     t,
   );
 }

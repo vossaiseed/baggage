@@ -1,6 +1,6 @@
 # Transport voucher for the airport truck
 
-> **Status: Phase 1 is built** (questions 1–3 of §9 as recommended). Phases 2 and 3 are not. Question 4, an official form or Arabic, still needs the owner's answer. §10 says what was built differently.
+> **Status: Phases 1 and 2 are built** (questions 1–3 of §9 as recommended). Phase 3 is not. Question 4, an official form or Arabic, still needs the owner's answer. §10 and §11 say what was built differently.
 
 **In one line:** when the airport truck is loaded, the Warehouse Manager issues one numbered voucher that says which truck, driver, seal
 and bags are leaving. The truck cannot leave without it, and the airport checks the truck against it.
@@ -189,4 +189,16 @@ Question 4 should be answered before real use. It changes only the print page, s
 | The airport's message | "At the gate" no longer gives the seal number away. The Coordinator must read it off the door |
 | **Depart** | Compares the voucher with the truck, driver and bags at that moment, whatever changed them |
 | Cancelled vouchers | Shown on Loading, under the truck they belong to. The page with all vouchers is Phase 3 |
-| Change on the road | Nothing is written on the voucher yet. That is Phase 2 |
+
+---
+
+## 11 · Phase 2 as built: what differs from the plan
+
+| Point | What was built |
+| --- | --- |
+| State | One more: **At the airport**, between *On the road* and *Received*. "Received with a difference" is written as **Received 18 of 20**, in red |
+| Seal number | **Incoming trucks showed it** before the Coordinator typed the one on the door. It is now hidden there until the seal check, and **Print** appears on Offload after it, because the seal is on the paper |
+| New seal on the road | Added. When another truck takes the bags, Transport can type the seal fitted to it. Left empty, the airport check does not match and a **Seal Broken** exception is raised |
+| Notes for changes on the road | Read from the reroute log, so the printed copy is never changed. They are printed above the table when the voucher is printed again. The airport gets a message |
+| Received trucks | **Offload** lists those of the last 24 hours with their voucher and result. The page with all vouchers is Phase 3 |
+| Names | The airport menu item *Voucher* is now **SGS voucher**, so the two cannot be mixed up |

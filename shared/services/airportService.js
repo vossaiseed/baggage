@@ -23,6 +23,7 @@ import { raiseException } from './exceptionService.js';
 import { recordScan } from './scanService.js';
 import { integrations } from '../integrations/index.js';
 import { makeHandover, makeSgsVoucher } from '../models.js';
+import { onVoucher } from '../transportVoucher.js';
 import { ServiceError } from './errors.js';
 
 const norm = (s) => String(s ?? '').trim().toUpperCase();
@@ -150,7 +151,7 @@ export function checkSeal(state, tripId, input, ctx) {
     const why = !intact ? 'the seal was reported broken' : `the seal reads ${seen} but ${trip.truck_id} left sealed ${trip.seal_no || '—'}`;
     const exc = raiseException(state, {
       type: 'Seal Broken', severity: 'High', flight_id: state.bags.find((b) => trip.bag_ids.includes(b.id))?.flight_id ?? null,
-      value: seen, notes: `${trip.truck_id} at ${trip.airport_id}: ${why}. ${trip.bag_ids.length} bag(s) on board.`,
+      value: seen, notes: `${trip.truck_id} at ${trip.airport_id}${onVoucher(trip)}: ${why}. ${trip.bag_ids.length} bag(s) on board.`,
     }, ctx);
     trip.seal_check.exception_id = exc.id;
     notify(state, {
@@ -170,6 +171,13 @@ export function checkSeal(state, tripId, input, ctx) {
 /** Trucks whose seal has been checked and whose bags are not all off yet. */
 export function offloadQueue(state, user, opts = {}) {
   return incomingTrips(state, user, opts).filter((r) => r.trip.status === 'Arrived' && r.sealChecked && !r.offloaded);
+}
+
+/** Trucks emptied here in the last 24 hours, newest first: how each Transport voucher ended. */
+export function receivedTrips(state, user, { now = Date.now() } = {}) {
+  assertCan(user, 'trip:read');
+  return myTrips(state, user).filter((t) => t.offload?.completed_at && now - ms(t.offload.completed_at) < 24 * 60 * 60e3)
+    .sort((a, b) => ms(b.offload.completed_at) - ms(a.offload.completed_at));
 }
 
 function offloadableTrip(state, tripId, user) {
@@ -224,7 +232,7 @@ export function confirmOffloadCount(state, tripId, counted, ctx) {
   if (n !== bags.length) {
     raiseException(state, {
       type: 'Count Mismatch', severity: 'High', flight_id: bags[0]?.flight_id ?? null,
-      notes: `Airport offload ${trip.truck_id}: ${bags.length} bag(s) left the warehouse, ${n} counted off the truck.`,
+      notes: `Airport offload ${trip.truck_id}${onVoucher(trip)}: ${bags.length} bag(s) left the warehouse, ${n} counted off the truck.`,
     }, ctx);
     trip.offload.mismatch = { loaded: bags.length, counted: n, at: nowIso(ctx), bag_ids: bags.map((b) => b.id) };
     return {
@@ -276,7 +284,7 @@ export function receiveCheckedBags(state, tripId, input, ctx) {
   if (missing.length) {
     raiseException(state, {
       type: 'Count Mismatch', severity: 'High', flight_id: missing[0].flight_id ?? null, bag_id: missing[0].id,
-      notes: `Airport offload ${trip.truck_id}: ${loaded.length} bag(s) left the warehouse, ${ticked.length} came off. Missing: ${labels.join(', ')}.`,
+      notes: `Airport offload ${trip.truck_id}${onVoucher(trip)}: ${loaded.length} bag(s) left the warehouse, ${ticked.length} came off. Missing: ${labels.join(', ')}.`,
     }, ctx);
     notify(state, { role: 'ops_manager', severity: 'critical', title: `${missing.length} bag(s) missing off ${trip.truck_id}`, body: `Missing: ${labels.join(', ')}. They are still In Transit to Airport.`, link: '#/exceptions' }, ctx);
   }
@@ -307,7 +315,7 @@ function receiveOffloaded(state, trip, scanned, ctx) {
   if (cancelled) {
     notify(state, { role: 'airport_coordinator', severity: 'warning', title: `${cancelled} bag(s) belong to a cancelled flight`, body: 'Hold them at the airport instead of handing them to the Authority.', link: '#/dep/offload' }, ctx);
   }
-  notify(state, { role: 'transport_manager', title: `${trip.truck_id} emptied at ${airportId}`, body: `${scanned.length} bag(s) received. Driver and truck are free again.` }, ctx);
+  notify(state, { role: 'transport_manager', title: `${trip.truck_id} emptied at ${airportId}`, body: `${scanned.length} of ${trip.bag_ids.length} bag(s) received${onVoucher(trip)}. Driver and truck are free again.` }, ctx);
   audit(state, ctx, { action: 'airport.offload_complete', entity: 'Trip', entityId: trip.id, after: { received: scanned.length, cancelled } });
   return { ok: true, expected: scanned.length, scanned: scanned.length, received: scanned.length };
 }

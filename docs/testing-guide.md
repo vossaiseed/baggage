@@ -134,10 +134,10 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | 19 | Warehouse | Loading → scan the airport truck's QR (`TRK-002`, Manual entry) → tick the 4 screened bags → type `4` → **Load the picked bags**. No bag tag is scanned (unscreened bags are refused) | "4 bag(s) loaded (4 on board)." |
 | 20 | Warehouse | **Issue transport voucher (4)** → type the seal `SEAL-4471` → tick the driver's ID → **Issue voucher** → **Print voucher** (two copies). With bags still waiting it first asks before leaving them behind | "Transport voucher TRV-000002 issued. Print it for the driver." |
 | 21 | Transport | Airport trips → open the run (it shows the voucher and seal `SEAL-4471`) → **Depart** → **Arrived at the airport** | "TRV-000002 is on the road — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." |
-| 22 | Airport | Seal check → type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." |
+| 22 | Airport | Seal check (it shows the Transport voucher number, not the seal) → type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." |
 | 23 | Airport | Offload → **Offload this truck** → scan the truck QR (`TRK-002`, Manual entry) → type `4` → **Receive the bags at the airport** | 4 bags Received at Airport (no bag is scanned) |
 | 24 | Airport | SGS handover → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** | Vouchers `SGS-000001`, `SGS-000002` |
-| 25 | Airport | Voucher → **Accept the voucher** (each) | "Voucher SGS-000001 accepted — 2 bag(s) cleared." |
+| 25 | Airport | SGS voucher → **Accept the voucher** (each) | "Voucher SGS-000001 accepted — 2 bag(s) cleared." |
 | 26 | Backend | Manifest → **Confirm loaded** per flight | "2 bag(s) → Loaded on Aircraft." |
 | 27 | Ops | Flights → the SV 1821 card now has **Closure** → **Close flight** → note → confirm | "SV 1821 closed." |
 | 28 | Monitor / Traveler | Window Monitor board; Traveler → Track my bags | Board shows the flights; Track shows **Loaded on Aircraft** per bag |

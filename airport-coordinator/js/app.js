@@ -36,7 +36,7 @@ const NAV_GROUPS = [
       { hash: '#/dep/seal', match: '/dep/seal', label: 'Seal check', iconName: 'shield-check' },
       { hash: '#/dep/offload', match: '/dep/offload', label: 'Offload', iconName: 'package-check' },
       { hash: '#/dep/handover', match: '/dep/handover', label: 'SGS handover', iconName: 'clipboard-check' },
-      { hash: '#/dep/voucher', match: '/dep/voucher', label: 'Voucher', iconName: 'receipt' },
+      { hash: '#/dep/voucher', match: '/dep/voucher', label: 'SGS voucher', iconName: 'receipt' },
     ],
   },
   {

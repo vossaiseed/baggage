@@ -44,8 +44,8 @@ function draw() {
   const done = vouchers.filter((v) => v.status === 'Accepted');
 
   el.innerHTML = `
-    <div class="page-header"><div><h1 class="page-title">Voucher</h1>
-      <p class="page-subtitle">${open.length} voucher(s) waiting to be accepted</p></div></div>
+    <div class="page-header"><div><h1 class="page-title">SGS voucher</h1>
+      <p class="page-subtitle">${open.length} SGS voucher(s) waiting to be accepted</p></div></div>
     ${open.length ? `<div class="grid grid-cols-2 gap-3">${open.map(voucherCard).join('')}</div>`
     : '<div class="state-block"><p>No voucher is waiting. A voucher is issued the moment a manifest is handed to the Authority — see <a href="#/dep/handover">SGS handover</a>.</p></div>'}
     ${done.length ? `<h2 class="section-title" style="margin-block-start:var(--s6)">Accepted</h2>

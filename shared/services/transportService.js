@@ -24,7 +24,7 @@ import { addressKey } from '../address.js';
 import { recordScan } from './scanService.js';
 import { assertLoadClear } from './securityCheckService.js';
 import { isSetAside } from '../securityBlock.js';
-import { voucherNo, voucherProblem, withdrawVoucher } from '../transportVoucher.js';
+import { onVoucher, voucherNo, voucherProblem, withdrawVoucher } from '../transportVoucher.js';
 import { ServiceError } from './errors.js';
 
 const ACTIVE_TRIP_STATUSES = ['Dispatched', 'Loaded', 'En Route'];
@@ -859,7 +859,7 @@ export function arriveAtAirport(state, tripId, ctx) {
   trip.arrived_at = nowIso(ctx);
   notify(state, {
     role: 'airport_coordinator', title: `${trip.truck_id} at the gate`,
-    body: `${trip.bag_ids.length} bag(s) — check the seal before offloading.`, severity: 'warning', link: '#/dep/seal',
+    body: `${trip.bag_ids.length} bag(s)${onVoucher(trip)}. Check the seal before offloading.`, severity: 'warning', link: '#/dep/seal',
   }, ctx);
   audit(state, ctx, { action: 'trip.arrive_airport', entity: 'Trip', entityId: trip.id, after: { bags: trip.bag_ids.length } });
   return trip;
@@ -883,7 +883,9 @@ export function releaseTripResources(state, trip) {
 /**
  * Swap the driver and/or truck on an active trip (breakdown, driver unavailable, …). The
  * replaced resource goes "Off duty"; the new one must already be Available.
- * @param {{ reason: string, newDriverId?: string, newTruckId?: string }} input
+ * An airport truck that already left keeps its Transport voucher; the change is a note on it (`on_road`, see
+ * `roadChanges`), and `newSealNo` is the seal fitted to the replacement truck: without it the airport check fails, rightly.
+ * @param {{ reason: string, newDriverId?: string, newTruckId?: string, newSealNo?: string }} input
  */
 export function rerouteTrip(state, tripId, input, ctx) {
   const trip = findTrip(state, tripId, ctx.user);
@@ -916,12 +918,21 @@ export function rerouteTrip(state, tripId, input, ctx) {
 
   trip.driver_id = toDriverId;
   trip.truck_id = toTruckId;
+  const onRoad = trip.type === 'Airport' && trip.status === 'En Route';
+  const newSeal = onRoad && toTruckId !== fromTruckId ? String(input.newSealNo || '').trim() : '';
   const log = {
     id: `RRT-${String(nextCounter(state, 'reroute')).padStart(6, '0')}`, trip_id: trip.id, reason: input.reason.trim(),
     from_driver_id: fromDriverId, to_driver_id: toDriverId, from_truck_id: fromTruckId, to_truck_id: toTruckId,
-    at: nowIso(ctx), by: ctx.user?.id ?? null,
+    at: nowIso(ctx), by: ctx.user?.id ?? null, ...(onRoad ? { on_road: true, new_seal_no: newSeal || null } : {}),
   };
   state.rerouteLogs.push(log);
+  if (newSeal) trip.seal_no = newSeal;
+  if (onRoad) {
+    notify(state, {
+      role: 'airport_coordinator', severity: 'warning', title: `${toTruckId} is coming${toTruckId !== fromTruckId ? ` instead of ${fromTruckId}` : ' with another driver'}`,
+      body: `Changed on the road${onVoucher(trip)}: ${log.reason}`, link: '#/dep/incoming',
+    }, ctx);
+  }
   if (trip.type === 'Airport' && ['Dispatched', 'Loaded'].includes(trip.status)) { // not left yet: the paper must be right
     const why = log.reason.replace(/[.\s]+$/, '');
     if (toTruckId !== fromTruckId) withdrawVoucher(state, trip, { reason: `Truck changed to ${toTruckId}: ${why}`, reopen: true, recount: trip.bag_ids.length > 0, newSeal: true, rescan: true }, ctx);

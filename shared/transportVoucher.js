@@ -36,6 +36,41 @@ export function voucherProblem(trip) {
 }
 
 /**
+ * Where a voucher is now, always worked out from the truck run. Null when there is none.
+ * @param {any} trip @param {any} [voucher] the current one when left out
+ * @returns {{ label: string, tone: string, received?: number, total?: number, missing?: string[] }|null}
+ */
+export function voucherStatus(trip, voucher = trip.transport_voucher) {
+  if (!voucher) return null;
+  if (voucher.cancelled_at) return { label: 'Cancelled', tone: 'grey' };
+  if (trip.offload?.completed_at) {
+    const missing = trip.offload.missing_bag_ids || [];
+    const total = voucher.bag_count;
+    return { label: `Received ${total - missing.length} of ${total}`, tone: missing.length ? 'red' : 'green', received: total - missing.length, total, missing };
+  }
+  if (trip.status === 'Arrived') return { label: 'At the airport', tone: 'amber' };
+  return trip.status === 'En Route' ? { label: 'On the road', tone: 'amber' } : { label: 'Issued', tone: 'blue' };
+}
+
+/** " (Transport voucher TRV-000012)" for the text of an exception or message; empty for a truck without one. */
+export const onVoucher = (trip) => (trip.transport_voucher ? ` (Transport voucher ${voucherNo(trip)})` : '');
+
+/**
+ * The notes on a voucher: another truck or driver took over on the road. Read from the reroute log, so the voucher
+ * itself stays the copy that was printed. `seal` is apart: the airport must not see it before the seal check.
+ * @returns {{ at: string, text: string, seal: string|null }[]}
+ */
+export function roadChanges(state, trip) {
+  return (state.rerouteLogs || []).filter((r) => r.trip_id === trip.id && r.on_road).sort((a, b) => String(a.at).localeCompare(String(b.at))).map((r) => {
+    const to = [
+      r.to_truck_id !== r.from_truck_id && `truck ${r.to_truck_id}`,
+      r.to_driver_id !== r.from_driver_id && `driver ${(state.drivers || []).find((d) => d.id === r.to_driver_id)?.name || r.to_driver_id}`,
+    ].filter(Boolean).join(' and ');
+    return { at: r.at, text: `Changed on the road to ${to}: ${String(r.reason).replace(/[.\s]+$/, '')}.`, seal: r.new_seal_no || null };
+  });
+}
+
+/**
  * Something changed before the truck left: the voucher is cancelled and kept, never deleted.
  * @param {any} state @param {any} trip
  * @param {{ reason: string, reopen?: boolean, recount?: boolean, newSeal?: boolean, rescan?: boolean }} change

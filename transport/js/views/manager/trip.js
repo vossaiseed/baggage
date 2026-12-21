@@ -10,7 +10,7 @@ import { S, user, run, runScan, chip } from '../../data.js';
 import { tripTimes } from '../../../../shared/services/truckTimingService.js';
 import { createScanner } from '../../../../shared/ui/scanner.js';
 import * as tr from '../../../../shared/services/transportService.js';
-import { voucherNo, voucherProblem } from '../../../../shared/transportVoucher.js';
+import { roadChanges, voucherNo, voucherProblem, voucherStatus } from '../../../../shared/transportVoucher.js';
 import { printVoucher } from '../../../../shared/ui/transportVoucherPrint.js';
 import { esc, fmtTime, fmtDateTime, toast, openDrawer, closeDrawer } from '../../ui.js';
 import { navigate } from '../../router.js';
@@ -172,6 +172,16 @@ function wireCollection(trip) {
 
 /* ───────── Airport run ───────── */
 
+/** The voucher after the truck left: number, state and the notes the driver's paper must carry. */
+function voucherLines(trip) {
+  const status = voucherStatus(trip);
+  if (!status) return '';
+  const changes = roadChanges(S(), trip);
+  return `<p class="fs-sm" id="voucher-state">Transport voucher <strong class="mono">${esc(voucherNo(trip))}</strong> ${chip(status.label, status.tone)}</p>
+    ${changes.map((c) => `<p class="fs-sm" data-road-change><strong>${esc(fmtTime(c.at))}:</strong> ${esc(c.text)}${c.seal ? ` New seal ${esc(c.seal)}.` : ''}</p>`).join('')}
+    ${changes.length && !status.total ? '<p class="fs-sm"><strong>Tell the driver to write the change on the paper by hand.</strong></p>' : ''}`;
+}
+
 function airportBody(trip) {
   if (trip.status === 'Dispatched') {
     return `<div class="card stack gap-2">
@@ -197,7 +207,8 @@ function airportBody(trip) {
   if (trip.status === 'En Route') {
     return `<div class="card stack gap-3">
       <h2 class="section-title">En route to the airport — ${trip.bag_ids.length} bag(s)</h2>
-      <p class="fs-sm muted">${trip.transport_voucher ? `Transport voucher <strong class="mono">${esc(voucherNo(trip))}</strong>, seal` : 'Seal'} <strong>${esc(trip.seal_no || '—')}</strong>. Mark arrival at the airport gate; the Coordinator checks the seal before the doors open.</p>
+      <p class="fs-sm muted">Seal <strong>${esc(trip.seal_no || '—')}</strong>. Mark arrival at the airport gate; the Coordinator checks the seal before the doors open.</p>
+      ${voucherLines(trip)}
       <button type="button" class="btn btn-primary btn-lg" id="arrive-airport">Arrived at the airport</button>
       ${trip.transport_voucher ? '<button type="button" class="btn btn-secondary" id="print-voucher">Print voucher</button>' : ''}
     </div>`;
@@ -206,13 +217,15 @@ function airportBody(trip) {
   return `<div class="card stack gap-2">
     <h2 class="section-title">${offloaded ? 'Run complete' : 'At the airport gate'}</h2>
     <p class="fs-sm muted">${offloaded
-      ? `${trip.bag_ids.length} bag(s) were received at the airport. The truck and driver are free again.`
+      ? `${trip.bag_ids.length - (trip.offload.missing_bag_ids?.length || 0)} of ${trip.bag_ids.length} bag(s) were received at the airport.${trip.offload.missing_bag_ids?.length ? ' The others were reported missing to Ops.' : ''} The truck and driver are free again.`
       : `${trip.bag_ids.length} bag(s) are waiting for the Airport Coordinator to check seal ${esc(trip.seal_no || '—')} and offload. The truck stays on this run until it is empty.`}</p>
+    ${voucherLines(trip)}
+    ${trip.transport_voucher ? '<div><button type="button" class="btn btn-secondary" id="print-voucher">Print voucher</button></div>' : ''}
   </div>`;
 }
 
 function wireAirport(trip) {
   el.querySelector('#depart-airport')?.addEventListener('click', () => run((s, c) => tr.departForAirport(s, trip.id, c), (t) => `${voucherNo(t)} is on the road — ${t.bag_ids.length} bag(s) in transit.`, draw));
-  el.querySelectorAll('#print-voucher').forEach((b) => b.addEventListener('click', () => printVoucher(trip)));
+  el.querySelectorAll('#print-voucher').forEach((b) => b.addEventListener('click', () => printVoucher(trip, trip.transport_voucher, roadChanges(S(), trip))));
   el.querySelector('#arrive-airport')?.addEventListener('click', () => run((s, c) => tr.arriveAtAirport(s, trip.id, c), 'Arrived — the Coordinator has been told.', draw));
 }

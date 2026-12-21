@@ -4,6 +4,8 @@
  */
 import { S, user, chip, esc, blockedHtml } from './data.js';
 import * as ap from '../../../shared/services/airportService.js';
+import { flightsText } from './transportVoucher.js';
+import { voucherNo } from '../../../shared/transportVoucher.js';
 import { fmtDateTime } from '../ui.js';
 import { nextCardHtml, tilesHtml } from '../../../shared/ui/dashboard.js';
 
@@ -25,7 +27,7 @@ export function departureSectionHtml() {
     { count: sum.atGate, headline: (n) => `${n} truck${n === 1 ? ' is' : 's are'} at the gate waiting for a seal check`, href: '#/dep/seal', label: 'Check the seal' },
     { count: sum.toOffload, headline: (n) => `${n} truck${n === 1 ? ' is' : 's are'} ready to offload`, detail: 'Scan the truck once and count the bags off.', href: '#/dep/offload', label: 'Start offload' },
     { count: groups.length, headline: (n) => `${n} flight${n === 1 ? '' : 's'} waiting for handover to the Authority`, detail: 'Reconcile the airline tag list against the manifest.', href: '#/dep/handover', label: 'Open SGS handover' },
-    { count: sum.awaitingVoucher, headline: (n) => `${n} bag${n === 1 ? '' : 's'} with the Authority, waiting for the voucher`, href: '#/dep/voucher', label: 'Open Voucher' },
+    { count: sum.awaitingVoucher, headline: (n) => `${n} bag${n === 1 ? '' : 's'} with the Authority, waiting for the SGS voucher`, href: '#/dep/voucher', label: 'Open SGS voucher' },
     { count: sum.openExceptions, headline: (n) => `${n} open exception${n === 1 ? '' : 's'}`, href: '#/exceptions', label: 'Open Exceptions' },
   ], { idle: sum.enRoute ? `${sum.enRoute} truck(s) are on the way — nothing to do until one arrives.` : 'No trucks are inbound and nothing is waiting.' })}
     ${tilesHtml([
@@ -52,7 +54,7 @@ export function departureSectionHtml() {
       ${incoming.length ? `<div class="stack gap-2">${incoming.map((r) => `
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:var(--s2);padding:var(--s2) 0;border-bottom:1px solid var(--border)">
           <div><strong class="mono">${esc(r.trip.truck_id)}</strong>
-            <span class="fs-xs muted">&middot; ${r.bags.length || r.trip.expected_count || 0} bag${(r.bags.length || r.trip.expected_count) === 1 ? '' : 's'} &middot; ${esc(r.flights.join(', ') || '—')}</span></div>
+            <span class="fs-xs muted">&middot; ${r.bags.length || r.trip.expected_count || 0} bag${(r.bags.length || r.trip.expected_count) === 1 ? '' : 's'} &middot; ${esc(flightsText(r.trip, r.flights))}${r.trip.transport_voucher ? ` &middot; ${esc(voucherNo(r.trip))}` : ''}</span></div>
           ${chip(r.trip.status, r.trip.status === 'Arrived' ? 'amber' : 'blue')}
         </div>`).join('')}</div>`
     : '<p class="fs-sm muted">No airport trucks are inbound.</p>'}

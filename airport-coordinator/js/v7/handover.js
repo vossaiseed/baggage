@@ -44,7 +44,7 @@ function drawQueue() {
       </div>`).join('')}</div>`
     : '<div class="state-block"><p>No bags are waiting to be handed over. Bags arrive here once a truck has been offloaded — see <a href="#/dep/offload">Offload</a>.</p></div>'}
     ${recent.length ? `<h2 class="section-title" style="margin-block-start:var(--s6)">Handed over</h2>
-      <div class="table-wrap"><table><thead><tr><th>Handover</th><th>Flight</th><th>Bags</th><th>Officer</th><th>When</th><th>Voucher</th></tr></thead>
+      <div class="table-wrap"><table><thead><tr><th>Handover</th><th>Flight</th><th>Bags</th><th>Officer</th><th>When</th><th>SGS voucher</th></tr></thead>
       <tbody>${recent.map((h) => `<tr><td class="mono fs-sm">${esc(h.id)}</td>
         <td class="mono">${esc(S().flights.find((f) => f.id === h.flight_id)?.code || '—')}</td>
         <td>${h.handed_bag_ids.length}${h.handed_bag_ids.length < h.bag_ids.length ? ` <span class="fs-xs muted">of ${h.bag_ids.length}</span>` : ''}</td>
