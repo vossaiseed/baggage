@@ -5,6 +5,7 @@ import * as be from '../../shared/services/backendService.js';
 import * as tags from '../../shared/services/tagService.js';
 import * as ck from '../../shared/services/checkinService.js';
 import * as tr from '../../shared/services/transportService.js';
+import * as tv from '../../shared/services/transportVoucherService.js';
 import * as wh from '../../shared/services/warehouseService.js';
 import { markRebooked, retagRebooked, BagStateError } from '../../shared/services/bagService.js';
 import { PermissionError } from '../../shared/rbac.js';
@@ -307,10 +308,10 @@ describe('loading onto the airport truck', () => {
   it('closes the load, telling Transport and the Airport Coordinator what is coming', () => {
     const collection = screened();
     const trip = tr.dispatchAirportTrip(s, { warehouseId: WH, driverId: 'DRV-002', truckId: 'TRK-002' }, ctx(TM));
-    expect(() => wh.closeAirportLoad(s, trip.id, ctx(WM))).toThrow(/at least one bag/);
+    expect(() => tv.issueVoucher(s, trip.id, { sealNo: 'SEAL-1', idChecked: true }, ctx(WM))).toThrow(/at least one bag/);
     openTruck(trip);
     load(trip, collection.bag_ids);
-    const closed = wh.closeAirportLoad(s, trip.id, ctx(WM));
+    const closed = tv.issueVoucher(s, trip.id, { sealNo: 'SEAL-1', idChecked: true }, ctx(WM));
     expect(closed.status).toBe('Loaded');
     expect(closed.bag_ids).toHaveLength(2);
     expect(s.notifications.some((n) => n.roles.includes('airport_coordinator'))).toBe(true);
@@ -368,7 +369,7 @@ describe('loading by truck scan + count match (bags are not scanned one by one)'
     }
     expect(s.scanEvents.filter((e) => e.step === 'WAREHOUSE_LOAD_LABEL')).toHaveLength(0);
     expect(s.scanEvents.filter((e) => e.step === 'WAREHOUSE_AIRPORT_TRUCK_QR')).toHaveLength(1);
-    expect(wh.closeAirportLoad(s, trip.id, ctx(WM)).status).toBe('Loaded');
+    expect(tv.issueVoucher(s, trip.id, { sealNo: 'SEAL-1', idChecked: true }, ctx(WM)).status).toBe('Loaded');
   });
 
   it('a wrong count loads nothing and raises a Count Mismatch naming the picked bags', () => {
@@ -396,7 +397,7 @@ describe('loading by truck scan + count match (bags are not scanned one by one)'
     expect(s.auditLog.some((a) => a.action === 'warehouse.load_checked')).toBe(true);
     // not a single bag-tag scan, here or anywhere after check-in
     expect(s.scanEvents.some((e) => e.step === 'WAREHOUSE_LOAD_LABEL')).toBe(false);
-    expect(wh.closeAirportLoad(s, trip.id, ctx(WM)).bag_ids).toEqual([c.bag_ids[0]]);
+    expect(tv.issueVoucher(s, trip.id, { sealNo: 'SEAL-1', idChecked: true }, ctx(WM)).bag_ids).toEqual([c.bag_ids[0]]);
   });
 
   it('the ticked bags must equal the typed count, belong to the pick, and need a difference to resolve', () => {

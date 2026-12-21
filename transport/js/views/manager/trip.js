@@ -3,13 +3,15 @@
  *   Collection: one card per BUILDING on the run — count it, load it, or leave it behind — then
  *               depart with what is on board and arrive at the warehouse. A mismatch blocks only
  *               its own building; stops still pending at departure are reported to Ops.
- *   Airport:    the warehouse loads and closes the truck → seal it and drive → arrive at the
+ *   Airport:    the warehouse loads, seals and issues the Transport voucher → drive → arrive at the
  *               airport gate, where the Coordinator checks the seal and offloads.
  */
 import { S, user, run, runScan, chip } from '../../data.js';
 import { tripTimes } from '../../../../shared/services/truckTimingService.js';
 import { createScanner } from '../../../../shared/ui/scanner.js';
 import * as tr from '../../../../shared/services/transportService.js';
+import { voucherNo, voucherProblem } from '../../../../shared/transportVoucher.js';
+import { printVoucher } from '../../../../shared/ui/transportVoucherPrint.js';
 import { esc, fmtTime, fmtDateTime, toast, openDrawer, closeDrawer } from '../../ui.js';
 import { navigate } from '../../router.js';
 
@@ -174,24 +176,30 @@ function airportBody(trip) {
   if (trip.status === 'Dispatched') {
     return `<div class="card stack gap-2">
       <h2 class="section-title">Waiting for the warehouse</h2>
-      <p class="fs-sm muted">${esc(trip.truck_id)} is at the warehouse screening area. The Warehouse Manager screens the bags, scans the truck once and matches the count (${trip.bag_ids.length} on board so far). Seal the truck once they close the load.</p>
+      <p class="fs-sm muted">${esc(trip.truck_id)} is at the warehouse screening area. The Warehouse Manager screens the bags, scans the truck once and matches the count (${trip.bag_ids.length} on board so far). You can depart once they have sealed it and issued the transport voucher.</p>
     </div>`;
   }
   if (trip.status === 'Loaded') {
-    return `<div class="card stack gap-3">
-      <h2 class="section-title">Seal and drive — ${trip.bag_ids.length} bag(s)</h2>
-      <p class="fs-sm muted">Fit a numbered seal to the door and record it here. The Airport Coordinator checks this exact number at the gate; every bag moves to <strong>In Transit to Airport</strong>.</p>
-      <form id="seal-form" class="row gap-2 wrap">
-        <input type="text" id="seal-no" placeholder="Seal number, e.g. SEAL-4471" autocomplete="off" required />
-        <button type="submit" class="btn btn-primary btn-lg">Seal &amp; depart</button>
-      </form>
+    const problem = voucherProblem(trip);
+    const v = trip.transport_voucher;
+    if (problem) {
+      return `<div class="card stack gap-2"><h2 class="section-title">Waiting for the transport voucher</h2>
+        <p class="fs-sm">${esc(problem)}</p></div>`;
+    }
+    return `<div class="card stack gap-3" id="voucher">
+      <h2 class="section-title">Ready to leave — ${trip.bag_ids.length} bag(s)</h2>
+      <p class="fs-sm">Transport voucher <strong class="mono">${esc(voucherNo(trip))}</strong> · seal <strong class="mono">${esc(v.seal_no)}</strong> · ${esc(v.driver.name || '—')} · ${esc(v.flights.map((f) => `${f.code || '—'} (${f.bags.length})`).join(', '))}</p>
+      <p class="fs-sm muted">Check that the driver has the signed paper. Every bag then moves to <strong>In Transit to Airport</strong>.</p>
+      <div class="action-bar"><button type="button" class="btn btn-primary" id="depart-airport">Depart</button>
+        <span class="action-alt"><button type="button" class="btn btn-secondary" id="print-voucher">Print voucher</button></span></div>
     </div>`;
   }
   if (trip.status === 'En Route') {
     return `<div class="card stack gap-3">
       <h2 class="section-title">En route to the airport — ${trip.bag_ids.length} bag(s)</h2>
-      <p class="fs-sm muted">Seal <strong>${esc(trip.seal_no || '—')}</strong>. Mark arrival at the airport gate; the Coordinator checks the seal before the doors open.</p>
+      <p class="fs-sm muted">${trip.transport_voucher ? `Transport voucher <strong class="mono">${esc(voucherNo(trip))}</strong>, seal` : 'Seal'} <strong>${esc(trip.seal_no || '—')}</strong>. Mark arrival at the airport gate; the Coordinator checks the seal before the doors open.</p>
       <button type="button" class="btn btn-primary btn-lg" id="arrive-airport">Arrived at the airport</button>
+      ${trip.transport_voucher ? '<button type="button" class="btn btn-secondary" id="print-voucher">Print voucher</button>' : ''}
     </div>`;
   }
   const offloaded = !!trip.offload?.completed_at;
@@ -204,10 +212,7 @@ function airportBody(trip) {
 }
 
 function wireAirport(trip) {
-  el.querySelector('#seal-form')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const sealNo = el.querySelector('#seal-no').value;
-    run((s, c) => tr.departForAirport(s, trip.id, { sealNo }, c), (t) => `Sealed ${t.seal_no} — ${t.bag_ids.length} bag(s) in transit.`, draw);
-  });
+  el.querySelector('#depart-airport')?.addEventListener('click', () => run((s, c) => tr.departForAirport(s, trip.id, c), (t) => `${voucherNo(t)} is on the road — ${t.bag_ids.length} bag(s) in transit.`, draw));
+  el.querySelectorAll('#print-voucher').forEach((b) => b.addEventListener('click', () => printVoucher(trip)));
   el.querySelector('#arrive-airport')?.addEventListener('click', () => run((s, c) => tr.arriveAtAirport(s, trip.id, c), 'Arrived — the Coordinator has been told.', draw));
 }

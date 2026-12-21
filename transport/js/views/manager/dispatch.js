@@ -7,6 +7,7 @@
  * the same area, which is why the tick boxes live inside an area's own form.
  */
 import { S, user, run, chip } from '../../data.js';
+import { voucherNo } from '../../../../shared/transportVoucher.js';
 import * as tr from '../../../../shared/services/transportService.js';
 import * as tt from '../../../../shared/services/truckTimingService.js';
 import * as choice from '../../../../shared/services/truckChoiceService.js';
@@ -280,7 +281,7 @@ function openReroute(tripId) {
   const driver = S().drivers.find((d) => d.id === trip.driver_id);
   const truck = S().trucks.find((t) => t.id === trip.truck_id);
   const d = openDrawer({ title: `Reroute ${tripId}`, bodyHtml: `
-    <p class="fs-sm muted">Currently ${esc(truck?.id || '')} / ${esc(driver?.name || '')}. Swap the driver and/or truck (the replaced one goes "Off duty").</p>
+    <p class="fs-sm muted">Currently ${esc(truck?.id || '')} / ${esc(driver?.name || '')}. Swap the driver and/or truck (the replaced one goes "Off duty").${trip.transport_voucher && trip.status === 'Loaded' ? ` <strong>Transport voucher ${esc(voucherNo(trip))} will be cancelled</strong>: the warehouse must issue a new one before the truck leaves.` : ''}</p>
     <div class="field"><label for="rr-driver">New driver</label><select id="rr-driver"><option value="">— keep current —</option>${S().drivers.filter((x) => x.status === 'Available').map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>
     <div class="field"><label for="rr-truck">New truck</label><select id="rr-truck"><option value="">— keep current —</option>${tr.freeTrucks(S()).map((x) => `<option value="${esc(x.id)}">${esc(x.id)} (${x.capacity_bags} bags)</option>`).join('')}</select></div>
     <div class="field"><label for="rr-why">Reason <span class="req">*</span></label><input id="rr-why" placeholder="e.g. Truck breakdown" /></div>`,

@@ -10,6 +10,7 @@ import { mergeStates } from '../../shared/sync/merge.js';
 import { advanceBag, holdForCancelledFlight, refuseAtScreening } from '../../shared/services/bagService.js';
 import { resolveException } from '../../shared/services/exceptionService.js';
 import * as fl from '../../shared/services/flightService.js';
+import * as tv from '../../shared/services/transportVoucherService.js';
 import * as wh from '../../shared/services/warehouseService.js';
 import * as tr from '../../shared/services/transportService.js';
 import * as sc from '../../shared/services/securityCheckService.js';
@@ -173,24 +174,25 @@ describe('a refused bag and the airport truck', () => {
   it('comes off a truck that has not left, and the truck leaves with the others', () => {
     const trip = loaded(...ids);
     bag(ids[1]).security_check = { status: 'Open', opened_at: new Date(t).toISOString(), since: new Date(t).toISOString() }; // another device found a problem meanwhile
-    expect(() => wh.closeAirportLoad(s, trip.id, c())).toThrow(/must be cleared first/);
+    expect(() => tv.issueVoucher(s, trip.id, { sealNo: 'SEAL-1', idChecked: true }, c())).toThrow(/must be cleared first/);
     refuse(ids[1]);
     expect(trip.bag_ids).toEqual([ids[0], ids[2]]);
-    wh.closeAirportLoad(s, trip.id, c());
-    tr.departForAirport(s, trip.id, { sealNo: 'SEAL-1' }, c(TM));
+    tv.issueVoucher(s, trip.id, { sealNo: 'SEAL-1', idChecked: true }, c());
+    tr.departForAirport(s, trip.id, c(TM));
     expect(ids.map((id) => bag(id).status)).toEqual(['In Transit to Airport', REFUSED, 'In Transit to Airport']);
   });
 
   it('an emptied closed load is opened again, so the truck is not stuck', () => {
     const trip = loaded(ids[0]);
-    wh.closeAirportLoad(s, trip.id, c());
+    tv.issueVoucher(s, trip.id, { sealNo: 'SEAL-1', idChecked: true }, c());
     bag().security_check = { status: 'Open', opened_at: new Date(t).toISOString(), since: new Date(t).toISOString() };
     refuse();
     expect(trip).toMatchObject({ status: 'Dispatched', bag_ids: [] });
     wh.screenBags(s, [ids[1]], c());
     wh.loadBagsOntoTruck(s, trip.id, { bagIds: [ids[1]], counted: 1 }, c());
-    wh.closeAirportLoad(s, trip.id, c());
-    tr.departForAirport(s, trip.id, { sealNo: 'SEAL-1' }, c(TM));
+    expect(() => tv.issueVoucher(s, trip.id, { sealNo: 'SEAL-1', idChecked: true, counted: 1 }, c())).toThrow(/new seal/);
+    tv.issueVoucher(s, trip.id, { sealNo: 'SEAL-2', idChecked: true, counted: 1 }, c());
+    tr.departForAirport(s, trip.id, c(TM));
     expect(bag(ids[1]).status).toBe('In Transit to Airport');
   });
 
@@ -198,12 +200,12 @@ describe('a refused bag and the airport truck', () => {
     const trip = loaded(ids[0], ids[1]);
     bag().status = REFUSED; // the refusal arrived from the other device
     bag().security_check = { status: 'Refused', closed_at: new Date(t).toISOString() };
-    wh.closeAirportLoad(s, trip.id, c());
+    tv.issueVoucher(s, trip.id, { sealNo: 'SEAL-1', idChecked: true }, c());
     expect(trip.bag_ids).toEqual([ids[1]]);
 
     trip.status = 'Dispatched';
     bag(ids[1]).security_check = { status: 'Refused', closed_at: new Date(t).toISOString() }; // here the loading won
-    expect(() => wh.closeAirportLoad(s, trip.id, c())).toThrow(/must be cleared first/);
+    expect(() => tv.issueVoucher(s, trip.id, { sealNo: 'SEAL-1', idChecked: true }, c())).toThrow(/must be cleared first/);
     expect(() => sc.clearBag(s, ids[1], { tagAttached: true, rescreened: true, note: 'x' }, c())).toThrow(/refuse it again/);
     refuse(ids[1]);
     expect(trip.bag_ids).toEqual([]);

@@ -19,9 +19,10 @@ test.beforeEach(async ({ context }) => {
 async function buildLine(page, stage) {
   await page.goto('/index.html');
   return page.evaluate(async (upTo) => {
-    const [{ getStore }, be, ck, tr, wh, ap] = await Promise.all([
+    const [{ getStore }, be, ck, tr, wh, ap, tv] = await Promise.all([
       import('/shared/store.js'), import('/shared/services/backendService.js'), import('/shared/services/checkinService.js'),
       import('/shared/services/transportService.js'), import('/shared/services/warehouseService.js'), import('/shared/services/airportService.js'),
+      import('/shared/services/transportVoucherService.js'),
     ]);
     const store = getStore();
     const s = store.get();
@@ -56,8 +57,8 @@ async function buildLine(page, stage) {
     wh.scanAirportTruck(s, run.id, qr(run.truck_id), c('WM-001'));
     if (upTo !== 'loading') {
       wh.loadBagsOntoTruck(s, run.id, { bagIds, counted: bagIds.length }, c('WM-001'));
-      wh.closeAirportLoad(s, run.id, c('WM-001'));
-      tr.departForAirport(s, run.id, { sealNo: 'SEAL-4471' }, c('TM-001'));
+      tv.issueVoucher(s, run.id, { sealNo: 'SEAL-4471', idChecked: true }, c('WM-001'));
+      tr.departForAirport(s, run.id, c('TM-001'));
       tr.arriveAtAirport(s, run.id, c('TM-001'));
       ap.checkSeal(s, run.id, { sealNo: 'SEAL-4471', intact: true }, c('APC-001'));
       ap.scanTruckAtAirport(s, run.id, qr(run.truck_id), c('APC-001'));

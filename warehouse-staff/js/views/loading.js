@@ -5,10 +5,15 @@
  * A wrong count loads nothing and opens "find the difference": a checklist of the picked bags, where the
  * ones that really are on the truck are ticked — no bag is scanned here, its airline tag was scanned once at
  * check-in (docs/checkin-only-tag-scan-plan.md). The Transport Manager sends the truck to the screening area on their own (there is
- * no request from here); the warehouse loads it and closes the load.
+ * no request from here); the warehouse loads it and issues the Transport voucher, which closes the load
+ * (docs/transport-voucher-plan.md).
  */
 import { S, user, run, runScan, chip, esc } from '../data.js';
 import * as wh from '../../../shared/services/warehouseService.js';
+import { cancelVoucher, issueVoucher, voucherNeeds } from '../../../shared/services/transportVoucherService.js';
+import { voucherNo, voucherProblem } from '../../../shared/transportVoucher.js';
+import { printVoucher } from '../../../shared/ui/transportVoucherPrint.js';
+import { ask, field } from './securityCheck.js';
 import { setAside, setAsideQueue } from '../../../shared/services/securityCheckService.js';
 import { isSetAside } from '../../../shared/securityBlock.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
@@ -47,13 +52,32 @@ function waitingHtml(groups, selectable) {
   }).join('')}</div>`;
 }
 
-function onBoardHtml(onBoard) {
+function onBoardHtml(onBoard, open) {
   if (!onBoard.length) return '<p class="fs-sm muted">Nothing on board yet.</p>';
   return `<div class="table-wrap"><table>
-    <thead><tr><th>#</th><th>Airline tag</th><th>Flight</th></tr></thead>
-    <tbody>${onBoard.map((b, i) => `<tr><td class="num">${i + 1}</td>      <td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td>
-      <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td></tr>`).join('')}</tbody></table></div>`;
+    <thead><tr><th>#</th><th>Airline tag</th><th>Flight</th>${open ? '<th></th>' : ''}</tr></thead>
+    <tbody>${onBoard.map((b, i) => `<tr><td class="num">${i + 1}</td><td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td>
+      <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td>${open ? `<td style="text-align:end">${overflowHtml({ label: `More for ${b.airline_tag_no || b.id}`, items: [{ label: 'Take off the truck', iconName: 'undo-2', data: { off: b.id } }] })}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
 }
+
+/** A closed truck: its Transport voucher, or why it still needs one (another driver, or closed before vouchers existed). */
+function closedHtml(trip) {
+  const v = trip.transport_voucher;
+  const problem = voucherProblem(trip);
+  if (problem) {
+    return `<div class="stack gap-2 alert-amber" style="padding:var(--s3);border-radius:var(--r)"><p class="fs-sm"><strong>This truck cannot leave yet.</strong> ${esc(problem)}</p>
+      <div class="action-bar"><button type="button" class="btn btn-primary" id="issue-voucher">Issue transport voucher (${trip.bag_ids.length})</button></div></div>`;
+  }
+  return `<div class="stack gap-2" id="voucher"><h3 class="fs-md fw-semibold" style="margin:0">Transport voucher <span class="mono">${esc(voucherNo(trip))}</span></h3>
+    <p class="fs-sm">${v.bag_count} bag(s) · ${esc(v.weight_kg)} kg · seal <strong class="mono">${esc(v.seal_no)}</strong> · ${esc(v.driver.name || '—')}. Issued by ${esc(v.issued_by_name)}, ${esc(fmtDateTime(v.issued_at))}.</p>
+    <p class="fs-sm muted">Print two copies and let the driver sign both. One goes with the driver to the airport, one stays here.</p>
+    <div class="action-bar"><button type="button" class="btn btn-primary" id="print-voucher">Print voucher</button>
+      ${overflowHtml({ label: 'More for this voucher', items: [{ label: 'Cancel voucher', iconName: 'ban', danger: true, data: { void: '1' } }] })}</div></div>`;
+}
+
+/** Vouchers of this truck that were cancelled: kept, with the reason, and printable. */
+const cancelledHtml = (trip) => (trip.cancelled_vouchers || []).map((v, i) => `<p class="fs-xs muted" data-cancelled>
+  <span class="mono">${esc(voucherNo(trip, v))}</span> cancelled ${esc(fmtDateTime(v.cancelled_at))}: ${esc(v.cancel_reason)} <button type="button" class="btn btn-ghost" data-print-old="${i}">Print</button></p>`).join('');
 
 /** "Find the difference": tick the picked bags that really are on the truck (no scanning). */
 function differenceHtml(trip, mismatch) {
@@ -88,7 +112,8 @@ function truckHtml(trip) {
       ${chip(trip.status === 'Loaded' ? 'Load closed' : 'Loading', trip.status === 'Loaded' ? 'green' : 'amber')}
       <span class="fs-sm muted">${esc(S().drivers.find((d) => d.id === trip.driver_id)?.name || '')} · dispatched ${esc(fmtDateTime(trip.dispatched_at))}</span>
     </div>
-    ${!open ? `<p class="fs-sm">Closed at ${esc(fmtDateTime(trip.loaded_at))}. Transport drives it to the airport.</p>` : ''}
+    ${open ? '' : closedHtml(trip)}
+    ${open && trip.loading?.recount ? '<p class="fs-sm alert-amber" style="padding:var(--s3);border-radius:var(--r)"><strong>This truck was opened or changed.</strong> Count every bag on it again and fit a new seal before the next voucher.</p>' : ''}
     ${open && !confirmed ? `<div class="stack gap-2"><h3 class="fs-md fw-semibold" style="margin:0">1 · Scan the truck</h3>
       <p class="fs-sm muted">Scan the QR label on ${esc(trip.truck_id)} once. Bags are not scanned here — you pick them and count them.</p>
       <div id="scanner-host"></div></div>` : ''}
@@ -99,12 +124,53 @@ function truckHtml(trip) {
         <button type="submit" class="btn btn-primary" id="load-go" disabled>Load the picked bags</button>
       </form><p class="form-hint" id="load-hint" aria-live="polite">Pick at least one screened bag.</p></div>` : ''}
     ${open && confirmed && mismatch ? differenceHtml(trip, mismatch) : ''}
-    <div id="onboard-host"><div class="fs-sm fw-semibold">On board: ${trip.bag_ids.length}</div>${onBoardHtml(onBoard)}</div>
-    ${open ? `<p class="fs-xs muted">Closing tells Transport and the Airport Coordinator what is on board.</p>
+    <div id="onboard-host"><div class="fs-sm fw-semibold">On board: ${trip.bag_ids.length}</div>${onBoardHtml(onBoard, open)}</div>
+    ${open ? `<p class="fs-xs muted">The voucher closes the load. Transport and the Airport Coordinator are told what is on board.</p>
     <div class="action-bar">
-      <button type="button" class="btn ${confirmed && trip.bag_ids.length ? 'btn-primary' : 'btn-secondary'}" id="close-load" ${trip.bag_ids.length ? '' : 'disabled'}>Close the load (${trip.bag_ids.length})</button>
+      <button type="button" class="btn ${confirmed && trip.bag_ids.length ? 'btn-primary' : 'btn-secondary'}" id="issue-voucher" ${trip.bag_ids.length && confirmed && !mismatch ? '' : 'disabled'}>Issue transport voucher (${trip.bag_ids.length})</button>
     </div>` : ''}
+    ${cancelledHtml(trip)}
   </div>`;
+}
+
+/** Bags that would be left behind, then the seal and the driver. The count is asked for only when the truck was opened again. */
+async function askVoucher(trip) {
+  // the truck can arrive before screening, so closing early is easy: say what would be left behind
+  const toScreen = wh.screeningQueue(S(), user(), { now: Date.now() }).reduce((n, g) => n + g.bags.length, 0);
+  const screened = wh.loadingQueue(S(), user(), { now: Date.now() }).waiting;
+  const aside = setAsideQueue(S(), user()).filter((r) => r.bag.status !== 'Loaded to Airport Truck').length;
+  if (toScreen + screened + aside && !(await confirmDialog({
+    title: `Close the load and leave ${toScreen + screened + aside} bag(s) behind?`,
+    body: `${toScreen} still to screen, ${screened} screened but not on the truck${aside ? `, ${aside} set aside at screening` : ''}. They will need another airport truck.`,
+    confirmLabel: 'Leave them behind',
+  }))) return;
+  const need = voucherNeeds(trip);
+  const driver = S().drivers.find((d) => d.id === trip.driver_id);
+  ask({
+    title: 'Issue transport voucher',
+    submit: 'Issue voucher',
+    body: `<p class="fs-sm"><strong>${esc(trip.truck_id)}</strong> · ${trip.bag_ids.length} bag(s) on the list. Close and seal the doors first. The truck cannot be loaded after this.</p>
+      ${need.count ? '<div class="field"><label for="v-count">Bags counted on the truck now <span class="req">*</span></label><input id="v-count" name="counted" type="number" min="0" inputmode="numeric" autocomplete="off" /></div>' : ''}
+      ${field('sealNo', need.newSeal ? 'New seal number on the door' : 'Seal number on the door', `placeholder="e.g. SEAL-4471" value="${esc(need.seal)}"`)}
+      <label class="checkbox-row"><input type="checkbox" name="idChecked" /> <span>I have checked the ID of the driver, <strong>${esc(driver?.name || trip.driver_id)}</strong></span></label>`,
+    save: (v) => run((s, c) => issueVoucher(s, trip.id, v, c), (t) => `Transport voucher ${voucherNo(t)} issued. Print it for the driver.`),
+    after: draw,
+  });
+}
+
+function wireVoucher(trip) {
+  el.querySelector('#issue-voucher')?.addEventListener('click', () => askVoucher(trip));
+  el.querySelector('#print-voucher')?.addEventListener('click', () => printVoucher(trip));
+  el.querySelectorAll('[data-print-old]').forEach((b) => b.addEventListener('click', () => printVoucher(trip, trip.cancelled_vouchers[Number(/** @type {HTMLElement} */ (b).dataset.printOld)])));
+  el.querySelector('[data-void]')?.addEventListener('click', () => ask({
+    title: `Cancel ${voucherNo(trip)}`,
+    submit: 'Cancel this voucher',
+    body: `<p class="fs-sm">The load opens again and ${esc(trip.truck_id)} cannot leave. Take the paper back from the driver. The cancelled voucher stays in the list.</p>${field('reason', 'Why is it cancelled?')}`,
+    save: (v) => run((s, c) => cancelVoucher(s, trip.id, v.reason, c), 'Voucher cancelled. The load is open again.'),
+    after: draw,
+  }));
+  el.querySelectorAll('[data-off]').forEach((b) => b.addEventListener('click', () => run((s, c) => wh.takeOffBag(s, trip.id, /** @type {HTMLElement} */ (b).dataset.off, c),
+    (bag) => `${bag.airline_tag_no || bag.id} taken off. It waits for a truck again.`, draw)));
 }
 
 function draw() {
@@ -132,12 +198,14 @@ function draw() {
     <h2 class="section-title" style="margin-block-start:var(--s6)">Waiting for the airport</h2>
     <div id="waiting-host">${waitingHtml(q.groups, pickable)}</div>`;
 
+  window.lucide?.createIcons?.();
   mountOverflows(el);
   el.querySelectorAll('[data-problem]').forEach((b) => b.addEventListener('click', () => {
     const id = /** @type {HTMLElement} */ (b).dataset.problem;
     run((s, c) => setAside(s, id, c), (bag) => `${bag.airline_tag_no || bag.id} set aside.`, () => navigate(`#/screening/${id}`));
   }));
 
+  if (trip) wireVoucher(trip);
   if (!tripId) return;
 
   // 1 · the truck's QR (bags are never scanned here)
@@ -218,17 +286,4 @@ function draw() {
       draw();
     });
   }
-
-  el.querySelector('#close-load')?.addEventListener('click', async () => {
-    // the truck can arrive before screening, so closing early is easy: say what would be left behind
-    const toScreen = wh.screeningQueue(S(), user(), { now: Date.now() }).reduce((n, g) => n + g.bags.length, 0);
-    const screened = wh.loadingQueue(S(), user(), { now: Date.now() }).waiting;
-    const aside = setAsideQueue(S(), user()).filter((r) => r.bag.status !== 'Loaded to Airport Truck').length;
-    if (toScreen + screened + aside && !(await confirmDialog({
-      title: `Close the load and leave ${toScreen + screened + aside} bag(s) behind?`,
-      body: `${toScreen} still to screen, ${screened} screened but not on the truck${aside ? `, ${aside} set aside at screening` : ''}. They will need another airport truck.`,
-      confirmLabel: 'Close the load',
-    }))) return;
-    run((s, c) => wh.closeAirportLoad(s, tripId, c), (t) => `${t.bag_ids.length} bag(s) on their way to the airport.`, draw);
-  });
 }

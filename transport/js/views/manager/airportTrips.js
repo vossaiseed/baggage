@@ -1,6 +1,7 @@
-/** Transport Manager: the warehouse → airport runs — seal a closed load, drive it, arrive at the gate. */
+/** Transport Manager: the warehouse → airport runs — drive a load that has its Transport voucher, arrive at the gate. */
 import { S, user } from '../../data.js';
 import * as tr from '../../../../shared/services/transportService.js';
+import { voucherNo } from '../../../../shared/transportVoucher.js';
 import { esc, fmtRelative, icon } from '../../ui.js';
 import { tripCard, wireTripCards } from './tripCard.js';
 
@@ -16,7 +17,7 @@ function card(t) {
   const onBoard = t.bag_ids.length || t.expected_count || 0;
   return tripCard(
     `${warehouse?.name || 'Warehouse'} → ${airport?.code || 'airport'}`,
-    `${truck?.id || ''} / ${driver?.name || ''} · ${onBoard} bag(s)${t.seal_no ? ` · seal ${t.seal_no}` : ''} · dispatched ${fmtRelative(t.dispatched_at)}`,
+    `${truck?.id || ''} / ${driver?.name || ''} · ${onBoard} bag(s)${t.transport_voucher ? ` · ${voucherNo(t)}` : ''}${t.seal_no ? ` · seal ${t.seal_no}` : ''} · dispatched ${fmtRelative(t.dispatched_at)}`,
     t,
   );
 }
@@ -29,7 +30,7 @@ function draw() {
 
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Airport trips</h1>
-      <p class="page-subtitle">Warehouse to airport. The warehouse loads and closes the truck; seal it here, then drive it to the gate</p></div></div>
+      <p class="page-subtitle">Warehouse to airport. The warehouse loads and seals the truck and issues its transport voucher; then drive it to the gate</p></div></div>
     ${trips.length
     ? `<div class="stack gap-3">${trips.map(card).join('')}</div>`
     : `<div class="placeholder-card">${icon('route', 28)}<p class="mt">No airport runs yet. Dispatch one from the Dispatch screen once a warehouse has screened bags waiting.</p></div>`}`;

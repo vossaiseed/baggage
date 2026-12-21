@@ -59,8 +59,8 @@ Do the steps in order. Each role's own steps, with more detail, are in sections 
 | 17 | Transport | sends the airport truck to the screening area | Warehouse sees it on Screening |
 | 18 | Warehouse | screens the bags | bags `Screened` |
 | 19 | Warehouse | scans the airport truck QR once, ticks the screened bags, types the count | bags `Loaded to Airport Truck` |
-| 20 | Warehouse | closes the load | Transport **and** the Airport Coordinator are told |
-| 21 | Transport | seals, departs, arrives at the airport | Airport Seal check lists the truck |
+| 20 | Warehouse | seals the truck and issues the Transport voucher, which closes the load | Transport **and** the Airport Coordinator are told |
+| 21 | Transport | departs (refused without a Transport voucher), arrives at the airport | Airport Seal check lists the truck |
 | 22 | Airport | records the seal check | offload may start |
 | 23 | Airport | offloads (scans the truck QR once, types the count) | bags `Received at Airport` |
 | 24–25 | Airport | SGS handover, accepts the vouchers | bags `SGS Voucher Accepted`; Backend is told |
@@ -236,7 +236,7 @@ truck to the airport. You dispatch **and** run the trip — there is no separate
 | TM-3b | *(only when several travelers share a building)* it is **one stop**: count the whole pile once and type the total. If more is handed over before you leave, the card asks again for the new bags only | the card names whose bags are in the pile and who is still with check-in. Whoever is not ready when you leave goes back on **Dispatch** for another truck, and Ops is told |
 | TM-4 | **Depart for warehouse** → **Arrived at warehouse** *(flow 15)* | "Trip complete — 4 bag(s) from 2 building(s)". The Warehouse Manager is told |
 | TM-5 | As soon as the Warehouse has received the load (you are told "Airport truck can go to …"): **Dispatch** → Airport runs → **Dispatch airport truck** *(flow 17)*. Do not wait for screening. Even better: send it while the load is still on the road, when the row says **Send now** | "Airport truck dispatched to the warehouse." (TRIP-000002) |
-| TM-6 | After the Warehouse closes the load: **Airport trips** → open the run → seal `SEAL-4471` → **Seal & depart** → **Arrived at the airport** *(flow 21)* | "Sealed SEAL-4471 — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." |
+| TM-6 | After the Warehouse issues the Transport voucher: **Airport trips** → open the run → check that the driver has the signed paper → **Depart** → **Arrived at the airport** *(flow 21)* | "TRV-000002 is on the road — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." Before that the page says "Waiting for the transport voucher" |
 | TM-7 | *(any time)* **Reports** → 24 h / 3 days / All | how many trucks were on time, too early or late, how long bags waited, and the real drive times. **Always tap Truck arrived** (TM-1c): without it a truck cannot be judged and its drive out is not measured |
 
 **Hands on:** TM-4 → Warehouse; TM-6 → Airport.
@@ -286,7 +286,8 @@ to load (the airport truck) and a typed count — no bag is scanned.
 | WH-1e | **When a bag may not travel at all:** open the set-aside bag → ⋯ → **Refuse bag** → reason and where it is kept. Later: **Prohibited items** → **Refused bags here** → **Return to traveler** (ID and signature) or **Handed to the authorities** (officer and reference) | Ops, Backend and the traveler are told, and the flight can close without the bag. With a dangerous item the traveler is not told: Ops decides |
 | WH-2 | **Screening** → **Select all** per flight → **Mark screened** *(flow 18)*. With the truck there, the page says it is at the screening area | 4 bags `Screened` |
 | WH-3 | **Loading** → scan the airport truck QR (`TRK-002`, Manual entry), tick the 4 screened bags, type `4`, **Load the picked bags** *(flow 19)*. There is nothing to request | "4 bag(s) loaded (4 on board)." A wrong count loads nothing and opens **Find the difference** — a checklist, not a scanner: tick the bags really on the truck (as many as you counted) → **Load the ticked bags** |
-| WH-4 | **Close the load (4)** *(flow 20)* | "4 bag(s) on their way to the airport." Transport **and** the Airport Coordinator are told |
+| WH-4 | Close and seal the doors → **Issue transport voucher (4)** → type `SEAL-4471`, tick the driver's ID → **Issue voucher** → **Print voucher**, two copies, the driver signs both *(flow 20)* | "Transport voucher TRV-000002 issued. Print it for the driver." Transport **and** the Airport Coordinator are told |
+| WH-4b | **Only when something is wrong and the truck is still here:** ⋯ → **Cancel voucher** → reason. Take a bag off with ⋯ → **Take off the truck**, or load more, then issue again | the load is open again. The new voucher is TRV-000002-2. If the bags changed, a new seal is needed. The old one stays in the list with its reason |
 
 **Hands on:** WH-1 → Transport (send the airport truck); WH-4 → Transport + Airport.
 **Branches:** a bag no longer on the truck blocks the receipt with a High Count Mismatch; holding and returning

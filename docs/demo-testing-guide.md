@@ -80,7 +80,7 @@ would log `HANDHELD`. Both are valid.)
 | Airline tag (LPN) | `0650012345` | Imported from the airline CSV at stop 4. Siti's two are **`0650012345`** and **`0650012346`**. |
 | Check In label | `RBL-D-000017` | Issued by Backend at stop 4. Printed on screen everywhere you need it — and on the check-in tag step, each bag row has a **Show codes** `demo` button that reveals that bag's own two codes. |
 | Truck QR | `TRK-001` or `RBL 1001` | The truck id or its plate. Anything else is refused. |
-| Seal number | `SEAL-4471` | You invent it at stop 11 and type the same one at stop 12. |
+| Seal number | `SEAL-4471` | You invent it at stop 10 and type the same one at stop 12. |
 
 Any time you want the live truth, in the browser console:
 
@@ -268,7 +268,7 @@ Back to the Warehouse tab, **F5**.
 | # | Do | Expect |
 | --- | --- | --- |
 | 10.1 | **Loading** → scan each `RBL-D-…` label onto the airport truck | Bags **Screened → Loaded to Airport Truck** and appear on the board. An un-screened or duplicate label is refused. |
-| 10.2 | **Close the load (2)** | Trip **Loaded**. Transport **and** the Airport Coordinator are both told what is coming. |
+| 10.2 | **Issue transport voucher (2)** → seal `SEAL-4471`, tick the driver's ID → **Issue voucher** | Trip **Loaded**. Transport **and** the Airport Coordinator are both told what is coming. |
 
 ### Stop 11 · Transport Manager — drive to the airport
 
@@ -276,7 +276,7 @@ Transport tab, **F5**. Open **Airport trips** and open the trip.
 
 | # | Do | Expect |
 | --- | --- | --- |
-| 11.1 | Seal number `SEAL-4471` → **Seal & depart** | Bags **Loaded to Airport Truck → In Transit to Airport**. Pressing it again changes nothing — this step is idempotent on purpose. |
+| 11.1 | **Depart** (the warehouse must have issued the voucher) | Bags **Loaded to Airport Truck → In Transit to Airport**. Pressing it again changes nothing — this step is idempotent on purpose. |
 | 11.2 | **Arrived at the airport** | The truck is at the gate, waiting for the Coordinator's seal check. |
 
 ### Stop 12 · Airport Coordinator — offload, hand over, voucher
