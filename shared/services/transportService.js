@@ -97,7 +97,10 @@ export function createTruck(state, input, ctx) {
   const plate = String(input?.plate_no || '').trim();
   if (plate.length < 2) throw new ServiceError('INVALID', 'A plate number is required.');
   const id = nextId(state.trucks, 'TRK');
-  const truck = makeTruck({ id, plate_no: plate, capacity_bags: Number(input.capacity_bags) || 80 });
+  // Empty = the usual 80. The number decides which buildings a truck is suggested for and how much it may load.
+  const capacity = String(input.capacity_bags ?? '').trim() === '' ? 80 : Number(input.capacity_bags);
+  if (!Number.isInteger(capacity) || capacity < 1) throw new ServiceError('INVALID', 'Enter how many bags the truck holds, as a whole number.');
+  const truck = makeTruck({ id, plate_no: plate, capacity_bags: capacity });
   state.trucks.push(truck);
   audit(state, ctx, { action: 'truck.create', entity: 'Truck', entityId: truck.id, after: { plate_no: truck.plate_no } });
   return truck;
@@ -175,6 +178,60 @@ function residencesAt(state, stop) {
   return new Set([stop.residence_id, ...stop.residence_ids, ...(key ? residences.filter((r) => addressKey(r) === key).map((r) => r.id) : [])]);
 }
 
+/** The flights whose residence collection has not opened yet. */
+const notYetOpen = (state, now) => new Set(state.flights.filter((f) => stageAt(now, f.cut_off_at) === 'before').map((f) => f.id));
+
+/** The bags a truck is needed for now: a later flight waits for its own window, unless it is all there is. */
+function dueBags(state, bags, now) {
+  const later = notYetOpen(state, now);
+  const open = bags.filter((b) => !later.has(b.flight_id));
+  return open.length ? open : bags;
+}
+
+export const truckCapacity = (state, truckId) => state.trucks.find((t) => t.id === truckId)?.capacity_bags ?? Infinity;
+const roomOn = (state, trip) => Math.max(0, truckCapacity(state, trip.truck_id) - (trip.bag_ids || []).length);
+
+/**
+ * What fits, one whole traveler at a time and in the order given, so the person at the door can be told exactly whose
+ * bags go on this truck without scanning any. A traveler who does not fit is passed over for a smaller one.
+ */
+function pack(bags, room) {
+  const groups = new Map();
+  for (const b of bags) groups.set(b.traveler_id, [...(groups.get(b.traveler_id) || []), b]);
+  const fits = [];
+  for (const g of groups.values()) if (fits.length + g.length <= room) fits.push(...g);
+  return fits;
+}
+
+/**
+ * Which bags each truck still at the door is going to take. Trucks are filled in the order they were sent and buildings
+ * in the order they are visited; what is already handed over goes first, a flight that has not opened yet last.
+ * Whatever no truck has room for needs another truck.
+ * @param {any} state @param {number} now @param {any} [except] leave this trip out
+ * @returns {{ ofStop: Map<any, any[]>, taken: Set<string> }}
+ */
+export function truckShares(state, now, except = null) {
+  const later = notYetOpen(state, now);
+  const ofStop = new Map();
+  const taken = new Set();
+  const trips = state.trips.filter((t) => t !== except && t.type === 'Collection' && AT_THE_DOOR.includes(t.status))
+    .sort((a, b) => String(a.dispatched_at).localeCompare(String(b.dispatched_at)) || String(a.id).localeCompare(String(b.id)));
+  for (const trip of trips) {
+    let room = roomOn(state, trip);
+    for (const stop of (trip.stops || []).filter((x) => x.status !== 'Skipped')) {
+      const at = residencesAt(state, stop);
+      const { outstanding, handedOver } = buildingStatus(state, state.collectionAssignments.filter((a) => at.has(a.residence_id)));
+      const ready = new Set(handedOver);
+      const rank = (b) => (ready.has(b) ? 0 : later.has(b.flight_id) ? 2 : 1);
+      const share = pack(outstanding.filter((b) => !taken.has(b.id)).sort((a, b) => rank(a) - rank(b)), room);
+      share.forEach((b) => taken.add(b.id));
+      room -= share.length;
+      ofStop.set(stop, share);
+    }
+  }
+  return { ofStop, taken };
+}
+
 /**
  * One row per BUILDING with a collection open — the unit a truck is sent to. A stop is a read model: the visits in
  * `collectionAssignments` grouped by written address (`addressKey`), so ten travelers in one hotel are one stop and
@@ -182,6 +239,7 @@ function residencesAt(state, stop) {
  *
  * `bags.handedOver` is what a truck can actually load right now; `bags.total` is what the building owes its flights.
  * The two differ exactly while check-in is still working the door.
+ * `bags.toSend` is what still needs a truck: none has been sent for it, or the one sent is too small to take it.
  * @param {object} state @param {object} user @param {{now?:number, areaId?:string|null}} [opts]
  */
 export function pickupStops(state, user, { now = Date.now(), areaId = null } = {}) {
@@ -210,11 +268,12 @@ export function pickupStops(state, user, { now = Date.now(), areaId = null } = {
     }
   }
 
+  const { taken } = truckShares(state, now);
   const rows = [];
   for (const assignments of byBuilding.values()) {
     const residence = residences.get(assignments[0].residence_id);
     const residenceIds = [...new Set(assignments.map((a) => a.residence_id))];
-    const { bags, waiting, readiness } = buildingStatus(state, assignments);
+    const { bags, waiting, readiness, outstanding } = buildingStatus(state, assignments);
     // Ranked by who is still waiting there; a flight already collected must not keep the building urgent.
     const flights = [...new Set((waiting.length ? waiting : assignments).map((a) => a.flight_id).filter(Boolean))]
       .map((id) => flightsById.get(id)).filter(Boolean)
@@ -233,7 +292,7 @@ export function pickupStops(state, user, { now = Date.now(), areaId = null } = {
       flights,
       travelers: assignments.map((a) => ({ assignment: a, traveler: travelers.get(a.traveler_id) || null, residence: residences.get(a.residence_id) })),
       assignments,
-      bags,
+      bags: { ...bags, toSend: dueBags(state, outstanding, now).filter((b) => !taken.has(b.id)).length },
       readiness,
       priorityRank: flights.length ? Math.min(...flights.map((f) => ranks.get(f.id) ?? 99)) : 99,
       alertLevel,
@@ -247,13 +306,21 @@ export function pickupStops(state, user, { now = Date.now(), areaId = null } = {
 /**
  * One stop of a trip as it stands now: what may be counted and loaded, who it belongs to, and what would be left
  * behind if the truck went. A later flight whose collection has not opened yet is not "left behind".
+ *   `fits`      the handed-over bags this truck has room for — the number the typed count must equal
+ *   `tooMany`   handed over, but no room on this truck
+ *   `toCome`    what this truck is expected to take here in the end
+ *   `needTruck` no truck sent so far has room for these
  * @param {any} state @param {any} stop @param {{now?:number}} [opts]
  */
 export function tripStop(state, stop, { now = Date.now() } = {}) {
   const at = residencesAt(state, stop);
   const assignments = state.collectionAssignments.filter((a) => at.has(a.residence_id));
   const { bags, readiness, handedOver, outstanding, waiting } = buildingStatus(state, assignments);
-  const notYetOpen = new Set(state.flights.filter((f) => stageAt(now, f.cut_off_at) === 'before').map((f) => f.id));
+  const later = notYetOpen(state, now);
+  const trip = state.trips.find((t) => (t.stops || []).includes(stop)) || null;
+  const fits = trip ? pack(handedOver, roomOn(state, trip)) : handedOver;
+  const shares = truckShares(state, now);
+  const others = truckShares(state, now, trip).taken;
   const per = (list) => waiting.map((a) => ({
     traveler: state.travelers.find((t) => t.id === a.traveler_id) || null,
     residence: state.residences.find((r) => r.id === a.residence_id) || null,
@@ -262,21 +329,26 @@ export function tripStop(state, stop, { now = Date.now() } = {}) {
   const ready = new Set(handedOver);
   return {
     residence: state.residences.find((r) => r.id === stop.residence_id) || null,
-    bags, readiness, handedOver, toCome: outstanding,
-    toLoad: per(handedOver),
+    bags, readiness, handedOver, fits,
+    tooMany: handedOver.length - fits.length,
+    toCome: shares.ofStop.get(stop) || [],
+    needTruck: dueBags(state, outstanding, now).filter((b) => !shares.taken.has(b.id)).length,
+    toLoad: per(fits),
     withCheckin: per(outstanding.filter((b) => !ready.has(b))),
-    leftBehind: outstanding.filter((b) => ready.has(b) || !notYetOpen.has(b.flight_id)).length,
+    leftBehind: outstanding.filter((b) => !others.has(b.id) && (ready.has(b) || !later.has(b.flight_id))).length,
   };
 }
 
-/** The collection truck now at, or on its way to, a residence. @returns {{ trip: any, stop: any }|null} */
+/** The collection truck now at, or on its way to, a residence. Of two, the one not loaded yet. @returns {{ trip: any, stop: any }|null} */
 export function truckAtBuilding(state, residenceId) {
+  let loaded = null;
   for (const trip of state.trips) {
     if (trip.type !== 'Collection' || !AT_THE_DOOR.includes(trip.status)) continue;
     const stop = (trip.stops || []).find((x) => x.status !== 'Skipped' && residencesAt(state, x).has(residenceId));
-    if (stop) return { trip, stop };
+    if (stop && stop.status !== 'Collected') return { trip, stop };
+    if (stop) loaded = loaded || { trip, stop };
   }
-  return null;
+  return loaded;
 }
 
 const notReceived = (state, trip) => trip.type === 'Collection' && !trip.receiving?.completed_at
@@ -307,9 +379,9 @@ const riyadhTime = (at) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', m
 /** Has this stop put anything on the truck? (It may have been loaded once and then left with a wrong second count.) */
 export const stopLoaded = (stop) => stop.status === 'Collected' || (stop.loaded_count || 0) > 0;
 
-/** The stops a truck may still be sent to: not already collected, not blocked, no open trip. */
+/** The stops a truck may still be sent to: not already collected, not blocked, and no truck sent that can take it all. */
 export function dispatchableStops(state, user, opts = {}) {
-  return pickupStops(state, user, opts).filter((s) => !s.openTrip && !['Collected', 'Blocked'].includes(s.readiness));
+  return pickupStops(state, user, opts).filter((s) => (!s.openTrip || s.bags.toSend > 0) && !['Collected', 'Blocked'].includes(s.readiness));
 }
 
 /**
@@ -392,6 +464,9 @@ function findResidence(state, id) {
  * Check-in Staff meet at the address, and the truck loads whatever check-in has handed over by the
  * time it is there.
  *
+ * A building with more bags than the truck holds is allowed on its own: the truck takes what fits and the building stays
+ * on the list for the next one. Several buildings must fit together, or the last would be visited for nothing.
+ *
  * Every stop must sit in the same collection area — `area_from` is what routes the trip to a
  * warehouse and what `rbac`'s `area` scope matches on.
  * @param {object} state
@@ -413,7 +488,7 @@ export function dispatchCollectionTrip(state, input, ctx) {
   for (const r of residences) {
     const row = rowOf.get(r.id);
     if (!row) throw new ServiceError('NOTHING_TO_COLLECT', `${r.building} has no collection to pick up.`);
-    if (row.openTrip) throw new ServiceError('ALREADY_DISPATCHED', `${row.residence.building} is already on trip ${row.openTrip.id}.`);
+    if (row.openTrip && !row.bags.toSend) throw new ServiceError('ALREADY_DISPATCHED', `${row.residence.building} is already on trip ${row.openTrip.id}.`);
     if (row.readiness === 'Collected') throw new ServiceError('NOTHING_TO_COLLECT', `${row.residence.building} has already been collected.`);
     if (row.readiness === 'Blocked') throw new ServiceError('STOP_BLOCKED', `Nobody is expecting a truck at ${row.residence.building} — the collection was cancelled or rescheduled.`);
   }
@@ -425,8 +500,10 @@ export function dispatchCollectionTrip(state, input, ctx) {
   const truck = findTruck(state, input.truckId);
   assertTruckFree(state, truck);
 
-  // What the run is going to collect if every stop is ready by the time the truck gets there.
-  const n = buildings.reduce((sum, r) => sum + r.bags.outstanding, 0);
+  const wanted = buildings.reduce((sum, r) => sum + r.bags.toSend, 0);
+  if (buildings.length > 1 && wanted > truck.capacity_bags) {
+    throw new ServiceError('TRUCK_TOO_SMALL', `${truck.id} holds ${truck.capacity_bags} bags and these ${buildings.length} buildings have ${wanted}. Choose a bigger truck, or send two.`);
+  }
   const allResidenceIds = buildings.flatMap((r) => r.residenceIds);
 
   const at = nowIso(ctx);
@@ -435,9 +512,13 @@ export function dispatchCollectionTrip(state, input, ctx) {
     area_from: area.id, warehouse_id: area.warehouse_id, driver_id: driver.id, truck_id: truck.id,
     residence_ids: allResidenceIds,
     stops: buildings.map((r) => ({ residence_id: r.residence.id, residence_ids: r.residenceIds, status: 'Pending', arrived_at: null, presented: null, loaded_count: 0, note: null })),
-    expected_count: n, dispatched_at: at,
+    expected_count: 0, dispatched_at: at,
   });
   state.trips.push(trip);
+  // What the run is going to collect if every stop is ready by the time the truck gets there.
+  const shares = truckShares(state, ctx.now ?? Date.now()).ofStop;
+  const n = trip.stops.reduce((sum, stop) => sum + (shares.get(stop) || []).length, 0);
+  trip.expected_count = n;
   driver.status = 'Busy'; driver.truck_id = truck.id;
   truck.status = 'Busy'; truck.driver_id = driver.id;
   const where = buildings.map((r) => r.residence.building).join(', ');
@@ -568,6 +649,7 @@ export function markTruckArrived(state, tripId, residenceId, ctx) {
  *                The rest of the run is unaffected.
  *   `ok: true`   loaded; the stop is Collected and the truck can move on.
  * When check-in hands more over before the truck has left, the same stop is counted again for the new bags only.
+ * More handed over than the truck has room for: the count is for the travelers who fit (`tripStop().toLoad` names them).
  * @returns {{ ok: boolean, code?: string, expected: number, presented: number, bagsLoaded?: number, message?: string, readiness?: string }}
  */
 export function loadStop(state, tripId, residenceId, { presented }, ctx) {
@@ -576,7 +658,8 @@ export function loadStop(state, tripId, residenceId, { presented }, ctx) {
   if (!AT_THE_DOOR.includes(trip.status)) throw new ServiceError('INVALID_STATE', `This trip is "${trip.status}" — it has already left the area.`);
   const stop = findStop(state, trip, residenceId);
   const residence = findResidence(state, stop.residence_id);
-  const { handedOver: bags, readiness } = tripStop(state, stop, { now: ctx.now });
+  const { fits: bags, tooMany, readiness } = tripStop(state, stop, { now: ctx.now });
+  if (!bags.length && tooMany) throw new ServiceError('TRUCK_FULL', `${trip.truck_id} is full. ${tooMany} bag(s) at ${residence.building} need another truck.`);
   if (!bags.length && stop.status === 'Collected') throw new ServiceError('ALREADY_LOADED', `${residence.building} has already been loaded onto this truck.`);
 
   // Early arrival: nothing has been handed over yet. Not an exception — nothing is missing.
@@ -665,12 +748,12 @@ export function departTrip(state, tripId, ctx) {
     }, ctx);
   }
   for (const stop of (trip.stops || []).filter((x) => x.status === 'Collected')) {
-    const { leftBehind, residence } = tripStop(state, stop, { now: ctx.now });
+    const { leftBehind, tooMany, residence } = tripStop(state, stop, { now: ctx.now });
     if (!leftBehind) continue;
     stop.left_count = leftBehind;
     raiseException(state, {
       type: 'Pickup Skipped', severity: 'Medium', area_id: trip.area_from,
-      notes: `${trip.truck_id} left ${residence?.building} (${residence?.district}) with ${stop.loaded_count} bag(s); ${leftBehind} more were not ready and need another truck.`,
+      notes: `${trip.truck_id} left ${residence?.building} (${residence?.district}) with ${stop.loaded_count} bag(s); ${leftBehind} more ${tooMany ? 'did not fit' : 'were not ready'} and need another truck.`,
     }, ctx);
   }
   trip.status = 'En Route';
@@ -786,6 +869,7 @@ export function rerouteTrip(state, tripId, input, ctx) {
   if (input.newTruckId && input.newTruckId !== fromTruckId) {
     const newTruck = findTruck(state, input.newTruckId);
     assertTruckFree(state, newTruck);
+    if (trip.bag_ids.length > newTruck.capacity_bags) throw new ServiceError('TRUCK_TOO_SMALL', `${trip.bag_ids.length} bags are on board and ${newTruck.id} holds ${newTruck.capacity_bags}.`);
     const oldTruck = state.trucks.find((t) => t.id === fromTruckId);
     if (oldTruck) { oldTruck.status = 'Off duty'; oldTruck.driver_id = null; }
     newTruck.status = 'Busy'; newTruck.driver_id = trip.driver_id;

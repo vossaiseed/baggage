@@ -227,9 +227,10 @@ describe('the airport truck', () => {
 
   it('says when one truck cannot hold the load, when it leaves too late, and nothing when nothing is coming', () => {
     expect(tt.airportPlan(s, WH, at('10:00'))).toBeNull();
-    loaded();
+    const { trip, as } = loaded();
+    tr.loadStop(s, trip.id, as[0].residence_id, { presented: 20 }, ctx(TM, '11:40'));
     s.trucks.forEach((t) => { t.capacity_bags = 15; });
-    s.flights.find((f) => f.code === 'SV 1821').cut_off_at = new Date(at('15:00')).toISOString();
+    s.flights.find((f) => f.code === 'SV 1821').cut_off_at = new Date(at('14:30')).toISOString();
     expect(tt.airportPlan(s, WH, at('11:40'))).toMatchObject({ overCapacity: 15, tooLate: true });
   });
 });

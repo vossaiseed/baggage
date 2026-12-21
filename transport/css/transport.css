@@ -81,3 +81,7 @@ table.data-table tbody tr{cursor:default}
   .label-sheet{grid-template-columns:repeat(3,1fr)}
 }
 .text-danger{color:var(--danger)}
+.stop-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s2);align-items:center}
+.stop-item > .stop-row{grid-column:1 / -1}
+.stop-item > .stop-row:not(:last-child){grid-column:1}
+@media (max-width:767px){.stop-item{grid-template-columns:minmax(0,1fr)}.stop-item > .btn{width:100%}}

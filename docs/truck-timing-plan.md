@@ -1,6 +1,6 @@
 # Trucks that arrive on time: 10–15 minutes before loading, and before screening
 
-> **Status: Phases 1 and 2 are built** (collection truck and airport truck on time). Phases 3 and 4 are not. The recommended
+> **Status: Phases 1, 2 and 3 are built** (both trucks on time, and the right truck suggested). Phase 4 is not. The recommended
 > answers in §8 were used. **Still needed from the owner: the real drive times** (question 5); until then every area uses 25 min.
 > What was built differently from the plan is in §9.
 
@@ -210,5 +210,9 @@ cut-off · two airport trucks one after the other · one browser run from *Send 
 | An estimate can say *Send now* | It never does. Until the collector sets off, a building goes no further than *Get ready* |
 | Base → warehouse drive, per warehouse | One setting for all, 0 min: free trucks wait at the warehouse (`truckTiming.baseToWarehouseMinutes` in `shared/config.js`) |
 | "Traffic: +15 min" button | Ops raises the area's own drive time (Ops → Areas → Edit) |
-| The return drive is added before a truck is free | Not yet (Phase 3). A truck whose bags have not been received at the warehouse cannot be sent |
+| The return drive is added before a truck is free | Built: 120 min back from the airport (`truckTiming.airportDriveMinutes`). Such a truck is not suggested, but the Manager may still choose it; the list says when it is back. A truck whose bags have not been received at the warehouse cannot be sent at all |
+| "TRK-001 is back about 11:20" | "No truck left for 11:00: TRK-001 is free about 11:20". The time also covers a truck that is needed first for a more urgent building |
+| Two trucks for a big building | Each truck takes the travelers who fit, whole travelers only, and the trip screen names them. The Manager sends the trucks one after the other |
+| Several buildings on one truck | They must fit together. A single building may be bigger than the truck |
+| A second truck is advised after 15 minutes' wait | The wait is compared with a truck sent straight to that building, so bags already waiting do not always trigger it |
 | Late truck: the collector and Transport are told | The time on their screens moves by itself. A message goes out when the truck is sent and when it arrives |
