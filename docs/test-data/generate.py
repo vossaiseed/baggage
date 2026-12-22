@@ -172,5 +172,47 @@ def main():
     E("mission-blank-name.csv", ["passport", "name", "group_no"], [["A1234567", "", "G-ID-12"]])
 
 
+# ─────────────── three-flights/: 3 flights × 6 travelers, 2 per area, all clean ───────────────
+THREE = os.path.join(HERE, "three-flights")
+THREE_FLIGHTS = [
+    # flight, policy row, mission group, travelers: (name, passport) ×6 → 2 Aziziyah, 2 Al-Awali, 2 Shisha
+    ("SV 1821", POLICY[0], "G-ID-21", [("Siti Rahayu", "C1000001"), ("Budi Santoso", "C1000002"), ("Nur Aini", "C1000003"),
+                                       ("Hendra Gunawan", "C1000004"), ("Wulan Sari", "C1000005"), ("Agus Wijaya", "C1000006")]),
+    ("GA 981", POLICY[1], "G-ID-22", [("Dewi Lestari", "C2000001"), ("Rudi Hermawan", "C2000002"), ("Sri Mulyani", "C2000003"),
+                                      ("Eko Purnomo", "C2000004"), ("Rina Kartika", "C2000005"), ("Bambang Hartono", "C2000006")]),
+    ("PK 760", POLICY[2], "G-PK-23", [("Rizwan Ahmed", "C3000001"), ("Mariam Khan", "C3000002"), ("Usman Tariq", "C3000003"),
+                                      ("Aisha Bibi", "C3000004"), ("Muhammad Bilal", "C3000005"), ("Zainab Hussain", "C3000006")]),
+]
+# One building per flight per area, so the 2 travelers there are one stop.
+THREE_BUILDINGS = {
+    "SV 1821": [("Burj Al Noor", "King Fahd Rd", AZ), ("Awali Pearl Residence", "Al Awali Rd", AW), ("Shisha Garden Hotel", "Shisha Rd", SH)],
+    "GA 981": [("Dar Al Salam", "Al Hijrah Rd", AZ), ("Al Marwa Inn", "Al Awali Rd", AW), ("Al Hidaya Residence", "Al Hidaya St", SH)],
+    "PK 760": [("Makkah Towers Residence", "Ajyad St", AZ), ("Al Noor Suites", "Al Awali Rd", AW), ("Shisha Plaza Hotel", "Shisha Rd", SH)],
+}
+
+
+def three_flights():
+    nusuk, air, mis, cheat = [], [], [], []
+    n = 0
+    for flight, _, group, people in THREE_FLIGHTS:
+        for i, (name, passport) in enumerate(people):
+            n += 1
+            nid = f"22000000{n:02d}"
+            building, street, district = THREE_BUILDINGS[flight][i // 2]
+            flat = str(101 + i)
+            num = flight.split()[1].zfill(4)
+            ref = f"{flight[:2]}{nid[-4:]}"
+            nusuk.append([nid, name, passport, flight, building, flat, street, district, f"+9665002{n:05d}", ""])
+            air.append([ref, passport, name, flight, f"BP{num}{n:03d}"])
+            mis.append([passport, name, group])
+            cheat.append([nid, passport, name, flight, district, building, flat, ref])
+    write(os.path.join(THREE, "01-airline-policy.csv"), POLICY_COLS, [f[1] for f in THREE_FLIGHTS])
+    write(os.path.join(THREE, "02-nusuk.csv"), ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
+    write(os.path.join(THREE, "03-airline.csv"), ["booking_ref", "passport", "name", "flight", "boarding_pass_no"], air)
+    write(os.path.join(THREE, "04-hajj-mission.csv"), ["passport", "name", "group_no"], mis)
+    write(os.path.join(THREE, "travelers.csv"), ["nusuk_id", "passport", "name", "flight", "area", "building", "flat_no", "booking_ref"], cheat)
+
+
 if __name__ == "__main__":
     main()
+    three_flights()
