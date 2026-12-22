@@ -52,9 +52,9 @@ export function importAirlineFile(state, csv, ctx) {
   let records;
   if (csv != null && String(csv).trim()) {
     const { header, rows } = parseCsv(csv);
-    for (const col of ['booking_ref', 'passport', 'name', 'flight']) {
-      if (!header.includes(col)) throw new ServiceError('BAD_HEADER', `The airline file must have the columns: booking_ref, passport, name, flight, boarding_pass_no (missing ${col}).`);
-    }
+    const required = ['booking_ref', 'passport', 'name', 'flight'];
+    const missing = required.filter((c) => !header.includes(c));
+    if (missing.length) throw new ServiceError('BAD_HEADER', `The airline file must have the columns: ${required.join(', ')} (missing ${missing.join(', ')}). boarding_pass_no is optional.`);
     records = rows.map(({ cells }) => ({ booking_ref: cells.booking_ref, passport: cells.passport, name: cells.name, flight_code: canonicalFlightCode(cells.flight) || cells.flight, boarding_pass_no: cells.boarding_pass_no || null }));
   } else records = integrations().airlineFeed.fetchReservations();
   const fromFile = csv != null && !!String(csv).trim();

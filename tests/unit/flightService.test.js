@@ -328,6 +328,13 @@ describe('flights made from imported files', () => {
   const airlineFile = 'booking_ref,passport,name,flight\nSVD1,PA1,One,SV 1821\nSVD2,PA2,Two,SV1821';
   const policy = 'code,name,btic_codes\nSV,Saudia,065';
 
+  it('the airline file header names only the required columns that are missing', () => {
+    const s = fresh();
+    expect(() => importAirlineFile(s, 'booking_ref,passport\nSVD1,PA1', as(s, 'BE-001')))
+      .toThrow('The airline file must have the columns: booking_ref, passport, name, flight (missing name, flight). boarding_pass_no is optional.');
+    expect(importAirlineFile(s, 'booking_ref,passport,name,flight\nSVD1,PA1,One,SV 1821', as(s, 'BE-001')).rows).toBe(1); // no boarding_pass_no column is fine
+  });
+
   it('an upload creates the flight it names, with a provisional cut-off, and links the pilgrims', () => {
     const s = fresh();
     importAirlinePolicyFile(s, policy, as(s, 'ADM-001'));
