@@ -1,0 +1,3 @@
+code,name,btic_codes,bags_allowed,extra_bags_max,max_bag_weight_kg,data_feed_status
+QR,Qatar Airways,157,2,1,23,Connected
+EK,Emirates,17,2,1,30,Connected
