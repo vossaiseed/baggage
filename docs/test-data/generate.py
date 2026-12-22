@@ -177,26 +177,36 @@ THREE = os.path.join(HERE, "three-flights")
 THREE_FLIGHTS = [
     # flight, policy row, mission group, travelers: (name, passport) ×6 → 2 Aziziyah, 2 Al-Awali, 2 Shisha
     ("SV 1821", POLICY[0], "G-ID-21", [("Siti Rahayu", "C1000001"), ("Budi Santoso", "C1000002"), ("Nur Aini", "C1000003"),
-                                       ("Hendra Gunawan", "C1000004"), ("Wulan Sari", "C1000005"), ("Agus Wijaya", "C1000006")]),
+                                       ("Hendra Gunawan", "C1000004"), ("Wulan Sari", "C1000005"), ("Agus Wijaya", "C1000006"),
+                                       ("Yanto Saputra", "C1000007"), ("Fitri Handayani", "C1000008"), ("Joko Prasetyo", "C1000009"),
+                                       ("Lestari Wahyuni", "C1000010"), ("Ahmad Yusuf", "C1000011"), ("Ratna Dewi", "C1000012")]),
     ("GA 981", POLICY[1], "G-ID-22", [("Dewi Lestari", "C2000001"), ("Rudi Hermawan", "C2000002"), ("Sri Mulyani", "C2000003"),
-                                      ("Eko Purnomo", "C2000004"), ("Rina Kartika", "C2000005"), ("Bambang Hartono", "C2000006")]),
+                                      ("Eko Purnomo", "C2000004"), ("Rina Kartika", "C2000005"), ("Bambang Hartono", "C2000006"),
+                                      ("Andi Wibowo", "C2000007"), ("Putri Ayu", "C2000008"), ("Dedi Kurniawan", "C2000009"),
+                                      ("Sari Indah", "C2000010"), ("Teguh Santoso", "C2000011"), ("Maya Anggraini", "C2000012")]),
     ("PK 760", POLICY[2], "G-PK-23", [("Rizwan Ahmed", "C3000001"), ("Mariam Khan", "C3000002"), ("Usman Tariq", "C3000003"),
-                                      ("Aisha Bibi", "C3000004"), ("Muhammad Bilal", "C3000005"), ("Zainab Hussain", "C3000006")]),
+                                      ("Aisha Bibi", "C3000004"), ("Muhammad Bilal", "C3000005"), ("Zainab Hussain", "C3000006"),
+                                      ("Imran Shah", "C3000007"), ("Fatima Noor", "C3000008"), ("Hamza Ali", "C3000009"),
+                                      ("Sana Iqbal", "C3000010"), ("Kashif Raza", "C3000011"), ("Nadia Perveen", "C3000012")]),
 ]
-# One building per flight per area, so the 2 travelers there are one stop.
+# Travelers 1–6 of a flight: 2 per area in the first building. Travelers 7–12: 2 per area in a second building.
+# So each flight has 2 stops in every area.
 THREE_BUILDINGS = {
-    "SV 1821": [("Burj Al Noor", "King Fahd Rd", AZ), ("Awali Pearl Residence", "Al Awali Rd", AW), ("Shisha Garden Hotel", "Shisha Rd", SH)],
-    "GA 981": [("Dar Al Salam", "Al Hijrah Rd", AZ), ("Al Marwa Inn", "Al Awali Rd", AW), ("Al Hidaya Residence", "Al Hidaya St", SH)],
-    "PK 760": [("Makkah Towers Residence", "Ajyad St", AZ), ("Al Noor Suites", "Al Awali Rd", AW), ("Shisha Plaza Hotel", "Shisha Rd", SH)],
+    "SV 1821": [("Burj Al Noor", "King Fahd Rd", AZ), ("Awali Pearl Residence", "Al Awali Rd", AW), ("Shisha Garden Hotel", "Shisha Rd", SH),
+                ("Al Rawda Tower", "King Fahd Rd", AZ), ("Awali Gardens", "Al Awali Rd", AW), ("Shisha Crescent Hotel", "Shisha Rd", SH)],
+    "GA 981": [("Dar Al Salam", "Al Hijrah Rd", AZ), ("Al Marwa Inn", "Al Awali Rd", AW), ("Al Hidaya Residence", "Al Hidaya St", SH),
+               ("Al Fajr Residence", "Al Hijrah Rd", AZ), ("Al Marwa Tower", "Al Awali Rd", AW), ("Al Hidaya Annex", "Al Hidaya St", SH)],
+    "PK 760": [("Makkah Towers Residence", "Ajyad St", AZ), ("Al Noor Suites", "Al Awali Rd", AW), ("Shisha Plaza Hotel", "Shisha Rd", SH),
+               ("Zamzam Residency", "Ajyad St", AZ), ("Awali Heights", "Al Awali Rd", AW), ("Shisha Palm Inn", "Shisha Rd", SH)],
 }
 
 
 def three_flights():
     nusuk, air, mis, cheat = [], [], [], []
-    n = 0
-    for flight, _, group, people in THREE_FLIGHTS:
+    first = sum(min(len(p), 6) for *_, p in THREE_FLIGHTS)  # travelers 1–6 of each flight keep IDs 01–18
+    for f, (flight, _, group, people) in enumerate(THREE_FLIGHTS):
         for i, (name, passport) in enumerate(people):
-            n += 1
+            n = f * 6 + i + 1 if i < 6 else first + f * 6 + (i - 6) + 1
             nid = f"22000000{n:02d}"
             building, street, district = THREE_BUILDINGS[flight][i // 2]
             flat = str(101 + i)
