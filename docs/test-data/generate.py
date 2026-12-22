@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""
+Builds the test CSV files in docs/test-data/ (main run + edge cases).
+
+    python3 docs/test-data/generate.py
+
+Every traveler is one entry in TRAVELERS below. A traveler's `case` says what the run should show for them;
+the `nusuk` / `airline` / `mission` fields say what each file holds (None = left out of that file), so a
+mismatch is just a different value in one source. Edit the list and re-run to make more data.
+
+Test data only: names, passports, Nusuk IDs, phones and booking refs are made up.
+"""
+import csv
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MAIN = os.path.join(HERE, "main")
+EDGE = os.path.join(HERE, "edge")
+
+# ─────────────────────────────── airline policy ───────────────────────────────
+POLICY_COLS = ["code", "name", "btic_codes", "bags_allowed", "extra_bags_max", "max_bag_weight_kg", "data_feed_status"]
+POLICY = [
+    # code, name, btic, bags, extra, max kg, feed
+    ("SV", "Saudia", "065", 2, 2, 23, "Connected"),
+    ("GA", "Garuda Indonesia", "126", 2, 1, 20, "Connected"),
+    ("PK", "Pakistan International Airlines", "214", 2, 1, 23, "Connected"),
+    ("MH", "Malaysia Airlines", "232", 2, 0, 23, "Connected"),
+    ("BG", "Biman Bangladesh Airlines", "997", 2, 1, 23, "Connected"),
+    ("6E", "IndiGo", "312", 1, 1, 15, "Not connected"),   # feed off: manifest cannot be confirmed
+    ("XY", "flynas", "593", 1, 0, 20, "Connected"),        # strict: 1 bag, no extra
+    ("TK", "Turkish Airlines", "235 236", 3, 1, 32, "Connected"),  # two BTIC issuer codes
+]
+
+# ─────────────────────────────── travelers ───────────────────────────────
+# Areas the empty start has: Aziziyah, Al-Awali, Shisha. "Misfalah" is deliberately unmapped.
+def T(nid, name, passport, flight, building, flat, street, district, phone, landmark, group, case,
+      booking=None, bp=None, airline=True, mission=True, a_name=None, a_pass=None, a_flight=None, n_flight=None, m_name=None):
+    return dict(nid=nid, name=name, passport=passport, flight=flight, building=building, flat=flat, street=street,
+                district=district, phone=phone, landmark=landmark, group=group, case=case, booking=booking, bp=bp,
+                airline=airline, mission=mission, a_name=a_name, a_pass=a_pass, a_flight=a_flight, n_flight=n_flight, m_name=m_name)
+
+AZ, AW, SH = "Aziziyah", "Al-Awali", "Shisha"
+TRAVELERS = [
+    # ── SV 1821 · Saudia · Indonesia · Aziziyah ──
+    T("2100000001", "Siti Rahayu", "A1234567", "SV 1821", "Burj Al Noor", "402", "King Fahd Rd", AZ, "+966500100001", "next to the pharmacy", "G-ID-12", "matched · same-address group (Burj Al Noor on SV 1821: 7 people — 3 clean + the 4 problem rows below)"),
+    T("2100000002", "Budi Santoso", "A2345678", "SV 1821", "Burj Al Noor", "405", "King Fahd Rd", AZ, "+966500100002", "", "G-ID-12", "matched · same building, other flat → same stop"),
+    T("2100000003", "Nur Aini", "A3456789", "SV 1821", "burj al-noor", "610", "", AZ, "+966500100003", "", "G-ID-12", "matched · building typed with hyphen/lowercase → still the same stop"),
+    T("2100000004", "Agus Wijaya", "A4567890", "SV 1944", "Burj Al Noor", "702", "King Fahd Rd", AZ, "+966500100004", "", "G-ID-13", "matched · same building, same airline, OTHER flight → offered, not ticked"),
+    T("2100000005", "Rina Kartika", "A5678901", "SV 1944", "Burj Al Noor", "703", "King Fahd Rd", AZ, "+966500100005", "", "G-ID-13", "matched · SV 1944"),
+    T("2100000006", "Hendra Gunawan", "A6789012", "SV 1821", "Al Safwa Hotel", "12", "Ibrahim Al Khalil St", AZ, "+966500100006", "", "G-ID-12", "matched · Al Safwa Hotel"),
+    T("2100000007", "Wulan Sari", "A7890123", "SV 1821", "Al-Safwah Hotel", "14", "Ibrahim Al Khalil St", AZ, "+966500100007", "", "G-ID-12", "matched · spelling 'Al-Safwah' ≠ 'Al Safwa' → separate stop (never guessed)"),
+    T("2100000008", "Bambang Hartono", "A8901234", "SV 1821", "Al Safwa Hotel", "15", "", AZ, "+966500100008", "", "G-ID-12", "matched · Nusuk flight typed 'sv1821' → lands on SV 1821", n_flight="sv1821"),
+    T("2100000009", "Ahmad Yusuf", "A9012345", "SV 1821", "Al Safwa Hotel", "16", "", AZ, "+966500100009", "", "G-ID-12", "mismatch · name (airline: 'Ahmed Yusof')", a_name="Ahmed Yusof"),
+    T("2100000010", "Fitri Handayani", "A0123456", "SV 1821", "Burj Al Noor", "408", "", AZ, "+966500100010", "", "G-ID-12", "mismatch · passport (airline: A0123465, digits swapped)", a_pass="A0123465"),
+    T("2100000011", "Joko Prasetyo", "B1122334", "SV 1821", "Burj Al Noor", "409", "", AZ, "+966500100011", "", "G-ID-12", "mismatch · flight (airline books him on SV 1944)", a_flight="SV 1944"),
+    T("2100000012", "Lestari Wahyuni", "B2233445", "SV 1821", "Burj Al Noor", "410", "", AZ, "+966500100012", "", "G-ID-12", "missing · not in Hajj Mission", mission=False),
+    T("2100000013", "Yanto Saputra", "B3344556", "SV 1821", "Burj Al Noor", "411", "", AZ, "+966500100013", "", "G-ID-12", "missing · not in airline file (Awaiting flight data)", airline=False),
+
+    # ── GA 981 · Garuda · Indonesia · Aziziyah (20 kg limit: weigh 21 kg to see repack) ──
+    T("2100000014", "Dewi Lestari", "B4455667", "GA 981", "Dar Al Salam", "11", "Al Hijrah Rd", AZ, "+966500100014", "opposite the clinic", "G-ID-14", "matched · same-address group (Dar Al Salam, 3)"),
+    T("2100000015", "Rudi Hermawan", "B5566778", "GA 981", "Dar Al Salam", "12", "Al Hijrah Rd", AZ, "+966500100015", "", "G-ID-14", "matched"),
+    T("2100000016", "Sri Mulyani", "B6677889", "GA 981", "Dar Al Salam", "14", "Al Hijrah Rd", AZ, "+966500100016", "", "G-ID-14", "matched"),
+    T("2100000017", "Eko Purnomo", "B7788990", "GA 981", "Makkah Towers Residence", "301", "Ajyad St", AZ, "+966500100017", "", "G-ID-14", "matched · single at Makkah Towers (6E travelers there are another airline → not grouped)"),
+
+    # ── PK 760 · PIA · Pakistan · Al-Awali ──
+    T("2100000018", "Rizwan Ahmed", "PK1234567", "PK 760", "Awali Pearl Residence", "101", "Al Awali Rd", AW, "+966500100018", "", "G-PK-03", "matched · same-address group (Awali Pearl, 3)"),
+    T("2100000019", "Mariam Khan", "PK2345678", "PK 760", "Awali Pearl Residence", "102", "Al Awali Rd", AW, "+966500100019", "", "G-PK-03", "matched"),
+    T("2100000020", "Usman Tariq", "PK3456789", "PK 760", "Awali Pearl Residence", "103", "Al Awali Rd", AW, "+966500100020", "", "G-PK-03", "matched"),
+    T("2100000021", "Aisha Bibi", "PK4567890", "PK 760", "Al Marwa Inn", "5", "", AW, "+966500100021", "", "G-PK-03", "matched · airline wrote 'AISHA  BIBI' (caps, double space) → still equal", a_name="AISHA  BIBI"),
+    T("2100000022", "Muhammad Bilal", "PK5678901", "PK 760", "Al Marwa Inn", "6", "", "al-awali", "+966500100022", "", "G-PK-03", "matched · district typed 'al-awali' → still maps to Al-Awali"),
+
+    # ── MH 151 · Malaysia Airlines · Shisha (0 extra bags) ──
+    T("2100000023", "Nurul Huda", "MY1234567", "MH 151", "Shisha Garden Hotel", "21", "Shisha Rd", SH, "+966500100023", "", "G-MY-05", "matched · same-address group (Shisha Garden, MH, 3)"),
+    T("2100000024", "Ahmad Faizal", "MY2345678", "MH 151", "Shisha Garden Hotel", "22", "Shisha Rd", SH, "+966500100024", "", "G-MY-05", "matched"),
+    T("2100000025", "Siti Aminah", "MY3456789", "MH 151", "Shisha Garden Hotel", "23", "Shisha Rd", SH, "+966500100025", "", "G-MY-05", "matched"),
+    T("2100000026", "Zulkifli Hassan", "MY4567890", "MH 151", "", "", "Shisha Rd", SH, "+966500100026", "white gate, ground floor", "G-MY-05", "matched · no building name → single visit, never grouped"),
+
+    # ── BG 3011 · Biman · Bangladesh · Shisha (large group at one building) ──
+    T("2100000027", "Abdul Mannan", "BD1000001", "BG 3011", "Al Hidaya Residence", "1", "Al Hidaya St", SH, "+966500100027", "", "G-BD-07", "matched · large group (Al Hidaya, 8)"),
+    T("2100000028", "Rahima Begum", "BD1000002", "BG 3011", "Al Hidaya Residence", "2", "Al Hidaya St", SH, "+966500100028", "", "G-BD-07", "matched"),
+    T("2100000029", "Mohammad Hossain", "BD1000003", "BG 3011", "Al Hidaya Residence", "3", "Al Hidaya St", SH, "+966500100029", "", "G-BD-07", "matched"),
+    T("2100000030", "Shirin Akter", "BD1000004", "BG 3011", "Al Hidaya Residence", "4", "Al Hidaya St", SH, "+966500100030", "", "G-BD-07", "matched"),
+    T("2100000031", "Abul Kalam", "BD1000005", "BG 3011", "Al Hidaya Residence", "5", "Al Hidaya St", SH, "+966500100031", "", "G-BD-07", "matched"),
+    T("2100000032", "Nasima Khatun", "BD1000006", "BG 3011", "Al Hidaya Residence", "6", "Al Hidaya St", SH, "+966500100032", "", "G-BD-07", "matched"),
+    T("2100000033", "Jamal Uddin", "BD1000007", "BG 3011", "Al Hidaya Residence", "7", "Al Hidaya St", SH, "+966500100033", "", "G-BD-07", "matched"),
+    T("2100000034", "Rokeya Sultana", "BD1000008", "BG 3011", "Al Hidaya Residence", "8", "Al Hidaya St", SH, "+966500100034", "", "G-BD-07", "matched"),
+    T("2100000035", "Abdul Karim", "BD1000009", "BG 3011", "Misfalah Tower", "3", "Misfalah Rd", "Misfalah", "+966500100035", "", "G-BD-07", "matched · district 'Misfalah' is no collection area → Unmapped address"),
+
+    # ── 6E 61 · IndiGo · India (Kerala) · Aziziyah · feed NOT connected, 1 bag, 15 kg ──
+    T("2100000036", "Mohammed Shafi", "N1234567", "6E 61", "Makkah Towers Residence", "1102", "Ajyad St", AZ, "+966500100036", "", "G-IN-09", "matched · airline feed Not connected → manifest cannot confirm"),
+    T("2100000037", "Fathima Beevi", "N2345678", "6E 61", "Makkah Towers Residence", "1103", "Ajyad St", AZ, "+966500100037", "", "G-IN-09", "matched · 1 bag allowed, 15 kg"),
+    T("2100000038", "Abdul Rahman, Haji", "N3456789", "6E 61", "Makkah Towers Residence", "1104", "Ajyad St", AZ, "+966500100038", "lift B, \"Tower 2\"", "G-IN-09", "matched · comma in name + quotes in landmark → CSV quoting"),
+
+    # ── XY 401 · flynas · Egypt · Al-Awali (1 bag, no extra) ──
+    T("2100000039", "Omar Farouk", "EG1234567", "XY 401", "Al Marwa Inn", "7", "", AW, "+966500100039", "", "G-EG-02", "matched · flynas 1 bag, no extra (same building as PK travelers, other airline → separate)"),
+    T("2100000040", "Hoda Mahmoud", "EG2345678", "XY 401", "Al Marwa Inn", "8", "", AW, "+966500100040", "", "G-EG-02", "matched"),
+
+    # ── TK 95 · Turkish · Türkiye · Shisha (3 bags, 32 kg, two issuer codes) ──
+    T("2100000041", "Mehmet Yilmaz", "TR1234567", "TK 95", "Shisha Garden Hotel", "31", "Shisha Rd", SH, "+966500100041", "", "G-TR-01", "matched · 3 bags, 32 kg (same building as MH, other airline → separate)"),
+    T("2100000042", "Ayse Demir", "TR2345678", "TK 95", "Shisha Garden Hotel", "32", "Shisha Rd", SH, "+966500100042", "", "G-TR-01", "matched"),
+]
+
+# In the airline file only (no Nusuk record): stays "missing · not in Nusuk".
+AIRLINE_ONLY = [("PKZH01", "PK6789012", "Zainab Hussain", "PK 760", "BP0760099")]
+# In the Hajj Mission file only: names nobody → counted as unmatched.
+MISSION_ONLY = [("IN9999999", "Hamid Ansari", "G-IN-09")]
+
+
+def booking_ref(t, i):
+    return t["booking"] or f"{t['flight'][:2]}{t['nid'][-4:]}"
+
+def bp_no(t, i):
+    num = t["flight"].split()[1].zfill(4)
+    return t["bp"] or f"BP{num}{t['nid'][-3:]}"
+
+
+def write(path, cols, rows):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(cols)
+        w.writerows(rows)
+
+
+def main():
+    write(os.path.join(MAIN, "01-airline-policy.csv"), POLICY_COLS, POLICY)
+
+    write(os.path.join(MAIN, "02-nusuk.csv"),
+          ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"],
+          [[t["nid"], t["name"], t["passport"], t["n_flight"] or t["flight"], t["building"], t["flat"], t["street"],
+            t["district"], t["phone"], t["landmark"]] for t in TRAVELERS])
+
+    air = [[booking_ref(t, i), t["a_pass"] or t["passport"], t["a_name"] or t["name"], t["a_flight"] or t["flight"], bp_no(t, i)]
+           for i, t in enumerate(TRAVELERS) if t["airline"]]
+    air += [list(r) for r in AIRLINE_ONLY]
+    write(os.path.join(MAIN, "03-airline.csv"), ["booking_ref", "passport", "name", "flight", "boarding_pass_no"], air)
+
+    mis = [[t["passport"], t["m_name"] or t["name"], t["group"]] for t in TRAVELERS if t["mission"]]
+    mis += [[p, n, "G-PK-03"] for _, p, n, _, _ in AIRLINE_ONLY]
+    mis += [list(r) for r in MISSION_ONLY]
+    write(os.path.join(MAIN, "04-hajj-mission.csv"), ["passport", "name", "group_no"], mis)
+
+    # traveler cheat sheet: who is who, and what the run should show
+    write(os.path.join(MAIN, "travelers-expected.csv"),
+          ["nusuk_id", "name", "passport", "flight", "area", "building", "in_nusuk", "in_airline", "in_mission", "expected"],
+          [[t["nid"], t["name"], t["passport"], t["flight"], t["district"], t["building"] or "—", "yes",
+            "yes" if t["airline"] else "no", "yes" if t["mission"] else "no", t["case"]] for t in TRAVELERS]
+          + [["—", n, p, f, "—", "—", "no", "yes", "yes", "missing · not in Nusuk (airline + mission only)"] for _, p, n, f, _ in AIRLINE_ONLY]
+          + [["—", n, p, "—", "—", "—", "no", "no", "yes", "names nobody → counted as unmatched"] for p, n, _ in MISSION_ONLY])
+
+    # ─────────────── edge cases: each file is imported on its own ───────────────
+    E = lambda name, cols, rows: write(os.path.join(EDGE, name), cols, rows)
+    P = POLICY_COLS
+    E("policy-bad-btic.csv", P, [["SV", "Saudia", "65", 2, 2, 23, "Connected"]])
+    E("policy-duplicate-code.csv", P, [["SV", "Saudia", "065", 2, 2, 23, "Connected"], ["SV", "Saudia", "065", 1, 0, 20, "Connected"]])
+    E("policy-missing-column.csv", ["code", "name", "bags_allowed"], [["SV", "Saudia", 2]])
+    E("policy-header-only.csv", P, [])
+    E("policy-bad-feed-status.csv", P, [["SV", "Saudia", "065", 2, 2, 23, "connected"]])
+    E("policy-weight-too-high.csv", P, [["SV", "Saudia", "065", 2, 2, 55, "Connected"]])
+    E("policy-bags-not-whole.csv", P, [["SV", "Saudia", "065", 1.5, 2, 23, "Connected"]])
+    E("policy-bad-code.csv", P, [["SVA", "Saudia", "065", 2, 2, 23, "Connected"]])
+    E("policy-good-then-bad.csv", P, [["QR", "Qatar Airways", "157", 2, 1, 23, "Connected"], ["EK", "Emirates", "17", 2, 1, 30, "Connected"]])
+    E("policy-update-blank-cells.csv", P, [["SV", "Saudia", "065", 1, "", "", ""]])
+    N = ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"]
+    E("nusuk-bad-id.csv", N, [["210000001", "Short Id", "Z1111111", "SV 1821", "Burj Al Noor", "1", "", AZ, "", ""]])
+    E("nusuk-blank-passport.csv", N, [["2100000901", "No Passport", "", "SV 1821", "Burj Al Noor", "1", "", AZ, "", ""]])
+    E("nusuk-missing-column.csv", ["nusuk_id", "name", "passport"], [["2100000902", "No Flight Col", "Z2222222"]])
+    E("nusuk-unknown-airline.csv", N, [["2100000903", "Khalid Mansour", "AE1234567", "EK 2", "Burj Al Noor", "1", "", AZ, "", ""],
+                                       ["2100000904", "Laila Hamdan", "AE2345678", "SV 1821", "Burj Al Noor", "2", "", AZ, "", ""]])
+    E("airline-missing-column.csv", ["booking_ref", "passport", "name"], [["SVX001", "A1234567", "Siti Rahayu"]])
+    E("mission-header-only.csv", ["passport", "name", "group_no"], [])
+    E("mission-blank-name.csv", ["passport", "name", "group_no"], [["A1234567", "", "G-ID-12"]])
+
+
+if __name__ == "__main__":
+    main()

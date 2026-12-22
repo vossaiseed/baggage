@@ -1,0 +1,45 @@
+nusuk_id,name,passport,flight,area,building,in_nusuk,in_airline,in_mission,expected
+2100000001,Siti Rahayu,A1234567,SV 1821,Aziziyah,Burj Al Noor,yes,yes,yes,matched · same-address group (Burj Al Noor on SV 1821: 7 people — 3 clean + the 4 problem rows below)
+2100000002,Budi Santoso,A2345678,SV 1821,Aziziyah,Burj Al Noor,yes,yes,yes,"matched · same building, other flat → same stop"
+2100000003,Nur Aini,A3456789,SV 1821,Aziziyah,burj al-noor,yes,yes,yes,matched · building typed with hyphen/lowercase → still the same stop
+2100000004,Agus Wijaya,A4567890,SV 1944,Aziziyah,Burj Al Noor,yes,yes,yes,"matched · same building, same airline, OTHER flight → offered, not ticked"
+2100000005,Rina Kartika,A5678901,SV 1944,Aziziyah,Burj Al Noor,yes,yes,yes,matched · SV 1944
+2100000006,Hendra Gunawan,A6789012,SV 1821,Aziziyah,Al Safwa Hotel,yes,yes,yes,matched · Al Safwa Hotel
+2100000007,Wulan Sari,A7890123,SV 1821,Aziziyah,Al-Safwah Hotel,yes,yes,yes,matched · spelling 'Al-Safwah' ≠ 'Al Safwa' → separate stop (never guessed)
+2100000008,Bambang Hartono,A8901234,SV 1821,Aziziyah,Al Safwa Hotel,yes,yes,yes,matched · Nusuk flight typed 'sv1821' → lands on SV 1821
+2100000009,Ahmad Yusuf,A9012345,SV 1821,Aziziyah,Al Safwa Hotel,yes,yes,yes,mismatch · name (airline: 'Ahmed Yusof')
+2100000010,Fitri Handayani,A0123456,SV 1821,Aziziyah,Burj Al Noor,yes,yes,yes,"mismatch · passport (airline: A0123465, digits swapped)"
+2100000011,Joko Prasetyo,B1122334,SV 1821,Aziziyah,Burj Al Noor,yes,yes,yes,mismatch · flight (airline books him on SV 1944)
+2100000012,Lestari Wahyuni,B2233445,SV 1821,Aziziyah,Burj Al Noor,yes,yes,no,missing · not in Hajj Mission
+2100000013,Yanto Saputra,B3344556,SV 1821,Aziziyah,Burj Al Noor,yes,no,yes,missing · not in airline file (Awaiting flight data)
+2100000014,Dewi Lestari,B4455667,GA 981,Aziziyah,Dar Al Salam,yes,yes,yes,"matched · same-address group (Dar Al Salam, 3)"
+2100000015,Rudi Hermawan,B5566778,GA 981,Aziziyah,Dar Al Salam,yes,yes,yes,matched
+2100000016,Sri Mulyani,B6677889,GA 981,Aziziyah,Dar Al Salam,yes,yes,yes,matched
+2100000017,Eko Purnomo,B7788990,GA 981,Aziziyah,Makkah Towers Residence,yes,yes,yes,matched · single at Makkah Towers (6E travelers there are another airline → not grouped)
+2100000018,Rizwan Ahmed,PK1234567,PK 760,Al-Awali,Awali Pearl Residence,yes,yes,yes,"matched · same-address group (Awali Pearl, 3)"
+2100000019,Mariam Khan,PK2345678,PK 760,Al-Awali,Awali Pearl Residence,yes,yes,yes,matched
+2100000020,Usman Tariq,PK3456789,PK 760,Al-Awali,Awali Pearl Residence,yes,yes,yes,matched
+2100000021,Aisha Bibi,PK4567890,PK 760,Al-Awali,Al Marwa Inn,yes,yes,yes,"matched · airline wrote 'AISHA  BIBI' (caps, double space) → still equal"
+2100000022,Muhammad Bilal,PK5678901,PK 760,al-awali,Al Marwa Inn,yes,yes,yes,matched · district typed 'al-awali' → still maps to Al-Awali
+2100000023,Nurul Huda,MY1234567,MH 151,Shisha,Shisha Garden Hotel,yes,yes,yes,"matched · same-address group (Shisha Garden, MH, 3)"
+2100000024,Ahmad Faizal,MY2345678,MH 151,Shisha,Shisha Garden Hotel,yes,yes,yes,matched
+2100000025,Siti Aminah,MY3456789,MH 151,Shisha,Shisha Garden Hotel,yes,yes,yes,matched
+2100000026,Zulkifli Hassan,MY4567890,MH 151,Shisha,—,yes,yes,yes,"matched · no building name → single visit, never grouped"
+2100000027,Abdul Mannan,BD1000001,BG 3011,Shisha,Al Hidaya Residence,yes,yes,yes,"matched · large group (Al Hidaya, 8)"
+2100000028,Rahima Begum,BD1000002,BG 3011,Shisha,Al Hidaya Residence,yes,yes,yes,matched
+2100000029,Mohammad Hossain,BD1000003,BG 3011,Shisha,Al Hidaya Residence,yes,yes,yes,matched
+2100000030,Shirin Akter,BD1000004,BG 3011,Shisha,Al Hidaya Residence,yes,yes,yes,matched
+2100000031,Abul Kalam,BD1000005,BG 3011,Shisha,Al Hidaya Residence,yes,yes,yes,matched
+2100000032,Nasima Khatun,BD1000006,BG 3011,Shisha,Al Hidaya Residence,yes,yes,yes,matched
+2100000033,Jamal Uddin,BD1000007,BG 3011,Shisha,Al Hidaya Residence,yes,yes,yes,matched
+2100000034,Rokeya Sultana,BD1000008,BG 3011,Shisha,Al Hidaya Residence,yes,yes,yes,matched
+2100000035,Abdul Karim,BD1000009,BG 3011,Misfalah,Misfalah Tower,yes,yes,yes,matched · district 'Misfalah' is no collection area → Unmapped address
+2100000036,Mohammed Shafi,N1234567,6E 61,Aziziyah,Makkah Towers Residence,yes,yes,yes,matched · airline feed Not connected → manifest cannot confirm
+2100000037,Fathima Beevi,N2345678,6E 61,Aziziyah,Makkah Towers Residence,yes,yes,yes,"matched · 1 bag allowed, 15 kg"
+2100000038,"Abdul Rahman, Haji",N3456789,6E 61,Aziziyah,Makkah Towers Residence,yes,yes,yes,matched · comma in name + quotes in landmark → CSV quoting
+2100000039,Omar Farouk,EG1234567,XY 401,Al-Awali,Al Marwa Inn,yes,yes,yes,"matched · flynas 1 bag, no extra (same building as PK travelers, other airline → separate)"
+2100000040,Hoda Mahmoud,EG2345678,XY 401,Al-Awali,Al Marwa Inn,yes,yes,yes,matched
+2100000041,Mehmet Yilmaz,TR1234567,TK 95,Shisha,Shisha Garden Hotel,yes,yes,yes,"matched · 3 bags, 32 kg (same building as MH, other airline → separate)"
+2100000042,Ayse Demir,TR2345678,TK 95,Shisha,Shisha Garden Hotel,yes,yes,yes,matched
+—,Zainab Hussain,PK6789012,PK 760,—,—,no,yes,yes,missing · not in Nusuk (airline + mission only)
+—,Hamid Ansari,IN9999999,—,—,—,no,no,yes,names nobody → counted as unmatched
