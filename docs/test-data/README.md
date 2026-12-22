@@ -102,3 +102,22 @@ for a store that already has the main policy.
 | `airline-missing-column.csv` | must have the columns: … (missing flight) |
 | `mission-header-only.csv` | header line but no rows |
 | `mission-blank-name.csv` | line 2: "name" is empty. |
+
+## Small clean set (`three-flights/`): 3 flights × 6 travelers
+
+For a quick full run with no data problems. Each flight has 2 travelers in each area (Aziziyah, Al-Awali,
+Shisha) at one building, so every area has one stop per flight. Import the four files in the same order as above.
+`travelers.csv` lists the sign-in details (Nusuk ID + passport) for each traveler.
+
+| Flight | Airline | Aziziyah | Al-Awali | Shisha |
+| --- | --- | --- | --- | --- |
+| SV 1821 | Saudia (2 bags, 23 kg) | Burj Al Noor | Awali Pearl Residence | Shisha Garden Hotel |
+| GA 981 | Garuda (2 bags, 20 kg) | Dar Al Salam | Al Marwa Inn | Al Hidaya Residence |
+| PK 760 | PIA (2 bags, 23 kg) | Makkah Towers Residence | Al Noor Suites | Shisha Plaza Hotel |
+
+Expected: policy 3 added · Nusuk 18 new, flights SV 1821, GA 981, PK 760 created · airline 18 rows, 0 new ·
+Hajj Mission 18 new, 0 unmatched · **18 matched**. **Verify all 18 matched** gives 36 bags at Tag Assigned:
+4 bags per flight in each area.
+
+Nusuk IDs are `2200000001`–`2200000018` and passports `C1000001`–`C3000006`. Neither range overlaps the main set,
+but both sets reuse names and buildings, so import one set per run (start from empty each time).
