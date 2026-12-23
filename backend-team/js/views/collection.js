@@ -308,7 +308,7 @@ function verifiedMessage(r) {
 }
 
 /** What an upload did about flights: the ones it created, and any it could not. */
-const flightNote = (r) => `${r.flights_created?.length ? ` Flight ${r.flights_created.join(', ')} created — cut-off 24 h ahead, Ops can change it.` : ''}${r.unknown_airlines?.length ? ` No flight made for airline ${r.unknown_airlines.join(', ')}: add it in Admin → Airline policy.` : ''}`;
+const flightNote = (r) => `${r.flights_created?.length ? ` Flight ${r.flights_created.join(', ')} created — cut-off 48 h ahead, Ops can change it.` : ''}${r.unknown_airlines?.length ? ` No flight made for airline ${r.unknown_airlines.join(', ')}: add it in Admin → Airline policy.` : ''}`;
 
 /** The three files a traveler is checked against. */
 const UPLOADS = {

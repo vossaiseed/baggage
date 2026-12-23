@@ -27,7 +27,7 @@ role, the step number and the exact message.
 | Old idea | The workflow now |
 | --- | --- |
 | Sample travelers, flights and bags were pre-loaded | **No sample data.** The four files you upload *are* the data |
-| Flights were typed in by Ops first | **The imports create the flights** they name; the cut-off is provisional (24 h ahead) until Ops corrects it |
+| Flights were typed in by Ops first | **The imports create the flights** they name; the cut-off is provisional (48 h ahead) until Ops corrects it |
 | Two sources matched a traveler | **Three sources must agree:** Nusuk, the airline file and the Hajj Mission roster |
 | Travelers went to a check-in counter | **No counter.** Check-in Staff go to the traveler's residence, check in and tag the bags there, and hand them to Transport |
 | A truck was sent to a district | A truck is sent to **buildings** (address stops), and can go as soon as Backend has verified the traveler |
@@ -160,7 +160,7 @@ work at the start, in the middle (if a row says **No bags yet**) and at the very
 
 | Step | Do | You should see |
 | --- | --- | --- |
-| BE-1 | **Data collection** → **Import Nusuk file** → paste → **Import** *(flow 2)* | "Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 24 h ahead, Ops can change it." |
+| BE-1 | **Data collection** → **Import Nusuk file** → paste → **Import** *(flow 2)* | "Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 48 h ahead, Ops can change it." |
 | BE-2 | **Import airline file** | "Airline data: 2 rows (0 new)." |
 | BE-3 | **Import Hajj Mission file** | "Hajj Mission: 2 rows, 2 new." Both travelers read **matched · To verify** *(matching needs all three; in between they are not matched yet)* |
 | BE-4 | Wait for **Ops (flow 3)** to set the cut-offs | — |

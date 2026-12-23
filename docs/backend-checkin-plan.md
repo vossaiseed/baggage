@@ -39,7 +39,7 @@ The first three would make a priority list wrong, so they come first (Phase 1).
    3 visits to do but goes from P1 to last place (P99), because the forecast only ranks future cut-offs.
 2. **Nothing shows that collection has closed.** Between cut-off − 4 h and cut-off, the flight is still P1 and looks
    normal, although a missed visit can no longer be repeated.
-3. **Priority can rest on a guess.** Imported flights get a provisional cut-off 24 h ahead. That is only written in a
+3. **Priority can rest on a guess.** Imported flights get a provisional cut-off 48 h ahead. That is only written in a
    notification, so no screen can tell it from a real one.
 4. **Assigning a collector has no effect.** A visit stores a collector, but every Check-in account for the area sees
    and can start it anyway. (Harmless today, with one Check-in account.)
