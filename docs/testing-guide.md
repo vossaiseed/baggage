@@ -9,7 +9,7 @@ What changed, and so what this guide covers:
 | Area | Before | Now |
 | --- | --- | --- |
 | Airlines | typed one at a time | Admin → **Import policy file** (CSV) |
-| Flights | typed by Ops before any upload | **made by the Nusuk / airline upload** that names them; cut-off is provisional (24 h ahead) until Ops corrects it |
+| Flights | typed by Ops before any upload | **made by the Nusuk / airline upload** that names them; cut-off is provisional (48 h ahead) until Ops corrects it |
 | Sample data | seeded travelers, bags, bookings | **none** — the files you upload are the data |
 | Late bags | a bag added after verifying (an extra bag at the door) stayed untagged | **"Tag N bag(s) added since verifying"** tags only those bags |
 | Verify all | ignored the screen's filters | stays inside the flight and airline filter |
@@ -114,7 +114,7 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | # | Role | Do | You should see |
 | --- | --- | --- | --- |
 | 1 | Admin | Airline policy → **Import policy file** → paste → **Import** | "Airline policy: 2 added, 0 updated." SV and GA listed |
-| 2 | Backend | Data collection → import **Nusuk**, then **airline**, then **Hajj Mission** | "Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 24 h ahead, Ops can change it." · "Airline data: 2 rows (0 new)." · "Hajj Mission: 2 rows, 2 new." Both travelers **matched · To verify** |
+| 2 | Backend | Data collection → import **Nusuk**, then **airline**, then **Hajj Mission** | "Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 48 h ahead, Ops can change it." · "Airline data: 2 rows (0 new)." · "Hajj Mission: 2 rows, 2 new." Both travelers **matched · To verify** |
 | 3 | Ops | Flights → card **⋯ → Edit** on SV 1821: set the cut-off (Riyadh time) to **now + 10 h** → Save. GA 981 → **now + 14 h** | "Saved." SV is **P1**, GA **P2**. Do this before verifying: verifying opens the collections, and they close 4 h before the cut-off |
 | 4 | — | *(removed: travelers no longer book)* | Go to step 5 |
 | 5 | Backend | Data collection → **Verify all 2 matched** → confirm | Both **Verified**. Each gets a collection and 2 bags (the airline's allowance), already at Tag Assigned. Nobody books |

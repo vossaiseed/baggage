@@ -181,7 +181,7 @@ function addFlight(state, fields, noticeBody, ctx) {
 }
 
 /** A flight made from an imported file gets this cut-off until Ops enters the real one. */
-export const PROVISIONAL_CUTOFF_HOURS = 24;
+export const PROVISIONAL_CUTOFF_HOURS = 48;
 
 /** "sv1821" / "SV  1821" → "SV 1821"; anything that is not a flight code → ''. */
 export function canonicalFlightCode(raw) {
@@ -192,7 +192,7 @@ export function canonicalFlightCode(raw) {
 /**
  * Creates the flights that imported pilgrim records name and Check In does not have yet, then links those
  * pilgrims to them. The airline is the first two characters of the code and must be in the airline policy;
- * the cut-off is provisional (24 h ahead, for Ops to correct). A system step of an import — the caller has
+ * the cut-off is provisional (48 h ahead, for Ops to correct). A system step of an import — the caller has
  * checked its own permission — so it does not need Ops' `flight:create`.
  * @param {string[]} codes flight codes of the file being imported (pilgrims already held are looked at too)
  * @returns {{ created: string[], unknownAirlines: string[] }}

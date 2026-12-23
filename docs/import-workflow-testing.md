@@ -11,7 +11,7 @@ local run of exactly that change, from an empty store to a bag on the aircraft.
 | | Before | Now |
 | --- | --- | --- |
 | Airlines | Admin → **Add airline**, one form at a time | Admin → **Import policy file** (CSV), many at once |
-| Flights | Ops → **New flight**, typed by hand before any upload | **Created by the Nusuk / airline upload** that names them, cut-off provisional 24 h ahead |
+| Flights | Ops → **New flight**, typed by hand before any upload | **Created by the Nusuk / airline upload** that names them, cut-off provisional 48 h ahead |
 | Backend → Tags | per-flight Import ▸ Assign ▸ Release ladder | **list of every tagged bag** with Print + a flight filter |
 | Check-in home | one card per stop | **one card per flight**, most urgent first → its customers → the stop |
 
@@ -151,7 +151,7 @@ that is the one dependency the new flow has.
 
 **Backend → Data collection → Import Nusuk file** → paste file 2 → **Import**.
 
-* Toast: `Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 24 h ahead, Ops can change it.`
+* Toast: `Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 48 h ahead, Ops can change it.`
 * The **Flight** filter now offers `SV 1821` and `GA 981` — created by this upload, not typed by anyone.
 * Both rows show stage **Awaiting flight data** (Nusuk has them, the airline file does not yet).
 * No "Unmapped address" card: `district: Aziziyah` matched the area.

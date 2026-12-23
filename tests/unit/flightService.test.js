@@ -340,7 +340,7 @@ describe('flights made from imported files', () => {
     importAirlinePolicyFile(s, policy, as(s, 'ADM-001'));
     const r = importNusukFile(s, nusuk, as(s, 'BE-001'));
     expect(r).toMatchObject({ rows: 3, flights_created: ['SV 1821'], unknown_airlines: ['EK'], no_flight: 1 });
-    expect(s.flights.map((f) => [f.id, f.code, f.status, f.cut_off_at])).toEqual([['FLT-SV-1821', 'SV 1821', 'New', new Date(at + 24 * 3600e3).toISOString()]]);
+    expect(s.flights.map((f) => [f.id, f.code, f.status, f.cut_off_at])).toEqual([['FLT-SV-1821', 'SV 1821', 'New', new Date(at + 48 * 3600e3).toISOString()]]);
     expect(s.travelers.map((t) => t.flight_id)).toEqual(['FLT-SV-1821', 'FLT-SV-1821', null]);
     expect(s.notifications.some((n) => /provisional/.test(n.body) && n.roles.includes('ops_manager'))).toBe(true);
     const again = importAirlineFile(s, airlineFile, as(s, 'BE-001'));

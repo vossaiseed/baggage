@@ -13,7 +13,7 @@ export const BAND = Object.freeze({
 });
 
 export const bandChip = (band) => `<span class="chip chip-${BAND[band]?.color || 'grey'}">${esc(BAND[band]?.label || band)}</span>`;
-export const provisionalChip = (flight) => (flight?.cut_off_provisional ? '<span class="chip chip-amber" title="A guess made by the import, 24 hours ahead. Ops enters the real time.">Provisional cut-off</span>' : '');
+export const provisionalChip = (flight) => (flight?.cut_off_provisional ? '<span class="chip chip-amber" title="A guess made by the import, 48 hours ahead. Ops enters the real time.">Provisional cut-off</span>' : '');
 /** P1, P2… ; a finished flight has no number. */
 export const priorityBadge = (n) => `<span class="prio p${n && n <= 3 ? n : 99}">${n && n < 99 ? `P${n}` : '—'}</span>`;
 

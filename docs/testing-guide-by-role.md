@@ -100,7 +100,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · Tags �
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
-| B1 | Data collection → import **Nusuk**, **airline**, **Hajj Mission** (flow step 2) | the three upload messages; flights SV 1821 / GA 981 created with a **provisional 24 h** cut-off | ✅ run |
+| B1 | Data collection → import **Nusuk**, **airline**, **Hajj Mission** (flow step 2) | the three upload messages; flights SV 1821 / GA 981 created with a **provisional 48 h** cut-off | ✅ run |
 | B2 | Order matters: matching needs all three. After only Nusuk | rows are not yet matched (a source is missing); after all three, **matched · To verify** | ✅ run for the end state; the in-between wording 📖 code |
 | B3 | **Verify all 2 matched** (flow step 5) | rows **Verified**; each traveler gets a collection and the bags their airline allows, at Tag Assigned **by themselves** | 🤖 auto |
 | B4 | Verify all **with a flight or airline filter on** | verifies only that filter's rows | 🤖 auto (`apps.spec.js`) |
