@@ -2,6 +2,7 @@
 import { S, run, chip, flightOptions } from '../data.js';
 import * as be from '../../../shared/services/backendService.js';
 import { esc, openDrawer, closeDrawer } from '../ui.js';
+import { sectionHeaderHtml } from '../tagsSection.js';
 import { groupByFlight, cutOffLine, matches, searchHtml, wireSearch, foldTitle, foldAllHtml, wireFolds, panelId } from '../flightGroups.js';
 
 let el = null;
@@ -26,7 +27,7 @@ function draw() {
   const keys = groups.map((g) => g.key);
   const ready = rows.filter(toCheck);
   el.innerHTML = `
-    <div class="page-header"><div><h1 class="page-title">Boarding pass</h1><p class="page-subtitle">Verify each boarding-pass number against airline data, flight by flight</p></div></div>
+    ${sectionHeaderHtml('boarding', 'Verify each boarding-pass number against airline data, flight by flight')}
     ${ready.length ? `<div class="bulk-bar"><span class="bulk-label">Bulk actions</span>
       <button type="button" class="btn btn-secondary" id="verify-all">Verify ${ready.length} with airline data${flightId || query ? ' (shown)' : ''}</button></div>` : ''}
     <div class="align-grid filter-grid">

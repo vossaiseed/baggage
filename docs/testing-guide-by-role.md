@@ -96,7 +96,7 @@ cancelled / rebooked messages.
 
 **Owns:** the three imports, matching, **verify** (which also tags), fixes/rejects, tags list + print,
 boarding-pass check, manifest → **Loaded on Aircraft**. **May set bag status:** Data Verified · Tag Assigned ·
-Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · Tags · Boarding pass · Manifest.
+Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · **Tags & boarding pass** (one section, two tabs: Tags · Boarding pass) · Manifest.
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
@@ -120,7 +120,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · Tags �
 | B13d | A traveler Nusuk *did* return (Siti) during the outage | never offered the shortcut | ✅ run |
 | B13e | Outage ends; Nusuk later lists the same person (same passport, e.g. a different spelling of the name) | No second traveler is created; the row reads **Re-check against Nusuk** with **Fix the mismatch** (stage `recheck`), until you fix it | ✅ run (was Finding F3, fixed) |
 | B14 | Unmapped address → **Link area** | row leaves the "unmapped" group | ✅ run — a traveler whose district is "Mina" appears under **Unmapped address (1)**, offered Aziziyah / Al-Awali / Shisha; **Link area** → "Address linked to the collection area."; the section disappears and the traveler's area is set |
-| B15 | Boarding pass → verify / fix | per-traveler boarding-pass number checked against the airline file | ✅ run — equal numbers: **Verify** → "Boarding pass verified."; Nusuk BPX111 vs airline BPY222: "Flagged for check-in supervisor." and the row offers **Fix & re-verify**; no reason (or no number) → "A reason is required."; number + reason → "Fixed and verified." |
+| B15 | Tags & boarding pass → **Boarding pass** tab → verify / fix | per-traveler boarding-pass number checked against the airline file | ✅ run — equal numbers: **Verify** → "Boarding pass verified."; Nusuk BPX111 vs airline BPY222: "Flagged for check-in supervisor." and the row offers **Fix & re-verify**; no reason (or no number) → "A reason is required."; number + reason → "Fixed and verified." |
 | B17 | **Check-in** | flights in priority order (P1, P2…), the same order and numbers as the Check-in Staff home; each with a band (Overdue / At risk / Open / Coming up / Done), when collection closes, the time the visits need, and what needs you. The filters never change a number | 🤖 auto (`checkinDesk.test.js`, `checkin-desk.spec.js`) |
 | B17b | Check-in → open a flight | travelers grouped: Needs Backend · Absent · In progress · To visit · Not ready · Done. Empty groups are hidden. A name opens the visit's timeline | 🤖 auto |
 | B17c | Check-in Staff count one bag more than expected at the door | the traveler moves to the top of **Needs Backend** with **Collector waiting**; **Issue tag(s)** clears it and the collector can go on | 🤖 auto (`checkin-desk.spec.js`) |

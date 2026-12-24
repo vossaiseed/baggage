@@ -140,6 +140,7 @@ See `docs/data-collection-workflow.md`.
   `policy` + `allowance` (`overLimit` = bags beyond allowed + extra), `bags` (airline tag, weight,
   status) and `boarding`. It decides nothing — `disputed` is whatever `matchStatus` still counts as unresolved.
   Scoped like `collectionRows`; out of scope is `NOT_FOUND`, not a leak. Backend row ⋯ → "Traveler details".
+* **Tags and Boarding pass are one menu section, "Tags & boarding pass"** (owner's request): one heading and two tabs, `backend-team/js/tagsSection.js` (`sectionHeaderHtml`). Each tab keeps its own page and address (`#/tags`, `#/boarding`), drawn one at a time because both use `#flt` / `#q`; the menu item marks either address.
 * **Backend lists are flight-wise and fold** (Data collection's grouped views, **Tags** and **Boarding pass**): one card per flight, earliest cut-off first; its title is a button that hides the table and keeps the counts; **Collapse all / Expand all** sits by the filters. Tags and Boarding pass also have a **search box** (tag, name, passport, Nusuk ID, booking ref, boarding pass; case, spaces and dashes ignored) on top of the flight filter, and Tags has **Print N tag(s)** per flight. One helper, `backend-team/js/flightGroups.js` (`groupByFlight`, `matches`, `foldTitle`, `wireFolds`, `wireSearch`). The folded set lives in each view module, so the page's own redraw keeps it; a reload opens everything again. Boarding pass's bulk **Verify N** works on what is shown.
 * **`STAGES`** is the one state a traveler's data is in and the action it asks for: `to_verify` · `mismatch` ·
   `awaiting_airline` · `awaiting_nusuk` · `flight_data_only` · `recheck` · `verified` · `rejected` · `no_data`.
@@ -264,7 +265,7 @@ Built in six phases (A–F); presentation only, no service or RBAC change.
 See `docs/v7-departure-plan.md`. **All seven phases are done**: 1 foundation · 2 Traveler + Backend · 3 Check-in + scanner · 4 Transport · 5 Warehouse Manager · 6 Airport run + Coordinator · 7 Ops, Window Monitor, System Admin, seed tooling and e2e.
 Since then: **data collection is flight-wise / Nusuk-wise / area-wise with a flight-data-only fallback**
 (see the section above and `docs/data-collection-workflow.md`), and **Transport Staff was retired** — the Transport
-Manager dispatches a trip and runs it (plan §18). 651 unit/e2e tests (+11 `todo`) and 147 browser checks (1 skip: apps with five or fewer menu items have no "More").
+Manager dispatches a trip and runs it (plan §18). 651 unit/e2e tests (+11 `todo`) and 147 browser checks (2 skips: apps with five or fewer menu items have no "More").
 Known gaps, all recorded in the plan's §17: no airline approval workflow behind an extra bag, and the airline/ground-handler module stays outside the departure flow.
 
 **Four behaviours fixed after the role-guide pass (see `docs/testing-guide-by-role.md` §11).**

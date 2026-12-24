@@ -2,6 +2,7 @@
 import { S, run, chip, flightOptions } from '../data.js';
 import * as tags from '../../../shared/services/tagService.js';
 import { esc, toast, fmtDateTime } from '../ui.js';
+import { sectionHeaderHtml } from '../tagsSection.js';
 import { groupByFlight, cutOffLine, matches, searchHtml, wireSearch, foldTitle, foldAllHtml, wireFolds, panelId } from '../flightGroups.js';
 
 let el = null;
@@ -25,7 +26,7 @@ function draw() {
   const bad = tags.problemScans(S());
   const typed = { lpn: el.querySelector('#void-lpn')?.value || '', why: el.querySelector('#void-why')?.value || '' }; // the page refreshes itself: keep a half-typed void form
   el.innerHTML = `
-    <div class="page-header"><div><h1 class="page-title">Tags</h1><p class="page-subtitle">Match &amp; verify gives every bag the airline’s tag — there is nothing to import. A bag exists only after its traveler books a collection</p></div></div>
+    ${sectionHeaderHtml('tags', 'Match &amp; verify gives every bag the airline’s tag — there is nothing to import')}
     <div class="toolbar">
       <button type="button" class="btn btn-primary" id="print-all" ${rows.length ? '' : 'disabled'}>${rows.length ? `Print ${rows.length} tag(s)` : 'Print tags'}</button>
       <span class="muted fs-sm">${rows.length} tagged bag(s)${groups.length > 1 ? ` on ${groups.length} flights` : ''}</span>
