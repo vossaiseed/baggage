@@ -42,8 +42,7 @@ for (const [name, size] of SIZES) {
     await prepare(page);
     await signIn(page, 'warehouse-staff', 'WM-001');
     await page.goto('/warehouse-staff/index.html#/screening');
-    await page.locator(`[data-tag="${TAGS[0]}"] .overflow-btn`).click();
-    await page.getByRole('menuitem', { name: 'Problem found' }).click();
+    await page.locator(`[data-tag="${TAGS[0]}"] [data-problem]`).click();
     await page.locator('#add-item').click();
     await page.selectOption('#type', 'Power bank or loose battery');
     await page.fill('#quantity', '1');
@@ -103,8 +102,7 @@ for (const [name, size] of SIZES) {
 
     await signIn(page, 'warehouse-staff', 'WM-001');
     await page.goto('/warehouse-staff/index.html#/screening');
-    await page.locator('[data-tag] .overflow-btn').first().click();
-    await page.getByRole('menuitem', { name: 'Problem found' }).click();
+    await page.locator('[data-tag] [data-problem]').first().click();
     await page.locator('#add-item').click();
     await expect(page.locator('#type optgroup option', { hasText: 'Hoverboard' })).toHaveCount(1);
     await expect(page.locator('#type option', { hasText: 'Sharp object' })).toHaveCount(0);
@@ -116,8 +114,7 @@ test('30 minutes before the last truck: the list shows it, Ops is told once and 
   await prepare(page, 20);
   await signIn(page, 'warehouse-staff', 'WM-001');
   await page.goto('/warehouse-staff/index.html#/screening');
-  await page.locator(`[data-tag="${TAGS[1]}"] .overflow-btn`).click();
-  await page.getByRole('menuitem', { name: 'Problem found' }).click();
+  await page.locator(`[data-tag="${TAGS[1]}"] [data-problem]`).click();
   await page.goto('/warehouse-staff/index.html#/screening');
   await expect(page.locator('#set-aside')).toContainText(/(19|20) min left/);
   await shot(page, 'warning');

@@ -68,3 +68,9 @@ tr.row-muted td strong{color:var(--text-2, var(--muted))}
 .check-row:first-child{border-block-start:0}
 .check-main{flex:1 1 220px;min-width:0}
 @media (max-width:600px){.col-weight{display:none}}
+
+/* Screening row "Problem found": icon only on a phone, so the row fits without scrolling sideways (the label is still read out). */
+@media (max-width: 767px) {
+  .btn[data-problem]{width:44px;min-width:44px;padding-inline:0;justify-content:center}
+  .btn[data-problem] .btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}

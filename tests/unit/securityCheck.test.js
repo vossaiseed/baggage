@@ -127,6 +127,41 @@ describe('what must be filled in', () => {
   });
 });
 
+describe('Record prohibited item in one step (Monitor and Screening)', () => {
+  it('lists the bags here that can still be checked, set-aside ones too, and no other warehouse or stage', () => {
+    sc.setAside(s, ids[1], c());
+    bag(ids[2]).status = 'Loaded to Airport Truck';
+    expect(sc.checkableBags(s, WM).map((r) => [r.bag.id, r.setAside])).toEqual([[ids[0], false], [ids[1], true]]);
+    expect(sc.checkableBags(s, { ...WM, warehouse_id: 'WH-OTHER' })).toEqual([]);
+    expect(() => sc.checkableBags(s, OPS)).toThrow(PermissionError);
+  });
+
+  it('sets the bag aside and records the item together; a bag already set aside just gets the item', () => {
+    const item = sc.recordItem(s, ids[0], { type: 'Power bank or loose battery', quantity: 2, description: 'White' }, c());
+    expect(item).toMatchObject({ bag_id: ids[0], airline_tag_no: '0659000000', quantity: 2, status: 'Found' });
+    expect(sc.bagCheck(s, WM, ids[0])).toMatchObject({ setAside: true });
+    const second = sc.recordItem(s, ids[0], { type: 'Lighter or matches', quantity: 1 }, c());
+    expect(sc.bagCheck(s, WM, ids[0]).live.map((i) => i.id)).toEqual([item.id, second.id]);
+    expect(s.auditLog.filter((e) => e.action === 'security.set_aside')).toHaveLength(1);
+  });
+
+  it('a refused form changes nothing: the bag is not set aside and no record is left', () => {
+    for (const input of [{}, { type: 'Power bank or loose battery' }, { type: 'Other', quantity: 1 }, { type: 'Lighter or matches', quantity: 1, photo: 'x' }]) {
+      expect(() => sc.recordItem(s, ids[0], input, c())).toThrow();
+    }
+    expect(sc.bagCheck(s, WM, ids[0])).toMatchObject({ setAside: false });
+    expect(s.prohibitedItems || []).toEqual([]);
+    expect(() => sc.recordItem(s, 'BAG-NOPE', { type: 'Other', description: 'x', quantity: 1 }, c())).toThrow(/not found/);
+    expect(() => sc.recordItem(s, ids[0], { type: 'Other', description: 'x', quantity: 1 }, c(OPS))).toThrow(PermissionError);
+  });
+
+  it('a dangerous item recorded in one step tells Ops at once, like Add item', () => {
+    sc.recordItem(s, ids[0], { type: 'Weapon', description: 'Knife', quantity: 1 }, c());
+    expect(s.exceptions.some((e) => e.type === 'Prohibited Item' && e.severity === 'High' && e.bag_id === ids[0])).toBe(true);
+    expect(ops().some((n) => /Dangerous item: Weapon/.test(n.title))).toBe(true);
+  });
+});
+
 describe('witness and photos (Phase 1 of the records upgrade)', () => {
   const PHOTO = `data:image/jpeg;base64,${'A'.repeat(200)}`;
 

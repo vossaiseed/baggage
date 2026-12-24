@@ -8,6 +8,7 @@ import { monitorRows, warehouseSummary } from '../../../shared/services/warehous
 import { fmtCountdown } from '../ui.js';
 import { navigate } from '../router.js';
 import { nextCardHtml, tilesHtml } from '../../../shared/ui/dashboard.js';
+import { recordItemButtonHtml, wireRecordItem } from './recordItem.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, poll: draw, refresh: draw }; }
@@ -49,6 +50,7 @@ function draw() {
     <div class="page-header">
       <div><h1 class="page-title">Monitor</h1>
         <p class="page-subtitle">The 2-hour warehouse stage${sum.worstTimer ? ` · <strong class="level-${sum.worstTimer}">${sum.worstTimer === 'red' ? 'Bags are overdue' : 'A flight is running late'}</strong>` : ' · on time'}</p></div>
+      ${sum.toScreen || sum.setAside || sum.toLoad ? recordItemButtonHtml() : ''}
     </div>
     ${nextCardHtml([
     { count: sum.atGate, headline: (n) => `${n} truck${n === 1 ? ' is' : 's are'} at the gate`, detail: 'Scan the truck once; every bag on it is received together.', href: '#/receiving', label: 'Receive the truck' },
@@ -77,4 +79,6 @@ function draw() {
       </tbody></table></div>`
       : '<div class="state-block"><p>No bags in the warehouse. Collection trucks appear under <a href="#/upcoming">Upcoming</a> as Transport dispatches them.</p></div>'}`;
   el.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => navigate(/** @type {HTMLElement} */ (b).dataset.go)));
+  wireRecordItem(el);
+  window.lucide?.createIcons?.();
 }

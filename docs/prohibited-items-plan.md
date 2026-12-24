@@ -34,7 +34,7 @@ All of it is done by the **Warehouse Manager** on the Screening page.
 
 | Step | What the person does | What the app does |
 | --- | --- | --- |
-| 1 · Set aside | Finds the bag by its tag number, opens its ⋯ menu, taps **Problem found** | Moves the bag to a **Set aside** list. It can no longer be ticked as screened |
+| 1 · Set aside | Finds the bag by its tag number and taps **Problem found** on its row, or taps **Record prohibited item** on Monitor or Screening and types the tag number with the first item (one form) | Moves the bag to a **Set aside** list. It can no longer be ticked as screened |
 | 2 · Record | Adds each item: type, description, quantity | Saves one record per item with the airline tag, traveler, flight, person and time |
 | 3 · Remove | For each item, taps **Removed** and says where it went (§3) | The item shows as removed. The page shows "1 of 2 items removed" |
 | 4 · Screen again | Closes the bag, checks the airline tag is still on it, passes it through again | **Clear bag** works only when every item is removed |
@@ -142,7 +142,7 @@ name to compare with the bag.
 
 | Where | What is added |
 | --- | --- |
-| **Warehouse → Screening** | Tag search box. ⋯ on each row with **Problem found**. A **Set aside (n)** section on top: tag, traveler, items, "1 of 2 removed", time left |
+| **Warehouse → Screening** | Tag search box. **Problem found** on each row (icon only on a phone). **Record prohibited item** in the header (also on Monitor). A **Set aside (n)** section on top: tag, traveler, items, "1 of 2 removed", time left |
 | **Set-aside bag page** (new) | The bag's details, its items, **Add item**, **Removed** on each item. One main button that follows the work: *Add item* → *Remove items* → *Clear bag* |
 | **Warehouse → Loading** | One line naming the bags set aside for these flights |
 | **Warehouse → Prohibited items** (new menu item) | All records. Search by airline tag or traveler; filter by flight, type and *Kept in store*. **Give back** for stored items. **Download CSV** |

@@ -155,34 +155,45 @@ export function ask({ title, body, submit, save, onMount, after = draw }) {
 
 export const field = (id, label, attrs = '', required = true) => `<div class="field"><label for="${id}">${esc(label)}${required ? ' <span class="req">*</span>' : ''}</label><input id="${id}" name="${id}" type="text" autocomplete="off" ${attrs} /></div>`;
 
-function askItem() {
-  let photo = '';
+/** The item fields of "Add item" and "Record prohibited item": type, description, quantity, photo. */
+export function itemFieldsHtml() {
   const option = (t) => `<option value="${esc(t.name)}">${esc(t.name)}</option>`;
   const types = itemTypes(S()).filter((t) => !t.hidden);
-  ask({
-    title: 'Add item',
-    submit: 'Save item',
-    body: `<div class="field"><label for="type">Type of item <span class="req">*</span></label><select id="type" name="type"><option value="">Choose…</option>
+  return `<div class="field"><label for="type">Type of item <span class="req">*</span></label><select id="type" name="type"><option value="">Choose…</option>
         ${types.filter((t) => !t.dangerous).map(option).join('')}
         <optgroup label="Dangerous: Ops is told at once">${types.filter((t) => t.dangerous).map(option).join('')}</optgroup></select></div>
       ${field('description', 'Description', 'placeholder="e.g. Black, 20,000 mAh"', false)}
       <div class="field"><label for="quantity">Quantity <span class="req">*</span></label><input id="quantity" name="quantity" type="number" min="1" inputmode="numeric" /></div>
       <div class="field"><label for="photoFile">Photo of the item (recommended)</label><input id="photoFile" type="file" accept="image/*" capture="environment" />
-        <p class="form-hint" id="photo-state" aria-live="polite">Do not touch a dangerous item: photograph it where it lies.</p></div>`,
-    onMount: (form) => {
-      const box = /** @type {HTMLInputElement} */ (form.querySelector('#photoFile'));
-      const hint = /** @type {HTMLElement} */ (form.querySelector('#photo-state'));
-      const submit = /** @type {HTMLButtonElement} */ (form.querySelector('button[type="submit"]'));
-      box.addEventListener('change', async () => {
-        photo = '';
-        const file = box.files?.[0];
-        if (!file) return;
-        submit.disabled = true;
-        hint.textContent = 'Preparing the photo…';
-        try { photo = await readPhoto(file, sc.MAX_PHOTO_CHARS); hint.textContent = 'Photo ready. It is saved with the item.'; } catch (err) { box.value = ''; hint.textContent = err.message; }
-        submit.disabled = false;
-      });
-    },
+        <p class="form-hint" id="photo-state" aria-live="polite">Do not touch a dangerous item: photograph it where it lies.</p></div>`;
+}
+
+/**
+ * Shrink the chosen photo as soon as it is picked; the submit waits while it is prepared.
+ * @param {HTMLFormElement} form @param {(photo: string) => void} set
+ */
+export function wireItemPhoto(form, set) {
+  const box = /** @type {HTMLInputElement} */ (form.querySelector('#photoFile'));
+  const hint = /** @type {HTMLElement} */ (form.querySelector('#photo-state'));
+  const submit = /** @type {HTMLButtonElement} */ (form.querySelector('button[type="submit"]'));
+  box.addEventListener('change', async () => {
+    set('');
+    const file = box.files?.[0];
+    if (!file) return;
+    submit.disabled = true;
+    hint.textContent = 'Preparing the photo…';
+    try { set(await readPhoto(file, sc.MAX_PHOTO_CHARS)); hint.textContent = 'Photo ready. It is saved with the item.'; } catch (err) { box.value = ''; hint.textContent = err.message; }
+    submit.disabled = false;
+  });
+}
+
+function askItem() {
+  let photo = '';
+  ask({
+    title: 'Add item',
+    submit: 'Save item',
+    body: itemFieldsHtml(),
+    onMount: (form) => wireItemPhoto(form, (p) => { photo = p; }),
     save: (v) => run((s, c) => sc.addItem(s, bagId, { ...v, photo: photo || undefined }, c), (i) => (i.dangerous ? `${i.type} recorded. Ops has been told.` : `${i.type} recorded.`)),
   });
 }
