@@ -1,16 +1,23 @@
-/** Tags: every bag's airline tag (made by Match & verify — nothing to import), flight filter, print, bags waiting for a tag, extra-bag requests, damaged tag void/replace, problem scans. */
+/** Tags: every bag's airline tag (made by Match & verify — nothing to import), flight-wise with a search and a flight filter, print, bags waiting for a tag, extra-bag requests, damaged tag void/replace, problem scans. */
 import { S, run, chip, flightOptions } from '../data.js';
 import * as tags from '../../../shared/services/tagService.js';
 import { esc, toast, fmtDateTime } from '../ui.js';
+import { groupByFlight, cutOffLine, matches, searchHtml, wireSearch, foldTitle, foldAllHtml, wireFolds, panelId } from '../flightGroups.js';
 
 let el = null;
 let flightId = '';
+let query = '';
+/** Flights folded shut (by flight id); kept while the page refreshes itself. */
+const folds = new Set();
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw, poll: draw }; }
 export function destroy() { el = null; }
 
 function draw() {
   if (!el) return;
-  const rows = tags.taggedBags(S(), { flightId: flightId || null });
+  const rows = tags.taggedBags(S(), { flightId: flightId || null })
+    .filter((r) => matches(query, r.airline_tag_no, r.traveler?.name, r.traveler?.passport, r.traveler?.nusuk_id, r.traveler?.booking_ref));
+  const groups = groupByFlight(rows, (r) => r.flight);
+  const keys = groups.map((g) => g.key);
   const extra = tags.extraBagRequests(S());
   const rebooked = tags.rebookedAwaitingTag(S());
   const waiting = tags.waitingForTag(S());
@@ -20,9 +27,13 @@ function draw() {
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Tags</h1><p class="page-subtitle">Match &amp; verify gives every bag the airline’s tag — there is nothing to import. A bag exists only after its traveler books a collection</p></div></div>
     <div class="toolbar">
-      <button type="button" class="btn btn-primary" id="print-all" ${rows.length ? '' : 'disabled'}>Print tags${flightId ? ' for this flight' : ''}</button>
+      <button type="button" class="btn btn-primary" id="print-all" ${rows.length ? '' : 'disabled'}>${rows.length ? `Print ${rows.length} tag(s)` : 'Print tags'}</button>
+      <span class="muted fs-sm">${rows.length} tagged bag(s)${groups.length > 1 ? ` on ${groups.length} flights` : ''}</span>
+    </div>
+    <div class="align-grid filter-grid">
       <select id="flt" aria-label="Flight"><option value="">All flights</option>${flightOptions(flightId)}</select>
-      <span class="muted fs-sm">${rows.length} tagged bag(s)</span>
+      ${searchHtml(query, 'Search tag, name or passport')}
+      ${foldAllHtml(folds, keys)}
     </div>
 
     ${extra.length ? `<h2 class="section-title">Extra-bag tag requests <span class="chip chip-amber">${extra.length}</span></h2>
@@ -37,15 +48,9 @@ function draw() {
     <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Verified, but the airline gave no tag — check its tag code under Admin → Airline policy. These bags cannot be checked in until they have one.</p>
       ${waiting.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(x.flight?.code || '')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-waiting="${esc(x.traveler.id)}">Issue tag(s)</button></div>`).join('')}</div>` : ''}
 
-    <div class="table-wrap"><table class="data-table">
-      <thead><tr><th>Traveler</th><th>Flight</th><th>Bag</th><th>Airline tag</th><th>Status</th><th>Print</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr>
-        <td><strong>${esc(r.traveler?.name || '—')}</strong></td>
-        <td data-label="Flight">${esc(r.flight?.code || '—')}</td>
-        <td data-label="Bag">Bag ${r.bag_no}</td>
-        <td data-label="Airline tag"><span class="mono">${esc(r.airline_tag_no)}</span></td>
-        <td data-label="Status">${chip(r.bag.status, 'blue')}</td>
-        <td><button type="button" class="btn btn-secondary" data-print="${esc(r.bag.id)}" aria-label="Print the tag for ${esc(r.traveler?.name || 'this traveler')}, bag ${r.bag_no}">Print</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No tagged bags yet. <strong>Match &amp; verify</strong> on Data collection creates a traveler’s bags and tags them; then they appear here. A verified traveler who shows <em>No bags yet</em> has the reason beside it.</td></tr>'}</tbody></table></div>
+    ${groups.map((g) => flightCard(g, groups.length > 1)).join('') || (query
+    ? `<p class="muted">No tagged bag matches “${esc(query)}”.</p>`
+    : '<p class="muted">No tagged bags yet. <strong>Match &amp; verify</strong> on Data collection creates a traveler’s bags and tags them; then they appear here. A verified traveler who shows <em>No bags yet</em> has the reason beside it.</p>')}
 
     <h2 class="section-title mt">Damaged tag — void &amp; replace</h2>
     <div class="card stack gap-3">
@@ -64,7 +69,11 @@ function draw() {
   el.querySelector('#void-why').value = typed.why;
 
   el.querySelector('#flt').addEventListener('change', (e) => { flightId = e.target.value; draw(); });
+  wireSearch(el, (v) => { query = v; }, draw);
+  wireFolds(el, folds, keys, draw);
+  el.querySelectorAll('[data-print-flight]').forEach((b) => b.addEventListener('click', () => printTags(groups.find((g) => g.key === b.dataset.printFlight)?.rows || [])));
   el.querySelector('#print-all').addEventListener('click', () => printTags(rows));
+  window.lucide?.createIcons?.();
   el.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => printTags(rows.filter((r) => r.bag.id === b.dataset.print))));
   el.querySelectorAll('[data-rebook-tag]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.issueRebookTags(s, b.dataset.rebookTag, c), (r) => `${r.issued} rebooked bag(s) re-tagged${r.waiting ? `, ${r.waiting} waiting for an airline tag` : ''}.`, draw)));
   el.querySelectorAll('[data-waiting]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.tagVerifiedTraveler(s, b.dataset.waiting, c), (r) => `${r.tagged} bag(s) tagged${r.waiting ? `, ${r.waiting} still waiting for an airline tag` : ''}.`, draw)));
@@ -80,6 +89,30 @@ function draw() {
     if (!t) { toast('No tag with that number.', 'error'); return; }
     run((s, c) => tags.voidAndReplace(s, t.id, el.querySelector('#void-why').value, c), (r) => `Voided ${lpn}; replaced by ${r.replacement.lpn}.`, draw);
   });
+}
+
+/** One flight's tagged bags: the title folds the table away; the counts and the flight's Print stay. */
+function flightCard(g, ownPrint) {
+  const id = panelId('tags', g.key);
+  const shut = folds.has(g.key);
+  const travelers = new Set(g.rows.map((r) => r.traveler?.id)).size;
+  return `<section class="card" style="margin-block-end:var(--s4)">
+    <div class="row wrap" style="justify-content:space-between;gap:var(--s3);align-items:flex-start">
+      <div><h2 class="section-title" style="margin:0">${foldTitle(folds, g.key, g.label, id)}</h2>
+        ${g.cutOffAt ? `<p class="fs-sm muted" style="margin:2px 0 0">${cutOffLine(g)}</p>` : ''}</div>
+      <div class="row gap-2 wrap" style="align-items:center">${chip(`${g.rows.length} bag(s)`, 'grey')} ${chip(`${travelers} traveler(s)`, 'grey')}
+        ${ownPrint ? `<button type="button" class="btn btn-secondary" data-print-flight="${esc(g.key)}">Print ${g.rows.length} tag(s)</button>` : ''}</div>
+    </div>
+    <div id="${id}"${shut ? ' hidden' : ''}><div class="table-wrap"><table class="data-table">
+      <thead><tr><th>Traveler</th><th>Flight</th><th>Bag</th><th>Airline tag</th><th>Status</th><th>Print</th></tr></thead>
+      <tbody>${g.rows.map((r) => `<tr>
+        <td><strong>${esc(r.traveler?.name || '—')}</strong>${r.traveler?.passport ? `<div class="fs-sm muted mono">${esc(r.traveler.passport)}</div>` : ''}</td>
+        <td data-label="Flight">${esc(r.flight?.code || '—')}</td>
+        <td data-label="Bag">Bag ${r.bag_no}</td>
+        <td data-label="Airline tag"><span class="mono">${esc(r.airline_tag_no)}</span></td>
+        <td data-label="Status">${chip(r.bag.status, 'blue')}</td>
+        <td><button type="button" class="btn btn-secondary" data-print="${esc(r.bag.id)}" aria-label="Print the tag for ${esc(r.traveler?.name || 'this traveler')}, bag ${r.bag_no}">Print</button></td></tr>`).join('')}</tbody></table></div></div>
+  </section>`;
 }
 
 /** One cut-out tag: the airline tag as an ITF barcode (what every hand-off scans), and who the bag belongs to. */

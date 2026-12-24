@@ -145,3 +145,10 @@ textarea.mono-area{width:100%;min-height:140px;font-family:var(--mono);font-size
   .desk-filters{display:flex;flex-wrap:wrap;gap:var(--s3)}
   .desk-filters>select{flex:0 1 220px;width:auto}
 }
+/* Data collection: a group's title folds its traveler table away */
+.group-toggle{all:unset;display:inline-flex;align-items:center;gap:6px;cursor:pointer;font:inherit;color:inherit;border-radius:6px;padding:2px 4px;margin-inline-start:-4px}
+.group-toggle:hover{background:var(--surface-2)}
+.group-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.group-toggle svg{width:18px;height:18px;flex:none}
+#fold-all svg{width:16px;height:16px}
+.filter-grid > input[type="search"]{width:100%;max-width:none;min-height:var(--btn-h)}
