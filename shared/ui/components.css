@@ -85,7 +85,7 @@ input:disabled,select:disabled,textarea:disabled{background:var(--surface-2);col
 .tabs{display:flex;gap:var(--s2);border-bottom:1px solid var(--border);margin-block-end:var(--s5);flex-wrap:wrap}
 .tab{padding:var(--s2) var(--s3);font-size:var(--fs-base);color:var(--muted);border-bottom:2px solid transparent;font-weight:var(--fw-medium);transition:color var(--t-fast),border-color var(--t-fast)}
 .tab:hover{color:var(--text-2)}
-.tab[aria-selected="true"]{color:var(--accent);border-color:var(--accent)}
+.tab[aria-selected="true"],.tab[aria-current="page"]{color:var(--accent);border-color:var(--accent)}
 .segmented{display:inline-flex;background:var(--surface-2);border-radius:var(--r);padding:3px;gap:2px;flex:none}
 .segmented button{padding:6px var(--s4);border-radius:var(--r-sm);font-size:var(--fs-sm);font-weight:var(--fw-medium);color:var(--text-2);background:transparent;border:none;transition:background var(--t-fast),color var(--t-fast)}
 .segmented button:hover:not([aria-selected="true"]){background:var(--surface)}

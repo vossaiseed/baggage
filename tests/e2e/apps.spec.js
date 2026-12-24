@@ -613,6 +613,32 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Backend → Tags and Boarding pass are one menu section with two tabs', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/backend-team/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.goto('/backend-team/index.html#/tags');
+    const item = page.locator('#nav-list a', { hasText: 'Tags & boarding pass' });
+    await expect(item).toHaveCount(1);
+    await expect(page.locator('#nav-list a', { hasText: /^\s*Boarding pass\s*$/ })).toHaveCount(0); // no second menu item
+    await expect(item).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('h1')).toHaveText('Tags & boarding pass');
+    const tabs = page.getByRole('navigation', { name: 'Tags & boarding pass' }).locator('a');
+    await expect(tabs).toHaveCount(2);
+    await expect(tabs.first()).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('#print-all')).toBeVisible();
+
+    await tabs.nth(1).click();
+    await expect(page).toHaveURL(/#\/boarding$/);
+    await expect(page.locator('h1')).toHaveText('Tags & boarding pass');
+    await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'page');
+    await expect(item).toHaveAttribute('aria-current', 'page'); // the menu still marks the section
+    await expect(page.locator('tbody tr:has([data-verify])').first()).toBeVisible();
+    await expect(page.locator('#flt')).toHaveCount(1); // one tab drawn at a time: no clashing boxes
+    expect(errors).toEqual([]);
+  });
+
   test('Backend → Boarding pass: flight-wise cards with counts, a search, folding, and Verify for what is shown', async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto('/backend-team/index.html?seed=departure#/login');
