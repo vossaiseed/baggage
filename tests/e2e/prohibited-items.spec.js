@@ -42,8 +42,7 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
     await expect(page.locator('#find-hint')).toContainText('1 bag(s) match');
     await expect(page.locator('[data-all]')).toBeHidden();
     await shot(page, `${name}-find`);
-    await page.locator('[data-tag]:visible .overflow-btn').click();
-    await page.getByRole('menuitem', { name: 'Problem found' }).click();
+    await page.locator('[data-tag]:visible [data-problem]').click();
     await expect(page.locator('h1')).toContainText(TAGS[1]);
 
     // two items; the form refuses an empty quantity and keeps what was typed
@@ -81,7 +80,7 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
     await expect(page.locator('#set-aside')).toContainText('0 of 2 removed');
     await expect(page.locator('[data-tag]')).toHaveCount(2);
     await inside(page.locator('#set-aside a.btn'));
-    await inside(page.locator('[data-tag] .overflow-btn').first());
+    await inside(page.locator('[data-tag] [data-problem]').first());
     await shot(page, `${name}-aside`);
     await page.locator('[data-all]').click();
     await page.locator('#screen-btn').click();
@@ -137,10 +136,52 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
   });
 }
 
+for (const [name, size] of /** @type {[string, {width:number,height:number}][]} */ ([['desktop', { width: 1366, height: 850 }], ['phone', { width: 390, height: 800 }]])) {
+  test(`Record prohibited item from the Monitor: find the bag by its tag, item and photo in one form (${name})`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.setViewportSize(size);
+    await open(page);
+    await page.goto('/warehouse-staff/index.html#/');
+    await page.locator('#record-item').click();
+    await expect(page.locator('#find-bag')).toBeFocused();
+    await page.locator('#find-bag').pressSequentially('00');
+    await expect(page.locator('#bag-hint')).toContainText('3 bag(s) match');
+    await page.selectOption('#type', 'Power bank or loose battery');
+    await page.fill('#quantity', '1');
+    await page.getByRole('button', { name: 'Save item' }).click();
+    await expect(page.locator('#toast-root')).toContainText('Pick the bag first');
+    await page.locator('#find-bag').press('End');
+    await page.locator('#find-bag').pressSequentially('33'); // "0033": one bag left, picked by itself
+    await expect(page.locator('[data-pick]')).toHaveCount(1);
+    await expect(page.locator('[name="bagId"]')).toBeChecked();
+    await page.locator('#photoFile').setInputFiles(PNG);
+    await expect(page.locator('#photo-state')).toContainText('Photo ready');
+    await shot(page, `${name}-record`);
+    await page.getByRole('button', { name: 'Save item' }).click();
+    await expect(page).toHaveURL(/#\/screening\/BAG-900002$/);
+    await expect(page.locator('h1')).toContainText(TAGS[2]);
+    await expect(page.locator('[data-item]')).toHaveCount(1);
+    await expect(page.locator('[data-item] [data-photo]')).toHaveCount(1);
+    const s = await readState(page);
+    expect(s.prohibitedItems.map((i) => [i.airline_tag_no, i.type, i.photos.length])).toEqual([[TAGS[2], 'Power bank or loose battery', 1]]);
+
+    // the same button on Screening; the row's own "Problem found" is on the screen, not behind a menu
+    await page.goto('/warehouse-staff/index.html#/screening');
+    await expect(page.locator('#record-item')).toBeVisible();
+    await expect(page.locator('#set-aside')).toContainText(TAGS[2]);
+    await expect(page.locator('[data-tag] [data-problem]')).toHaveCount(2);
+    const b = await page.locator('[data-tag] [data-problem]').first().boundingBox();
+    expect(b.x + b.width).toBeLessThanOrEqual(size.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('a dangerous item: stop, Ops sees it, and only the authorities are offered', async ({ page }) => {
   await open(page);
-  await page.locator('[data-tag]').first().locator('.overflow-btn').click();
-  await page.getByRole('menuitem', { name: 'Problem found' }).click();
+  await page.locator('[data-tag]').first().locator('[data-problem]').click();
   await page.locator('#add-item').click();
   await page.selectOption('#type', 'Weapon');
   await page.fill('#description', 'Knife, 20 cm');

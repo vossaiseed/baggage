@@ -10,7 +10,8 @@ import { S, user, run, chip, esc } from '../data.js';
 import { screeningQueue, screenBags, startScreening } from '../../../shared/services/warehouseService.js';
 import { setAside, setAsideQueue } from '../../../shared/services/securityCheckService.js';
 import { leftHtml } from './securityCheck.js';
-import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
+import { recordItemButtonHtml, wireRecordItem } from './recordItem.js';
+import { mountOverflows } from '../../../shared/ui/overflow.js';
 import { navigate } from '../router.js';
 import { airportPlan } from '../../../shared/services/truckTimingService.js';
 import { truckTiming } from '../../../shared/time/truckTiming.js';
@@ -39,7 +40,7 @@ function group(g) {
         <td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td>
         <td class="col-weight">${esc(fmtWeight(b.weight_kg))}</td>
         <td class="fs-sm">${esc(S().travelers.find((t) => t.id === b.traveler_id)?.name || '—')}</td>
-        <td style="text-align:end">${overflowHtml({ label: `More for ${b.airline_tag_no || b.id}`, items: [{ label: 'Problem found', iconName: 'shield-alert', data: { problem: b.id } }] })}</td>
+        <td style="text-align:end"><button type="button" class="btn btn-secondary" data-problem="${esc(b.id)}" aria-label="Problem found in ${esc(b.airline_tag_no || b.id)}"><i data-lucide="shield-alert"></i><span class="btn-text">Problem found</span></button></td>
       </tr>`).join('')}</tbody></table></div>
   </section>`;
 }
@@ -86,7 +87,8 @@ function draw() {
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Screening</h1>
       <p class="page-subtitle">${total} bag(s) waiting, most urgent flight first${started ? ` · started ${esc(fmtTime(started))}` : ''}</p></div>
-      ${toStart ? `<button type="button" class="btn btn-secondary" id="start-screening">Start screening ${toStart} bag(s)</button>` : ''}</div>
+      <div class="page-actions">${toStart ? `<button type="button" class="btn btn-secondary" id="start-screening">Start screening ${toStart} bag(s)</button>` : ''}
+        ${total || aside.length ? recordItemButtonHtml() : ''}</div></div>
     ${truckHtml()}
     ${aside.length ? `<div style="margin-block-end:var(--s4)">${asideHtml(aside)}</div>` : ''}
     ${total ? `<div class="field" style="max-width:360px;margin-block-end:var(--s4)"><label for="find-tag">Find a bag</label>
@@ -97,6 +99,8 @@ function draw() {
         <button type="button" class="btn btn-primary btn-lg" id="screen-btn" disabled>Mark screened</button></div>`
       : '<div class="state-block"><p>Nothing to screen. Bags arrive here once a collection truck is received at the gate.</p></div>'}`;
   wire();
+  wireRecordItem(el);
+  window.lucide?.createIcons?.();
   mountOverflows(el);
 }
 

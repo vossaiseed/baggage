@@ -219,7 +219,7 @@ door. The truck and check-in meet at the address.
 * The warehouse does not check the airport truck's size when loading; Dispatch only warns.
 
 ## Prohibited items at screening (`docs/prohibited-items-plan.md`, all three phases built)
-* Screening → ⋯ → **Problem found** sets a bag aside; its page `#/screening/:id` (`views/securityCheck.js`) records each item, says where it went, and **Clear bag** makes it `Screened`. `shared/services/securityCheckService.js` is the only writer of `bag.security_check` and `state.prohibitedItems` (`PRH-000001`, keeps the airline tag the bag had).
+* Screening → **Problem found** (a button on each row) sets a bag aside; **Record prohibited item** on Monitor and Screening (`warehouse-staff/js/views/recordItem.js`) does it in one form: bag found by typing its tag (`checkableBags`: Received at Warehouse / Screened, own warehouse, not a cancelled flight) + the first item, saved by `recordItem` (checks the item first, then sets aside + `addItem`; a refused form changes nothing); its page `#/screening/:id` (`views/securityCheck.js`) records each item, says where it went, and **Clear bag** makes it `Screened`. `shared/services/securityCheckService.js` is the only writer of `bag.security_check` and `state.prohibitedItems` (`PRH-000001`, keeps the airline tag the bag had).
 * **"Set aside" is no bag status.** It is `securityBlock` (`shared/securityBlock.js`): check open **or** any item still `Found`. It is a guard in `advanceBag` (Screened, Loaded to Airport Truck), and every queue, count and truck plan leaves such bags out through `isSetAside`. A new list of bags at the warehouse must do the same.
 * The bag is found by **typing** the tag, never a scan. A record is never deleted ("Recorded by mistake").
 * **Witness + photos** (plan §11): `removeItem` requires `witness` (a second member of staff, never the recorder's name or id); `addItemPhoto` (also `addItem({photo})`) keeps up to `MAX_PHOTOS` 3 small JPEG data URLs on `item.photos` (`MAX_PHOTO_CHARS`), evidence, never removed, refused on a mistake; `shared/ui/itemPhotos.js` shrinks and shows them. The CSV has `witness` and a photo **count**, never the image. No SQL needed.
@@ -264,7 +264,7 @@ Built in six phases (A–F); presentation only, no service or RBAC change.
 See `docs/v7-departure-plan.md`. **All seven phases are done**: 1 foundation · 2 Traveler + Backend · 3 Check-in + scanner · 4 Transport · 5 Warehouse Manager · 6 Airport run + Coordinator · 7 Ops, Window Monitor, System Admin, seed tooling and e2e.
 Since then: **data collection is flight-wise / Nusuk-wise / area-wise with a flight-data-only fallback**
 (see the section above and `docs/data-collection-workflow.md`), and **Transport Staff was retired** — the Transport
-Manager dispatches a trip and runs it (plan §18). 647 unit/e2e tests (+11 `todo`) and 145 browser checks (1 skip: apps with five or fewer menu items have no "More").
+Manager dispatches a trip and runs it (plan §18). 651 unit/e2e tests (+11 `todo`) and 147 browser checks (1 skip: apps with five or fewer menu items have no "More").
 Known gaps, all recorded in the plan's §17: no airline approval workflow behind an extra bag, and the airline/ground-handler module stays outside the departure flow.
 
 **Four behaviours fixed after the role-guide pass (see `docs/testing-guide-by-role.md` §11).**

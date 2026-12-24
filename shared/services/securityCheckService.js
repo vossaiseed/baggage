@@ -122,6 +122,18 @@ const asideRows = (state, user) => scopeFilter(user, 'bags', state.bags)
   .sort((a, b) => (a.leaveBy ?? Infinity) - (b.leaveBy ?? Infinity) || a.bag.id.localeCompare(b.bag.id));
 
 /**
+ * Bags here that a prohibited item can be recorded against: received or screened, not yet on a truck, flight not cancelled.
+ * Set-aside ones included (another item may be found). For "Record prohibited item", which finds the bag by its typed tag.
+ */
+export function checkableBags(state, user) {
+  assertCan(user, 'security:check');
+  return scopeFilter(user, 'bags', state.bags)
+    .filter((b) => ['Received at Warehouse', 'Screened'].includes(b.status) && !b.legacy && flightOf(state, b)?.status !== 'Cancelled')
+    .map((b) => ({ bag: b, traveler: (state.travelers || []).find((t) => t.id === b.traveler_id) || null, flight: flightOf(state, b), setAside: isSetAside(state, b) }))
+    .sort((a, b) => String(a.bag.airline_tag_no || a.bag.id).localeCompare(String(b.bag.airline_tag_no || b.bag.id)));
+}
+
+/**
  * How long a set-aside bag still has: whole minutes until the last truck leaves, and `soon` (Ops is told) or `late`.
  * @param {{ leaveBy: number|null }} row @param {number} now @returns {{ minutes: number|null, level: 'soon'|'late'|null }}
  */
@@ -216,12 +228,7 @@ export function setAside(state, bagId, ctx) {
  */
 export function addItem(state, bagId, input, ctx) {
   const bag = setAsideBag(state, bagId, ctx);
-  const kind = itemTypes(state).find((t) => t.name === input?.type && !t.hidden);
-  if (!kind) throw new ServiceError('INVALID', 'Choose the type of item.');
-  const quantity = Number(input?.quantity);
-  if (text(input?.quantity) === '' || !Number.isInteger(quantity) || quantity < 1) throw new ServiceError('INVALID', 'Type how many were found.');
-  const description = text(input?.description);
-  if (!description && (kind.dangerous || kind.name === 'Other')) throw new ServiceError('INVALID', 'Describe the item.');
+  const { kind, quantity, description } = checkItem(state, input);
   if (bag.security_check?.status !== 'Open') openCheck(bag, ctx);
 
   const item = {
@@ -245,10 +252,42 @@ export function addItem(state, bagId, input, ctx) {
   return item;
 }
 
+/** The typed item, checked before anything is saved (a photo too, so a refused one leaves no record behind). */
+function checkItem(state, input) {
+  const kind = itemTypes(state).find((t) => t.name === input?.type && !t.hidden);
+  if (!kind) throw new ServiceError('INVALID', 'Choose the type of item.');
+  const quantity = Number(input?.quantity);
+  if (text(input?.quantity) === '' || !Number.isInteger(quantity) || quantity < 1) throw new ServiceError('INVALID', 'Type how many were found.');
+  const description = text(input?.description);
+  if (!description && (kind.dangerous || kind.name === 'Other')) throw new ServiceError('INVALID', 'Describe the item.');
+  if (input?.photo) checkPhoto(input.photo);
+  return { kind, quantity, description };
+}
+
+/**
+ * "Record prohibited item" in one step, from Monitor or Screening: the item is checked first, then the bag is set aside
+ * (unless it already is) and the item recorded. A refused form changes nothing.
+ * @param {{ type?: string, description?: string, quantity?: number|string, photo?: string }} input
+ */
+export function recordItem(state, bagId, input, ctx) {
+  const bag = findBag(state, bagId, ctx);
+  checkItem(state, input);
+  if (!isSetAside(state, bag)) setAside(state, bag.id, ctx);
+  return addItem(state, bag.id, input, ctx);
+}
+
 /** A photo is a small JPEG (the screen shrinks it first): at most this many characters of data URL, about 60 KB. */
 export const MAX_PHOTO_CHARS = 80_000;
 /** Photos kept per item record. They are evidence: none is ever removed. */
 export const MAX_PHOTOS = 3;
+
+/** @returns {string} the photo, when it is an image data URL small enough to keep */
+function checkPhoto(photo) {
+  const data = String(photo || '');
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(data)) throw new ServiceError('INVALID', 'That file is not a photo.');
+  if (data.length > MAX_PHOTO_CHARS) throw new ServiceError('INVALID', 'The photo is too large. Take it again.');
+  return data;
+}
 
 /**
  * Add a photo of the item (or of the open bag) to its record, as proof. Allowed at any time while the record stands —
@@ -260,9 +299,7 @@ export function addItemPhoto(state, itemId, photo, ctx) {
   if (!item) throw new ServiceError('NOT_FOUND', `Record ${itemId} not found.`);
   assertCan(ctx.user, 'security:check', item);
   if (item.status === 'Recorded by mistake') throw new ServiceError('INVALID_STATE', `${item.id} is marked as a mistake.`);
-  const data = String(photo || '');
-  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(data)) throw new ServiceError('INVALID', 'That file is not a photo.');
-  if (data.length > MAX_PHOTO_CHARS) throw new ServiceError('INVALID', 'The photo is too large. Take it again.');
+  const data = checkPhoto(photo);
   item.photos = item.photos || [];
   if (item.photos.length >= MAX_PHOTOS) throw new ServiceError('INVALID', `${item.id} already has ${MAX_PHOTOS} photos.`);
   const shot = { data, by: ctx.user.id, at: nowIso(ctx) };
