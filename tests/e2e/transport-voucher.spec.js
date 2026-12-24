@@ -7,6 +7,20 @@ const SIZES = /** @type {[string, {width:number,height:number}][]} */ ([['deskto
 const shot = (page, name) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/voucher-${name}.png`, fullPage: true }) : null);
 const noSideways = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 
+/**
+ * The voucher really shows on paper: in print media it is visible and nothing else of the page is. An app's own print
+ * rule (Transport's truck QR labels) once hid it, and only the browser's footer printed.
+ * @param {import('@playwright/test').Page} page @param {string} [pdf] also save it, when SHOTS is set
+ */
+async function onPaper(page, pdf) {
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('#voucher-print h1')).toHaveText('Transport voucher');
+  await expect(page.locator('#voucher-print table').first()).toBeVisible();
+  await expect(page.locator('#app-shell')).toBeHidden();
+  if (pdf && process.env.SHOTS) await page.pdf({ path: `${process.env.SHOTS}/${pdf}.pdf`, preferCSSPageSize: true });
+  await page.emulateMedia({ media: 'screen' });
+}
+
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
     window.CHECKIN_CONFIG = { demoData: true, ...window.CHECKIN_CONFIG };
@@ -80,9 +94,7 @@ for (const [name, size] of SIZES) {
     await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).prints)).toBe(1);
     const paper = await page.evaluate(() => document.getElementById('voucher-print')?.textContent);
     for (const x of [no, 'SEAL-4471', ...TAGS]) expect(paper).toContain(x);
-    if (process.env.SHOTS && name === 'desktop') {
-      await page.pdf({ path: `${process.env.SHOTS}/voucher.pdf`, preferCSSPageSize: true });
-    }
+    await onPaper(page, name === 'desktop' ? 'voucher-warehouse' : undefined);
 
     // a mistake: open the load, take a bag off, new seal, new number
     await expect(page.locator('#voucher .overflow-btn svg')).toBeVisible();
@@ -162,6 +174,7 @@ for (const [name, size] of SIZES) {
     await page.locator('[data-print-tv]').click();
     await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).prints)).toBe(1);
     expect(await page.evaluate(() => document.getElementById('voucher-print')?.textContent)).toContain('Changed on the road to truck TRK-003');
+    await onPaper(page, name === 'desktop' ? 'voucher-airport' : undefined);
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
     await shot(page, `${name}-10-offload`);
 
@@ -231,6 +244,7 @@ for (const [name, size] of SIZES) {
       if (!airport) {
         await row.locator('[data-print]').click();
         await expect.poll(() => page.evaluate(() => document.getElementById('voucher-print')?.textContent || '')).toContain(`${no}-2`);
+        await onPaper(page, name === 'desktop' ? `voucher-records-${app}` : undefined);
         await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
       }
       await page.fill('#q', 'nothing');
