@@ -17,11 +17,15 @@ import * as cd from '../../../shared/services/collectionDataService.js';
 import { whereIsIt } from '../../../shared/services/securityCheckService.js';
 import { esc, fmtDateTime, openDrawer, closeDrawer, toast, confirmDialog } from '../ui.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
+import { foldTitle, foldAllHtml, wireFolds, panelId } from '../flightGroups.js';
 
 let el = null;
 let flightId = '';
 let airlineCode = '';
 let view = 'flight'; // flight | airline | nusuk | area | all
+/** Groups folded shut, as `view|key`; kept while the page polls and redraws. */
+const collapsed = new Set();
+const foldKey = (g) => `${view}|${g.key ?? g.label}`;
 
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw }; }
 export function destroy() { el = null; }
@@ -100,14 +104,19 @@ function groupCounts(g) {
   ].filter(Boolean).join(' ');
 }
 
-function groupCard(g, sub = '') {
-  return `<section class="card" style="margin-block-end:var(--s4)">
+/** One group as a card. With `foldable`, the title folds the traveler table away; the counts stay in view. */
+function groupCard(g, sub = '', foldable = false) {
+  const k = foldKey(g);
+  const shut = foldable && collapsed.has(k);
+  const tableId = panelId('grp', k);
+  const title = foldTitle(foldable ? collapsed : null, k, g.label, tableId);
+  return `<section class="card${shut ? ' is-collapsed' : ''}" style="margin-block-end:var(--s4)">
     <div class="row wrap" style="justify-content:space-between;gap:var(--s3);align-items:flex-start">
-      <div><h2 class="section-title" style="margin:0">${esc(g.label)}</h2>
+      <div><h2 class="section-title" style="margin:0">${title}</h2>
         ${sub ? `<p class="fs-sm muted" style="margin:2px 0 0">${sub}</p>` : ''}</div>
       <div class="row gap-2 wrap">${g.policy ? policyChips(g) : ''}${groupCounts(g)}</div>
     </div>
-    ${rowsTable(g.rows)}
+    <div id="${tableId}"${shut ? ' hidden' : ''}>${rowsTable(g.rows)}</div>
   </section>`;
 }
 
@@ -178,13 +187,14 @@ function draw() {
       <select id="air" aria-label="Airline"><option value="">All airlines</option>${airlineOptions()}</select>
       <select id="flt" aria-label="Flight"><option value="">All flights</option>${flightOptions(flightId)}</select>
       <select id="view" aria-label="Group by">${VIEWS.map((v) => `<option value="${v.id}" ${v.id === view ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
+      ${groups ? foldAllHtml(collapsed, groups.map(foldKey)) : ''}
     </div>
     ${unmapped.length ? `<div class="card" style="margin-block-end:var(--s5)"><h2 class="section-title">Unmapped address <span class="chip chip-red">${unmapped.length}</span></h2>
       <p class="fs-sm muted">Every traveler needs a residence linked to a collection area before their bags can be collected.</p>
       <ul class="stack gap-2">${unmapped.map((u) => `<li class="row" style="justify-content:space-between;gap:var(--s3);flex-wrap:wrap"><span><strong>${esc(u.traveler.name)}</strong> · ${esc(u.flight)} · ${u.residence ? `${esc(u.residence.building)}, ${esc(u.residence.district)}` : 'no residence'}</span>
         <span class="row gap-2"><select data-area="${esc(u.traveler.id)}">${S().collectionAreas.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select><button type="button" class="btn btn-secondary" data-map="${esc(u.traveler.id)}">Link area</button></span></li>`).join('')}</ul></div>` : ''}
     ${groups
-    ? (groups.length ? groups.map((g) => groupCard(g, groupSub(g))).join('') : '<p class="muted">No travelers.</p>')
+    ? (groups.length ? groups.map((g) => groupCard(g, groupSub(g), true)).join('') : '<p class="muted">No travelers.</p>')
     : groupCard({ label: 'All travelers', rows: read((s, u) => cd.collectionRows(s, u, filters), []) || [], ...sum })}`;
 
   el.querySelector('#flt').addEventListener('change', (e) => { flightId = e.target.value; draw(); });
@@ -196,6 +206,7 @@ function draw() {
     draw();
   });
   el.querySelector('#view').addEventListener('change', (e) => { view = e.target.value; draw(); });
+  wireFolds(el, collapsed, (groups || []).map(foldKey), draw);
   el.querySelector('#sync').addEventListener('click', () => {
     if (!sampleRecordsOn()) { openUpload('nusuk'); return; }
     run((s, c) => be.syncNusuk(s, c), (r) => `Nusuk: ${r.checked} checked, ${r.created} new, ${r.updated} updated.`, draw);
@@ -243,6 +254,7 @@ function draw() {
     const area = el.querySelector(`[data-area="${b.dataset.map}"]`).value;
     run((s, c) => be.mapResidence(s, b.dataset.map, area, c), 'Address linked to the collection area.', draw);
   }));
+  window.lucide?.createIcons?.();
   mountOverflows(el);
 }
 

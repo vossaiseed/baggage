@@ -497,6 +497,46 @@ test.describe('nothing made up', () => {
     await context.close();
   });
 
+  test('Data collection folds each flight away and back, one at a time or all at once', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.evaluate(async () => {
+      const { getStore } = await import('/shared/store.js');
+      const adm = await import('/shared/services/adminService.js');
+      const be = await import('/shared/services/backendService.js');
+      const store = getStore();
+      const s = store.get();
+      const as = (id) => ({ user: s.users.find((u) => u.id === id), now: Date.now() });
+      adm.createAirline(s, { code: 'SV', name: 'Saudia', btic_codes: '065' }, as('ADM-001'));
+      adm.createAirline(s, { code: 'GA', name: 'Garuda Indonesia', btic_codes: '126' }, as('ADM-001'));
+      be.importNusukFile(s, 'nusuk_id,name,passport,flight,building,district\n3000000011,One Pilgrim,ZZ0000011,SV 1821,Hotel A,Aziziyah\n3000000012,Two Pilgrim,ZZ0000012,GA 981,Hotel B,Shisha', as('BE-001'));
+      store.save();
+    });
+    await page.goto('/backend-team/index.html#/data');
+    const sv = page.getByRole('button', { name: 'SV 1821' });
+    const ga = page.getByRole('button', { name: 'GA 981' });
+    await expect(sv).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByText('One Pilgrim')).toBeVisible();
+    await sv.click();
+    await expect(page.getByRole('button', { name: 'SV 1821' })).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByText('One Pilgrim')).toBeHidden();
+    await expect(page.getByText('Two Pilgrim')).toBeVisible(); // only that flight folds
+    await expect(page.locator('section.card', { has: sv })).toContainText('1 traveler(s)'); // its counts stay in view
+    await page.getByRole('button', { name: 'Collapse all' }).click();
+    await expect(ga).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByText('Two Pilgrim')).toBeHidden();
+    await page.getByRole('button', { name: 'Expand all' }).click();
+    await expect(page.getByText('One Pilgrim')).toBeVisible();
+    await expect(page.getByText('Two Pilgrim')).toBeVisible();
+    await page.selectOption('#view', 'all'); // one list: nothing to fold
+    await expect(page.locator('[data-fold]')).toHaveCount(0);
+    await expect(page.locator('#fold-all')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   test('a traveler verified before their address had an area gets bags as soon as Backend links it', async ({ browser }) => {
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -553,6 +593,65 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
 
     await rows.first().getByRole('button', { name: /Print/ }).click(); // one bag → one label
     await expect.poll(() => page.evaluate(() => window.__printed)).toBe(1);
+
+    // flight-wise: one card per flight, each with its own Print; a search finds a bag by its tag
+    await page.selectOption('#flt', '');
+    const cards = page.locator('section.card:has([data-print])');
+    expect(await cards.count()).toBeGreaterThan(1);
+    const tag = (await rows.nth(2).locator('td').nth(3).innerText()).trim();
+    await page.locator('#q').pressSequentially(tag.slice(0, 6) + ' ' + tag.slice(6)); // a space typed in the middle is ignored
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText(tag);
+    await expect(page.locator('#q')).toBeFocused(); // typing is not interrupted by the redraw
+    await page.locator('#q').fill('');
+    await page.locator('#q').dispatchEvent('input');
+    await page.getByRole('button', { name: 'Collapse all' }).click();
+    await expect(rows.first()).toBeHidden();
+    await expect(page.locator('[data-print-flight]').first()).toBeVisible(); // a folded flight can still be printed
+    await page.locator('[data-print-flight]').first().click();
+    await expect.poll(() => page.evaluate(() => window.__printed)).toBeGreaterThan(1);
+    expect(errors).toEqual([]);
+  });
+
+  test('Backend → Boarding pass: flight-wise cards with counts, a search, folding, and Verify for what is shown', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto('/backend-team/index.html?seed=departure#/login');
+    await page.waitForLoadState('networkidle');
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.goto('/backend-team/index.html#/boarding');
+    const rows = page.locator('tbody tr:has([data-verify])');
+    await expect(rows.first()).toBeVisible();
+    const cards = page.locator('section.card:has([data-fold])');
+    expect(await cards.count()).toBeGreaterThan(1);
+    for (const c of await cards.all()) await expect(c).toContainText('traveler(s)');
+
+    const name = (await rows.first().locator('td strong').innerText()).trim();
+    await page.locator('#q').pressSequentially(name.toLowerCase());
+    await expect(rows).toHaveCount(1);
+    await expect(page.locator('#q')).toBeFocused();
+    await page.locator('#q').fill('no such traveler');
+    await page.locator('#q').dispatchEvent('input');
+    await expect(page.locator('#app')).toContainText('No traveler matches');
+    await page.locator('#q').fill('');
+    await page.locator('#q').dispatchEvent('input');
+
+    const first = cards.first().locator('[data-fold]');
+    await first.click();
+    await expect(cards.first().locator('tbody')).toBeHidden();
+    await expect(cards.nth(1).locator('tbody')).toBeVisible();
+    await expect(cards.first()).toContainText('traveler(s)');
+
+    const sv = await page.locator('#flt option', { hasText: 'SV 1821' }).getAttribute('value');
+    await page.selectOption('#flt', sv);
+    const bulk = page.locator('#verify-all');
+    if (await bulk.count()) {
+      const ids = await page.locator('[data-verify]:not([disabled])').count();
+      await expect(bulk).toContainText('(shown)');
+      await bulk.click();
+      await expect.poll(() => page.evaluate((id) => JSON.parse(localStorage.getItem('rabel_v7')).travelers
+        .filter((t) => t.flight_id !== id && (t.boarding_pass_verified || t.boarding_pass_flag) && !t.legacy).length, sv)).toBe(0); // other flights untouched
+      expect(ids).toBeGreaterThan(0);
+    }
     expect(errors).toEqual([]);
   });
 
