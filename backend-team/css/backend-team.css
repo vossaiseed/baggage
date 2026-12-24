@@ -91,7 +91,7 @@ textarea.mono-area{width:100%;min-height:140px;font-family:var(--mono);font-size
 .label .label-no{font-size:var(--fs-lg);letter-spacing:.02em}
 .label svg.bc{width:100%;max-height:56px}
 @media print{
-  body>*:not(#label-print){display:none!important}
+  body:has(#label-print)>*:not(#label-print){display:none!important}
   #label-print,#label-print *{visibility:visible} /* beats the older `body *{visibility:hidden}` print rule above */
   #label-print{display:block;padding:8mm}
   .label-sheet{grid-template-columns:repeat(3,1fr)}

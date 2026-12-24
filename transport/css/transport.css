@@ -76,7 +76,7 @@ table.data-table tbody tr{cursor:default}
 .label .label-no{font-size:var(--fs-lg)}
 #label-print{display:none}
 @media print{
-  body>*:not(#label-print){display:none!important}
+  body:has(#label-print)>*:not(#label-print){display:none!important}
   #label-print{display:block;padding:8mm}
   .label-sheet{grid-template-columns:repeat(3,1fr)}
 }
