@@ -71,6 +71,8 @@ If the bag is not ready when the truck must go, the truck leaves with 19 and the
 | Quantity | 1 | Person. Starts empty |
 | Found by, found at | Warehouse Manager, 14:15 | App |
 | **Where it went** | Kept in store, box A-14 | Person, when removing |
+| **Witness** | Omar Saleh | Person, when removing. Required: a second member of staff, never the person recording it |
+| **Photos** | Up to 3 | Person: with **Add item**, or **Add photo** on the record later, also after removal. Optional |
 | Removed by, removed at | Warehouse Manager, 14:20 | App |
 
 **Where it went** is one of these, and each asks for its own proof:
@@ -81,6 +83,9 @@ If the bag is not ready when the truck must go, the truck leaves with 19 and the
 | Given to the traveler | Name of the person who took it, ID checked |
 | Destroyed | Short note |
 | Handed to the authorities | Officer's name and reference number |
+
+A photo is shrunk on the device to a small JPEG (about 60 KB at most) before it is saved, so the records stay light enough to sync.
+It is evidence: it is never removed, and the CSV counts the photos but never carries them.
 
 A saved record is **never deleted or silently changed**. A mistake is marked *Recorded by mistake* with a reason and
 stays in the list. Every step is also written to the audit trail.
@@ -192,7 +197,7 @@ adding items at once; and one browser run of the example in §2. The two testing
 | --- | --- | --- |
 | 1 | How is the bag found at screening? | **Type or pick the tag number.** Scanning would be faster, but changes the rule that a tag is scanned once |
 | 2 | Must Ops approve before a bag is cleared? | **No** for normal items, because it would hold up the truck. Dangerous items: Ops must resolve the exception before the bag can be cleared |
-| 3 | Is a second person (witness) needed when a bag is opened? | **Optional name box.** Make it required if your airport or airline asks for it |
+| 3 | Is a second person (witness) needed when a bag is opened? | **Optional name box** when the bag is cleared. **Required when an item is removed** (records upgrade, Phase 1, §11) |
 | 4 | Weigh the bag again after removal? | **Optional.** The bag only gets lighter, so it stays within the limit |
 | 5 | Tell the traveler? | **Yes, once, when the bag is cleared.** For dangerous items, Ops decides |
 | 6 | How long are stored items kept, and who gives them back? | **Your rule is needed.** The app will show how long each item has been stored and delete nothing |
@@ -223,3 +228,21 @@ Phase 1 can start with the recommended answers. Question 7 should be answered be
   A moved cut-off is a new deadline and warns again.
 * **The Admin adds, hides and marks types as dangerous, but never renames or deletes one.** The four dangerous starting types and *Other* are fixed:
   without them a weapon would be recorded as something else, and Ops would not hear of it.
+
+---
+
+## 11 · Records upgrade, Phase 1: item photo and witness (built)
+
+* **Photo.** **Add item** has an optional photo box, which opens the camera on a phone. Each record also has **Add photo**
+  (Screening page and Prohibited items page), up to **3 photos**, also after the item was removed, never on a record marked as a mistake.
+  `securityCheckService.addItemPhoto` checks it is an image and small enough (`MAX_PHOTO_CHARS`); `shared/ui/itemPhotos.js`
+  shrinks it on the device (longest side 960 px, JPEG) and shows small pictures that open larger on a click.
+  The hint in the dialog says: do not touch a dangerous item, photograph it where it lies.
+* **Witness.** **Removed** now asks for a witness: the name of a second member of staff who saw it. Required for every
+  choice, and refused when it is the person recording it (name or staff number). Saved as `witness` on the record and in the audit trail.
+* **Where it shows:** the bag's page, Prohibited items, Backend → Traveler details, and the CSV (`witness`, `photos` = how many).
+  The traveler is shown nothing new.
+* **No new table:** both are fields of the `prohibited_items` row, so no SQL has to be run.
+* Next (not built): Phase 2, a screening record for clean bags (machine or lane) and the weight before and after;
+  Phase 3, a printed item receipt and the storage time limit.
+

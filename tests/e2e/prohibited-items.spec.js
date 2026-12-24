@@ -7,6 +7,8 @@ test.beforeEach(async ({ context }) => {
 
 const TAGS = ['0659000011', '0659000022', '0659000033'];
 const shot = (page, name) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/prohibited-${name}.png`, fullPage: true }) : null);
+/** A real (1 × 1) PNG, as a phone camera would hand over a photo. */
+const PNG = { name: 'item.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
 const readState = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')));
 
 async function open(page) {
@@ -45,10 +47,14 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
     await expect(page.locator('h1')).toContainText(TAGS[1]);
 
     // two items; the form refuses an empty quantity and keeps what was typed
-    const add = async (type, description, quantity) => {
+    const add = async (type, description, quantity, photo = false) => {
       await page.locator('#add-item').click();
       await page.selectOption('#type', type);
       await page.fill('#description', description);
+      if (photo) {
+        await page.locator('#photoFile').setInputFiles(PNG);
+        await expect(page.locator('#photo-state')).toContainText('Photo ready');
+      }
       await page.getByRole('button', { name: 'Save item' }).click();
       await expect(page.locator('#toast-root')).toContainText('Type how many were found.');
       await expect(page.locator('#description')).toHaveValue(description);
@@ -56,7 +62,11 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
       await page.getByRole('button', { name: 'Save item' }).click();
       await expect(page.locator('.overlay')).toHaveCount(0);
     };
-    await add('Power bank or loose battery', 'Black, 20,000 mAh', '1');
+    await add('Power bank or loose battery', 'Black, 20,000 mAh', '1', true);
+    await expect(page.locator('[data-item] [data-photo]')).toHaveCount(1); // the photo is on the record
+    await page.locator('[data-photo]').click();
+    await expect(page.locator('[data-photo]')).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('[data-photo]').click();
     await add('Lighter or matches', 'Gas lighter', '2');
     await expect(page.locator('#progress')).toHaveText('0 of 2 removed');
     await expect(page.locator('#clear-bag')).toBeDisabled();
@@ -86,14 +96,27 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
     await page.locator('[data-remove]').first().click();
     await page.selectOption('#outcome', 'Kept in store');
     await page.fill('#place', 'A-14');
+    await page.getByRole('button', { name: 'Item removed' }).click();
+    await expect(page.locator('#toast-root')).toContainText('Record the name of the witness');
+    await page.fill('#witness', 'Faisal'); // the person recording it cannot be the witness
+    await page.getByRole('button', { name: 'Item removed' }).click();
+    await expect(page.locator('#toast-root')).toContainText('must be someone else');
+    await page.fill('#witness', 'Omar Saleh');
     await shot(page, `${name}-remove`);
     await page.getByRole('button', { name: 'Item removed' }).click();
+    await expect(page.locator('[data-item]').first()).toContainText('witness Omar Saleh');
     await expect(page.locator('#progress')).toHaveText('1 of 2 removed');
     await expect(page.locator('#clear-bag')).toBeDisabled();
     await page.locator('[data-remove]').click();
     await page.selectOption('#outcome', 'Destroyed');
     await page.fill('#note', 'Gas released outside');
+    await page.fill('#witness', 'Omar Saleh');
     await page.getByRole('button', { name: 'Item removed' }).click();
+    // a photo can still be added after the item is out: the camera (or file picker) opens from the record
+    const picker = page.waitForEvent('filechooser');
+    await page.locator('[data-add-photo]').nth(1).click();
+    await (await picker).setFiles(PNG);
+    await expect(page.locator('[data-item]').nth(1).locator('[data-photo]')).toHaveCount(1);
     await page.locator('#clear-bag').click();
     await page.check('[name="tagAttached"]');
     await page.check('[name="rescreened"]');
@@ -104,7 +127,11 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
     await expect(page.locator('#aside-note')).toHaveCount(0);
 
     const s = await readState(page);
-    expect(s.prohibitedItems.map((i) => [i.airline_tag_no, i.quantity, i.outcome])).toEqual([[TAGS[1], 1, 'Kept in store'], [TAGS[1], 2, 'Destroyed']]);
+    expect(s.prohibitedItems.map((i) => [i.airline_tag_no, i.quantity, i.outcome, i.witness, i.photos.length])).toEqual([[TAGS[1], 1, 'Kept in store', 'Omar Saleh', 1], [TAGS[1], 2, 'Destroyed', 'Omar Saleh', 1]]);
+    expect(s.prohibitedItems[0].photos[0].data).toMatch(/^data:image\/jpeg;base64,/); // shrunk to a JPEG before it was saved
+    await page.goto('/warehouse-staff/index.html#/items');
+    await expect(page.locator('[data-record] [data-photo]')).toHaveCount(2);
+    await expect(page.locator('#records')).toContainText('witness Omar Saleh');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
     expect(errors).toEqual([]);
   });
@@ -124,6 +151,7 @@ test('a dangerous item: stop, Ops sees it, and only the authorities are offered'
   await expect(page.locator('#outcome option')).toHaveText(['Handed to the authorities']);
   await page.fill('#officer', 'Lt. Saleh');
   await page.fill('#reference', 'P-77');
+  await page.fill('#witness', 'Omar Saleh');
   await page.getByRole('button', { name: 'Item removed' }).click();
   await expect(page.locator('#clear-bag')).toBeDisabled();
   await expect(page.locator('#app')).toContainText('Waiting for Ops');
@@ -160,8 +188,8 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
       const c = () => ({ user: s.users.find((u) => u.id === 'WM-001'), now: (now += 1000) });
       const put = (id, type, removal) => { const i = sc.addItem(s, id, { type, description: 'Black, big', quantity: 1 }, c()); sc.removeItem(s, i.id, removal, c()); };
       for (const id of ['BAG-900000', 'BAG-900001']) sc.setAside(s, id, c());
-      put('BAG-900000', 'Power bank or loose battery', { outcome: 'Kept in store', place: 'A-14' });
-      put('BAG-900001', 'Lighter or matches', { outcome: 'Destroyed', note: 'Gas released' });
+      put('BAG-900000', 'Power bank or loose battery', { witness: 'Omar Saleh', outcome: 'Kept in store', place: 'A-14' });
+      put('BAG-900001', 'Lighter or matches', { witness: 'Omar Saleh', outcome: 'Destroyed', note: 'Gas released' });
       for (const id of ['BAG-900000', 'BAG-900001']) sc.clearBag(s, id, { tagAttached: true, rescreened: true }, c());
       st.save();
     });

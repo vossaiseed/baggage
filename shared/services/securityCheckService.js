@@ -173,12 +173,12 @@ export function itemRecords(state, user, { query = '', flightId = '', type = '',
 }
 
 export const ITEM_COLUMNS = Object.freeze(['id', 'airline_tag_no', 'current_tag_no', 'bag_id', 'traveler', 'nusuk_id', 'flight', 'type', 'dangerous', 'description', 'quantity',
-  'status', 'outcome', 'place', 'given_to', 'officer', 'reference', 'note', 'found_at', 'found_by', 'removed_at', 'removed_by', 'returned_to', 'returned_at', 'returned_by', 'mistake_reason']);
+  'status', 'outcome', 'place', 'given_to', 'officer', 'reference', 'note', 'found_at', 'found_by', 'removed_at', 'removed_by', 'witness', 'photos', 'returned_to', 'returned_at', 'returned_by', 'mistake_reason']);
 
 /** The same records as flat rows, ready for CSV. */
 export function itemLedger(state, user, filters = {}) {
   return itemRecords(state, user, filters).map(({ item, bag, traveler, flight }) => ({
-    ...item, dangerous: item.dangerous ? 'yes' : 'no', current_tag_no: bag?.airline_tag_no || '', traveler: traveler?.name || '', nusuk_id: traveler?.nusuk_id || '', flight: flight?.code || '',
+    ...item, photos: String(item.photos?.length || 0), dangerous: item.dangerous ? 'yes' : 'no', current_tag_no: bag?.airline_tag_no || '', traveler: traveler?.name || '', nusuk_id: traveler?.nusuk_id || '', flight: flight?.code || '',
   }));
 }
 
@@ -212,7 +212,7 @@ export function setAside(state, bagId, ctx) {
 /**
  * Record one kind of item found in a set-aside bag. The airline tag is copied, so the record keeps the number the bag
  * had even if the tag is replaced. A dangerous item tells Ops at once and raises a High exception.
- * @param {{ type?: string, description?: string, quantity?: number|string }} input
+ * @param {{ type?: string, description?: string, quantity?: number|string, photo?: string }} input  `photo`: optional, see addItemPhoto
  */
 export function addItem(state, bagId, input, ctx) {
   const bag = setAsideBag(state, bagId, ctx);
@@ -228,7 +228,8 @@ export function addItem(state, bagId, input, ctx) {
     id: `PRH-${String(nextCounter(state, 'prohibitedItem')).padStart(6, '0')}`, bag_id: bag.id, airline_tag_no: bag.airline_tag_no,
     traveler_id: bag.traveler_id, flight_id: bag.flight_id, warehouse_id: bag.warehouse_id, type: kind.name, dangerous: !!kind.dangerous,
     description, quantity, status: 'Found', found_by: ctx.user.id, found_at: nowIso(ctx), exception_id: null,
-    outcome: null, place: null, given_to: null, officer: null, reference: null, note: null, removed_by: null, removed_at: null, mistake_reason: null,
+    outcome: null, place: null, given_to: null, officer: null, reference: null, note: null, removed_by: null, removed_at: null, witness: null, mistake_reason: null,
+    photos: [],
   };
   state.prohibitedItems = state.prohibitedItems || [];
   state.prohibitedItems.push(item);
@@ -240,12 +241,40 @@ export function addItem(state, bagId, input, ctx) {
     notify(state, { role: 'ops_manager', title: `Dangerous item: ${item.type}`, body: `${what}, ${flightOf(state, bag)?.code || 'unknown flight'}. The bag is set aside.`, severity: 'warning', link: '#/exceptions' }, ctx);
   }
   audit(state, ctx, { action: 'security.item_found', entity: 'ProhibitedItem', entityId: item.id, after: { bag_id: bag.id, airline_tag_no: item.airline_tag_no, type: item.type, quantity } });
+  if (input?.photo) addItemPhoto(state, item.id, input.photo, ctx);
+  return item;
+}
+
+/** A photo is a small JPEG (the screen shrinks it first): at most this many characters of data URL, about 60 KB. */
+export const MAX_PHOTO_CHARS = 80_000;
+/** Photos kept per item record. They are evidence: none is ever removed. */
+export const MAX_PHOTOS = 3;
+
+/**
+ * Add a photo of the item (or of the open bag) to its record, as proof. Allowed at any time while the record stands —
+ * also after the item was removed — but never on a record marked as a mistake.
+ * @param {string} photo a `data:image/jpeg;base64,…` URL
+ */
+export function addItemPhoto(state, itemId, photo, ctx) {
+  const item = (state.prohibitedItems || []).find((i) => i.id === itemId);
+  if (!item) throw new ServiceError('NOT_FOUND', `Record ${itemId} not found.`);
+  assertCan(ctx.user, 'security:check', item);
+  if (item.status === 'Recorded by mistake') throw new ServiceError('INVALID_STATE', `${item.id} is marked as a mistake.`);
+  const data = String(photo || '');
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(data)) throw new ServiceError('INVALID', 'That file is not a photo.');
+  if (data.length > MAX_PHOTO_CHARS) throw new ServiceError('INVALID', 'The photo is too large. Take it again.');
+  item.photos = item.photos || [];
+  if (item.photos.length >= MAX_PHOTOS) throw new ServiceError('INVALID', `${item.id} already has ${MAX_PHOTOS} photos.`);
+  const shot = { data, by: ctx.user.id, at: nowIso(ctx) };
+  item.photos.push(shot);
+  audit(state, ctx, { action: 'security.item_photo', entity: 'ProhibitedItem', entityId: item.id, after: { bag_id: item.bag_id, photos: item.photos.length } });
   return item;
 }
 
 /**
- * The item is out of the bag: say where it went, with the proof that place asks for.
- * @param {{ outcome?: string, place?: string, givenTo?: string, idChecked?: boolean, note?: string, officer?: string, reference?: string }} input
+ * The item is out of the bag: say where it went, with the proof that place asks for, and a second member of staff
+ * who saw it (the witness, never the person recording it).
+ * @param {{ outcome?: string, place?: string, givenTo?: string, idChecked?: boolean, note?: string, officer?: string, reference?: string, witness?: string }} input
  */
 export function removeItem(state, itemId, input, ctx) {
   const { item, bag } = findItem(state, itemId, ctx);
@@ -263,9 +292,12 @@ export function removeItem(state, itemId, input, ctx) {
   }
   if (outcome === destroyed) proof = { note: need(input.note, 'Write a short note on how it was destroyed.') };
   if (outcome === authorities) proof = { officer: need(input.officer, "Record the officer's name."), reference: need(input.reference, 'Record the reference number.') };
+  const witness = need(input.witness, 'Record the name of the witness: a second member of staff who saw it.');
+  const same = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g, ' ') === String(b || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (same(witness, ctx.user.name) || same(witness, ctx.user.id)) throw new ServiceError('INVALID', 'The witness must be someone else, not you.');
   if (bag.security_check?.status !== 'Open') openCheck(bag, ctx, item.found_at); // it must be screened again, whoever closed the check
-  Object.assign(item, proof, { status: 'Removed', outcome, removed_by: ctx.user.id, removed_at: nowIso(ctx) });
-  audit(state, ctx, { action: 'security.item_removed', entity: 'ProhibitedItem', entityId: item.id, after: { bag_id: bag.id, outcome, ...proof } });
+  Object.assign(item, proof, { status: 'Removed', outcome, witness, removed_by: ctx.user.id, removed_at: nowIso(ctx) });
+  audit(state, ctx, { action: 'security.item_removed', entity: 'ProhibitedItem', entityId: item.id, after: { bag_id: bag.id, outcome, ...proof, witness } });
   return item;
 }
 

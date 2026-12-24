@@ -32,7 +32,7 @@ const c = (user = WM) => ({ user, now: (t += 1000) });
 const bag = (id = ids[0]) => s.bags.find((b) => b.id === id);
 const ops = () => s.notifications.filter((n) => n.roles?.includes('ops_manager') || n.role === 'ops_manager');
 const powerBank = (id = ids[0]) => sc.addItem(s, id, { type: 'Power bank or loose battery', description: 'Black', quantity: 1 }, c());
-const store = (item) => sc.removeItem(s, item.id, { outcome: STORE, place: 'A-14' }, c());
+const store = (item) => sc.removeItem(s, item.id, { witness: 'Omar Saleh', outcome: STORE, place: 'A-14' }, c());
 
 beforeEach(() => {
   t = NOW;
@@ -115,7 +115,7 @@ describe('what must be filled in', () => {
 
   it('each place an item can go asks for its own proof', () => {
     const item = powerBank();
-    const remove = (input) => () => sc.removeItem(s, item.id, input, c());
+    const remove = (input) => () => sc.removeItem(s, item.id, { witness: 'Omar Saleh', ...input }, c());
     expect(remove({})).toThrow(/where the item went/);
     expect(remove({ outcome: STORE })).toThrow(/box or shelf/);
     expect(remove({ outcome: TRAVELER, givenTo: 'Ahmed' })).toThrow(/ID/);
@@ -124,6 +124,74 @@ describe('what must be filled in', () => {
     expect(item.status).toBe('Found');
     expect(remove({ outcome: TRAVELER, givenTo: 'Ahmed', idChecked: true })).not.toThrow();
     expect(remove({ outcome: STORE, place: 'B' })).toThrow(/already/);
+  });
+});
+
+describe('witness and photos (Phase 1 of the records upgrade)', () => {
+  const PHOTO = `data:image/jpeg;base64,${'A'.repeat(200)}`;
+
+  it('an item is removed only with a witness, who is someone else; the record and the audit keep the name', () => {
+    sc.setAside(s, ids[0], c());
+    const item = powerBank();
+    const remove = (witness) => () => sc.removeItem(s, item.id, { outcome: STORE, place: 'A-14', witness }, c());
+    expect(remove(undefined)).toThrow(/witness/);
+    expect(remove('   ')).toThrow(/witness/);
+    expect(remove(WM.name.toUpperCase())).toThrow(/someone else/);
+    expect(remove(` ${WM.id} `)).toThrow(/someone else/);
+    expect(item.status).toBe('Found');
+    remove('Omar Saleh')();
+    expect(item).toMatchObject({ status: 'Removed', witness: 'Omar Saleh', removed_by: 'WM-001' });
+    expect(s.auditLog.at(-1)).toMatchObject({ action: 'security.item_removed', after: { witness: 'Omar Saleh' } });
+    const [row] = sc.itemLedger(s, WM);
+    expect(row).toMatchObject({ witness: 'Omar Saleh', photos: '0' });
+    expect(toCsv([...sc.ITEM_COLUMNS], [row]).split('\n')[0]).toContain('witness,photos');
+  });
+
+  it('a photo can be saved with the item, and added later, also after removal; never more than three', () => {
+    sc.setAside(s, ids[0], c());
+    const item = sc.addItem(s, ids[0], { type: 'Power bank or loose battery', quantity: 1, photo: PHOTO }, c());
+    expect(item.photos).toEqual([{ data: PHOTO, by: 'WM-001', at: expect.any(String) }]);
+    store(item);
+    sc.addItemPhoto(s, item.id, PHOTO, c());
+    sc.addItemPhoto(s, item.id, PHOTO.replace('jpeg', 'png'), c());
+    expect(() => sc.addItemPhoto(s, item.id, PHOTO, c())).toThrow(/already has 3/);
+    expect(item.photos).toHaveLength(3);
+    expect(s.auditLog.filter((e) => e.action === 'security.item_photo')).toHaveLength(3);
+    const [row] = sc.itemLedger(s, WM);
+    expect(row.photos).toBe('3'); // the CSV counts them, it never carries the picture
+    expect(toCsv([...sc.ITEM_COLUMNS], [row])).not.toContain('base64');
+  });
+
+  it('refuses what is not a photo, a photo too large, and a record marked as a mistake; nothing is saved', () => {
+    sc.setAside(s, ids[0], c());
+    const item = powerBank();
+    expect(() => sc.addItemPhoto(s, item.id, 'hello', c())).toThrow(/not a photo/);
+    expect(() => sc.addItemPhoto(s, item.id, 'data:text/html;base64,PGI+', c())).toThrow(/not a photo/);
+    expect(() => sc.addItemPhoto(s, item.id, `data:image/jpeg;base64,${'A'.repeat(sc.MAX_PHOTO_CHARS)}`, c())).toThrow(/too large/);
+    expect(() => sc.addItem(s, ids[0], { type: 'Lighter or matches', quantity: 1, photo: 'x' }, c())).toThrow(/not a photo/);
+    sc.markMistake(s, item.id, 'wrong bag', c());
+    expect(() => sc.addItemPhoto(s, item.id, PHOTO, c())).toThrow(/mistake/);
+    expect(() => sc.addItemPhoto(s, 'PRH-999999', PHOTO, c())).toThrow(/not found/);
+    expect(item.photos).toEqual([]);
+  });
+
+  it('only the Warehouse Manager of that warehouse may add a photo', () => {
+    sc.setAside(s, ids[0], c());
+    const item = powerBank();
+    const others = [...ROLE_IDS.filter((r) => r !== 'warehouse_manager').map((role) => ({ id: 'X', role, all_areas: true, traveler_id: bag().traveler_id })), { ...WM, warehouse_id: 'WH-OTHER' }];
+    for (const u of others) expect(() => sc.addItemPhoto(s, item.id, PHOTO, c(u)), u.role).toThrow(PermissionError);
+    expect(item.photos).toEqual([]);
+  });
+
+  it('Backend sees the photos and the witness in Traveler details; the traveler is told nothing new', () => {
+    sc.setAside(s, ids[0], c());
+    const item = sc.addItem(s, ids[0], { type: 'Power bank or loose battery', quantity: 1, photo: PHOTO }, c());
+    const told = s.notifications.length;
+    store(item);
+    expect(s.notifications.length).toBe(told);
+    const BE = s.users.find((u) => u.id === 'BE-001');
+    const d = travelerDetail(s, BE, bag().traveler_id);
+    expect(d.prohibitedItems[0]).toMatchObject({ witness: 'Omar Saleh', photos: [expect.objectContaining({ data: PHOTO })] });
   });
 });
 
@@ -157,7 +225,7 @@ describe('no way around the block', () => {
     for (const u of others) {
       expect(() => sc.setAside(s, ids[1], c(u)), u.role).toThrow(PermissionError);
       expect(() => sc.addItem(s, ids[0], { type: 'Other', description: 'x', quantity: 1 }, c(u)), u.role).toThrow(PermissionError);
-      expect(() => sc.removeItem(s, item.id, { outcome: STORE, place: 'A' }, c(u)), u.role).toThrow(PermissionError);
+      expect(() => sc.removeItem(s, item.id, { witness: 'Omar Saleh', outcome: STORE, place: 'A' }, c(u)), u.role).toThrow(PermissionError);
       expect(() => sc.markMistake(s, item.id, 'wrong bag', c(u)), u.role).toThrow(PermissionError);
       expect(() => sc.clearBag(s, ids[0], OK, c(u)), u.role).toThrow(PermissionError);
     }
@@ -180,8 +248,8 @@ describe('dangerous items', () => {
     const exc = s.exceptions.find((e) => e.id === item.exception_id);
     expect(exc).toMatchObject({ type: 'Prohibited Item', severity: 'High', status: 'Open', bag_id: ids[0] });
     expect(ops().some((n) => /Dangerous item: Weapon/.test(n.title))).toBe(true);
-    expect(() => sc.removeItem(s, item.id, { outcome: STORE, place: 'A' }, c())).toThrow(/only be handed to the authorities/);
-    sc.removeItem(s, item.id, { outcome: AUTHORITIES, officer: 'Lt. Saleh', reference: 'P-77' }, c());
+    expect(() => sc.removeItem(s, item.id, { witness: 'Omar Saleh', outcome: STORE, place: 'A' }, c())).toThrow(/only be handed to the authorities/);
+    sc.removeItem(s, item.id, { witness: 'Omar Saleh', outcome: AUTHORITIES, officer: 'Lt. Saleh', reference: 'P-77' }, c());
     expect(() => sc.clearBag(s, ids[0], OK, c())).toThrow(/Waiting for Ops/);
     resolveException(s, exc.id, { resolution: 'Police took it' }, c(OPS));
     sc.clearBag(s, ids[0], OK, c());
@@ -315,7 +383,7 @@ describe('records, giving back, and who sees what (Phase 2)', () => {
   it('only an item in the store can be given back', () => {
     const other = powerBank();
     expect(() => sc.giveBack(s, other.id, { givenTo: 'A', idChecked: true }, c())).toThrow(/not in the store/);
-    sc.removeItem(s, other.id, { outcome: DESTROYED, note: 'burnt' }, c());
+    sc.removeItem(s, other.id, { witness: 'Omar Saleh', outcome: DESTROYED, note: 'burnt' }, c());
     expect(() => sc.giveBack(s, other.id, { givenTo: 'A', idChecked: true }, c())).toThrow(/not in the store/);
   });
 
@@ -349,7 +417,7 @@ describe('records, giving back, and who sees what (Phase 2)', () => {
 
   it('nothing is said to the traveler about a dangerous item', () => {
     const knife = sc.addItem(s, ids[0], { type: 'Weapon', description: 'Knife', quantity: 1 }, c());
-    sc.removeItem(s, knife.id, { outcome: AUTHORITIES, officer: 'Lt. Saleh', reference: 'P-77' }, c());
+    sc.removeItem(s, knife.id, { witness: 'Omar Saleh', outcome: AUTHORITIES, officer: 'Lt. Saleh', reference: 'P-77' }, c());
     resolveException(s, knife.exception_id, { resolution: 'Police took it' }, c(OPS));
     sc.clearBag(s, ids[0], OK, c());
     expect(mine().map((i) => i.id)).toEqual([kept.id]);

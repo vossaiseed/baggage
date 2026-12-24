@@ -15,6 +15,7 @@ import { S, run, read, chip, flightOptions } from '../data.js';
 import * as be from '../../../shared/services/backendService.js';
 import * as cd from '../../../shared/services/collectionDataService.js';
 import { whereIsIt } from '../../../shared/services/securityCheckService.js';
+import { photosHtml, wirePhotos } from '../../../shared/ui/itemPhotos.js';
 import { esc, fmtDateTime, openDrawer, closeDrawer, toast, confirmDialog } from '../ui.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { foldTitle, foldAllHtml, wireFolds, panelId } from '../flightGroups.js';
@@ -465,7 +466,7 @@ export function openDetail(id) {
       ${b.meetsAirlineCriteria === false ? ` ${chip('over limit', 'red')}` : ''}</td>
     <td>${esc(b.status)}${b.extra ? ` ${chip('extra', 'blue')}` : ''}</td></tr>`).join('');
 
-  openDrawer({
+  const drawer = openDrawer({
     title: `${t.name} — traveler details`,
     large: true,
     bodyHtml: `
@@ -511,8 +512,9 @@ export function openDetail(id) {
 
       ${d.prohibitedItems.length ? `<h3 class="section-title">Prohibited items <span class="chip chip-grey">${d.prohibitedItems.length}</span></h3>
         <ul class="fs-sm stack gap-2" id="prohibited-items">${d.prohibitedItems.map((i) => `<li><strong>${esc(i.type)} × ${esc(i.quantity)}</strong>${i.description ? ` · ${esc(i.description)}` : ''}
-          <div>${esc(whereIsIt(i))}</div><div class="fs-xs muted">Bag <span class="mono">${esc(i.airline_tag_no || dash)}</span> · found ${esc(fmtDateTime(i.found_at))} · <span class="mono">${esc(i.id)}</span></div></li>`).join('')}</ul>` : ''}`,
+          <div>${esc(whereIsIt(i))}${i.witness ? ` · witness ${esc(i.witness)}` : ''}</div>${photosHtml(i)}<div class="fs-xs muted">Bag <span class="mono">${esc(i.airline_tag_no || dash)}</span> · found ${esc(fmtDateTime(i.found_at))} · <span class="mono">${esc(i.id)}</span></div></li>`).join('')}</ul>` : ''}`,
   });
+  wirePhotos(drawer.el);
 }
 
 function openReject(id) {
