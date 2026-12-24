@@ -106,7 +106,7 @@ describe('a refused bag', () => {
     sc.setAside(s, ids[0], c());
     const kept = item();
     const inside = item('Sharp object');
-    sc.removeItem(s, kept.id, { outcome: STORE, place: 'A-14' }, c());
+    sc.removeItem(s, kept.id, { witness: 'Omar Saleh', outcome: STORE, place: 'A-14' }, c());
     refuse();
     expect(() => sc.returnRefused(s, ids[0], { signature: 'Ahmed' }, c())).toThrow(/ID check/);
     expect(() => sc.returnRefused(s, ids[0], { idChecked: true, signature: ' ' }, c())).toThrow(/signature/);
@@ -144,7 +144,7 @@ describe('a refused bag', () => {
   it('a dangerous item already removed still waits for Ops before the bag goes back', () => {
     sc.setAside(s, ids[0], c());
     const weapon = item('Weapon');
-    sc.removeItem(s, weapon.id, { outcome: AUTHORITIES, officer: 'Lt. Saleh', reference: 'P-77' }, c());
+    sc.removeItem(s, weapon.id, { witness: 'Omar Saleh', outcome: AUTHORITIES, officer: 'Lt. Saleh', reference: 'P-77' }, c());
     refuse();
     expect(() => sc.returnRefused(s, ids[0], { idChecked: true, signature: 'Ahmed' }, c())).toThrow(/Waiting for Ops/);
     resolveException(s, weapon.exception_id, { resolution: 'Cleared by police' }, c(OPS));

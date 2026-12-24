@@ -9,7 +9,8 @@ import * as sc from '../../../shared/services/securityCheckService.js';
 import { itemTypes } from '../../../shared/services/itemTypeService.js';
 import { ITEM_OUTCOMES, LEFT_BEHIND_STATUSES } from '../../../shared/constants.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
-import { openModal, fmtDateTime, fmtTime, fmtWeight } from '../ui.js';
+import { openModal, fmtDateTime, fmtTime, fmtWeight, toast } from '../ui.js';
+import { readPhoto, photosHtml, wirePhotos } from '../../../shared/ui/itemPhotos.js';
 import { navigate } from '../router.js';
 
 const [STORE, TRAVELER, DESTROYED, AUTHORITIES] = ITEM_OUTCOMES;
@@ -33,16 +34,43 @@ export function leftHtml(row) {
 }
 
 /** Where the item went, with its proof and who removed it. */
-const whereHtml = (i) => `<span class="${i.status === 'Found' ? 'muted' : ''}">${esc(sc.whereIsIt(i))}</span>${i.status === 'Removed' ? ` <span class="muted">(${esc(personName(i.removed_by))}, ${esc(fmtTime(i.removed_at))})</span>` : ''}`;
+const whereHtml = (i) => `<span class="${i.status === 'Found' ? 'muted' : ''}">${esc(sc.whereIsIt(i))}</span>${i.status === 'Removed' ? ` <span class="muted">(${esc(personName(i.removed_by))}${i.witness ? `, witness ${esc(i.witness)}` : ''}, ${esc(fmtTime(i.removed_at))})</span>` : ''}`;
+
+/** Can this record take another photo? Evidence may be added after removal too, never to a mistake. */
+const canPhoto = (i) => i.status !== 'Recorded by mistake' && (i.photos?.length || 0) < sc.MAX_PHOTOS;
+
+/**
+ * Open the camera (or the file picker on a computer) and add the photo to the record. The picker lives on the page body,
+ * not in the list, so the page's own refresh cannot remove it while the camera is open.
+ * @param {string} itemId @param {() => void} [after]
+ */
+export function takePhoto(itemId, after = draw) {
+  const input = document.createElement('input');
+  Object.assign(input, { type: 'file', accept: 'image/*', hidden: true });
+  input.setAttribute('capture', 'environment');
+  document.body.appendChild(input);
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    input.remove();
+    if (!file) return;
+    try {
+      const photo = await readPhoto(file, sc.MAX_PHOTO_CHARS);
+      run((s, c) => sc.addItemPhoto(s, itemId, photo, c), 'Photo added to the record.', after);
+    } catch (err) { toast(err.message, 'error'); }
+  });
+  input.addEventListener('cancel', () => input.remove());
+  input.click();
+}
 
 function itemsHtml(row, gone) {
   if (!row.items.length) return '<p class="fs-sm muted">No item recorded yet.</p>';
   const next = row.items.find((i) => i.status === 'Found')?.id;
   return `<div>${row.items.map((i) => `<div class="check-row" data-item="${esc(i.id)}">
     <div class="check-main"><strong>${esc(i.type)} × ${esc(i.quantity)}</strong> ${chip(i.status, TONE[i.status])} ${i.dangerous ? chip('Dangerous', 'red') : ''}
-      ${i.description ? `<div class="fs-sm">${esc(i.description)}</div>` : ''}<div class="fs-sm">${whereHtml(i)}</div>
+      ${i.description ? `<div class="fs-sm">${esc(i.description)}</div>` : ''}<div class="fs-sm">${whereHtml(i)}</div>${photosHtml(i)}
       <div class="fs-xs muted"><span class="mono">${esc(i.id)}</span> · tag <span class="mono">${esc(i.airline_tag_no || '—')}</span> · found by ${esc(personName(i.found_by))}, ${esc(fmtTime(i.found_at))}</div></div>
     <span class="row gap-2" style="align-items:center">
+      ${canPhoto(i) ? `<button type="button" class="btn btn-secondary" data-add-photo="${esc(i.id)}" aria-label="Add a photo to ${esc(i.id)}"><i data-lucide="camera"></i>Add photo</button>` : ''}
       ${i.status === 'Found' && !gone ? `<button type="button" class="btn ${i.id === next ? 'btn-primary' : 'btn-secondary'}" data-remove="${esc(i.id)}">Removed</button>` : ''}
       ${i.status !== 'Recorded by mistake' && !gone ? overflowHtml({ label: `More for ${i.id}`, items: [{ label: 'Recorded by mistake', data: { mistake: i.id } }] }) : ''}</span></div>`).join('')}</div>`;
 }
@@ -105,6 +133,8 @@ function draw() {
   el.querySelector('#to-authorities')?.addEventListener('click', askAuthorities);
   el.querySelector('#clear-bag')?.addEventListener('click', () => askClear(row));
   el.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => askRemoved(row.items.find((i) => i.id === /** @type {HTMLElement} */ (b).dataset.remove))));
+  el.querySelectorAll('[data-add-photo]').forEach((b) => b.addEventListener('click', () => takePhoto(/** @type {HTMLElement} */ (b).dataset.addPhoto)));
+  wirePhotos(el);
   el.querySelectorAll('[data-mistake]').forEach((b) => b.addEventListener('click', () => askMistake(/** @type {HTMLElement} */ (b).dataset.mistake)));
 }
 
@@ -126,6 +156,7 @@ export function ask({ title, body, submit, save, onMount, after = draw }) {
 export const field = (id, label, attrs = '', required = true) => `<div class="field"><label for="${id}">${esc(label)}${required ? ' <span class="req">*</span>' : ''}</label><input id="${id}" name="${id}" type="text" autocomplete="off" ${attrs} /></div>`;
 
 function askItem() {
+  let photo = '';
   const option = (t) => `<option value="${esc(t.name)}">${esc(t.name)}</option>`;
   const types = itemTypes(S()).filter((t) => !t.hidden);
   ask({
@@ -135,8 +166,24 @@ function askItem() {
         ${types.filter((t) => !t.dangerous).map(option).join('')}
         <optgroup label="Dangerous: Ops is told at once">${types.filter((t) => t.dangerous).map(option).join('')}</optgroup></select></div>
       ${field('description', 'Description', 'placeholder="e.g. Black, 20,000 mAh"', false)}
-      <div class="field"><label for="quantity">Quantity <span class="req">*</span></label><input id="quantity" name="quantity" type="number" min="1" inputmode="numeric" /></div>`,
-    save: (v) => run((s, c) => sc.addItem(s, bagId, v, c), (i) => (i.dangerous ? `${i.type} recorded. Ops has been told.` : `${i.type} recorded.`)),
+      <div class="field"><label for="quantity">Quantity <span class="req">*</span></label><input id="quantity" name="quantity" type="number" min="1" inputmode="numeric" /></div>
+      <div class="field"><label for="photoFile">Photo of the item (recommended)</label><input id="photoFile" type="file" accept="image/*" capture="environment" />
+        <p class="form-hint" id="photo-state" aria-live="polite">Do not touch a dangerous item: photograph it where it lies.</p></div>`,
+    onMount: (form) => {
+      const box = /** @type {HTMLInputElement} */ (form.querySelector('#photoFile'));
+      const hint = /** @type {HTMLElement} */ (form.querySelector('#photo-state'));
+      const submit = /** @type {HTMLButtonElement} */ (form.querySelector('button[type="submit"]'));
+      box.addEventListener('change', async () => {
+        photo = '';
+        const file = box.files?.[0];
+        if (!file) return;
+        submit.disabled = true;
+        hint.textContent = 'Preparing the photo…';
+        try { photo = await readPhoto(file, sc.MAX_PHOTO_CHARS); hint.textContent = 'Photo ready. It is saved with the item.'; } catch (err) { box.value = ''; hint.textContent = err.message; }
+        submit.disabled = false;
+      });
+    },
+    save: (v) => run((s, c) => sc.addItem(s, bagId, { ...v, photo: photo || undefined }, c), (i) => (i.dangerous ? `${i.type} recorded. Ops has been told.` : `${i.type} recorded.`)),
   });
 }
 
@@ -152,7 +199,8 @@ function askRemoved(item) {
     title: `${item.type} × ${item.quantity}: where did it go?`,
     submit: 'Item removed',
     body: `<div class="field"><label for="outcome">Where it went <span class="req">*</span></label><select id="outcome" name="outcome">
-      ${choices.length > 1 ? '<option value="">Choose…</option>' : ''}${choices.map((o) => `<option>${esc(o)}</option>`).join('')}</select></div><div class="stack gap-3" id="proof"></div>`,
+      ${choices.length > 1 ? '<option value="">Choose…</option>' : ''}${choices.map((o) => `<option>${esc(o)}</option>`).join('')}</select></div><div class="stack gap-3" id="proof"></div>
+      ${field('witness', 'Witness: a second member of staff who saw it', 'placeholder="Their name"')}`,
     onMount: (form) => {
       const select = /** @type {HTMLSelectElement} */ (form.querySelector('#outcome'));
       const show = () => { form.querySelector('#proof').innerHTML = proof[select.value] || ''; };

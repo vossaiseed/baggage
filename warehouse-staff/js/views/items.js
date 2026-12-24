@@ -7,7 +7,8 @@ import { S, user, run, chip, esc } from '../data.js';
 import * as sc from '../../../shared/services/securityCheckService.js';
 import { toCsv } from '../../../shared/services/reportService.js';
 import { fmtDateTime, downloadBlob } from '../ui.js';
-import { ask, field } from './securityCheck.js';
+import { ask, field, takePhoto } from './securityCheck.js';
+import { photosHtml, wirePhotos } from '../../../shared/ui/itemPhotos.js';
 
 let el = null;
 let filters = { query: '', flightId: '', type: '', inStore: false };
@@ -32,9 +33,11 @@ function rowHtml({ item: i, bag, traveler, flight }) {
   return `<div class="check-row" data-record="${esc(i.id)}"><div class="check-main">
       <strong>${esc(i.type)} × ${esc(i.quantity)}</strong> ${state} ${i.dangerous ? chip('Dangerous', 'red') : ''}
       <div class="fs-sm">Tag <a class="mono" href="#/screening/${esc(i.bag_id)}">${esc(i.airline_tag_no || i.bag_id)}</a>${newTag} · ${esc(traveler?.name || '—')} · ${esc(flight?.code || '—')}</div>
-      <div class="fs-sm">${i.description ? `${esc(i.description)} · ` : ''}${esc(sc.whereIsIt(i))}</div>
-      <div class="fs-xs muted"><span class="mono">${esc(i.id)}</span> · found ${esc(fmtDateTime(i.found_at))} by ${esc(personName(i.found_by))}${i.removed_at ? ` · removed ${esc(fmtDateTime(i.removed_at))} by ${esc(personName(i.removed_by))}` : ''}${i.returned_at ? ` · given back ${esc(fmtDateTime(i.returned_at))} by ${esc(personName(i.returned_by))}` : ''}</div></div>
-    ${stored ? `<button type="button" class="btn btn-secondary" data-give="${esc(i.id)}">Give back</button>` : ''}</div>`;
+      <div class="fs-sm">${i.description ? `${esc(i.description)} · ` : ''}${esc(sc.whereIsIt(i))}</div>${photosHtml(i)}
+      <div class="fs-xs muted"><span class="mono">${esc(i.id)}</span> · found ${esc(fmtDateTime(i.found_at))} by ${esc(personName(i.found_by))}${i.removed_at ? ` · removed ${esc(fmtDateTime(i.removed_at))} by ${esc(personName(i.removed_by))}${i.witness ? `, witness ${esc(i.witness)}` : ''}` : ''}${i.returned_at ? ` · given back ${esc(fmtDateTime(i.returned_at))} by ${esc(personName(i.returned_by))}` : ''}</div></div>
+    <span class="row gap-2" style="align-items:center">
+      ${i.status !== 'Recorded by mistake' && (i.photos?.length || 0) < sc.MAX_PHOTOS ? `<button type="button" class="btn btn-secondary" data-add-photo="${esc(i.id)}" aria-label="Add a photo to ${esc(i.id)}"><i data-lucide="camera"></i>Add photo</button>` : ''}
+      ${stored ? `<button type="button" class="btn btn-secondary" data-give="${esc(i.id)}">Give back</button>` : ''}</span></div>`;
 }
 
 /** Bags that may not travel and that nobody has taken yet. */
@@ -90,6 +93,9 @@ function list() {
   const host = el.querySelector('#records');
   host.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<p class="fs-sm muted">No record matches.</p>';
   /** @type {HTMLButtonElement} */ (el.querySelector('#csv')).disabled = !rows.length;
+  host.querySelectorAll('[data-add-photo]').forEach((b) => b.addEventListener('click', () => takePhoto(/** @type {HTMLElement} */ (b).dataset.addPhoto, list)));
+  wirePhotos(host);
+  window.lucide?.createIcons?.();
   host.querySelectorAll('[data-give]').forEach((b) => b.addEventListener('click', () => askGiveBack(rows.find((r) => r.item.id === /** @type {HTMLElement} */ (b).dataset.give))));
 }
 
