@@ -14,3 +14,17 @@ export function addressKey(residence) {
   if (!building) return null;
   return `${residence.collection_area_id || '-'}|${squash(residence.district)}|${building}`;
 }
+
+const text = (s) => String(s ?? '').normalize('NFKC').trim();
+const natural = (a, b) => text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: 'base' });
+
+/**
+ * Residence order for a collector's list: collection area, district, building, then flat (numbers in order, so flat 2
+ * before flat 10). An address without a building name comes last. Only for showing a list: it decides nothing.
+ * @param {any} a @param {any} b
+ */
+export function residenceOrder(a, b) {
+  return Number(!text(a?.building)) - Number(!text(b?.building))
+    || natural(a?.collection_area_id, b?.collection_area_id) || natural(a?.district, b?.district)
+    || natural(a?.building, b?.building) || natural(a?.flat_no, b?.flat_no);
+}
