@@ -53,7 +53,7 @@ function asideHtml(rows) {
     <p class="fs-sm muted">These bags cannot go on the airport truck until every item is removed and the bag is cleared.</p>
     <div>${rows.map((r) => `<div class="check-row" data-aside="${esc(r.bag.id)}">
       <div class="check-main"><strong class="mono">${esc(r.bag.airline_tag_no || r.bag.id)}</strong> <span class="fs-sm">${esc(r.traveler?.name || '—')}</span>
-        <div class="fs-sm">${r.live.length ? `${esc(r.live.map((i) => `${i.type} × ${i.quantity}`).join(', '))} · <strong>${r.removed} of ${r.live.length} removed</strong>` : '<span class="muted">Nothing recorded yet</span>'} ${r.waitingOps ? chip('Waiting for Ops', 'red') : ''}</div>
+        <div class="fs-sm">${r.live.length ? `${esc(r.live.map((i) => `${i.type} × ${i.quantity}`).join(', '))} · <strong>${r.removed} of ${r.live.length} removed</strong>` : '<span class="muted">Nothing recorded yet</span>'}</div>
         <div class="fs-xs muted">${esc(r.flight?.code || '—')} · ${leftHtml(r)}</div></div>
       <a class="btn btn-secondary" href="#/screening/${esc(r.bag.id)}">Open</a></div>`).join('')}</div>
   </section>`;

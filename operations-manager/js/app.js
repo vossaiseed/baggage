@@ -1,6 +1,6 @@
 /**
  * Operations Manager app shell (departure v7). Ops owns the schedule and the exceptions:
- * Flights · Forecast · Exceptions · Areas · Staff · Reports · Closure.
+ * Flights · Forecast · Exceptions · Prohibited items (read only) · Areas · Staff · Reports · Closure.
  * Pre-v7 screens (cut-offs, reconciliation, trucks, stakeholders, bags, handover) are hidden and
  * unreachable; their code stays on disk as `legacy-*.js` and their data is read-only.
  */
@@ -22,11 +22,13 @@ import * as areasView from './views/areas.js';
 import * as staffView from './views/staff.js';
 import * as reportsView from './views/reports.js';
 import * as closureView from './views/closure.js';
+import * as itemsView from './views/items.js';
 
 const NAV = [
   { hash: '#/', match: '/', label: 'Flights', iconName: 'plane' },
   { hash: '#/forecast', match: '/forecast', label: 'Forecast', iconName: 'clock' },
   { hash: '#/exceptions', match: '/exceptions', label: 'Exceptions', iconName: 'alert-triangle' },
+  { hash: '#/items', match: '/items', label: 'Prohibited items', iconName: 'shield-alert' },
   { hash: '#/areas', match: '/areas', label: 'Areas', iconName: 'map-pin' },
   { hash: '#/staff', match: '/staff', label: 'Staff', iconName: 'users' },
   { hash: '#/reports', match: '/reports', label: 'Reports', iconName: 'bar-chart-3' },
@@ -157,6 +159,7 @@ route('/', wrap(flightsView));
 route('/flights/:id', wrap(flightsView));
 route('/forecast', wrap(forecastView));
 route('/exceptions', wrap(exceptionsView));
+route('/items', wrap(itemsView));
 route('/areas', wrap(areasView));
 route('/areas/:id', wrap(areasView));
 route('/staff', wrap(staffView));

@@ -10,7 +10,6 @@ import { mergeStates } from '../../shared/sync/merge.js';
 import { renumberClashes } from '../../shared/sync/clashes.js';
 import { securityBlock } from '../../shared/securityBlock.js';
 import { advanceBag, holdForCancelledFlight } from '../../shared/services/bagService.js';
-import { resolveException } from '../../shared/services/exceptionService.js';
 import * as tv from '../../shared/services/transportVoucherService.js';
 import * as wh from '../../shared/services/warehouseService.js';
 import * as tr from '../../shared/services/transportService.js';
@@ -157,7 +156,7 @@ describe('Record prohibited item in one step (Monitor and Screening)', () => {
 
   it('a dangerous item recorded in one step tells Ops at once, like Add item', () => {
     sc.recordItem(s, ids[0], { type: 'Weapon', description: 'Knife', quantity: 1 }, c());
-    expect(s.exceptions.some((e) => e.type === 'Prohibited Item' && e.severity === 'High' && e.bag_id === ids[0])).toBe(true);
+    expect(s.exceptions.some((e) => e.type === 'Prohibited Item')).toBe(false);
     expect(ops().some((n) => /Dangerous item: Weapon/.test(n.title))).toBe(true);
   });
 });
@@ -277,25 +276,27 @@ describe('no way around the block', () => {
 });
 
 describe('dangerous items', () => {
-  it('tell Ops at once, go only to the authorities, and wait for Ops before the bag is cleared', () => {
+  it('tell Ops at once, go only to the authorities, and the warehouse clears the bag without waiting for Ops', () => {
     sc.setAside(s, ids[0], c());
+    const before = s.exceptions.length;
     const item = sc.addItem(s, ids[0], { type: 'Weapon', description: 'Knife, 20 cm', quantity: 1 }, c());
-    const exc = s.exceptions.find((e) => e.id === item.exception_id);
-    expect(exc).toMatchObject({ type: 'Prohibited Item', severity: 'High', status: 'Open', bag_id: ids[0] });
-    expect(ops().some((n) => /Dangerous item: Weapon/.test(n.title))).toBe(true);
+    expect(item.exception_id).toBeNull();
+    expect(s.exceptions).toHaveLength(before);
+    const told = ops().find((n) => /Dangerous item: Weapon/.test(n.title));
+    expect(told).toMatchObject({ link: '#/items' });
     expect(() => sc.removeItem(s, item.id, { witness: 'Omar Saleh', outcome: STORE, place: 'A' }, c())).toThrow(/only be handed to the authorities/);
+    expect(() => sc.clearBag(s, ids[0], OK, c())).toThrow(/still in the bag|Found|remove/i);
     sc.removeItem(s, item.id, { witness: 'Omar Saleh', outcome: AUTHORITIES, officer: 'Lt. Saleh', reference: 'P-77' }, c());
-    expect(() => sc.clearBag(s, ids[0], OK, c())).toThrow(/Waiting for Ops/);
-    resolveException(s, exc.id, { resolution: 'Police took it' }, c(OPS));
     sc.clearBag(s, ids[0], OK, c());
     expect(bag().status).toBe('Screened');
   });
 
-  it('marking it as a mistake does not get around Ops', () => {
+  it('marked as a mistake, the bag clears straight away', () => {
     sc.setAside(s, ids[0], c());
     const item = sc.addItem(s, ids[0], { type: 'Weapon', description: 'Knife', quantity: 1 }, c());
     sc.markMistake(s, item.id, 'It was a comb', c());
-    expect(() => sc.clearBag(s, ids[0], { ...OK, note: 'comb' }, c())).toThrow(/Waiting for Ops/);
+    sc.clearBag(s, ids[0], { ...OK, note: 'comb' }, c());
+    expect(bag().status).toBe('Screened');
   });
 
   it('a normal item raises no exception', () => {
@@ -355,7 +356,7 @@ describe('the truck, and other special cases', () => {
     let err; try { close(); } catch (e) { err = e; }
     expect(err).toMatchObject({ code: 'BAG_NOT_CLEARED', persist: true });
     expect(close).toThrow(/must be cleared first/);
-    expect(s.exceptions.filter((e) => e.type === 'Prohibited Item')).toHaveLength(1);
+    expect(s.exceptions.filter((e) => e.type === 'Prohibited Item')).toHaveLength(0);
 
     expect(sc.setAsideQueue(s, WM).map((r) => r.bag.id)).toEqual([ids[0]]);
     store(s.prohibitedItems[0]);
@@ -453,7 +454,6 @@ describe('records, giving back, and who sees what (Phase 2)', () => {
   it('nothing is said to the traveler about a dangerous item', () => {
     const knife = sc.addItem(s, ids[0], { type: 'Weapon', description: 'Knife', quantity: 1 }, c());
     sc.removeItem(s, knife.id, { witness: 'Omar Saleh', outcome: AUTHORITIES, officer: 'Lt. Saleh', reference: 'P-77' }, c());
-    resolveException(s, knife.exception_id, { resolution: 'Police took it' }, c(OPS));
     sc.clearBag(s, ids[0], OK, c());
     expect(mine().map((i) => i.id)).toEqual([kept.id]);
     expect(notificationsFor(s, bag().traveler_id).some((n) => /Weapon|Saleh/.test(n.body))).toBe(false);

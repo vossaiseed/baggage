@@ -73,7 +73,7 @@ function draw() {
       <select id="type" aria-label="Type of item"><option value="">All types</option>${types.map((t) => option(t, t, filters.type)).join('')}</select>
       <label class="pick-row"><input type="checkbox" id="in-store" ${filters.inStore ? 'checked' : ''} /> Kept in store only</label></div>
       <section class="card" id="records"></section>`
-    : '<div class="state-block"><p>No prohibited item has been recorded. Items are recorded under <a href="#/screening">Screening</a> → ⋯ → Problem found.</p></div>'}`;
+    : '<div class="state-block"><p>No prohibited item has been recorded. Items are recorded under <a href="#/screening">Screening</a> → Problem found.</p></div>'}`;
   if (!all.length) return;
   const on = (id, key, prop, event = 'change') => el.querySelector(id).addEventListener(event, (e) => { filters[key] = e.target[prop]; list(); });
   on('#q', 'query', 'value', 'input');

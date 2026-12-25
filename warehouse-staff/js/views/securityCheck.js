@@ -109,8 +109,8 @@ function draw() {
       <p class="page-subtitle">${esc(row.traveler?.name || '—')} · ${esc(row.flight?.code || 'Unknown flight')} · ${esc(fmtWeight(bag.weight_kg))}${row.leaveBy && !gone ? ` · ${row.setAside ? leftHtml(row) : `last truck leaves ${esc(fmtTime(row.leaveBy))}`}` : ''}</p></div>
       ${gone ? chip(bag.status, row.refused ? 'red' : 'grey') : chip(row.setAside ? 'Set aside' : bag.status, row.setAside ? 'amber' : 'green')}</div>
     ${gone ? refusedHtml(row) : ''}
-    ${row.waitingOps && !gone ? `<div class="card" role="alert" style="margin-block-end:var(--s4);border-color:var(--danger)"><p class="fs-sm"><strong>Stop. Do not remove a dangerous item yourself.</strong>
-      Ops has been told. Wait for the authorities; the bag can be cleared only after Ops resolves it.</p></div>` : ''}
+    ${row.live.some((i) => i.dangerous && i.status === 'Found') && !gone ? `<div class="card" role="alert" style="margin-block-end:var(--s4);border-color:var(--danger)"><p class="fs-sm"><strong>Dangerous item. Do not handle it yourself.</strong>
+      Call the authorities, then mark it <strong>Removed → Handed to the authorities</strong> with their name and reference. Ops has been told; you do not need to wait for Ops.</p></div>` : ''}
     <section class="card stack gap-3">
       <div class="row gap-2 wrap" style="align-items:center"><h2 class="section-title" style="margin:0">Items found</h2>
         ${row.live.length && !gone ? `<span class="fs-sm muted" id="progress">${row.removed} of ${row.live.length} removed</span>` : ''}</div>

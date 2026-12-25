@@ -8,8 +8,8 @@ import { ITEM_OUTCOMES, PROHIBITED_ITEM_TYPES } from '../../shared/constants.js'
 import { validateState } from '../../shared/seed/validate.js';
 import { mergeStates } from '../../shared/sync/merge.js';
 import { advanceBag, holdForCancelledFlight, refuseAtScreening } from '../../shared/services/bagService.js';
-import { resolveException } from '../../shared/services/exceptionService.js';
 import * as fl from '../../shared/services/flightService.js';
+import { raiseException } from '../../shared/services/exceptionService.js';
 import * as tv from '../../shared/services/transportVoucherService.js';
 import * as wh from '../../shared/services/warehouseService.js';
 import * as tr from '../../shared/services/transportService.js';
@@ -76,7 +76,8 @@ describe('a refused bag', () => {
     expect(sc.setAsideQueue(s, WM)).toEqual([]);
     expect(wh.screeningQueue(s, WM).flatMap((g) => g.bags.map((b) => b.id))).toEqual(ids.slice(1));
     expect(sc.refusedBags(s, WM).map((r) => r.bag.id)).toEqual([ids[0]]);
-    expect(s.exceptions).toMatchObject([{ type: 'Prohibited Item', severity: 'Medium', bag_id: ids[0] }]);
+    expect(s.exceptions.filter((e) => e.type === 'Prohibited Item')).toEqual([]);
+    expect(toRole('ops_manager').at(-1).link).toBe('#/items');
     expect(toRole('ops_manager').at(-1).title).toContain('Bag refused');
     expect(toRole('backend').at(-1).title).toContain('0659000000 will not fly');
     expect(notificationsFor(s, who.id).filter((n) => /cannot travel/.test(n.title + n.body)).map((n) => n.channel).sort()).toEqual(['in-app', 'sms']);
@@ -118,7 +119,7 @@ describe('a refused bag', () => {
     expect(() => sc.returnRefused(s, ids[0], { idChecked: true, signature: 'Ahmed' }, c())).toThrow(/not refused/);
   });
 
-  it('with a dangerous item: the traveler is not told, only the authorities may take it, and Ops still holds the flight', () => {
+  it('with a dangerous item: the traveler is not told, only the authorities may take it, and the flight can close without Ops', () => {
     sc.setAside(s, ids[0], c());
     const weapon = item('Weapon');
     const told = notificationsFor(s, who.id).length;
@@ -136,19 +137,26 @@ describe('a refused bag', () => {
     expect(sc.refusedBags(s, WM)).toEqual([]);
     expect(() => sc.returnRefused(s, ids[0], { idChecked: true, signature: 'Ahmed' }, c())).toThrow(/already handed/);
     s.bags.filter((b) => ids.slice(1).includes(b.id)).forEach((b) => { b.status = 'Loaded on Aircraft'; });
-    expect(fl.closureChecklist(s, who.flight_id, OPS, { now: t }).canClose).toBe(false);
-    resolveException(s, weapon.exception_id, { resolution: 'Police took it' }, c(OPS));
     expect(fl.closureChecklist(s, who.flight_id, OPS, { now: t }).canClose).toBe(true);
   });
 
-  it('a dangerous item already removed still waits for Ops before the bag goes back', () => {
+  it('a refused bag whose dangerous item went to the authorities goes back to the traveler without Ops', () => {
     sc.setAside(s, ids[0], c());
     const weapon = item('Weapon');
     sc.removeItem(s, weapon.id, { witness: 'Omar Saleh', outcome: AUTHORITIES, officer: 'Lt. Saleh', reference: 'P-77' }, c());
     refuse();
-    expect(() => sc.returnRefused(s, ids[0], { idChecked: true, signature: 'Ahmed' }, c())).toThrow(/Waiting for Ops/);
-    resolveException(s, weapon.exception_id, { resolution: 'Cleared by police' }, c(OPS));
     expect(sc.returnRefused(s, ids[0], { idChecked: true, signature: 'Ahmed' }, c()).status).toBe('Returned to Traveler');
+  });
+
+  it('an old open Prohibited Item exception (from before this change) does not hold the flight', () => {
+    sc.setAside(s, ids[0], c());
+    item();
+    refuse();
+    s.bags.filter((b) => ids.slice(1).includes(b.id)).forEach((b) => { b.status = 'Loaded on Aircraft'; });
+    raiseException(s, { type: 'Prohibited Item', severity: 'High', bag_id: ids[0], flight_id: who.flight_id, notes: 'old' }, c());
+    const list = fl.closureChecklist(s, who.flight_id, OPS, { now: t });
+    expect(list.canClose).toBe(true);
+    expect(list.warnings.some((e) => e.type === 'Prohibited Item')).toBe(true);
   });
 
   it('does not stop the traveler’s other bags on Track, or hide the receipt', () => {
@@ -288,7 +296,7 @@ describe('the item list the Admin edits', () => {
     types.updateItemType(s, 'Hoverboard', { dangerous: true }, c(ADM));
     const after = item('Hoverboard');
     expect([before.dangerous, after.dangerous]).toEqual([false, true]);
-    expect(s.exceptions.filter((e) => e.severity === 'High')).toHaveLength(1);
+    expect(s.notifications.filter((n) => /Dangerous item: Hoverboard/.test(n.title))).toHaveLength(1);
     types.updateItemType(s, 'Hoverboard', { hidden: true }, c(ADM));
     expect(() => item('Hoverboard')).toThrow(/Choose the type/);
     expect(types.listItemTypes(s, ADM).at(-1)).toMatchObject({ hidden: true, dangerous: true, records: 2 });
