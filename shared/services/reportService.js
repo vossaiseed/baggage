@@ -10,6 +10,7 @@ import { BAG_STATUSES, SIDE_STATUS_LIST, ACCOUNTED_STATUSES, SCAN_METHODS, WINDO
 import { assertCan, scopeFilter } from '../rbac.js';
 import { computeAlerts, windowFor, stageAt } from '../time/window.js';
 import { bagGroups } from './flightService.js';
+import { outlookContext, outlookFor } from './forecastService.js';
 import { isOpenException } from './exceptionService.js';
 import { reportSummary } from './transportService.js';
 import { truckReport } from './truckTimesService.js';
@@ -51,6 +52,7 @@ export function opsReport(state, user, opts = {}) {
   const scans = (state.scanEvents || []).filter((s) => inRange(s.at));
 
   // ── flights: progress and window compliance
+  const octx = outlookContext(state, ms(now));
   const flightRows = flights.map((f) => {
     const mine = bags.filter((b) => b.flight_id === f.id);
     const alerts = computeAlerts(now, f, mine);
@@ -61,6 +63,8 @@ export function opsReport(state, user, opts = {}) {
       stage: f.cut_off_at ? stageAt(now, f.cut_off_at) : null,
       alerts,
       level: alerts.some((a) => a.level === 'red') ? 'red' : (alerts.length ? 'amber' : 'green'),
+      /** On time · At risk · Behind · Will miss cut-off — the words of the Forecast and the Flights page. */
+      outlook: outlookFor({ flight: f, alerts, stage: f.cut_off_at ? stageAt(now, f.cut_off_at) : null }, mine, octx),
       avgResidenceToWarehouseMin: avg(mine.map((b) => minutesBetween(b, 'Checked-in', 'Received at Warehouse')).filter((n) => n != null)),
       avgWarehouseDwellMin: avg(mine.map((b) => minutesBetween(b, 'Received at Warehouse', 'Loaded to Airport Truck')).filter((n) => n != null)),
       avgWarehouseToAirportMin: avg(mine.map((b) => minutesBetween(b, 'In Transit to Airport', 'Received at Airport')).filter((n) => n != null)),
