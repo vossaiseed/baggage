@@ -1,6 +1,6 @@
 /**
  * One flight's customers in my area: who to collect from, where, how many bags, what is ready. Still-to-collect
- * first in route order. People at one address are ONE stop, with one button for all of them. Tap a customer to start the collection (`#/a/:id`).
+ * first, by residence (district, building, flat) or in route order — the "Order" switch, kept per device. People at one address are ONE stop, with one button for all of them. Tap a customer to start the collection (`#/a/:id`).
  */
 import { S, me } from '../v7.js';
 import { flightCustomers } from '../../../shared/services/checkinService.js';
@@ -13,6 +13,15 @@ import { bandChip, provisionalChip, closesText, priorityBadge } from '../../../s
 
 let el = null;
 let flightId = null;
+
+/** The collector's choice of order, a display preference of this device (its own key, so "Reset demo data" keeps it). */
+const ORDER_KEY = 'rabel_checkin_order';
+const ORDERS = { residence: { label: 'Residence', hint: 'By district, building, then flat.' }, route: { label: 'Route', hint: 'Nearest stop next.' } };
+function getOrder() { try { const v = localStorage.getItem(ORDER_KEY); return v && v in ORDERS ? v : 'residence'; } catch { return 'residence'; } }
+function setOrder(v) { try { localStorage.setItem(ORDER_KEY, v); } catch { /* private mode: keep it for this view only */ } }
+const orderHtml = (order) => `<div class="order-bar"><span class="fs-sm muted" id="order-label">Order</span>
+  <div class="segmented" role="radiogroup" aria-labelledby="order-label">${Object.entries(ORDERS).map(([k, o]) => `<button type="button" role="radio" data-order="${k}" aria-checked="${k === order}" aria-selected="${k === order}">${o.label}</button>`).join('')}</div>
+  <span class="fs-xs muted">${ORDERS[order].hint}</span></div>`;
 export function render(params, app) { el = app; flightId = params.id; draw(); return { destroy, poll: draw, refresh: draw }; }
 export function destroy() { el = null; }
 
@@ -36,7 +45,7 @@ function customerRow(it, stop) {
     <span class="cust-stop" aria-hidden="true">${collected ? icon('check', 16) : shared ? '•' : stop.number}</span>
     <div class="cust-main">
       <div class="cust-name"><strong>${esc(it.traveler?.name || '')}</strong><span class="cust-status">${esc(a.status)}</span></div>
-      <div class="cust-addr">${esc(shared ? `Flat ${r.flat_no || '—'}` : r ? `${r.building}, flat ${r.flat_no}${r.street ? `, ${r.street}` : ''}` : 'no residence')}${r?.landmark ? ` · ${esc(r.landmark)}` : ''}</div>
+      <div class="cust-addr">${esc(shared ? `Flat ${r.flat_no || '—'}` : r ? `${r.building}, flat ${r.flat_no}${r.street ? `, ${r.street}` : ''}${r.district ? `, ${r.district}` : ''}` : 'no residence')}${r?.landmark ? ` · ${esc(r.landmark)}` : ''}</div>
       <div class="cust-meta">
         <span>${icon('briefcase', 14)} ${plural(it.bags.length, 'bag')}</span>
         <span class="${bp.tone}">${icon(bp.icon, 14)} ${bp.text}</span>
@@ -135,8 +144,10 @@ function draw() {
         <div title="${plural(data.bags, 'bag')}"><b>${data.bags}</b><span>${data.bags === 1 ? 'Bag' : 'Bags'}</span></div>
       </div>
     </div>
-    ${stopsHtml(addressStops(data.items))}
+    ${orderHtml(getOrder())}
+    ${stopsHtml(addressStops(data.items, { order: getOrder() }))}
     </div>`;
+  el.querySelectorAll('[data-order]').forEach((b) => b.addEventListener('click', () => { setOrder(b.dataset.order); draw(); el?.querySelector(`[data-order="${b.dataset.order}"]`)?.focus(); }));
   el.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => openAddressSheet({ assignmentId: b.dataset.visit, step: b.dataset.step, after: draw })));
   el.querySelectorAll('[data-open]').forEach((c) => {
     const open = () => navigate(`#/a/${c.dataset.open}`);

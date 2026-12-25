@@ -693,6 +693,16 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
     await expect(page.locator('.asg-card [data-step]')).toHaveCount(0); // not a list of stops
     await page.locator('.flt-card').first().click();
     await expect(page).toHaveURL(/#\/f\//);
+    // after the flight priority, the customers are in residence order by default; Route is the other choice, kept on this device
+    const order = page.getByRole('radiogroup', { name: 'Order' });
+    await expect(order.getByRole('radio', { name: 'Residence' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('.order-bar')).toContainText('By district, building, then flat.');
+    await order.getByRole('radio', { name: 'Route' }).click();
+    await expect(order.getByRole('radio', { name: 'Route' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('.order-bar')).toContainText('Nearest stop next.');
+    await page.reload();
+    await expect(page.getByRole('radio', { name: 'Route' })).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('radio', { name: 'Residence' }).click();
     await page.locator('.cust').first().click();
     await expect(page).toHaveURL(/#\/a\//);
     await page.locator('#app a[href^="#/f/"]').first().click();

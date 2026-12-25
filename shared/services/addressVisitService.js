@@ -11,7 +11,7 @@
  * check, times and history. Identity, count, weights, scans and the receipt stay one person at a time.
  */
 import { assertCan, scopeFilter } from '../rbac.js';
-import { addressKey } from '../address.js';
+import { addressKey, residenceOrder } from '../address.js';
 import { activeBags, handToTransport, markArrived, startRoute } from './checkinService.js';
 import { nowIso } from './audit.js';
 import { notify } from './notify.js';
@@ -31,10 +31,13 @@ const flatOrder = (a, b) => String(a.residence?.flat_no ?? '').localeCompare(Str
 /* ───────────────────────── read models ───────────────────────── */
 
 /**
- * Group the items of `flightCustomers` into stops. Unfinished stops first, in route order; `number` counts the stops.
- * @param {any[]} items
+ * Group the items of `flightCustomers` into stops. Unfinished stops first; `number` counts the stops.
+ * `order: 'route'` keeps the route order (nearest next); `'residence'` sorts by area, district, building and, inside a
+ * shared address, by flat (`residenceOrder`). Imported addresses all carry their area's centre, so their route order
+ * says little: the residence order is what the Check-in Staff see by default.
+ * @param {any[]} items @param {{ order?: 'route'|'residence' }} [opts]
  */
-export function addressStops(items) {
+export function addressStops(items, { order = 'route' } = {}) {
   const stops = new Map();
   for (const it of items) {
     const key = addressKey(it.residence) || `visit:${it.assignment.id}`;
@@ -51,8 +54,10 @@ export function addressStops(items) {
       finished: s.items.every((i) => i.assignment.status === 'Handed to Transport'),
     };
   });
+  if (order === 'residence') for (const r of rows) r.items.sort(flatOrder);
   // `items` arrive in route order, so the first seen is the nearest; only finished stops have to move down.
-  return rows.sort((a, b) => Number(a.finished) - Number(b.finished)).map((s, i) => ({ ...s, number: i + 1 }));
+  return rows.sort((a, b) => Number(a.finished) - Number(b.finished) || (order === 'residence' ? residenceOrder(a.residence, b.residence) : 0))
+    .map((s, i) => ({ ...s, number: i + 1 }));
 }
 
 /**

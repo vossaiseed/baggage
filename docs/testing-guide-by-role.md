@@ -142,7 +142,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · **Tags
 | # | Do | You should see | |
 | --- | --- | --- | --- |
 | C1 | Home | **Flight-first**: flight cards, most urgent first (the order Backend → Check-in shows: overdue, at risk, open, coming up, then earliest cut-off; a flight nobody has a visit on yet keeps its number, so yours can skip one) with customers / to collect / done / absent / bags | ✅ run |
-| C2 | Open a flight → customer | that flight's customers, still-to-collect first, with address, bags, tags ready, Maps + phone | ✅ run |
+| C2 | Open a flight → customer | that flight's customers, still-to-collect first, with address (district included), bags, tags ready, Maps + phone. **Order: Residence** (default) lists them by district, building, then flat (flat 2 before flat 10); **Route** puts the nearest stop next; the choice stays after a reload | ✅ run |
 | C2b | A flight with several travelers in one building (names typed `Al-Safwa Hotel`, `AL SAFWA HOTEL`… still match) | one stop with one button: **Start route for N** → a tick list (this flight ticked; another flight of the same airline listed, not ticked) → **Arrived: confirm N** → **Next traveler** | 🤖 auto (`same-address.spec.js`, `addressVisit.test.js`) |
 | C2c | …then check each traveler | passport, bag count, weights, scans and receipt are still one person at a time. The receipt offers **Next traveler here** | 🤖 auto |
 | C2d | …then **Hand N bags to Transport** | everyone checked in at the address is handed over together; the unfinished are named and can follow later. Transport gets one message and one stop for the building (X3b) | 🤖 auto |

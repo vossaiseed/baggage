@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createStore } from '../../shared/store.js';
 import { seedDeparture } from '../../shared/seed/departure.js';
 import { PermissionError } from '../../shared/rbac.js';
-import { addressKey } from '../../shared/address.js';
+import { addressKey, residenceOrder } from '../../shared/address.js';
 import * as av from '../../shared/services/addressVisitService.js';
 import * as ck from '../../shared/services/checkinService.js';
 import * as be from '../../shared/services/backendService.js';
@@ -68,6 +68,24 @@ describe('which addresses are the same', () => {
 });
 
 describe('one tap for everyone', () => {
+  it('residence order: district, building, then flat (numbers in order), finished stops last; route order untouched', () => {
+    const as = guests([{ flight: 'SV 1821', building: 'Zamzam Tower' }, { flight: 'SV 1821', building: 'Al Noor' }, { flight: 'SV 1821', building: 'zamzam tower' }, { flight: 'SV 1821', building: 'Hilton' }]);
+    const res = (a) => s.residences.find((r) => r.id === a.residence_id);
+    ['10', '3', '2', '1'].forEach((flat, n) => { res(as[n]).flat_no = flat; });
+    const items = ck.flightCustomers(s, CHK, 'FLT-SV-1821', { now: NOW }).items;
+    const mine = (stops) => stops.filter((x) => x.items.some((i) => as.some((a) => a.id === i.assignment.id)));
+    // Al Noor, Hilton, then Zamzam Tower (two spellings, one stop), whose flats come 2 then 10
+    expect(mine(av.addressStops(items, { order: 'residence' })).map((x) => x.items.map((i) => res(i.assignment).flat_no))).toEqual([['3'], ['1'], ['2', '10']]);
+    // the district comes before the building; an address with no building name comes last
+    const r = (district, building, flat_no = '1') => ({ collection_area_id: 'A1', district, building, flat_no });
+    expect([r('Aziziyah', 'Al Noor'), r('', ''), r('Ajyad', 'Zamzam'), r('ajyad', 'zamzam', '10'), r('Ajyad', 'Zamzam', '9')].sort(residenceOrder).map((x) => `${x.district}/${x.building}/${x.flat_no}`))
+      .toEqual(['Ajyad/Zamzam/1', 'Ajyad/Zamzam/9', 'ajyad/zamzam/10', 'Aziziyah/Al Noor/1', '//1']);
+    expect(av.addressStops(items).map((x) => x.key)).toEqual(av.addressStops(items, { order: 'route' }).map((x) => x.key)); // route stays the default
+    const all = av.addressStops(items, { order: 'residence' });
+    expect(all.map((x) => x.number)).toEqual(all.map((_, n) => n + 1));
+    const firstDone = all.findIndex((x) => x.finished);
+    if (firstDone >= 0) expect(all.slice(firstDone).every((x) => x.finished)).toBe(true); // finished stops still sink
+  });
   it('ten travelers in one hotel: two confirmations, each visit with its own times and one location', () => {
     const as = many(10);
     const stop = av.addressStops(ck.flightCustomers(s, CHK, 'FLT-SV-1821', { now: NOW }).items).find((x) => x.items.length === 10 || x.items.length === 11);
