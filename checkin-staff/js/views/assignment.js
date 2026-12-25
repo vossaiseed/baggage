@@ -5,6 +5,7 @@
  */
 import { S, run, me } from '../v7.js';
 import { truckText } from './flight.js';
+import { truckConfirmHtml, wireTruckConfirm } from './truckArrival.js';
 import * as ck from '../../../shared/services/checkinService.js';
 import { airlinePolicyFor } from '../../../shared/services/travelerService.js';
 import { addressGroup, nextAtAddress, ADDRESS_STEPS } from '../../../shared/services/addressVisitService.js';
@@ -83,6 +84,7 @@ function draw() {
       <div class="asg-meta">${esc(flight?.code || '')} · ${esc(flight?.route || '')}</div>
       <div class="asg-meta" style="margin-block-start:var(--s2)"><strong>${esc(res?.building || '')}</strong>, flat ${esc(res?.flat_no || '')} · ${esc(res?.street || '')}, ${esc(res?.district || '')}${res?.landmark ? ` · ${esc(res.landmark)}` : ''}<br>${icon('phone', 14)} ${esc(res?.contact_phone || '')}</div>
       ${truckText(res?.id) ? `<div class="asg-meta truck-line">${truckText(res?.id)}</div>` : ''}
+      ${res && !(inProgress && verified) ? `<div class="truck-confirm-row">${truckConfirmHtml(res.id)}</div>` : ''}
       <div class="chips" style="margin-block-start:var(--s2)"><span class="chip chip-blue">${bags.length} bag(s)</span>
         <span class="chip chip-grey">Max ${pol.max_bag_weight_kg} kg / bag (${esc(pol.airline.code)})</span>
         ${a.extra_bags ? `<span class="chip chip-amber">${a.extra_bags} extra — approval ${esc(String(a.extra_approval || '').toLowerCase())}</span>` : ''}
@@ -97,6 +99,7 @@ function draw() {
     ${a.status === 'Handed to Transport' ? doneSection(a) : ''}
   </div>`;
   wire(a);
+  wireTruckConfirm(el, draw); // not offered while the tag scanner is on the page: one scanner at a time
   if (inProgress && verified) { drawWeigh(); drawBags(true); drawMatch(); }
   mountOverflows(el);
 }

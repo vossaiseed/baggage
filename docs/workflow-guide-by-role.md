@@ -230,7 +230,7 @@ truck to the airport. You dispatch **and** run the trip — there is no separate
 | TM-0 | *(once)* **Trucks** → **Change size** → how many bags each truck really holds | Dispatch suggests trucks and limits loading by this number |
 | TM-1b | **Send each truck when Dispatch says so.** Every building shows *Ready · drive · send* times and **Later**, **Get ready**, **Send now** or **Late**. The list is in sending order | a truck sent at **Send now** is there 10–15 minutes before loading. The times move by themselves when check-in is faster or slower |
 | TM-1d | **Take the suggested truck**: each building names a truck and a driver. Tap **Send TRK-00x** beside it. For several buildings on one truck, tick them and use **Send truck to N buildings** | the smallest free truck that takes all the bags. A hotel with more bags than one truck holds gets two: send the first, then the second. Ticked buildings are visited in the order their bags are ready |
-| TM-1c | When the driver calls from the building: open the trip → **Truck arrived** | "Truck arrived at Al-Safwa Hotel"; the collector is told |
+| TM-1c | Wait for Check-in to confirm the truck at the building (CI-6c) | a message "Truck TRK-001 is at Al-Safwa Hotel"; the trip's building shows **Confirmed by Check-in** |
 | TM-2 | Wait for Check-in to hand the bags over (CI-6 / CI-7). A stop then reads **Ready — 2 bag(s) handed over** | — |
 | TM-3 | **Collection trips** → open the trip card → per building type the counted number (the box starts empty) → **Confirm count & load** *(flow 14)* | "2 bag(s) loaded." twice. A count that does not match Check-in's hand-over is refused for that stop only |
 | TM-3b | *(only when several travelers share a building)* it is **one stop**: count the whole pile once and type the total. If more is handed over before you leave, the card asks again for the new bags only | the card names whose bags are in the pile and who is still with check-in. Whoever is not ready when you leave goes back on **Dispatch** for another truck, and Ops is told |
@@ -238,7 +238,7 @@ truck to the airport. You dispatch **and** run the trip — there is no separate
 | TM-5 | As soon as the Warehouse has received the load (you are told "Airport truck can go to …"): **Dispatch** → Airport runs → **Dispatch airport truck** *(flow 17)*. Do not wait for screening. Even better: send it while the load is still on the road, when the row says **Send now** | "Airport truck dispatched to the warehouse." (TRIP-000002) |
 | TM-6 | After the Warehouse issues the Transport voucher: **Airport trips** → open the run → check that the driver has the signed paper → **Depart** → **Arrived at the airport** *(flow 21)* | "TRV-000002 is on the road — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." Before that the page says "Waiting for the transport voucher" |
 | TM-6b | **Only when the truck breaks down or the driver changes on the road:** Dispatch → **Reroute** → the new truck or driver, the seal fitted to the new truck, the reason | the voucher stays valid and gets a note; the airport is told. Tell the driver to write the change on the paper by hand |
-| TM-7 | *(any time)* **Reports** → 24 h / 3 days / All | how many trucks were on time, too early or late, how long bags waited, and the real drive times. **Always tap Truck arrived** (TM-1c): without it a truck cannot be judged and its drive out is not measured |
+| TM-7 | *(any time)* **Reports** → 24 h / 3 days / All | how many trucks were on time, too early or late, how long bags waited, and the real drive times. **Check-in must scan the truck** (CI-6c): without it a truck cannot be judged and its drive out is not measured |
 
 **Hands on:** TM-4 → Warehouse; TM-6 → Airport.
 **Branches:** a driver/truck that is Busy cannot be set Off duty; reroute a trip; building blocked after the
@@ -262,7 +262,7 @@ check-in counter.
 | CI-5 | **Complete check-in** | receipt `RCPT-ASG-000001`; bags `Checked-in`; the traveler is told |
 | CI-6 | **Hand bags to Transport** | "2 bag(s) handed to Transport." |
 | CI-6b | *(only when several travelers share a building)* use the stop's own button: **Start route for N**, **Arrived: confirm N**, later **Hand N bags to Transport** | one confirmation for the address. Each passport and bag is still checked one person at a time |
-| CI-6c | Look at the truck line under the address | "Truck TRK-001 arrives about 12:29", then that it is there. No line = no truck sent yet |
+| CI-6c | When the truck reaches the building: **Truck arrived: scan TRK-001** under the address → scan the truck's QR label (or **Manual entry** and type `TRK-001` or its plate) | "TRK-001 confirmed at Al-Safwa Hotel. Transport has been told." No button = no truck sent yet |
 | CI-7 | Repeat CI-2 to CI-6 for **Dewi** (flight GA 981, passport last 4 `5678`) *(flow 13)* | same results |
 
 **Hands on:** CI-6 → Transport (the stop reads **Ready**).
