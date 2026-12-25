@@ -188,6 +188,7 @@ end. You are the only role that may work an exception off.
 | --- | --- | --- |
 | OP-1 | **Flights** → SV 1821 card **⋯ → Edit** → set the cut-off (Riyadh time) to **now + 10 h** → Save; GA 981 → **now + 14 h** *(flow 3)* | "Saved." SV is **P1**, GA **P2**. **Do this before Backend verifies** — residence collection closes 4 h before the cut-off |
 | OP-1b | *(once)* **Areas** → ⋯ → **Edit** → *Truck: minutes from the warehouse* and *between two buildings* | Dispatch uses them at once. Empty = the usual 25 and 10 minutes. After 10 trips in 24 hours the app uses the real time by itself. Raise the number when traffic is heavy: it counts at once |
+| OP-1d | *(any time)* **Forecast** | the next 24 hours, flights past their cut-off on top. **At risk** = not late yet, but will be at today's pace: act now. Imported flights are under **Cut-off to confirm** until you enter the real time (**Edit cut-off**) |
 | OP-1c | *(any time)* **Flights**: look at the four tiles | **Delayed** first (*Will miss cut-off* or *Behind*, with why), then **On time**, **Completed** (*Ready to close* has the **Closure** button), **Cancelled**. Tap a tile to see only that group |
 | OP-2 | *(any time)* **Exceptions** | everything the other roles raised; empty on a clean run |
 | OP-2a | *(any time)* **Prohibited items** | read only: what the warehouses found and where it went. Nothing waits for you; a dangerous item or a refused bag comes as an alert |
@@ -324,7 +325,7 @@ cancelled flight's bags at the airport, sending the empty truck back → by-role
 
 | Step | Do | You should see |
 | --- | --- | --- |
-| MO-1 | Sign in | "Board open." The 12-hour window board: flights in the next 24 h, bags still to move, **Collection areas**, **Right now** |
+| MO-1 | Sign in | "Board open." The 12-hour window board: flights to watch (late ones on top), each *On time / At risk / Behind / Will miss cut-off* with its window bar; imported flights waiting for a real cut-off are named in one line; **Collection areas**, **Right now** |
 | MO-2 | Look at the board at three moments: after Ops sets the cut-offs, mid-run (after the truck is dispatched), after the flight is closed *(flow 28)* | the same flights and counts as the Ops consoles; the numbers move as the other roles work |
 | MO-3 | *(optional)* **Raise to Ops** → message → **Send to Ops** | "Ops has been notified." Ops sees it in Notifications |
 

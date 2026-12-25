@@ -148,7 +148,7 @@ each need a tone there, or the test fails. That is on purpose.
 ## 8 · What was built differently
 
 * **Cancelled is a fourth tile** (owner's request), so the page shows four tiles: Delayed · On time · Completed · Cancelled.
-* **The airport-run amber does not make a flight Delayed.** `computeAlerts` raises it as soon as the drive slot *starts*
+* **The airport-run amber does not make a flight Delayed** (since removed from `computeAlerts` itself, `docs/forecast-plan.md`). `computeAlerts` raises it as soon as the drive slot *starts*
   with bags still on the road, which is the normal case. A flight really late for the drive is still caught: its bags are
   not on the road when the slot starts (warehouse amber), or not at the airport by cut-off − 30 min (red). `computeAlerts`
   itself is unchanged, so the other screens still show that amber.

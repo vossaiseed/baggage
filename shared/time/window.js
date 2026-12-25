@@ -53,25 +53,32 @@ function stillToMove(bags) {
   return bags.filter((b) => !b.withdrawn && !ACCOUNTED_STATUSES.includes(b.status)).length;
 }
 
+/** The bags every count uses: no pre-v7 (`legacy`) bag and no bag left with the traveler at the door (`withdrawn`). */
+export const countedBags = (bags) => (bags || []).filter((b) => !b.legacy && !b.withdrawn);
+
 /**
- * 24-hour forecast: flights with a cut-off in the next 24 h (cancelled/completed excluded),
- * earliest cut-off first; tie -> more bags still to move; then id (stable).
- * @param {object[]} flights @param {object[]} bags @param {Date|string|number} now
- * @returns {object[]} flights with `priority_rank` (1 = most urgent) and `bags_to_move`
+ * The ranked forecast list (docs/forecast-plan.md §3), the one source of every P number:
+ *   1. flights **past their cut-off** that still have bags not accounted for — most urgent, ranked first;
+ *   2. flights with a cut-off in the next 24 h.
+ * Cancelled, completed and pre-v7 flights never appear. Inside each part: earliest cut-off first; tie → more bags
+ * still to move; then id (stable). The bags are counted the same way for every caller (`countedBags`).
+ * `pastDue: false` gives the old list (next 24 h only).
+ * @param {object[]} flights @param {object[]} bags @param {Date|string|number} now @param {{ pastDue?: boolean }} [opts]
+ * @returns {object[]} flights with `priority_rank` (1 = most urgent), `bags_to_move` and `past_due`
  */
-export function forecast(flights, bags, now) {
+export function forecast(flights, bags, now, { pastDue = true } = {}) {
   const t = ms(now);
   const toMove = new Map();
-  for (const b of bags || []) {
+  for (const b of countedBags(bags)) {
     if (!toMove.has(b.flight_id)) toMove.set(b.flight_id, []);
     toMove.get(b.flight_id).push(b);
   }
-  return (flights || [])
-    .filter((f) => f.cut_off_at && !['Cancelled', 'Completed'].includes(f.status))
-    .filter((f) => ms(f.cut_off_at) > t && ms(f.cut_off_at) <= t + WINDOW.forecastHours * H)
-    .map((f) => ({ ...f, bags_to_move: stillToMove(toMove.get(f.id) || []) }))
-    .sort((a, b) => ms(a.cut_off_at) - ms(b.cut_off_at) || b.bags_to_move - a.bags_to_move || String(a.id).localeCompare(String(b.id)))
-    .map((f, i) => ({ ...f, priority_rank: i + 1 }));
+  const order = (a, b) => ms(a.cut_off_at) - ms(b.cut_off_at) || b.bags_to_move - a.bags_to_move || String(a.id).localeCompare(String(b.id));
+  const live = (flights || []).filter((f) => f.cut_off_at && !f.legacy && !['Cancelled', 'Completed'].includes(f.status))
+    .map((f) => ({ ...f, bags_to_move: stillToMove(toMove.get(f.id) || []) }));
+  const late = pastDue ? live.filter((f) => ms(f.cut_off_at) <= t && f.bags_to_move > 0).map((f) => ({ ...f, past_due: true })).sort(order) : [];
+  const next = live.filter((f) => ms(f.cut_off_at) > t && ms(f.cut_off_at) <= t + WINDOW.forecastHours * H).map((f) => ({ ...f, past_due: false })).sort(order);
+  return [...late, ...next].map((f, i) => ({ ...f, priority_rank: i + 1 }));
 }
 
 /**
@@ -97,12 +104,11 @@ export function computeAlerts(now, flight, bags) {
       if (n > 0) out.push({ level: 'amber', stage: r.stage, count: n, message: `${r.label} — ${n} bag(s) behind` });
     }
   }
+  // No amber for the airport run itself: bags on the road during the drive slot is the normal case. A truck late for
+  // the drive is caught by the warehouse amber (bags not on the road when the slot starts) and by red (docs/forecast-plan.md §4).
   if (t >= ms(w.redAt)) {
     const n = below('Received at Airport');
     if (n > 0) out.push({ level: 'red', stage: 'airport', count: n, message: `${n} bag(s) not at the airport by cut-off − ${WINDOW.redBeforeCutoffMin} min` });
-  } else if (t > ms(w.drive.start)) {
-    const n = below('Received at Airport');
-    if (n > 0) out.push({ level: 'amber', stage: 'drive', count: n, message: `Airport run is past its 2 h slot — ${n} bag(s) not yet at the airport` });
   }
   return out;
 }

@@ -281,7 +281,7 @@ handover · Voucher · Exceptions · Handover. **Needs:** flow step 21.
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
-| M1 | Sign in | "Board open." — **12-hour window** board: flights in the next 24 h, bags still to move, "recomputed every 5 min", **COLLECTION AREAS**, **RIGHT NOW** | ✅ run |
+| M1 | Sign in | "Board open." — **12-hour window** board: flights to watch, bags still to move, "updated live"; **Past cut-off, not finished** on top when a flight's cut-off has passed with bags still to move; each flight says *On time / At risk / Behind / Will miss cut-off* (with why) and has its window bar; a line names the flights **waiting for a real cut-off**; **COLLECTION AREAS**, **RIGHT NOW** | ✅ run · 🤖 auto (`forecast.spec.js`) |
 | M2 | Buttons | only **Full screen** and **Raise to Ops** | ✅ run |
 | M3 | **Raise to Ops** → write a message → **Send to Ops** | "Ops has been notified." Ops sees it in Notifications | ✅ run |
 | M4 | Look for anything that changes data (a bag, a flight, a trip) | none exists; the preset holds only `ops:notify` | 🤖 auto (`rbac` / `monitorService` tests) |
@@ -297,6 +297,7 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | # | Do | You should see | |
 | --- | --- | --- | --- |
 | O0 | Flights: the four tiles **Delayed · On time · Completed · Cancelled** and the groups under them | each flight is in one group: *Will miss cut-off* / *Behind* (Delayed, listed first, never folded), *On time* (with the stage, or "Not started · opens in …"), *Ready to close* / *Closed* / *No bags* (Completed), *Cancelled*. A tile shows only its group, tapped again shows all. Completed and Cancelled start folded unless something is left to do (ready to close, held bags). **Do this next** names a delayed flight first, then a flight ready to close. A flight moves group by itself when its bags catch up or time passes | 🤖 auto (`ops-flight-groups.spec.js`, `flightGroups.test.js`) |
+| O0b | **Forecast** | tiles *Will miss cut-off · Behind · At risk · On time* (tap = only those); **Past cut-off, not finished** (red, ranked first) · **Next 24 hours** · **Cut-off to confirm** (imported flights with a provisional cut-off more than 24 h away, each with **Edit cut-off**) · "N more flight(s) after the next 24 hours". An at-risk flight says why ("3 visit(s) left need about 1 h 30 min; residence collection closes in 30 min"); the window bar marks *now*. No airport-run amber while a truck drives | 🤖 auto (`forecast.spec.js`, `forecastBoard.test.js`) |
 | O1 | Flights → ⋯ → **Edit** → set the cut-off (Riyadh time) | "Saved."; the flight's priority re-ranks; collections left outside the new window are reported | ✅ run (flow step 3) |
 | O1b | Areas → ⋯ → **Edit** → truck minutes (whole numbers, 0–300) | saved; Dispatch uses them at once. Empty = the usual time | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
 | O1c | Areas, when a drive is already measured → enter another number | Areas shows "40 min (measured)"; the new number counts at once until 10 newer trips | 🤖 auto (`truck-report.spec.js`, `truckTimes.test.js`) |

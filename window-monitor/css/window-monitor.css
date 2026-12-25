@@ -77,3 +77,9 @@
   .wb-raise{opacity:.35}
   .wb-flight:hover .wb-raise,.wb-raise:focus-visible{opacity:1}
 }
+/* At risk (docs/forecast-plan.md): nothing late yet, but at today's pace it will be */
+.wb-head.level-risk{border-inline-start-color:var(--warning)}
+.wb-flight.level-risk{border-inline-start-color:var(--warning)}
+.wb-flight.level-risk .wb-alert{color:var(--warning)}
+.wb-pill.risk{background:var(--warning-soft);color:var(--text);border:1px solid var(--warning)}
+.wb-late-title{color:var(--danger);margin:0}

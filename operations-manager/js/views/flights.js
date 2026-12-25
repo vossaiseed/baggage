@@ -52,6 +52,7 @@ const TONE_COLOR = { stop: 'red', warn: 'amber', working: 'green', done: 'blue',
 /** One line under the bag counts: why the flight is in its group. */
 function groupLine(r) {
   const g = r.group; const f = r.flight;
+  if (g.group === 'on_time' && r.outlook?.level === 'risk') return `<div class="fs-sm level-amber" data-group-reason>${esc(r.outlook.reason)}</div>`;
   if (g.group === 'on_time' && r.stage && r.stage !== 'before') return ''; // the counts line already names the stage
   const text = g.group === 'on_time' && g.reason === 'Not started' && r.window ? `Not started · opens ${untilText(r.window.start)}`
     : g.label === 'Closed' && f.completed_at ? `Closed ${fmtDateTime(f.completed_at)}`
@@ -74,6 +75,7 @@ function row(r) {
       </div>
       <div class="row gap-2 wrap">
         <span data-group-chip>${chip(r.group.label, TONE_COLOR[r.group.tone] || 'grey')}</span>
+        ${r.group.group === 'on_time' && r.outlook?.level === 'risk' ? `<span data-risk>${chip('At risk', 'amber')}</span>` : ''}
         ${['Cancelled', 'Completed'].includes(f.status) ? '' : chip(f.status, flightColor(f.status))}
         ${f.cut_off_provisional ? chip('Provisional cut-off', 'amber') : ''}
         ${r.priorityRank ? chip(`P${r.priorityRank}`, 'blue') : ''}
@@ -220,7 +222,8 @@ function openCreate() {
 
 /* ───────────────────────── edit cut-off ───────────────────────── */
 
-function openEdit(id) {
+/** Also used by Ops → Forecast (a provisional cut-off to confirm); `after` redraws the page that opened it. */
+export function openEdit(id, after = draw) {
   const f = S().flights.find((x) => x.id === id);
   const local = toDateTimeInput(f.cut_off_at);
   const d = openDrawer({
@@ -242,7 +245,7 @@ function openEdit(id) {
       ...(cut && cut !== local ? { cut_off_at: fromDateTimeInput(cut) } : confirmed ? { cut_off_at: f.cut_off_at } : {}),
     }, c), (res) => (res.collectionsPastWindow
       ? `Saved. ${res.collectionsPastWindow} collection(s) are still to do, but the new collection window has already closed.`
-      : 'Saved.'), () => { closeDrawer(); draw(); });
+      : 'Saved.'), () => { closeDrawer(); after(); });
   });
 }
 
