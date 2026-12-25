@@ -67,6 +67,13 @@ export const ROLE = Object.freeze({
 
 export const FLIGHT_STATUSES = Object.freeze(['Scheduled', 'New', 'Cancelled', 'Rebooked', 'Completed']);
 
+/**
+ * The four groups of the Ops Flights page, in the order they are shown (docs/ops-flight-groups-plan.md).
+ * Derived on every call by `flightService.flightGroup`, never stored.
+ */
+export const FLIGHT_GROUPS = Object.freeze(['delayed', 'on_time', 'completed', 'cancelled']);
+export const FLIGHT_GROUP_LABELS = Object.freeze({ delayed: 'Delayed', on_time: 'On time', completed: 'Completed', cancelled: 'Cancelled' });
+
 export const ASSIGNMENT_STATUSES = Object.freeze([
   'Assigned', 'En Route', 'Arrived', 'Collected', 'Handed to Transport', 'Traveler Absent', 'Rescheduled', 'Cancelled',
 ]);

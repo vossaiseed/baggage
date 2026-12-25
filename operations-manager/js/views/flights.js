@@ -1,20 +1,25 @@
 /**
- * Flights — the Ops home. One row per flight with its 12-hour window, where its bags are and
- * what is late; plus the three things only Ops can do: add a flight, cancel one (which calls off
+ * Flights — the Ops home. Every flight in one of four groups — Delayed · On time · Completed · Cancelled
+ * (`flightService.flightGroup`, docs/ops-flight-groups-plan.md) — with a count for each at the top; each card
+ * shows its 12-hour window, where its bags are and what is late; plus the three things only Ops can do: add a flight, cancel one (which calls off
  * the collections that have not happened and tells everyone), and rebook held bags.
  */
-import { S, run, read, chip, flightColor, levelColor, untilText } from '../data.js';
+import { S, run, read, chip, flightColor, untilText } from '../data.js';
 import * as fl from '../../../shared/services/flightService.js';
-import { esc, fmtDateTime, toDateTimeInput, fromDateTimeInput, openDrawer, closeDrawer, confirmDialog, emptyState } from '../ui.js';
+import { esc, icon, fmtDateTime, toDateTimeInput, fromDateTimeInput, openDrawer, closeDrawer, confirmDialog, emptyState } from '../ui.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { navigate } from '../router.js';
 import { exceptionSummary } from '../../../shared/services/exceptionService.js';
 import { lateSetAside } from '../../../shared/services/securityCheckService.js';
 import { nextCardHtml } from '../../../shared/ui/dashboard.js';
+import { FLIGHT_GROUP_LABELS } from '../../../shared/constants.js';
 
 let el = null;
 let timer = null;
-let filter = 'live';
+/** Only this group, from a tile tap; null = every group. */
+let only = null;
+/** Groups the person folded or opened by hand; the rest follow `foldedByDefault`. */
+const folds = new Map();
 
 export function render(params, app) {
   el = app;
@@ -41,21 +46,37 @@ function stageBar(c) {
   </div>`;
 }
 
+/** The group's tone as a chip colour. */
+const TONE_COLOR = { stop: 'red', warn: 'amber', working: 'green', done: 'blue', neutral: 'grey' };
+
+/** One line under the bag counts: why the flight is in its group. */
+function groupLine(r) {
+  const g = r.group; const f = r.flight;
+  if (g.group === 'on_time' && r.stage && r.stage !== 'before') return ''; // the counts line already names the stage
+  const text = g.group === 'on_time' && g.reason === 'Not started' && r.window ? `Not started · opens ${untilText(r.window.start)}`
+    : g.label === 'Closed' && f.completed_at ? `Closed ${fmtDateTime(f.completed_at)}`
+      : g.group === 'cancelled' ? [f.cancel_reason, r.counts.held ? `${r.counts.held} held bag(s) to rebook` : ''].filter(Boolean).join(' · ')
+        : g.reason;
+  if (!text) return '';
+  const cls = g.tone === 'stop' ? 'level-red' : g.tone === 'warn' ? 'level-amber' : 'muted';
+  return `<div class="fs-sm ${cls}" data-group-reason>${esc(text)}</div>`;
+}
+
 function row(r) {
   const f = r.flight;
-  const alert = r.alerts.find((a) => a.level === 'red') || r.alerts[0] || null;
-  return `<article class="flight-row ${alert ? `alert-${alert.level}` : ''}">
+  const tint = r.group.group === 'delayed' ? (r.group.tone === 'stop' ? 'alert-red' : 'alert-amber') : '';
+  return `<article class="flight-row ${tint}" data-flight="${esc(f.id)}">
     <div class="row wrap" style="justify-content:space-between;align-items:flex-start;gap:var(--s3)">
       <div>
-        <h2 class="fs-lg" style="margin:0">${esc(f.code || f.id)}
-          <span class="fs-sm muted fw-medium">${esc(f.route || '')}</span></h2>
+        <h3 class="fs-lg" style="margin:0">${esc(f.code || f.id)}
+          <span class="fs-sm muted fw-medium">${esc(f.route || '')}</span></h3>
         <div class="fs-sm muted">${esc(r.airline?.name || f.airline_code || '')} · cut-off ${esc(fmtDateTime(f.cut_off_at))} (${esc(untilText(f.cut_off_at))})</div>
       </div>
       <div class="row gap-2 wrap">
-        ${chip(f.status, flightColor(f.status))}
+        <span data-group-chip>${chip(r.group.label, TONE_COLOR[r.group.tone] || 'grey')}</span>
+        ${['Cancelled', 'Completed'].includes(f.status) ? '' : chip(f.status, flightColor(f.status))}
         ${f.cut_off_provisional ? chip('Provisional cut-off', 'amber') : ''}
         ${r.priorityRank ? chip(`P${r.priorityRank}`, 'blue') : ''}
-        ${alert ? chip(alert.level === 'red' ? 'Red' : 'Amber', levelColor(alert.level)) : (f.cut_off_at && !['Cancelled', 'Completed'].includes(f.status) ? chip('On schedule', 'green') : '')}
       </div>
     </div>
     ${stageBar(r.counts)}
@@ -64,8 +85,7 @@ function row(r) {
       ${r.counts.loaded} on the aircraft${r.counts.held ? ` · ${r.counts.held} held` : ''}${r.counts.rebooked ? ` · ${r.counts.rebooked} awaiting re-tag` : ''}${r.counts.refused ? ` · ${r.counts.refused} refused` : ''}
       ${r.stage ? ` · stage: ${esc(stageLabel[r.stage])}` : ''}
     </div>
-    ${alert ? `<div class="fs-sm level-${alert.level}">${esc(alert.message)}</div>` : ''}
-    ${f.status === 'Cancelled' ? `<div class="fs-sm">${chip('Cancelled', 'red')} ${esc(f.cancel_reason || '')}</div>` : ''}
+    ${groupLine(r)}
     ${actionBar(r)}
   </article>`;
 }
@@ -85,11 +105,14 @@ function actionBar(r) {
   const rebook = r.counts.held
     ? `<button type="button" class="btn btn-secondary" data-rebook="${esc(f.id)}">Rebook ${r.counts.held} held bag(s)</button>`
     : '';
+  const canClose = f.status === 'Cancelled' || (r.counts.total > 0 && r.counts.toMove === 0);
+  const ready = r.group.label === 'Ready to close';
+  const closure = `<a class="btn ${ready ? 'btn-secondary' : ''}" href="#/closure/${esc(f.id)}">Closure</a>`;
   return `<div class="action-bar">
-    ${rebook || detail}
+    ${rebook || (ready ? closure : detail)}
     <span class="action-alt">
-      ${rebook ? detail.replace('btn-secondary', 'btn') : ''}
-      ${f.status === 'Cancelled' || (r.counts.total > 0 && r.counts.toMove === 0) ? `<a class="btn" href="#/closure/${esc(f.id)}">Closure</a>` : ''}
+      ${rebook || ready ? detail.replace('btn-secondary', 'btn') : ''}
+      ${canClose && !ready ? closure : ''}
       ${overflowHtml({
         label: `More actions for ${f.code || f.id}`,
         items: [
@@ -101,15 +124,38 @@ function actionBar(r) {
   </div>`;
 }
 
+/** Completed and Cancelled start folded unless Ops still has something to do in them; Delayed never folds by itself. */
+const foldedByDefault = (g) => ['completed', 'cancelled'].includes(g.key) && !g.rows.some((r) => r.group.needsAction);
+const isFolded = (g) => (only === g.key ? false : folds.has(g.key) ? folds.get(g.key) : foldedByDefault(g));
+
+function tilesHtml(sum) {
+  return `<div class="fg-tiles" role="group" aria-label="Flights by group">
+    ${Object.entries(FLIGHT_GROUP_LABELS).map(([key, label]) => `<button type="button" class="fg-tile fg-${key} ${sum[key] ? 'has' : ''}" data-only="${key}" aria-pressed="${only === key}">
+      <span class="n">${sum[key]}</span><span class="l">${esc(label)}</span></button>`).join('')}
+  </div>`;
+}
+
+function groupHtml(g) {
+  const shut = isFolded(g);
+  const label = `${FLIGHT_GROUP_LABELS[g.key]} (${g.rows.length})`;
+  return `<section class="fg-group" data-group="${g.key}">
+    <h2 class="fg-title"><button type="button" class="group-toggle" data-fold="${g.key}" aria-expanded="${!shut}" aria-controls="fg-${g.key}">${icon(shut ? 'chevron-right' : 'chevron-down', 18)}${esc(label)}</button></h2>
+    <div class="stack gap-3" id="fg-${g.key}" ${shut ? 'hidden' : ''}>${g.rows.map(row).join('') || `<p class="fs-sm muted">${esc(EMPTY[g.key])}</p>`}</div>
+  </section>`;
+}
+
+const EMPTY = { delayed: 'No flight is late.', on_time: 'No flight is running on time right now.', completed: 'No flight is done yet.', cancelled: 'No flight is cancelled.' };
+
 function draw() {
   if (!el) return;
   const rows = read((s, u) => fl.listFlights(s, u, { now: Date.now() }), []) || [];
-  const shown = rows.filter((r) => (filter === 'all' ? true
-    : filter === 'live' ? !['Cancelled', 'Completed'].includes(r.flight.status)
-      : r.flight.status === (filter === 'cancelled' ? 'Cancelled' : 'Completed')));
+  const groups = fl.groupFlights(rows);
+  const sum = fl.flightGroupSummary(rows);
   const open = read((s, u) => exceptionSummary(s, u).open, 0) || 0;
   const aside = read((s, u) => lateSetAside(s, u, { now: Date.now() }), []) || [];
-  const late = rows.filter((r) => !['Cancelled', 'Completed'].includes(r.flight.status) && r.alerts.some((a) => a.level === 'red')).length;
+  const delayed = groups[0].rows;
+  const ready = groups[2].rows.filter((r) => r.group.needsAction);
+  const shown = only ? groups.filter((g) => g.key === only) : groups;
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Flights</h1><p class="page-subtitle">Every flight against its 12-hour window — the last 2 hours are the drive to the airport</p></div>
@@ -117,22 +163,31 @@ function draw() {
     </div>
     ${nextCardHtml([
     { count: aside.length, headline: (n) => (n === 1 ? `Bag ${aside[0].bag.airline_tag_no || aside[0].bag.id} may miss ${aside[0].flight.code}` : `${n} bags set aside at screening may miss their flight`), detail: 'Set aside at screening, with 30 minutes or less until the last truck. Call the warehouse.', href: `#/flights/${aside[0]?.flight.id}`, label: 'Open flight' },
+    { count: delayed.length, headline: (n) => (n === 1 ? `${delayed[0].flight.code} is delayed: ${delayed[0].group.label.toLowerCase()}` : `${n} flights are delayed: ${delayed[0].flight.code} ${delayed[0].group.label.toLowerCase()}`), detail: delayed[0]?.group.reason, scroll: '[data-group="delayed"]', label: 'Show delayed flights' },
     { count: open, headline: (n) => `${n} open exception${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} an owner`, detail: 'Only Operations can work an exception off.', href: '#/exceptions', label: 'Open Exceptions' },
-    { count: late, headline: (n) => `${n} flight${n === 1 ? ' is' : 's are'} behind schedule (red)`, detail: 'Bags are not on track to reach the airport 30 minutes before cut-off.', href: '#/forecast', label: 'Open Forecast' },
-  ], { idle: 'No open exceptions and every live flight is on schedule.' })}
-    <div class="segmented" role="tablist" aria-label="Filter flights">
-      ${[['live', 'Live'], ['cancelled', 'Cancelled'], ['completed', 'Closed'], ['all', 'All']].map(([k, label]) => `
-        <button type="button" class="tab ${filter === k ? 'is-active' : ''}" role="tab" aria-selected="${filter === k}" data-filter="${k}">${label}</button>`).join('')}
-    </div>
-    <div class="stack gap-3 mt">${shown.map(row).join('') || emptyState({ message: 'No flights in this view.' })}</div>`;
+    { count: ready.length, headline: (n) => (n === 1 ? `${ready[0].flight.code} is ready to close` : `${n} flights are ready to close`), detail: 'Every bag is accounted for.', href: `#/closure/${ready[0]?.flight.id}`, label: 'Open Closure' },
+  ], { idle: 'No open exceptions and no flight is delayed.' })}
+    ${tilesHtml(sum)}
+    ${only ? `<p class="fs-sm muted">Showing ${esc(FLIGHT_GROUP_LABELS[only])} only · <button type="button" class="btn btn-ghost" id="show-all">Show all</button></p>` : ''}
+    <div class="stack gap-4 mt">${rows.length ? shown.map(groupHtml).join('') : emptyState({ message: 'No flights yet. They are made by the Nusuk and airline imports, or with New flight.' })}</div>`;
 
   el.querySelector('#new-flight').addEventListener('click', openCreate);
-  el.querySelectorAll('[data-filter]').forEach((b) => b.addEventListener('click', () => { filter = b.getAttribute('data-filter'); draw(); }));
+  el.querySelectorAll('[data-only]').forEach((b) => b.addEventListener('click', () => { const k = b.getAttribute('data-only'); only = only === k ? null : k; draw(); }));
+  el.querySelector('#show-all')?.addEventListener('click', () => { only = null; draw(); });
+  el.querySelectorAll('[data-fold]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.getAttribute('data-fold');
+    folds.set(k, !isFolded(groups.find((g) => g.key === k)));
+    if (only === k) only = null;
+    draw();
+    /** @type {HTMLElement|null} */ (el?.querySelector(`[data-fold="${k}"]`))?.focus();
+  }));
+  el.querySelectorAll('[data-next-scroll]').forEach((b) => b.addEventListener('click', () => el.querySelector(b.dataset.nextScroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
   el.querySelectorAll('[data-detail]').forEach((b) => b.addEventListener('click', () => openDetail(b.dataset.detail)));
   el.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(b.dataset.edit)));
   el.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => openCancel(b.dataset.cancel)));
   el.querySelectorAll('[data-rebook]').forEach((b) => b.addEventListener('click', () => openRebook(b.dataset.rebook)));
   mountOverflows(el);
+  window.lucide?.createIcons?.();
 }
 
 /* ───────────────────────── new flight ───────────────────────── */
