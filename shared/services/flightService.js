@@ -14,7 +14,7 @@
  */
 import {
   SIDE_STATUSES, ACCOUNTED_STATUSES, LEFT_BEHIND_STATUSES, ROLE, WINDOW,
-  PRE_COLLECTION_ASSIGNMENT_STATUSES, OPEN_EXCEPTION_STATUSES,
+  PRE_COLLECTION_ASSIGNMENT_STATUSES, OPEN_EXCEPTION_STATUSES, FLIGHT_GROUPS,
 } from '../constants.js';
 import { assertCan, scopeFilter } from '../rbac.js';
 import { makeFlight } from '../models.js';
@@ -86,6 +86,61 @@ function flightRow(state, flight, { now, rank = null }) {
   };
 }
 
+/** What the flight is doing now, in words, for an On time card. */
+const STAGE_WORDS = { before: 'Not started', collection: 'Residence collection', warehouse: 'Warehouse', drive: 'Airport run', after: 'At the airport' };
+
+/**
+ * Which group of the Ops Flights page a flight is in: `delayed` · `on_time` · `completed` · `cancelled`
+ * (docs/ops-flight-groups-plan.md §2). The first rule that fits wins. Pure and derived on every call —
+ * it decides nothing (closing still goes through `closureChecklist`).
+ * `tone` is one of the five named tones; `needsAction` = Ops still has something to do (close it, rebook held bags).
+ * @param {{ flight: any, counts: any, alerts: any[], stage: string|null }} row @param {number|string|Date} [now]
+ * @returns {{ group: 'delayed'|'on_time'|'completed'|'cancelled', label: string, tone: string, reason: string, needsAction: boolean }}
+ */
+export function flightGroup(row, now = Date.now()) {
+  const { flight: f, counts: c, alerts = [] } = row;
+  if (f.status === 'Cancelled') {
+    return { group: 'cancelled', label: 'Cancelled', tone: 'stop', reason: c.held ? `${c.held} held bag(s) to rebook` : (f.cancel_reason || ''), needsAction: c.held > 0 };
+  }
+  if (f.status === 'Completed') return { group: 'completed', label: 'Closed', tone: 'neutral', reason: 'Closed by Ops', needsAction: false };
+  if (c.total > 0 && c.toMove === 0) return { group: 'completed', label: 'Ready to close', tone: 'done', reason: 'Every bag is accounted for', needsAction: true };
+  if (c.total === 0 && f.cut_off_at && ms(now) >= ms(f.cut_off_at)) return { group: 'completed', label: 'No bags', tone: 'neutral', reason: 'Past its cut-off with no bags', needsAction: false };
+  const red = alerts.find((a) => a.level === 'red');
+  if (red) return { group: 'delayed', label: 'Will miss cut-off', tone: 'stop', reason: red.message, needsAction: false };
+  // The airport-run amber fires as soon as the drive slot starts with bags still on the road, which is normal.
+  // Bags really late for the drive are caught by the warehouse amber (not on the road when the slot starts) and by red.
+  const amber = alerts.find((a) => a.level === 'amber' && a.stage !== 'drive');
+  if (amber) return { group: 'delayed', label: 'Behind', tone: 'warn', reason: amber.message, needsAction: false };
+  return { group: 'on_time', label: 'On time', tone: 'working', reason: f.cut_off_at ? STAGE_WORDS[row.stage || stageAt(now, f.cut_off_at)] : 'No cut-off yet', needsAction: false };
+}
+
+const cut = (r) => (r.flight.cut_off_at ? ms(r.flight.cut_off_at) : Infinity);
+/** Order inside each group (plan §3.3). */
+const GROUP_ORDER = {
+  delayed: (a, b) => Number(a.group.tone !== 'stop') - Number(b.group.tone !== 'stop') || cut(a) - cut(b),
+  on_time: (a, b) => cut(a) - cut(b),
+  completed: (a, b) => Number(!a.group.needsAction) - Number(!b.group.needsAction)
+    || ms(b.flight.completed_at || b.flight.cut_off_at || 0) - ms(a.flight.completed_at || a.flight.cut_off_at || 0),
+  cancelled: (a, b) => Number(!a.group.needsAction) - Number(!b.group.needsAction) || ms(b.flight.cut_off_at || 0) - ms(a.flight.cut_off_at || 0),
+};
+
+/**
+ * The rows of `listFlights` in their four groups, always all four and in `FLIGHT_GROUPS` order (an empty group has no rows).
+ * @param {any[]} rows @returns {{ key: string, rows: any[] }[]}
+ */
+export function groupFlights(rows) {
+  return FLIGHT_GROUPS.map((key) => ({
+    key,
+    rows: rows.filter((r) => r.group.group === key)
+      .sort((a, b) => GROUP_ORDER[key](a, b) || String(a.flight.id).localeCompare(String(b.flight.id))),
+  }));
+}
+
+/** How many flights are in each group. @param {any[]} rows */
+export function flightGroupSummary(rows) {
+  return Object.fromEntries(FLIGHT_GROUPS.map((key) => [key, rows.filter((r) => r.group.group === key).length]));
+}
+
 /* ───────────────────────── read models ───────────────────────── */
 
 /**
@@ -97,7 +152,8 @@ export function listFlights(state, user, { now = Date.now() } = {}) {
   const ranks = new Map(forecast(state.flights, liveBags(state), now).map((f) => [f.id, f.priority_rank]));
   const rows = scopeFilter(user, 'flights', state.flights)
     .filter((f) => !f.legacy)
-    .map((f) => flightRow(state, f, { now, rank: ranks.get(f.id) ?? null }));
+    .map((f) => flightRow(state, f, { now, rank: ranks.get(f.id) ?? null }))
+    .map((r) => ({ ...r, group: flightGroup(r, now) }));
   const live = (r) => !['Cancelled', 'Completed'].includes(r.flight.status);
   return rows.sort((a, b) => Number(live(b)) - Number(live(a))
     || (live(a) ? ms(a.flight.cut_off_at || 0) - ms(b.flight.cut_off_at || 0) : ms(b.flight.cut_off_at || 0) - ms(a.flight.cut_off_at || 0))

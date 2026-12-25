@@ -1052,7 +1052,7 @@ test.describe('the shared store', () => {
     expect(boardCodes.length).toBeGreaterThan(0);
 
     await signIn(page, 'operations-manager', 'OPS-001');
-    const opsCodes = await page.locator('.flight-row h2').allInnerTexts();
+    const opsCodes = await page.locator('.flight-row h3').allInnerTexts();
     for (const code of boardCodes) {
       expect(opsCodes.some((o) => o.startsWith(code))).toBe(true);
     }

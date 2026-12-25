@@ -188,10 +188,11 @@ end. You are the only role that may work an exception off.
 | --- | --- | --- |
 | OP-1 | **Flights** → SV 1821 card **⋯ → Edit** → set the cut-off (Riyadh time) to **now + 10 h** → Save; GA 981 → **now + 14 h** *(flow 3)* | "Saved." SV is **P1**, GA **P2**. **Do this before Backend verifies** — residence collection closes 4 h before the cut-off |
 | OP-1b | *(once)* **Areas** → ⋯ → **Edit** → *Truck: minutes from the warehouse* and *between two buildings* | Dispatch uses them at once. Empty = the usual 25 and 10 minutes. After 10 trips in 24 hours the app uses the real time by itself. Raise the number when traffic is heavy: it counts at once |
+| OP-1c | *(any time)* **Flights**: look at the four tiles | **Delayed** first (*Will miss cut-off* or *Behind*, with why), then **On time**, **Completed** (*Ready to close* has the **Closure** button), **Cancelled**. Tap a tile to see only that group |
 | OP-2 | *(any time)* **Exceptions** | everything the other roles raised; empty on a clean run |
 | OP-2a | *(any time)* **Prohibited items** | read only: what the warehouses found and where it went. Nothing waits for you; a dangerous item or a refused bag comes as an alert |
 | OP-2b | **When Do this next says a bag may miss its flight:** call the warehouse | the bag is still set aside 30 minutes before the last truck. It must be cleared or refused |
-| OP-3 | After the flight is **Loaded on Aircraft**: **Flights** → SV 1821 card → **Closure** | the checklist: every bag accounted for, no High/Critical exception open |
+| OP-3 | After the flight is **Loaded on Aircraft**: it moves to **Completed** as *Ready to close* → **Closure** on its card | the checklist: every bag accounted for, no High/Critical exception open |
 | OP-4 | **Close flight** → note → confirm *(flow 27)* | "SV 1821 closed." All operational roles are notified |
 
 **Hands on:** OP-1 → Backend (verify); OP-4 → everyone.
