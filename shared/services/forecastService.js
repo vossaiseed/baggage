@@ -11,7 +11,8 @@
  *     (receive, screen, load, drive: `truckTimes`, measured or the settings) than are left until cut-off − 30 min.
  */
 import { BAG_STATUSES } from '../constants.js';
-import { windowFor, stageAt } from '../time/window.js';
+import { windowFor, stageAt, computeAlerts, countedBags } from '../time/window.js';
+import { PRE_COLLECTION_ASSIGNMENT_STATUSES } from '../constants.js';
 import { flightPriorities } from './checkinService.js';
 import { truckTimes } from './truckTimesService.js';
 
@@ -25,6 +26,38 @@ export const OUTLOOK_ORDER = Object.freeze(['red', 'amber', 'risk', 'green']);
 export function worstOutlook(list) {
   return [...list].sort((a, b) => OUTLOOK_ORDER.indexOf(a.level) - OUTLOOK_ORDER.indexOf(b.level))[0]
     || { word: 'On time', tone: 'working', level: 'green', reason: '', stage: null };
+}
+
+/**
+ * One collection area's outlook: the worst of its live flights', judged on that area's own bags, the reason prefixed
+ * with the flight code. Its flights are those with a collection still to do there **or** bags handed over there and
+ * not yet on a truck. Ops → Areas and Transport → Window board / Dispatch all call this, so they cannot disagree.
+ * @param {any} state @param {string} areaId @param {{ now: number, priorities: Map<string, any>, times: any }} ctx
+ */
+export function areaOutlook(state, areaId, ctx) {
+  const bags = countedBags(state.bags || []).filter((b) => b.collection_area_id === areaId);
+  const flightIds = new Set(areaFlightIds(state, areaId));
+  const outlooks = (state.flights || []).filter((f) => flightIds.has(f.id)).map((f) => {
+    const mine = bags.filter((b) => b.flight_id === f.id);
+    const o = outlookFor({ flight: f, alerts: computeAlerts(ctx.now, f, mine) }, mine, ctx);
+    return { ...o, flightCode: f.code, reason: o.level === 'green' ? '' : `${f.code}: ${o.reason}` };
+  });
+  return worstOutlook(outlooks);
+}
+
+/**
+ * The live flights an area is working for: a collection still to do there, or bags handed over there and not yet on
+ * a truck. Cancelled and Completed flights are left out. `areaOutlook` and the Window board's P number both use it.
+ * @param {any} state @param {string} areaId @returns {string[]}
+ */
+export function areaFlightIds(state, areaId) {
+  const assignments = (state.collectionAssignments || []).filter((a) => a.collection_area_id === areaId);
+  const handed = new Set(assignments.filter((a) => a.status === 'Handed to Transport').flatMap((a) => a.handed_bag_ids || []));
+  const ids = new Set([
+    ...assignments.filter((a) => PRE_COLLECTION_ASSIGNMENT_STATUSES.includes(a.status)).map((a) => a.flight_id),
+    ...(state.bags || []).filter((b) => handed.has(b.id) && b.status === 'Checked-in' && !b.collection_trip_id).map((b) => b.flight_id),
+  ].filter(Boolean));
+  return (state.flights || []).filter((f) => ids.has(f.id) && !['Cancelled', 'Completed'].includes(f.status)).map((f) => f.id);
 }
 
 /** "45 min", "2 h", "2 h 10 min". */

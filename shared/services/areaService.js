@@ -7,7 +7,7 @@
 import { assertCan, scopeFilter } from '../rbac.js';
 import { ROLE, PRE_COLLECTION_ASSIGNMENT_STATUSES } from '../constants.js';
 import { forecast, computeAlerts, countedBags } from '../time/window.js';
-import { outlookContext, outlookFor, worstOutlook } from './forecastService.js';
+import { outlookContext, areaOutlook } from './forecastService.js';
 import { audit, nowIso } from './audit.js';
 import { ServiceError } from './errors.js';
 
@@ -45,12 +45,6 @@ export function listAreas(state, user, { now = Date.now() } = {}) {
     const bags = countedBags(state.bags).filter((b) => b.collection_area_id === area.id);
     const flightIds = [...new Set(open.map((a) => a.flight_id).filter(Boolean))];
     const alerts = flightIds.flatMap((fid) => computeAlerts(now, (state.flights || []).find((f) => f.id === fid), bags));
-    // The area's outlook (docs/forecast-plan.md): the worst of its open flights', judged on this area's bags, with the flight named.
-    const outlooks = flightIds.map((fid) => (state.flights || []).find((f) => f.id === fid)).filter(Boolean).map((f) => {
-      const mine = bags.filter((b) => b.flight_id === f.id);
-      const o = outlookFor({ flight: f, alerts: computeAlerts(now, f, mine) }, mine, ctx);
-      return { ...o, flightCode: f.code, reason: o.level === 'green' ? '' : `${f.code}: ${o.reason}` };
-    });
     return {
       area,
       warehouse: (state.warehouses || []).find((w) => w.id === area.warehouse_id) || null,
@@ -66,7 +60,8 @@ export function listAreas(state, user, { now = Date.now() } = {}) {
       activeTrips: (state.trips || []).filter((t) => [t.area_from, t.area_to].includes(area.id) && ACTIVE_TRIP_STATUSES.includes(t.status)).length,
       priorityRank: Math.min(99, ...flightIds.map((fid) => ranks.get(fid) ?? 99)),
       alertLevel: alerts.some((a) => a.level === 'red') ? 'red' : (alerts.some((a) => a.level === 'amber') ? 'amber' : null),
-      outlook: worstOutlook(outlooks),
+      // The area's outlook (docs/forecast-plan.md), the same one Transport's Window board shows.
+      outlook: areaOutlook(state, area.id, ctx),
     };
   }).sort((a, b) => a.priorityRank - b.priorityRank || String(a.area.name).localeCompare(String(b.area.name)));
 }

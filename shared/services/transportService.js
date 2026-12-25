@@ -20,6 +20,7 @@ import { raiseException } from './exceptionService.js';
 import { forecast, computeAlerts, stageAt } from '../time/window.js';
 import { truckTiming } from '../time/truckTiming.js';
 import { truckTimes } from './truckTimesService.js';
+import { outlookContext, areaOutlook, areaFlightIds } from './forecastService.js';
 import { addressKey } from '../address.js';
 import { recordScan } from './scanService.js';
 import { assertLoadClear } from './securityCheckService.js';
@@ -436,17 +437,22 @@ export function notifyPickupVerified(state, { residence, traveler, bags }, ctx) 
 /* ───────────────────────── window board (read-only) ───────────────────────── */
 
 /**
- * One row per collection area: bags waiting for pickup, the most urgent flight behind them, and
- * the worst time-rule alert among the flights those bags belong to.
- * @returns {{ area: object, pendingPickups: number, priorityRank: number, alertLevel: string|null, openTrips: object[] }[]}
+ * One row per collection area: bags waiting for pickup, the most urgent of its live flights (`areaFlightIds`), and
+ * the worst time-rule alert among the flights those bags belong to, and the area's `outlook` (On time · At risk ·
+ * Behind · Will miss cut-off — `forecastService.areaOutlook`, the one Ops → Areas shows).
+ * @returns {{ area: object, pendingPickups: number, priorityRank: number, alertLevel: string|null, outlook: object, openTrips: object[] }[]}
  */
 export function windowBoard(state, user, { now = Date.now() } = {}) {
   assertCan(user, 'collectionArea:read');
   const ranks = new Map(forecast(state.flights, state.bags, now).map((f) => [f.id, f.priority_rank]));
+  const octx = outlookContext(state, new Date(now).getTime());
   return state.collectionAreas.map((area) => {
     const waiting = eligibleBags(state, { areaId: area.id });
     const flightIds = [...new Set(waiting.map((b) => b.flight_id))];
-    const priorityRank = flightIds.length ? Math.min(...flightIds.map((id) => ranks.get(id) ?? 99)) : 99;
+    // Ranked on the same flights as the outlook (collections still to do + bags waiting), so a row never says
+    // "No live flights" while naming one that will miss its cut-off.
+    const live = areaFlightIds(state, area.id);
+    const priorityRank = live.length ? Math.min(99, ...live.map((id) => ranks.get(id) ?? 99)) : 99;
     let alertLevel = null;
     for (const fid of flightIds) {
       const flight = state.flights.find((f) => f.id === fid);
@@ -456,7 +462,7 @@ export function windowBoard(state, user, { now = Date.now() } = {}) {
       }
     }
     const openTrips = state.trips.filter((t) => t.area_from === area.id && ACTIVE_TRIP_STATUSES.includes(t.status));
-    return { area, pendingPickups: waiting.length, priorityRank, alertLevel, openTrips };
+    return { area, pendingPickups: waiting.length, priorityRank, alertLevel, outlook: areaOutlook(state, area.id, octx), openTrips };
   }).sort((a, b) => a.priorityRank - b.priorityRank || a.area.id.localeCompare(b.area.id));
 }
 

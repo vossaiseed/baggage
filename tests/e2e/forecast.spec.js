@@ -122,3 +122,26 @@ test('Areas and Reports use the same words: On time · At risk · Behind · Will
   await expect(page.locator('#app')).not.toContainText(/\bAmber\b|\bRed\b|On schedule/);
   expect(errors).toEqual([]);
 });
+
+test('Transport\'s Window board uses the same words as Ops → Areas', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await board(page);
+  await signIn(page, 'operations-manager', 'OPS-001');
+  await page.goto('/operations-manager/index.html#/areas');
+  await expect(page.locator('[data-area]').first()).toBeVisible();
+  const opsWords = Object.fromEntries(await page.locator('[data-area]').evaluateAll((els) => els.map((e) => [e.dataset.area, e.querySelector('[data-outlook]')?.textContent.trim()])));
+
+  await signIn(page, 'transport', 'TM-001');
+  await page.goto('/transport/index.html#/window');
+  await expect(page.locator('[data-area]').first()).toBeVisible();
+  const tmWords = Object.fromEntries(await page.locator('[data-area]').evaluateAll((els) => els.map((e) => [e.dataset.area, e.querySelector('[data-outlook]')?.textContent.trim()])));
+  expect(Object.keys(tmWords).length).toBeGreaterThan(0);
+  for (const [id, w] of Object.entries(tmWords)) {
+    expect(['On time', 'At risk', 'Behind', 'Will miss cut-off']).toContain(w);
+    if (opsWords[id]) expect(w).toBe(opsWords[id]);
+  }
+  await expect(page.locator('#app')).not.toContainText(/\bAmber\b|\bRed\b|On schedule/);
+  await shot(page, 'transport-window');
+  expect(errors).toEqual([]);
+});
