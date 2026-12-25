@@ -19,6 +19,14 @@ const M = 60e3;
 const ms = (d) => new Date(d).getTime();
 const at = (status) => BAG_STATUSES.indexOf(status);
 
+/** Worst first: the order outlooks are compared in. */
+export const OUTLOOK_ORDER = Object.freeze(['red', 'amber', 'risk', 'green']);
+/** The worst of several outlooks (On time when there are none). @param {any[]} list */
+export function worstOutlook(list) {
+  return [...list].sort((a, b) => OUTLOOK_ORDER.indexOf(a.level) - OUTLOOK_ORDER.indexOf(b.level))[0]
+    || { word: 'On time', tone: 'working', level: 'green', reason: '', stage: null };
+}
+
 /** "45 min", "2 h", "2 h 10 min". */
 export function aboutMinutes(min) {
   const m = Math.max(0, Math.round(min));

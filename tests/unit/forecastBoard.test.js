@@ -7,7 +7,9 @@ import * as fl from '../../shared/services/flightService.js';
 import * as mon from '../../shared/services/monitorService.js';
 import { forecast, computeAlerts } from '../../shared/time/window.js';
 import { flightPriorities } from '../../shared/services/checkinService.js';
-import { aboutMinutes } from '../../shared/services/forecastService.js';
+import { aboutMinutes, worstOutlook } from '../../shared/services/forecastService.js';
+import { listAreas } from '../../shared/services/areaService.js';
+import { opsReport } from '../../shared/services/reportService.js';
 
 const NOW = new Date('2026-06-01T06:00:00Z').getTime();
 const H = 3600e3;
@@ -122,5 +124,34 @@ describe('At risk: warned before a flight is late', () => {
 
   it('minutes read as people say them', () => {
     expect([aboutMinutes(45), aboutMinutes(120), aboutMinutes(130), aboutMinutes(-5)]).toEqual(['45 min', '2 h', '2 h 10 min', '0 min']);
+  });
+});
+
+describe('the same words on Areas and Reports', () => {
+  it('a report row carries the flight\'s outlook, the same one the Forecast shows', () => {
+    SV.cut_off_at = at(4.5);
+    const row = opsReport(s, OPS, { now: NOW, sinceHours: 24 }).flights.find((f) => f.flight.id === SV.id);
+    expect(row.outlook).toEqual(onBoard(SV.id).outlook);
+    expect(row.outlook.word).toBe('At risk');
+  });
+
+  it('an area takes the worst outlook of its open flights, naming the flight', () => {
+    SV.cut_off_at = at(4.5);
+    const areas = listAreas(s, OPS, { now: NOW });
+    const withSv = areas.filter((r) => s.collectionAssignments.some((a) => a.collection_area_id === r.area.id && a.flight_id === SV.id && ['Assigned', 'En Route', 'Arrived'].includes(a.status)));
+    expect(withSv.length).toBeGreaterThan(0);
+    for (const r of withSv) {
+      expect(['At risk', 'Behind', 'Will miss cut-off']).toContain(r.outlook.word);
+      expect(r.outlook.reason).toMatch(/^[A-Z]{2} \d+: /);
+    }
+    SV.cut_off_at = at(10);
+    expect(listAreas(s, OPS, { now: NOW }).filter((r) => withSv.some((w) => w.area.id === r.area.id)).every((r) => r.outlook.reason === '' || !r.outlook.reason.startsWith('SV 1821'))).toBe(true);
+  });
+
+  it('worstOutlook orders red, amber, at risk, on time', () => {
+    const o = (level) => ({ level, word: level });
+    expect(worstOutlook([o('green'), o('risk'), o('amber')]).level).toBe('amber');
+    expect(worstOutlook([o('green'), o('red')]).level).toBe('red');
+    expect(worstOutlook([]).word).toBe('On time');
   });
 });

@@ -1,7 +1,7 @@
 # Ops Flights page: Delayed · On time · Completed
 
 > **Status: Phases 1 and 2 are built** with the recommended answers, plus one change from the owner: **Cancelled is a fourth tile**, next to the
-> other three (not a small link). Phase 3 (same words on other screens) is not built. What was built differently is in §8.
+> other three (not a small link). Phase 3 (the same words on Forecast, Window Monitor, Areas and Reports) is built too; Transport's Window board keeps its old words. What was built differently is in §8.
 
 **In one line:** the Ops home page sorts every flight into **Delayed**, **On time** or **Completed**, with a count for each
 at the top. Ops sees at a glance which flights are late, which are fine and which are done.

@@ -7,13 +7,14 @@
  * per-area "Data collection" panel breaks the same travelers down flight-wise, airline-wise and
  * Nusuk-wise, so "which airline is holding this area up" is answerable without leaving Ops.
  */
-import { S, run, read, chip, levelColor } from '../data.js';
+import { S, run, read, chip } from '../data.js';
 import * as ar from '../../../shared/services/areaService.js';
 import * as cd from '../../../shared/services/collectionDataService.js';
 import { esc, fmtDateTime, openDrawer, closeDrawer, emptyState } from '../ui.js';
 import { truckTiming } from '../../../shared/time/truckTiming.js';
 import { MEASURED_TRIPS, truckTimes } from '../../../shared/services/truckTimesService.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
+import { outlookChipHtml } from '../../../shared/ui/windowBar.js';
 
 let el = null;
 let openAreaId = null;
@@ -26,7 +27,8 @@ const driveText = (x) => `${x.minutes} min${x.measured ? ' (measured)' : ''}`;
 function areaCard(r) {
   const times = truckTimes(S(), Date.now());
   const a = r.area;
-  return `<article class="board-row ${r.alertLevel ? `alert-${r.alertLevel}` : ''}">
+  const o = r.outlook;
+  return `<article class="board-row ${o.level === 'green' ? '' : `alert-${o.level}`}" data-area="${esc(a.id)}">
     <div class="board-top">
       <div>
         <strong class="fs-lg">${esc(a.name)}</strong>
@@ -34,9 +36,10 @@ function areaCard(r) {
       </div>
       <div class="row gap-2 wrap">
         ${r.priorityRank < 99 ? chip(`P${r.priorityRank}`, 'blue') : chip('No live flights', 'grey')}
-        ${chip(r.alertLevel ? (r.alertLevel === 'red' ? 'Red' : 'Amber') : 'On schedule', levelColor(r.alertLevel))}
+        ${outlookChipHtml(o)}
       </div>
     </div>
+    ${o.reason ? `<div class="fs-sm ${o.level === 'red' ? 'level-red' : 'level-amber'}" data-reason>${esc(o.reason)}</div>` : ''}
     <div class="fs-sm muted">
       ${r.checkinStaff} check-in · ${r.residences} residence(s) ·
       ${r.assignmentsOpen} collection(s) to do · ${r.pendingPickups} bag(s) waiting for pickup · ${r.activeTrips} active trip(s) ·

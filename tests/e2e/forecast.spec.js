@@ -100,3 +100,25 @@ test('the Window Monitor shows the same flights, words and window bar, and names
   await shot(page, 'monitor');
   expect(errors).toEqual([]);
 });
+
+test('Areas and Reports use the same words: On time · At risk · Behind · Will miss cut-off', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await board(page);
+  await signIn(page, 'operations-manager', 'OPS-001');
+  await page.goto('/operations-manager/index.html#/areas');
+  await expect(page.locator('[data-area]').first()).toBeVisible();
+  const words = await page.locator('[data-area] [data-outlook]').allInnerTexts();
+  expect(words.length).toBeGreaterThan(0);
+  for (const w of words) expect(['On time', 'At risk', 'Behind', 'Will miss cut-off']).toContain(w.trim());
+  await expect(page.locator('#app')).not.toContainText(/\bAmber\b|\bRed\b|On schedule/);
+  await shot(page, 'areas');
+
+  await page.goto('/operations-manager/index.html#/reports');
+  const row = (code) => page.locator('tr', { hasText: code }).first();
+  await expect(row('GA 981').locator('[data-outlook]')).toHaveText('At risk');
+  await expect(row('SV 1821').locator('[data-outlook]')).toHaveText('Will miss cut-off');
+  await expect(row('PK 760').locator('[data-outlook]')).toHaveText('On time');
+  await expect(page.locator('#app')).not.toContainText(/\bAmber\b|\bRed\b|On schedule/);
+  expect(errors).toEqual([]);
+});

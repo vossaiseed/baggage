@@ -2,7 +2,7 @@
  * Reports — one roll-up over a chosen time range, plus CSV exports of the bag, exception and
  * scan ledgers. Every number comes from shared/services/reportService.js.
  */
-import { S, read, chip, levelColor, store, user } from '../data.js';
+import { S, read, chip, store, user } from '../data.js';
 import * as rep from '../../../shared/services/reportService.js';
 import { itemLedger, ITEM_COLUMNS } from '../../../shared/services/securityCheckService.js';
 import { voucherLedger, VOUCHER_COLUMNS } from '../../../shared/services/transportVoucherRecords.js';
@@ -10,6 +10,7 @@ import { vouchersLink } from '../../../shared/ui/transportVoucherPage.js';
 import { resetDemoData } from '../../../shared/services/adminService.js';
 import { esc, fmtDateTime, downloadBlob, emptyState, toast, confirmDialog } from '../ui.js';
 import { kpiTile } from '../components/kpi-tile.js';
+import { outlookChipHtml } from '../../../shared/ui/windowBar.js';
 
 let el = null;
 let hours = 24;
@@ -40,7 +41,7 @@ function flightTable(r) {
       <td class="num">${esc(mins(f.avgWarehouseToAirportMin))}</td>
       <td>${['Cancelled', 'Completed'].includes(f.flight.status)
     ? chip(f.flight.status, f.flight.status === 'Cancelled' ? 'red' : 'green')
-    : chip(f.level === 'green' ? 'On schedule' : f.level === 'red' ? 'Red' : 'Amber', levelColor(f.level === 'green' ? null : f.level))}</td>
+    : `<span title="${esc(f.outlook.reason)}">${outlookChipHtml(f.outlook)}</span>`}</td>
     </tr>`).join('') || '<tr><td colspan="9" class="muted">No flights.</td></tr>'}</tbody></table></div>`;
 }
 
