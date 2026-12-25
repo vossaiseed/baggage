@@ -7,6 +7,7 @@ import { flightCustomers } from '../../../shared/services/checkinService.js';
 import { addressStops } from '../../../shared/services/addressVisitService.js';
 import { truckFor } from '../../../shared/services/truckTimingService.js';
 import { openAddressSheet } from './addressSheet.js';
+import { truckConfirmHtml, wireTruckConfirm } from './truckArrival.js';
 import { esc, icon, fmtTime, fmtCountdown } from '../ui.js';
 import { navigate } from '../router.js';
 import { bandChip, provisionalChip, closesText, priorityBadge } from '../../../shared/ui/collectionBand.js';
@@ -53,6 +54,7 @@ function customerRow(it, stop) {
         ${truck ? `<span>${truck}</span>` : ''}
         ${a.extra_bags ? `<span class="warn">${icon('plus-circle', 14)} ${a.extra_bags} extra — approval ${esc(String(a.extra_approval || '').toLowerCase())}</span>` : ''}
       </div>
+      ${shared ? '' : truckConfirmHtml(r?.id)}
     </div>
     ${(it.mapsUrl && !shared) || phone ? `<div class="cust-actions">
       ${it.mapsUrl && !shared ? `<a class="btn btn-secondary btn-icon" href="${esc(it.mapsUrl)}" target="_blank" rel="noopener" data-ext aria-label="Open ${esc(it.traveler?.name || 'the address')} in Maps">${icon('map-pin', 18)}</a>` : ''}
@@ -104,7 +106,7 @@ function sharedStop(s, primary) {
   return `<section class="stop ${s.finished ? 'is-done' : ''}" aria-label="${esc(s.residence.building)}">
     <div class="stop-head"><span class="cust-stop" aria-hidden="true">${s.finished ? icon('check', 16) : s.number}</span>
       <div class="cust-main"><strong>${esc(s.residence.building)}${s.residence.district ? `, ${esc(s.residence.district)}` : ''}</strong>
-        <span class="asg-meta">${plural(s.items.length, 'traveler')} at this address · ${plural(s.bags, 'bag')}</span><span class="fs-xs muted">${esc(progress)}</span>${truck ? `<span class="fs-xs truck-line">${truck}</span>` : ''}</div>
+        <span class="asg-meta">${plural(s.items.length, 'traveler')} at this address · ${plural(s.bags, 'bag')}</span><span class="fs-xs muted">${esc(progress)}</span>${truck ? `<span class="fs-xs truck-line">${truck}</span>` : ''}${truckConfirmHtml(s.residence.id)}</div>
       ${s.mapsUrl ? `<a class="btn btn-secondary btn-icon" href="${esc(s.mapsUrl)}" target="_blank" rel="noopener" aria-label="Open ${esc(s.residence.building)} in Maps">${icon('map-pin', 18)}</a>` : ''}</div>
     ${main ? `<div class="stop-actions">${button(main, primary ? 'btn-primary' : 'btn-secondary')}${rest.map((x) => button(x, 'btn-secondary')).join('')}</div>` : ''}
     <ul class="stop-people">${s.items.map((i) => customerRow(i, s)).join('')}</ul></section>`;
@@ -148,6 +150,7 @@ function draw() {
     ${stopsHtml(addressStops(data.items, { order: getOrder() }))}
     </div>`;
   el.querySelectorAll('[data-order]').forEach((b) => b.addEventListener('click', () => { setOrder(b.dataset.order); draw(); el?.querySelector(`[data-order="${b.dataset.order}"]`)?.focus(); }));
+  wireTruckConfirm(el, draw);
   el.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => openAddressSheet({ assignmentId: b.dataset.visit, step: b.dataset.step, after: draw })));
   el.querySelectorAll('[data-open]').forEach((c) => {
     const open = () => navigate(`#/a/${c.dataset.open}`);

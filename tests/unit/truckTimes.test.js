@@ -96,7 +96,7 @@ describe('real times', () => {
     visit.status = 'En Route'; visit.check_in_staff_id = 'CHK-001';
     const t = tr.dispatchCollectionTrip(s, { residenceIds: [visit.residence_id], driverId: 'DRV-002', truckId: 'TRK-002' }, { user: TM, now: now() });
     expect(s.notifications.at(-1).body).toMatch(/about 15:40/); // 12:00 UTC + 40 measured minutes, in Riyadh
-    tr.markTruckArrived(s, t.id, visit.residence_id, { user: TM, now: now(38) });
+    tr.confirmTruckArrival(s, visit.residence_id, { value: 'TRK-002', method: 'CAMERA' }, { user: CHK, now: now(38) }); // the collector scans it
     expect(t.stops[0]).toMatchObject({ arrived_marked: true, arrived_at: min(38) });
   });
 });

@@ -160,3 +160,7 @@
 .sheet-flight legend{font-weight:var(--fw-semibold);padding:0 0 var(--s1)}
 .sheet-row{display:flex;gap:var(--s3);align-items:center;min-height:48px;padding:var(--s2) 0;border-bottom:1px solid var(--border);cursor:pointer}
 .sheet-row input{width:22px;height:22px;flex:none}
+/* "Truck arrived: scan its QR" (truckArrival.js) */
+.truck-confirm{margin-block-start:var(--s2);align-self:flex-start}
+.truck-confirm-row:empty{display:none}
+.truck-line.ok{display:inline-flex;align-items:center;gap:4px;color:var(--success);margin-block-start:var(--s1)}

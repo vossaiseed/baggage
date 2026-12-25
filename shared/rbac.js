@@ -62,6 +62,7 @@ export const ROLE_PRESETS = Object.freeze({
       'traveler:read', 'assignment:read', 'assignment:update', 'residence:read',
       'bag:read', 'bag:update', 'tag:read', 'tag:attach', 'tag:request_replacement', 'scan:record',
       'exception:create', 'exception:read', 'flight:read', 'handover:write',
+      'truck_arrival:confirm', // the collector at the building confirms the collection truck by scanning its QR
       ...adv('Checked-in'),
     ],
     manages: [],

@@ -6,9 +6,8 @@
  *   Airport:    the warehouse loads, seals and issues the Transport voucher → drive → arrive at the
  *               airport gate, where the Coordinator checks the seal and offloads.
  */
-import { S, user, run, runScan, chip } from '../../data.js';
+import { S, user, run, chip } from '../../data.js';
 import { tripTimes } from '../../../../shared/services/truckTimingService.js';
-import { createScanner } from '../../../../shared/ui/scanner.js';
 import * as tr from '../../../../shared/services/transportService.js';
 import { roadChanges, voucherNo, voucherProblem, voucherStatus } from '../../../../shared/transportVoucher.js';
 import { printVoucher } from '../../../../shared/ui/transportVoucherPrint.js';
@@ -17,9 +16,8 @@ import { navigate } from '../../router.js';
 
 let el = null;
 let tripId = null;
-let scanner = null;
-export function render(params, app) { el = app; tripId = params.id; draw(); return { destroy, refresh: draw, poll: () => { if (!el?.querySelector('#truck-scan-host')) draw(); } }; }
-export function destroy() { scanner?.destroy(); scanner = null; el = null; tripId = null; }
+export function render(params, app) { el = app; tripId = params.id; draw(); return { destroy, refresh: draw, poll: draw }; }
+export function destroy() { el = null; tripId = null; }
 
 function draw() {
   if (!el) return;
@@ -54,8 +52,10 @@ const people = (list) => list.map((x) => `${esc(x.traveler?.name || '—')}${x.r
 function timeLine(stop, t) {
   const wait = t.waitMinutes;
   const fit = !t.readyAt ? '' : wait > 0 ? ` · <span class="text-danger">the bags wait about ${wait} min</span>` : wait < 0 ? ` · loading starts about ${esc(fmtTime(t.readyAt))}` : '';
+  // The collector at the building confirms the truck by scanning its QR (Check-in Staff, not the Transport Manager).
+  const who = stop.arrived_marked ? S().users.find((u) => u.id === stop.arrived_by)?.name : null;
   return `<div class="row gap-2 wrap" style="align-items:center"><span class="fs-sm">${t.arrived ? `Truck here since <strong>${esc(fmtTime(t.eta))}</strong>` : `Truck due about <strong>${esc(fmtTime(t.eta))}</strong>`}${fit}</span>
-    ${t.arrived ? '' : `<button type="button" class="btn btn-secondary" data-arrived="${esc(stop.residence_id)}">Truck arrived</button>`}</div>`;
+    ${stop.arrived_marked ? chip(`Confirmed by Check-in${who ? ` · ${who}` : ''}`, 'green') : chip('Check-in confirms it on arrival', 'grey')}</div>`;
 }
 
 /** One building on the run: one count for everyone living there, load it, or leave it behind. */
@@ -103,11 +103,7 @@ function collectionBody(trip) {
   if (['Dispatched', 'Loaded'].includes(trip.status)) {
     const partly = stops.filter((x) => x.status === 'Collected').reduce((n, x) => n + tr.tripStop(S(), x).leftBehind, 0);
     return `<div class="stack gap-3">
-      <div class="card stack gap-2">
-        <div class="row gap-2 wrap" style="align-items:center"><h2 class="section-title" style="margin:0">Confirm the truck</h2>
-          ${trip.truck_scan_at ? chip(`${trip.truck_id} confirmed`, 'green') : chip('Optional', 'grey')}</div>
-        ${trip.truck_scan_at ? '' : `<p class="fs-sm muted">Scan the QR label on ${esc(trip.truck_id)} once at the first building. Bags are not scanned here — the count below is what matches.</p><div id="truck-scan-host"></div>`}
-      </div>
+      <p class="fs-sm muted">The Check-in Staff at each building scan ${esc(trip.truck_id)}'s QR label when it arrives. Bags are not scanned here — the count below is what matches.</p>
       ${stops.map((stop) => stopCard(trip, stop, times.stops.find((x) => x.stop === stop))).join('')}
       <div class="card stack gap-3">
         <h2 class="section-title">${collected ? `${trip.bag_ids.length} bag(s) on board from ${collected} building(s)` : 'Nothing loaded yet'}</h2>
@@ -129,18 +125,6 @@ function collectionBody(trip) {
 }
 
 function wireCollection(trip) {
-  const host = el.querySelector('#truck-scan-host');
-  scanner?.destroy(); scanner = null;
-  if (host) {
-    scanner = createScanner(host, {
-      hint: 'Scan the truck QR code',
-      onScan: (scan) => {
-        const r = runScan((s, c) => tr.scanCollectionTruck(s, trip.id, scan, c));
-        if (r.ok) setTimeout(draw, 400);
-        return { ok: r.ok, message: r.message };
-      },
-    });
-  }
   el.querySelectorAll('[data-load]').forEach((form) => form.addEventListener('submit', (e) => {
     e.preventDefault();
     const raw = String(new FormData(form).get('presented') ?? '').trim();
@@ -151,7 +135,6 @@ function wireCollection(trip) {
     toast(r.ok ? `${r.bagsLoaded} bag(s) loaded.` : r.message, r.ok ? 'success' : 'error');
     draw();
   }));
-  el.querySelectorAll('[data-arrived]').forEach((b) => b.addEventListener('click', () => run((s, c) => tr.markTruckArrived(s, trip.id, b.dataset.arrived, c), (r) => `Truck arrived at ${r.building}.`, draw)));
   el.querySelectorAll('[data-skip]').forEach((b) => b.addEventListener('click', () => {
     const residence = S().residences.find((r) => r.id === b.dataset.skip);
     const d = openDrawer({

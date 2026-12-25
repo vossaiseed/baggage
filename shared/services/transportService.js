@@ -621,48 +621,56 @@ function findStop(state, trip, residenceId) {
 }
 
 /**
- * Optional at the pickup building: scan the COLLECTION truck's QR (its id or plate) to confirm which truck
- * is taking the bags. The count match in `loadStop` is unchanged and does not require this scan.
+ * The Check-in Staff at the building scan the COLLECTION truck's QR (its id or plate): that scan IS the truck's
+ * arrival at this building. The collector at the door confirms it, not the Transport Manager (owner's request).
+ * Any residence of the building works; the scanned truck says which trip it is when two trucks share a building.
+ * Loading does not wait for it (`loadStop` fills in a missing arrival with the loading time) — but only a real scan
+ * (`arrived_marked`) counts when judging whether a truck was on time.
  * @param {{ value:string, method:string, symbology?:string, device_id?:string }} scan
- * @returns {{ ok: boolean, result: string, message: string }}
+ * @returns {{ ok: boolean, result: string, message: string, trip?: any, stop?: any, building?: string }}
  */
-export function scanCollectionTruck(state, tripId, scan, ctx) {
-  const trip = findTrip(state, tripId, ctx.user);
-  assertCan(ctx.user, 'trip:update', trip);
-  if (trip.type !== 'Collection') throw new ServiceError('INVALID_STATE', 'This is not a collection trip.');
-  if (!['Dispatched', 'Loaded'].includes(trip.status)) throw new ServiceError('INVALID_STATE', `This trip is "${trip.status}" — it has already left the area.`);
-  const truck = findTruck(state, trip.truck_id);
-  const base = { step: 'COLLECTION_TRUCK_QR', method: scan.method, symbology: scan.symbology || 'QR', device_id: scan.device_id, raw_value: scan.value };
+export function confirmTruckArrival(state, residenceId, scan, ctx) {
+  assertCan(ctx.user, 'truck_arrival:confirm');
+  const residence = findResidence(state, residenceId);
+  const key = addressKey(residence);
+  const here = new Set(key ? state.residences.filter((r) => addressKey(r) === key).map((r) => r.id) : [residenceId]);
+  const visit = scopeFilter(ctx.user, 'collectionAssignments', state.collectionAssignments).find((a) => here.has(a.residence_id) && a.status !== 'Cancelled');
+  if (!visit) throw new ServiceError('NOT_FOUND', `You have no collection at ${residence.building || 'this address'}.`);
+  const building = residence.building || 'this address';
+  const waiting = state.trips.filter((t) => t.type === 'Collection' && AT_THE_DOOR.includes(t.status))
+    .map((trip) => ({ trip, stop: (trip.stops || []).find((x) => x.status !== 'Skipped' && residencesAt(state, x).has(residenceId)) }))
+    .filter((w) => w.stop);
+  if (!waiting.length) throw new ServiceError('NO_TRUCK', `No truck has been sent to ${building} yet.`);
   const value = String(scan.value ?? '').trim().toUpperCase();
-  if (value !== String(truck.id).toUpperCase() && value !== String(truck.plate_no ?? '').toUpperCase()) {
-    recordScan(state, { ...base, result: 'UNKNOWN', note: `Expected ${truck.id}` }, ctx);
-    return { ok: false, result: 'UNKNOWN', message: `That is not ${truck.id}'s QR code. Scan the truck at the building.` };
+  const base = { step: 'COLLECTION_TRUCK_QR', method: scan.method, symbology: scan.symbology || 'QR', device_id: scan.device_id, raw_value: scan.value, assignment_id: visit.id, flight_id: visit.flight_id };
+  const match = waiting.find((w) => { const t = findTruck(state, w.trip.truck_id); return value === String(t.id).toUpperCase() || (!!t.plate_no && value === String(t.plate_no).toUpperCase()); });
+  if (!match) {
+    const expected = waiting.map((w) => w.trip.truck_id).join(' or ');
+    recordScan(state, { ...base, result: 'UNKNOWN', note: `Expected ${expected}` }, ctx);
+    return { ok: false, result: 'UNKNOWN', message: `That is not the truck sent to ${building}. Scan ${expected}.` };
+  }
+  const { trip, stop } = match;
+  if (stop.arrived_marked) {
+    recordScan(state, { ...base, result: 'DUPLICATE', note: 'Arrival already confirmed' }, ctx);
+    return { ok: false, result: 'DUPLICATE', message: `${trip.truck_id} is already confirmed at ${building}.` };
   }
   recordScan(state, { ...base, result: 'OK' }, ctx);
-  trip.truck_scan_at = trip.truck_scan_at || nowIso(ctx);
-  return { ok: true, result: 'OK', message: `${truck.id} confirmed.` };
+  stop.arrived_at = nowIso(ctx);
+  stop.arrived_marked = true; // a real confirmation: `loadStop` fills in a missing arrival with the loading time, which measures nothing
+  stop.arrived_by = ctx.user.id;
+  trip.truck_scan_at = trip.truck_scan_at || stop.arrived_at;
+  notify(state, { role: 'transport_manager', title: `Truck ${trip.truck_id} is at ${building}`, body: `${ctx.user.name} (Check-in) confirmed it at ${riyadhTime(stop.arrived_at)}. Count and load the bags handed over.`, link: `#/trips/${trip.id}` }, ctx);
+  audit(state, ctx, { action: 'trip.truck_arrived', entity: 'Trip', entityId: trip.id, after: { residence_id: stop.residence_id, confirmed_by: ctx.user.id } });
+  return { ok: true, result: 'OK', message: `${trip.truck_id} confirmed at ${building}.`, trip, stop, building };
 }
 
-/**
- * The driver has called: the truck is at this building. The collector there is told. Optional — loading works
- * without it — but it is the only record of whether a truck was on time.
- */
-export function markTruckArrived(state, tripId, residenceId, ctx) {
-  const trip = findTrip(state, tripId, ctx.user);
-  assertCan(ctx.user, 'trip:update', trip);
-  assertCan(ctx.user, 'dispatch:assign'); // running the trip is the Transport Manager's; the Warehouse also holds trip:update
-  if (!AT_THE_DOOR.includes(trip.status)) throw new ServiceError('INVALID_STATE', `This trip is "${trip.status}" — it has already left the area.`);
-  const stop = findStop(state, trip, residenceId);
-  if (stop.status === 'Skipped') throw new ServiceError('INVALID_STATE', 'This building was left behind.');
-  if (stop.arrived_at) throw new ServiceError('ALREADY_ARRIVED', 'The truck is already marked as arrived here.');
-  const { building } = findResidence(state, stop.residence_id);
-  stop.arrived_at = nowIso(ctx);
-  stop.arrived_marked = true; // a real tap: `loadStop` fills in a missing arrival with the loading time, which measures nothing
-  for (const id of collectorsAt(state, stop)) {
-    notify(state, { user_id: id, title: `Truck ${trip.truck_id} is here`, body: `${building}: hand the bags over when they are ready.` }, ctx);
-  }
-  audit(state, ctx, { action: 'trip.truck_arrived', entity: 'Trip', entityId: trip.id, after: { residence_id: stop.residence_id } });
-  return { trip, stop, building };
+/** The trucks a collector at this residence can confirm: sent here, not yet confirmed. Read-only, never throws. */
+export function trucksToConfirm(state, user, residenceId) {
+  const residence = (state.residences || []).find((r) => r.id === residenceId);
+  if (!residence) return [];
+  return state.trips.filter((t) => t.type === 'Collection' && AT_THE_DOOR.includes(t.status))
+    .map((trip) => ({ trip, stop: (trip.stops || []).find((x) => x.status !== 'Skipped' && residencesAt(state, x).has(residenceId)) }))
+    .filter((w) => w.stop).map((w) => ({ truckId: w.trip.truck_id, tripId: w.trip.id, confirmed: !!w.stop.arrived_marked, at: w.stop.arrived_marked ? w.stop.arrived_at : null }));
 }
 
 /**

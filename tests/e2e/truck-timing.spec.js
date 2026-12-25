@@ -1,4 +1,4 @@
-/** Trucks on time, through the screens: Send now → Truck arrived → the airport truck before screening → Start screening. */
+/** Trucks on time, through the screens: Send now → Check-in confirms the truck → the airport truck before screening → Start screening. */
 import { test, expect } from '@playwright/test';
 
 const SHOTS = process.env.DESK_SHOTS;
@@ -57,12 +57,17 @@ test('the collection truck and the airport truck are sent on time', async ({ pag
   await page.goto(`/checkin-staff/index.html#/a/${visit}`);
   await expect(page.locator('.truck-line')).toContainText('Truck TRK-003 arrives about');
   await shot(page, 'collector');
+  // ...and confirms it at the building by scanning the truck (here typed, as the demo has no printed label)
+  await page.locator('[data-truck-confirm]').click();
+  await page.getByRole('dialog').locator('[data-rs-manual]').click();
+  await page.locator('#truck-scan input').fill('TRK-003');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#toast-root')).toContainText('TRK-003 confirmed at');
 
-  await page.goto('/transport/index.html#/collection-trips');
+  await page.goto('/transport/index.html#/collection-trips'); // still signed in from before
   await page.locator('[data-open]').first().click();
-  await page.getByRole('button', { name: 'Truck arrived' }).click();
   await expect(page.locator('[data-stop]')).toContainText('Truck here since');
-  await expect(page.locator('[data-arrived]')).toHaveCount(0);
+  await expect(page.locator('[data-stop]')).toContainText('Confirmed by Check-in');
 
   // Checked in, loaded and on the road: the airport truck may go before anything is received.
   await page.evaluate(async (id) => {

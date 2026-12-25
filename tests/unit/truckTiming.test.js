@@ -150,7 +150,7 @@ describe('the collection truck', () => {
 });
 
 describe('the truck on its way', () => {
-  it('tells the collector, shows when it is due, and records the arrival once', () => {
+  it('tells the collector, shows when it is due, and the collector confirms the arrival once by scanning the truck', () => {
     const as = hotel(10);
     arrive(as, '10:00');
     const trip = send(as, '11:00');
@@ -159,12 +159,23 @@ describe('the truck on its way', () => {
     const see = (time) => { const x = tt.truckFor(s, as[4].residence_id, at(time)); return x && [x.arrived, hm(x.eta)]; };
     expect(see('11:05')).toEqual([false, '11:25']);
     expect(see('11:31')).toEqual([false, '11:31']); // overdue and not confirmed: never in the past
-    expect(() => tr.markTruckArrived(s, trip.id, as[0].residence_id, ctx(CHK, '11:28'))).toThrow(PermissionError);
-    expect(() => tr.markTruckArrived(s, trip.id, as[0].residence_id, ctx(WM, '11:28'))).toThrow(PermissionError);
-    tr.markTruckArrived(s, trip.id, as[3].residence_id, ctx(TM, '11:28'));
+    const qr = (value) => ({ value, method: 'HANDHELD' });
+    const scans = () => s.scanEvents.filter((e) => e.step === 'COLLECTION_TRUCK_QR');
+    // the collector at the building confirms it — not the Transport Manager, not the warehouse
+    expect(() => tr.confirmTruckArrival(s, as[0].residence_id, qr('TRK-001'), ctx(TM, '11:28'))).toThrow(PermissionError);
+    expect(() => tr.confirmTruckArrival(s, as[0].residence_id, qr('TRK-001'), ctx(WM, '11:28'))).toThrow(PermissionError);
+    const elsewhere = { ...CHK, id: 'CHK-777', all_areas: false, area_id: 'AREA-SHISHA' }; // a Check-in account of another area
+    expect(() => tr.confirmTruckArrival(s, as[0].residence_id, qr('TRK-001'), ctx(elsewhere, '11:28'))).toThrow(/no collection at/);
+    expect(tr.confirmTruckArrival(s, as[0].residence_id, qr('TRK-002'), ctx(CHK, '11:27'))).toMatchObject({ ok: false, result: 'UNKNOWN', message: expect.stringMatching(/Scan TRK-001/) });
+    expect(see('11:27')).toEqual([false, '11:27']); // a wrong truck confirms nothing
+    const plate = s.trucks.find((t) => t.id === 'TRK-001').plate_no;
+    expect(tr.confirmTruckArrival(s, as[3].residence_id, qr(String(plate).toLowerCase()), ctx(CHK, '11:28'))).toMatchObject({ ok: true }); // any flat of the building, by plate
     expect(see('11:35')).toEqual([true, '11:28']);
-    expect(s.notifications.at(-1).title).toBe('Truck TRK-001 is here');
-    expect(() => tr.markTruckArrived(s, trip.id, as[0].residence_id, ctx(TM, '11:29'))).toThrow(/already marked/);
+    expect(trip.stops[0]).toMatchObject({ arrived_marked: true, arrived_by: 'CHK-001' });
+    expect(s.notifications.at(-1)).toMatchObject({ roles: ['transport_manager'], title: expect.stringMatching(/^Truck TRK-001 is at /), link: `#/trips/${trip.id}` });
+    expect(tr.confirmTruckArrival(s, as[0].residence_id, qr('TRK-001'), ctx(CHK, '11:29'))).toMatchObject({ ok: false, result: 'DUPLICATE' });
+    expect(scans().map((e) => [e.result, e.method, e.user_id])).toEqual([['UNKNOWN', 'HANDHELD', 'CHK-001'], ['OK', 'HANDHELD', 'CHK-001'], ['DUPLICATE', 'HANDHELD', 'CHK-001']]);
+    expect(tr.trucksToConfirm(s, CHK, as[0].residence_id)).toEqual([{ truckId: 'TRK-001', tripId: trip.id, confirmed: true, at: trip.stops[0].arrived_at }]);
   });
 
   it('two buildings on one truck: the second is due after the first is ready, loaded and driven from', () => {

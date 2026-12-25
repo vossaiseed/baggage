@@ -424,12 +424,14 @@ describe('loading by truck scan + count match (bags are not scanned one by one)'
     expect(() => wh.loadBagsOntoTruck(s, trip.id, { bagIds: c.bag_ids, counted: 2 }, ctx(TM))).toThrow(PermissionError);
   });
 
-  it('the pickup truck can be scanned too, and is optional', () => {
+  it('the pickup truck is confirmed by Check-in scanning it at the building; loading does not wait for it', () => {
     fullCheckin('2000000001', CHK1);
     const trip = collectArea(AZIZIYAH, 'DRV-001', 'TRK-001');
-    expect(tr.scanCollectionTruck(s, trip.id, truckQr(trip, 'TRK-009'), ctx(TM))).toMatchObject({ ok: false, result: 'UNKNOWN' });
-    expect(tr.scanCollectionTruck(s, trip.id, truckQr(trip), ctx(TM))).toMatchObject({ ok: true });
+    const at = trip.stops[0].residence_id;
+    expect(tr.confirmTruckArrival(s, at, truckQr(trip, 'TRK-009'), ctx(CHK1))).toMatchObject({ ok: false, result: 'UNKNOWN' });
+    expect(tr.confirmTruckArrival(s, at, truckQr(trip), ctx(CHK1))).toMatchObject({ ok: true });
     expect(s.trips.find((t) => t.id === trip.id).truck_scan_at).toBeTruthy();
+    expect(() => tr.confirmTruckArrival(s, at, truckQr(trip), ctx(TM))).toThrow(PermissionError);
     expect(s.scanEvents.filter((e) => e.step === 'COLLECTION_TRUCK_QR')).toHaveLength(2);
     // the bags moved on the count match, not on this scan
     expect(s.bags.filter((b) => b.status === 'Loaded to Collection Truck').length).toBeGreaterThan(0);

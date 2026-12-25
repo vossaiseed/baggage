@@ -197,7 +197,7 @@ cut-off · two airport trucks one after the other · one browser run from *Send 
 | 1 | Airport truck: 10–15 min before screening **starts**, or before it **ends**? | **Starts**, as you wrote. If trucks are scarce, choose *ends*; it is one setting |
 | 2 | Should the app send trucks by itself? | No. It suggests, the Manager taps once |
 | 3 | Where do free trucks wait: at the warehouse or somewhere else? | At the warehouse. The airport truck then needs no drive to get there |
-| 4 | Who taps *Truck arrived*? | The Transport Manager. A driver login would be a separate job |
+| 4 | Who taps *Truck arrived*? | The Transport Manager at first; **changed at the owner's request: the Check-in Staff at the building confirm it by scanning the truck's QR** (`confirmTruckArrival`) |
 | 5 | What are the real drive times for Aziziyah, Al-Awali and Shisha? | Needed from you. 25 min is only a guess |
 
 ---
