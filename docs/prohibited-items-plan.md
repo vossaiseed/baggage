@@ -111,7 +111,6 @@ that moves every bag (`advanceBag`), so no screen can go around it:
 | Tick the bag and tap **Mark screened** | Skipped, with the reason. The other bags are screened |
 | **Select all** | Does not include set-aside bags |
 | **Clear bag** with one item not removed | Refused, and the item is named |
-| **Clear bag** while a dangerous item's exception is still open | Refused until Ops resolves it |
 | Load the bag onto the airport truck | Refused |
 | A problem is noticed after the bag was marked `Screened`, before loading | **Problem found** also works from Loading. The status stays `Screened`, but the bag leaves the list to load until it is cleared |
 
@@ -127,7 +126,7 @@ name to compare with the bag.
 
 | Case | What happens |
 | --- | --- |
-| **Dangerous item** | The app shows "Stop. Do not remove it yourself." A **High** exception goes to Ops. The bag stays set aside, and the flight cannot close until Ops resolves the exception |
+| **Dangerous item** | The app shows "Dangerous item. Do not handle it yourself." Ops gets an alert (no exception). The Warehouse Manager calls the authorities, marks it *Handed to the authorities* and clears the bag without waiting for Ops (owner's request) |
 | **The truck is about to leave** | Loading shows "1 bag set aside, not on this truck". The truck may leave without it. The bag needs a later truck, and Transport is told when it is cleared |
 | **Little time left** | The Set aside list shows the time left until the last truck must leave (cut-off − 2 h). At 30 min left, Ops is told once |
 | **The bag cannot travel at all** | ⋯ → **Refuse bag**, with a reason and where it is kept. It becomes `Refused at Screening`, which counts as accounted for. Then it goes to the traveler (ID, signature) or to the authorities (officer, reference) |
@@ -196,7 +195,7 @@ adding items at once; and one browser run of the example in §2. The two testing
 | # | Question | Recommended |
 | --- | --- | --- |
 | 1 | How is the bag found at screening? | **Type or pick the tag number.** Scanning would be faster, but changes the rule that a tag is scanned once |
-| 2 | Must Ops approve before a bag is cleared? | **No** for normal items, because it would hold up the truck. Dangerous items: Ops must resolve the exception before the bag can be cleared |
+| 2 | Must Ops approve before a bag is cleared? | **No** for normal items, because it would hold up the truck. Dangerous items: also **no** (changed at the owner's request). Ops is alerted and sees the record on its read-only **Prohibited items** page |
 | 3 | Is a second person (witness) needed when a bag is opened? | **Optional name box** when the bag is cleared. **Required when an item is removed** (records upgrade, Phase 1, §11) |
 | 4 | Weigh the bag again after removal? | **Optional.** The bag only gets lighter, so it stays within the limit |
 | 5 | Tell the traveler? | **Yes, once, when the bag is cleared.** For dangerous items, Ops decides |
@@ -210,9 +209,9 @@ Phase 1 can start with the recommended answers. Question 7 should be answered be
 ## 10 · What was built differently
 
 * **Dangerous items can only be *Handed to the authorities*.** The other three choices are not offered for them.
-* **Marking a dangerous item as a mistake does not get around Ops.** The bag still waits until Ops resolves the exception.
+* **Nothing waits for Ops** (changed later, owner's request). A dangerous item or a refused bag raises no exception: Ops gets an alert and a read-only **Prohibited items** page (`operations-manager/js/views/items.js`). An old open `Prohibited Item` exception does not block closure.
 * **Two new confirmations when clearing:** the bag is closed with its tag still on it, and it passed screening again.
-* **An uncleared bag that is already on the truck** (two devices crossed) stops the truck, not only raises an exception.
+* **An uncleared bag that is already on the truck** (two devices crossed) stops the truck.
 * **The new weight is saved on the check only.** The bag's check-in weight stays as it was.
 * **Transport's Dispatch page** says how many bags are set aside, and no longer counts them as waiting for a truck.
 * **Phase 2, until question 6 is answered:** the Warehouse Manager gives items back (name and ID check), the page shows how long each has been stored,

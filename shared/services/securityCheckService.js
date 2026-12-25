@@ -11,7 +11,7 @@
  * A record is never deleted: a wrong one is marked "Recorded by mistake" and stays.
  */
 import { assertCan, scopeFilter } from '../rbac.js';
-import { ITEM_OUTCOMES, LEFT_BEHIND_STATUSES, OPEN_EXCEPTION_STATUSES, ROLE, SIDE_STATUSES, WINDOW } from '../constants.js';
+import { ITEM_OUTCOMES, LEFT_BEHIND_STATUSES, ROLE, SIDE_STATUSES, WINDOW } from '../constants.js';
 import { itemsOf, isSetAside, securityBlock } from '../securityBlock.js';
 import { withdrawVoucher } from '../transportVoucher.js';
 import { windowFor } from '../time/window.js';
@@ -19,7 +19,6 @@ import { advanceBag, refuseAtScreening, returnToTraveler, tagOf } from './bagSer
 import { itemTypes } from './itemTypeService.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
-import { raiseException } from './exceptionService.js';
 import { integrations } from '../integrations/index.js';
 import { ServiceError } from './errors.js';
 
@@ -58,17 +57,13 @@ function openCheck(bag, ctx, since) {
   };
 }
 
-/** Exceptions of this bag's dangerous items that Ops has not resolved. A record marked as a mistake still counts. */
-function waitingForOps(state, items) {
-  const ids = new Set(items.map((i) => i.exception_id).filter(Boolean));
-  return (state.exceptions || []).filter((e) => ids.has(e.id) && OPEN_EXCEPTION_STATUSES.includes(e.status));
-}
-
-/** What stops this bag from being cleared, in words; null = it can be. */
+/**
+ * What stops this bag from being cleared, in words; null = it can be. Only the Warehouse Manager's own work: every
+ * item out of the bag. Nothing waits for Ops (owner's request) — Ops is told, and sees the records, but approves nothing.
+ */
 function notReady(state, items) {
   const inside = items.filter((i) => i.status === 'Found');
   if (inside.length) return `Not removed yet: ${inside.map((i) => i.type).join(', ')}.`;
-  if (waitingForOps(state, items).length) return 'Waiting for Ops to resolve the dangerous item.';
   return null;
 }
 
@@ -84,7 +79,6 @@ function rowOf(state, bag) {
   return {
     bag, flight, traveler: (state.travelers || []).find((t) => t.id === bag.traveler_id) || null, check: bag.security_check || null,
     items, live, removed: live.filter((i) => i.status === 'Removed').length, setAside: isSetAside(state, bag),
-    waitingOps: waitingForOps(state, items).length > 0,
     blocked: bag.security_check?.status === 'Refused' ? 'This bag was refused. Take it out and refuse it again.' : notReady(state, items),
     /** refused, and still in our hands */
     refused: isWaitingForOwner(bag), noReturn: noReturn(state, items),
@@ -99,7 +93,6 @@ const isWaitingForOwner = (bag) => bag.status === SIDE_STATUSES.REFUSED && !bag.
 /** Why a refused bag may not go back to its traveler, or null. */
 function noReturn(state, items) {
   if (items.some((i) => i.dangerous && i.status === 'Found')) return 'A dangerous item is still in the bag. Only the authorities may take it.';
-  if (waitingForOps(state, items).length) return 'Waiting for Ops to resolve the dangerous item.';
   return null;
 }
 
@@ -223,7 +216,8 @@ export function setAside(state, bagId, ctx) {
 
 /**
  * Record one kind of item found in a set-aside bag. The airline tag is copied, so the record keeps the number the bag
- * had even if the tag is replaced. A dangerous item tells Ops at once and raises a High exception.
+ * had even if the tag is replaced. A dangerous item tells Ops at once (an alert, nothing for Ops to resolve: the
+ * Warehouse Manager hands it to the authorities and carries on).
  * @param {{ type?: string, description?: string, quantity?: number|string, photo?: string }} input  `photo`: optional, see addItemPhoto
  */
 export function addItem(state, bagId, input, ctx) {
@@ -242,10 +236,7 @@ export function addItem(state, bagId, input, ctx) {
   state.prohibitedItems.push(item);
   if (kind.dangerous) {
     const what = `${item.type} × ${quantity} (${description}) in bag ${tagOf(bag)}`;
-    item.exception_id = raiseException(state, {
-      type: 'Prohibited Item', severity: 'High', bag_id: bag.id, flight_id: bag.flight_id, traveler_id: bag.traveler_id, value: item.id, notes: `${what}. The bag is set aside.`,
-    }, ctx).id;
-    notify(state, { role: 'ops_manager', title: `Dangerous item: ${item.type}`, body: `${what}, ${flightOf(state, bag)?.code || 'unknown flight'}. The bag is set aside.`, severity: 'warning', link: '#/exceptions' }, ctx);
+    notify(state, { role: 'ops_manager', title: `Dangerous item: ${item.type}`, body: `${what}, ${flightOf(state, bag)?.code || 'unknown flight'}. The warehouse is handing it to the authorities.`, severity: 'warning', link: '#/items' }, ctx);
   }
   audit(state, ctx, { action: 'security.item_found', entity: 'ProhibitedItem', entityId: item.id, after: { bag_id: bag.id, airline_tag_no: item.airline_tag_no, type: item.type, quantity } });
   if (input?.photo) addItemPhoto(state, item.id, input.photo, ctx);
@@ -357,7 +348,7 @@ export function giveBack(state, itemId, input, ctx) {
   return item;
 }
 
-/** A wrong record stays in the list, marked, with the reason. Ops still decides on a dangerous one. */
+/** A wrong record stays in the list, marked, with the reason. */
 export function markMistake(state, itemId, reason, ctx) {
   const { item, bag } = findItem(state, itemId, ctx);
   if (item.status === 'Recorded by mistake') throw new ServiceError('INVALID_STATE', `${item.id} is already marked as a mistake.`);
@@ -373,7 +364,7 @@ export function markMistake(state, itemId, reason, ctx) {
 
 /**
  * The bag is closed, its tag is still on it, and it passed screening again: it may go on. Refused while an item is
- * inside or Ops has a dangerous one open. With no item recorded this is "Nothing found", and a note is required.
+ * inside. With no item recorded this is "Nothing found", and a note is required.
  * @param {{ tagAttached?: boolean, rescreened?: boolean, note?: string, witness?: string, weightAfter?: number|string }} input
  */
 export function clearBag(state, bagId, input, ctx) {
@@ -400,7 +391,7 @@ export function clearBag(state, bagId, input, ctx) {
     bag.screened_at = at;
     bag.screening_started_at = bag.screening_started_at || at;
   }
-  const taken = row.live.filter((i) => !i.dangerous); // Ops decides what is said about a dangerous item
+  const taken = row.live.filter((i) => !i.dangerous); // the traveler is never told about a dangerous item
   if (taken.length) {
     const list = taken.map((i) => `${i.type} × ${i.quantity}`).join(', ');
     const stored = taken.some(isInStore) ? ' Items kept in our store can be given back: contact support.' : '';
@@ -428,7 +419,7 @@ function takeOffTruck(state, bag, ctx) {
 
 /**
  * This bag may not travel at all. It leaves the line as "Refused at Screening", which counts as accounted for, so its
- * flight can close. Items may still be inside. The traveler is told, except about a dangerous item: Ops decides that.
+ * flight can close. Items may still be inside. The traveler is told, except about a dangerous item.
  * @param {{ reason?: string, place?: string }} input
  */
 export function refuseBag(state, bagId, input, ctx) {
@@ -448,9 +439,7 @@ export function refuseBag(state, bagId, input, ctx) {
   const dangerous = isDangerous(state, bag);
   const code = flight?.code || 'unknown flight';
   const told = dangerous ? ' The traveler has not been told: a dangerous item was found.' : '';
-  const known = state.exceptions.length;
-  raiseException(state, { type: 'Prohibited Item', severity: 'Medium', bag_id: bag.id, flight_id: bag.flight_id, traveler_id: bag.traveler_id, value: 'refused', notes: `Bag ${tagOf(bag)} refused: ${reason}. Kept at ${place}.${told}` }, ctx);
-  if (state.exceptions.length > known) notify(state, { role: ROLE.OPS_MANAGER, title: `Bag refused on ${code}`, body: `Bag ${tagOf(bag)} may not travel: ${reason}. Kept at ${place}.${told}`, severity: 'warning', link: '#/exceptions' }, ctx);
+  notify(state, { role: ROLE.OPS_MANAGER, title: `Bag refused on ${code}`, body: `Bag ${tagOf(bag)} may not travel: ${reason}. Kept at ${place}.${told}`, severity: 'warning', link: '#/items' }, ctx);
   notify(state, { role: ROLE.BACKEND, title: `Tag ${tagOf(bag)} will not fly on ${code}`, body: `The bag was refused at screening. Tell the airline not to expect this tag.${told}`, severity: 'warning' }, ctx);
   if (!dangerous) {
     const message = `Bag ${tagOf(bag)} cannot travel on flight ${code}. We are keeping it safe in our warehouse. Contact support to get it back.`;
@@ -474,7 +463,7 @@ function itemsGoWith(items, proof, ctx) {
 }
 
 /**
- * The traveler takes the refused bag, with the items still in it. Never while a dangerous item is inside or open at Ops.
+ * The traveler takes the refused bag, with the items still in it. Never while a dangerous item is inside.
  * @param {{ idChecked?: boolean, signature?: string }} input
  */
 export function returnRefused(state, bagId, input, ctx) {
@@ -501,7 +490,7 @@ export function handToAuthorities(state, bagId, input, ctx) {
   if (!reference) throw new ServiceError('INVALID', 'Record the reference number.');
   itemsGoWith(items, { outcome: ITEM_OUTCOMES[3], officer, reference }, ctx);
   Object.assign(bag.security_check, { handed_at: nowIso(ctx), handed_by: ctx.user.id, handed_to: `${officer}, ref. ${reference}` });
-  notify(state, { role: ROLE.OPS_MANAGER, title: 'Refused bag handed to the authorities', body: `Bag ${tagOf(bag)}: ${officer}, ref. ${reference}.`, link: '#/exceptions' }, ctx);
+  notify(state, { role: ROLE.OPS_MANAGER, title: 'Refused bag handed to the authorities', body: `Bag ${tagOf(bag)}: ${officer}, ref. ${reference}.`, link: '#/items' }, ctx);
   audit(state, ctx, { action: 'security.bag_to_authorities', entity: 'Bag', entityId: bag.id, after: { officer, reference } });
   return bag;
 }
@@ -529,7 +518,8 @@ export function warnLate(state, ctx) {
 
 /**
  * Last look before an airport truck's load is closed or driven away. Two devices can cross (one clears and loads the
- * bag while the other records an item in it): the truck then stays, and Ops is told once per bag.
+ * bag while the other records an item in it): the truck then stays until the Warehouse Manager clears the bag or
+ * takes it off. Ops approves nothing here.
  * A bag refused or handed back meanwhile is no longer on the truck, and leaves its list.
  */
 export function assertLoadClear(state, trip, ctx) {
@@ -537,10 +527,5 @@ export function assertLoadClear(state, trip, ctx) {
   if (!trip.bag_ids.length) throw new ServiceError('NOTHING_LOADED', 'There are no bags on this truck.', { persist: true });
   const bad = (state.bags || []).filter((b) => trip.bag_ids.includes(b.id) && isSetAside(state, b));
   if (!bad.length) return;
-  for (const bag of bad) {
-    const known = state.exceptions.length;
-    raiseException(state, { type: 'Prohibited Item', severity: 'High', bag_id: bag.id, flight_id: bag.flight_id, traveler_id: bag.traveler_id, value: trip.id, notes: `Bag ${tagOf(bag)} is on ${trip.truck_id} but not cleared. ${securityBlock(state, bag)}` }, ctx);
-    if (state.exceptions.length > known) notify(state, { role: 'ops_manager', title: `Uncleared bag on ${trip.truck_id}`, body: `Bag ${tagOf(bag)}: ${securityBlock(state, bag)}`, severity: 'warning', link: '#/exceptions' }, ctx);
-  }
-  throw new ServiceError('BAG_NOT_CLEARED', `${bad.map(tagOf).join(', ')} must be cleared first (Warehouse → Screening → Set aside).`, { persist: true });
+  throw new ServiceError('BAG_NOT_CLEARED', `${bad.map(tagOf).join(', ')} must be cleared first (Warehouse → Screening → Set aside). ${bad.map((b) => securityBlock(state, b)).join(' ')}`, { persist: true });
 }

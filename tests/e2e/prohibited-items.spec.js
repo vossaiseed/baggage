@@ -179,7 +179,7 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
   });
 }
 
-test('a dangerous item: stop, Ops sees it, and only the authorities are offered', async ({ page }) => {
+test('a dangerous item: the warehouse hands it to the authorities and clears the bag without Ops; Ops only sees it', async ({ page }) => {
   await open(page);
   await page.locator('[data-tag]').first().locator('[data-problem]').click();
   await page.locator('#add-item').click();
@@ -187,24 +187,34 @@ test('a dangerous item: stop, Ops sees it, and only the authorities are offered'
   await page.fill('#description', 'Knife, 20 cm');
   await page.fill('#quantity', '1');
   await page.getByRole('button', { name: 'Save item' }).click();
-  await expect(page.getByRole('alert')).toContainText('Do not remove a dangerous item yourself');
+  await expect(page.getByRole('alert')).toContainText('you do not need to wait for Ops');
   await page.locator('[data-remove]').click();
   await expect(page.locator('#outcome option')).toHaveText(['Handed to the authorities']);
   await page.fill('#officer', 'Lt. Saleh');
   await page.fill('#reference', 'P-77');
   await page.fill('#witness', 'Omar Saleh');
   await page.getByRole('button', { name: 'Item removed' }).click();
-  await expect(page.locator('#clear-bag')).toBeDisabled();
-  await expect(page.locator('#app')).toContainText('Waiting for Ops');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('#clear-bag')).toBeEnabled();
   await shot(page, 'danger');
+  await page.locator('#clear-bag').click();
+  await page.check('[name="tagAttached"]');
+  await page.check('[name="rescreened"]');
+  await page.locator('.overlay').getByRole('button', { name: 'Clear bag' }).click();
+  await expect(page).toHaveURL(/#\/screening$/);
+  const s = await readState(page);
+  expect(s.bags.find((b) => b.airline_tag_no === TAGS[0]).status).toBe('Screened');
+  expect(s.exceptions.filter((e) => e.type === 'Prohibited Item')).toEqual([]);
 
-  await page.goto('/operations-manager/index.html#/login');
-  await page.fill('#employeeId', 'OPS-001');
-  await page.fill('#pin', '1234');
-  await page.click('button[type="submit"]');
-  await expect(page.locator('.sidebar').first()).toBeVisible();
-  await page.goto('/operations-manager/index.html#/exceptions');
-  await expect(page.locator('#app')).toContainText('Prohibited Item');
+  await signIn(page, 'operations-manager', 'OPS-001');
+  await page.locator('.nav-item[href="#/items"]').first().click();
+  await expect(page.locator('h1')).toHaveText('Prohibited items');
+  await expect(page.locator('[data-record]')).toHaveCount(1);
+  await expect(page.locator('[data-record]')).toContainText('Weapon × 1');
+  await expect(page.locator('[data-record]')).toContainText('Dangerous');
+  await expect(page.locator('[data-record]')).toContainText('Lt. Saleh');
+  await expect(page.locator('#app button:not(#csv)')).toHaveCount(0); // read only: nothing to approve or resolve
+  await shot(page, 'ops-items');
 });
 
 /** Signs in to a staff console. */

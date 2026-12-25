@@ -400,7 +400,8 @@ export function rebookBags(state, input, ctx) {
 /**
  * Can this flight be closed? Every bag must be accounted for (on the aircraft, held, rebooked or
  * returned) and no High/Critical exception may still be open. Lower-severity exceptions are
- * listed as warnings — they do not block a closure.
+ * listed as warnings — they do not block a closure. A Prohibited Item exception never blocks one: the warehouse
+ * handles the item without waiting for Ops (owner's request); one left open from before is only a warning.
  * @param {object} state @param {string} flightId @param {object} user @param {{ now?: number|string|Date }} [opts]
  */
 export function closureChecklist(state, flightId, user, { now = Date.now() } = {}) {
@@ -411,14 +412,15 @@ export function closureChecklist(state, flightId, user, { now = Date.now() } = {
   const outstanding = bags.filter((b) => !ACCOUNTED_STATUSES.includes(b.status))
     .map((b) => ({ bag: b, traveler: (state.travelers || []).find((t) => t.id === b.traveler_id) || null }));
   const open = (state.exceptions || []).filter((e) => e.flight_id === flight.id && OPEN_EXCEPTION_STATUSES.includes(e.status));
-  const blocking = open.filter((e) => ['High', 'Critical'].includes(e.severity));
+  // Prohibited items are the Warehouse Manager's to handle, never Ops' to resolve (owner's request): an old one left open is a warning.
+  const blocking = open.filter((e) => ['High', 'Critical'].includes(e.severity) && e.type !== 'Prohibited Item');
   const blockers = [];
   if (flight.status === 'Completed') blockers.push(`${flight.code} is already closed.`);
   if (outstanding.length) blockers.push(`${outstanding.length} bag(s) are not accounted for.`);
   if (blocking.length) blockers.push(`${blocking.length} High/Critical exception(s) are still open.`);
   return {
     flight, counts, outstanding, exceptions: open, blockingExceptions: blocking,
-    warnings: open.filter((e) => !['High', 'Critical'].includes(e.severity)),
+    warnings: open.filter((e) => !blocking.includes(e)),
     alerts: computeAlerts(now, flight, bags),
     canClose: blockers.length === 0,
     blockers,
