@@ -77,7 +77,7 @@ describe('flightGroup: one group per flight, the first rule that fits wins', () 
 
   it('bags on the road during the airport run are On time, not Behind', () => {
     flight('FLT-SV-1', { cutOffIn: 1, bags: ['In Transit to Airport'] });
-    expect(row('FLT-SV-1').alerts.map((a) => a.stage)).toEqual(['drive']);
+    expect(row('FLT-SV-1').alerts).toEqual([]); // no false alarm while the truck drives
     expect(groupOf('FLT-SV-1')).toMatchObject({ group: 'on_time', reason: 'Airport run' });
     flight('FLT-SV-2', { cutOffIn: 1, bags: ['Screened'] }); // still at the warehouse when the drive should have started
     expect(groupOf('FLT-SV-2')).toMatchObject({ group: 'delayed', label: 'Behind' });

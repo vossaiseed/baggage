@@ -21,6 +21,7 @@ import { makeFlight } from '../models.js';
 import { statusIndex, markRebooked } from './bagService.js';
 import { forecast, computeAlerts, windowFor, stageAt, collectionOpen } from '../time/window.js';
 import { integrations } from '../integrations/index.js';
+import { outlookContext, outlookFor } from './forecastService.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
@@ -107,9 +108,7 @@ export function flightGroup(row, now = Date.now()) {
   if (c.total === 0 && f.cut_off_at && ms(now) >= ms(f.cut_off_at)) return { group: 'completed', label: 'No bags', tone: 'neutral', reason: 'Past its cut-off with no bags', needsAction: false };
   const red = alerts.find((a) => a.level === 'red');
   if (red) return { group: 'delayed', label: 'Will miss cut-off', tone: 'stop', reason: red.message, needsAction: false };
-  // The airport-run amber fires as soon as the drive slot starts with bags still on the road, which is normal.
-  // Bags really late for the drive are caught by the warehouse amber (not on the road when the slot starts) and by red.
-  const amber = alerts.find((a) => a.level === 'amber' && a.stage !== 'drive');
+  const amber = alerts.find((a) => a.level === 'amber');
   if (amber) return { group: 'delayed', label: 'Behind', tone: 'warn', reason: amber.message, needsAction: false };
   return { group: 'on_time', label: 'On time', tone: 'working', reason: f.cut_off_at ? STAGE_WORDS[row.stage || stageAt(now, f.cut_off_at)] : 'No cut-off yet', needsAction: false };
 }
@@ -150,10 +149,12 @@ export function flightGroupSummary(rows) {
 export function listFlights(state, user, { now = Date.now() } = {}) {
   assertCan(user, 'flight:read');
   const ranks = new Map(forecast(state.flights, liveBags(state), now).map((f) => [f.id, f.priority_rank]));
-  const rows = scopeFilter(user, 'flights', state.flights)
+  /** @type {any[]} */ const rows = scopeFilter(user, 'flights', state.flights)
     .filter((f) => !f.legacy)
     .map((f) => flightRow(state, f, { now, rank: ranks.get(f.id) ?? null }))
     .map((r) => ({ ...r, group: flightGroup(r, now) }));
+  const ctx = outlookContext(state, ms(now));
+  for (const r of rows) r.outlook = outlookFor(r, bagsOf(state, r.flight.id), ctx);
   const live = (r) => !['Cancelled', 'Completed'].includes(r.flight.status);
   return rows.sort((a, b) => Number(live(b)) - Number(live(a))
     || (live(a) ? ms(a.flight.cut_off_at || 0) - ms(b.flight.cut_off_at || 0) : ms(b.flight.cut_off_at || 0) - ms(a.flight.cut_off_at || 0))
@@ -183,22 +184,51 @@ export function flightDetail(state, flightId, user, { now = Date.now() } = {}) {
 }
 
 /**
- * The 24-hour forecast board: flights with a cut-off in the next 24 h, most urgent first,
- * each with its stage counts and worst time-rule alert. Recomputed on every call (the screens
- * re-draw every `WINDOW.forecastRefreshMin` minutes).
+ * The forecast board (docs/forecast-plan.md §3): the ranked list — flights **past their cut-off** with bags still to
+ * move first, then cut-offs in the next 24 h — each with its stage counts, its worst time-rule alert and its
+ * `outlook` (On time · At risk · Behind · Will miss cut-off). `level` is the outlook's: green · risk · amber · red.
+ * Derived on every call; the same list gives every screen its P numbers.
  * @param {object} state @param {object} user @param {{ now?: number|string|Date }} [opts]
  */
 export function forecastBoard(state, user, { now = Date.now() } = {}) {
   assertCan(user, 'flight:read');
+  const t = ms(now);
   const visible = new Set(scopeFilter(user, 'flights', state.flights).map((f) => f.id));
-  return forecast(state.flights, liveBags(state), now)
+  const ctx = outlookContext(state, t);
+  return forecast(state.flights, liveBags(state), t)
     .filter((f) => visible.has(f.id))
     .map((f) => {
       const flight = findFlight(state, f.id);
-      const row = flightRow(state, flight, { now, rank: f.priority_rank });
+      const row = flightRow(state, flight, { now: t, rank: f.priority_rank });
       const worst = row.alerts.find((a) => a.level === 'red') || row.alerts[0] || null;
-      return { ...row, bagsToMove: f.bags_to_move, worstAlert: worst, level: worst?.level ?? 'green' };
+      const outlook = outlookFor(row, bagsOf(state, flight.id), ctx);
+      return { ...row, bagsToMove: f.bags_to_move, pastDue: f.past_due, worstAlert: worst, outlook, level: outlook.level };
     });
+}
+
+/**
+ * Everything the Forecast page and the Window Monitor show (docs/forecast-plan.md §3, §5):
+ * `pastDue` and `next24` (the ranked board, split), `toConfirm` (a provisional cut-off more than 24 h away: not
+ * ranked, the times are a guess until Ops enters the real one), `laterCount` (other flights after the next 24 h)
+ * and `summary` (how many of each outlook on the ranked board).
+ * @param {object} state @param {object} user @param {{ now?: number|string|Date }} [opts]
+ */
+export function forecastSections(state, user, { now = Date.now() } = {}) {
+  const t = ms(now);
+  const board = forecastBoard(state, user, { now: t });
+  const horizon = t + WINDOW.forecastHours * 3600e3;
+  const later = scopeFilter(user, 'flights', state.flights)
+    .filter((f) => !f.legacy && f.cut_off_at && !['Cancelled', 'Completed'].includes(f.status) && ms(f.cut_off_at) > horizon)
+    .sort((a, b) => ms(a.cut_off_at) - ms(b.cut_off_at) || String(a.id).localeCompare(String(b.id)));
+  const toConfirm = later.filter((f) => f.cut_off_provisional).map((f) => ({ ...flightRow(state, f, { now: t }), bagsToMove: bagsOf(state, f.id).filter((b) => !ACCOUNTED_STATUSES.includes(b.status)).length }));
+  const count = (level) => board.filter((r) => r.level === level).length;
+  return {
+    pastDue: board.filter((r) => r.pastDue),
+    next24: board.filter((r) => !r.pastDue),
+    toConfirm,
+    laterCount: later.length - toConfirm.length,
+    summary: { red: count('red'), amber: count('amber'), risk: count('risk'), green: count('green') },
+  };
 }
 
 /** Minutes until the forecast is stale (for the screens' "recomputed every 5 min" line). */

@@ -1,0 +1,77 @@
+/**
+ * The outlook of one flight: On time · At risk · Behind · Will miss cut-off (docs/forecast-plan.md §4).
+ * Read only and derived on every call — nothing here is stored and nothing decides anything.
+ *
+ * *Behind* and *Will miss cut-off* are the time rules that already exist (`computeAlerts`: a slot has ended, or the
+ * bags are not at the airport by cut-off − 30 min). *At risk* is new: nothing is late yet, but at today's pace it
+ * will be.
+ *   · collection — the Check-in priority (`checkinService.flightPriorities`) says `at_risk`: the very rule Backend →
+ *     Check-in and the Check-in home use, so the screens cannot disagree;
+ *   · warehouse + drive — the bags already past the door but not yet on the road to the airport need more minutes
+ *     (receive, screen, load, drive: `truckTimes`, measured or the settings) than are left until cut-off − 30 min.
+ */
+import { BAG_STATUSES } from '../constants.js';
+import { windowFor, stageAt } from '../time/window.js';
+import { flightPriorities } from './checkinService.js';
+import { truckTimes } from './truckTimesService.js';
+
+const M = 60e3;
+const ms = (d) => new Date(d).getTime();
+const at = (status) => BAG_STATUSES.indexOf(status);
+
+/** "45 min", "2 h", "2 h 10 min". */
+export function aboutMinutes(min) {
+  const m = Math.max(0, Math.round(min));
+  if (m < 60) return `${m} min`;
+  return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
+}
+
+const STAGE_WORDS = { before: 'Not started', collection: 'Residence collection', warehouse: 'Warehouse', drive: 'Airport run', after: 'At the airport' };
+
+/**
+ * What every outlook on one screen shares, worked out once: the Check-in priorities and the truck times.
+ * @param {any} state @param {number} now
+ */
+export function outlookContext(state, now) {
+  return { now, priorities: new Map(flightPriorities(state, { now }).map((p) => [p.flight.id, p])), times: truckTimes(state, now) };
+}
+
+/**
+ * @param {{ flight: any, alerts: any[], stage?: string|null }} row a `flightService` row (its bags are the counted ones)
+ * @param {any[]} bags the flight's counted bags
+ * @param {{ now: number, priorities: Map<string, any>, times: any }} ctx from `outlookContext`
+ * @returns {{ word: 'On time'|'At risk'|'Behind'|'Will miss cut-off', tone: string, level: 'green'|'risk'|'amber'|'red', reason: string, stage: string|null }}
+ */
+export function outlookFor(row, bags, ctx) {
+  const { flight: f, alerts = [] } = row;
+  const stage = f.cut_off_at ? (row.stage || stageAt(ctx.now, f.cut_off_at)) : null;
+  const red = alerts.find((a) => a.level === 'red');
+  if (red) return { word: 'Will miss cut-off', tone: 'stop', level: 'red', reason: red.message, stage };
+  const amber = alerts.find((a) => a.level === 'amber');
+  if (amber) return { word: 'Behind', tone: 'warn', level: 'amber', reason: amber.message, stage };
+  const onTime = { word: /** @type {const} */ ('On time'), tone: 'working', level: /** @type {const} */ ('green'), reason: stage ? STAGE_WORDS[stage] : 'No cut-off yet', stage };
+  if (!f.cut_off_at || ['Cancelled', 'Completed'].includes(f.status)) return onTime;
+
+  const p = ctx.priorities.get(f.id);
+  if (p?.band === 'at_risk') {
+    const left = (ms(p.closesAt) - ctx.now) / M;
+    const need = Number.isFinite(p.minutesToFinish) ? `need about ${aboutMinutes(p.minutesToFinish)}` : 'have nobody to do them';
+    return { word: 'At risk', tone: 'warn', level: 'risk', reason: `${p.visitsLeft} visit(s) left ${need}; residence collection closes in ${aboutMinutes(left)}`, stage };
+  }
+
+  // Bags past the door and not yet on the road to the airport: will they make cut-off − 30 min?
+  const w = windowFor(f.cut_off_at);
+  const pending = bags.filter((b) => at(b.status) >= at('Loaded to Collection Truck') && at(b.status) < at('In Transit to Airport'));
+  const leftMin = (ms(w.redAt) - ctx.now) / M;
+  if (pending.length && leftMin > 0) {
+    const onTruck = pending.filter((b) => b.status === 'Loaded to Collection Truck').length;
+    const unscreened = pending.filter((b) => at(b.status) < at('Screened')).length;
+    const unloaded = pending.filter((b) => at(b.status) < at('Loaded to Airport Truck')).length;
+    const t = ctx.times;
+    const need = (onTruck ? t.receive().minutes : 0) + (unscreened ? t.screen(unscreened) : 0) + (unloaded ? t.load(unloaded) : 0) + t.airport().minutes;
+    if (need > leftMin) {
+      return { word: 'At risk', tone: 'warn', level: 'risk', reason: `${pending.length} bag(s) still need about ${aboutMinutes(need)} at the warehouse and on the road; they must be at the airport in ${aboutMinutes(leftMin)}`, stage };
+    }
+  }
+  return onTime;
+}
