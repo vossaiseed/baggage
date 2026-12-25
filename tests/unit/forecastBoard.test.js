@@ -10,6 +10,7 @@ import { flightPriorities } from '../../shared/services/checkinService.js';
 import { aboutMinutes, worstOutlook } from '../../shared/services/forecastService.js';
 import { listAreas } from '../../shared/services/areaService.js';
 import { opsReport } from '../../shared/services/reportService.js';
+import { windowBoard } from '../../shared/services/transportService.js';
 
 const NOW = new Date('2026-06-01T06:00:00Z').getTime();
 const H = 3600e3;
@@ -146,6 +147,16 @@ describe('the same words on Areas and Reports', () => {
     }
     SV.cut_off_at = at(10);
     expect(listAreas(s, OPS, { now: NOW }).filter((r) => withSv.some((w) => w.area.id === r.area.id)).every((r) => r.outlook.reason === '' || !r.outlook.reason.startsWith('SV 1821'))).toBe(true);
+  });
+
+  it('Transport\'s Window board shows each area the same outlook as Ops → Areas', () => {
+    SV.cut_off_at = at(4.5);
+    const TM = s.users.find((u) => u.id === 'TM-001');
+    const ops = new Map(listAreas(s, OPS, { now: NOW }).map((r) => [r.area.id, r.outlook]));
+    const rows = windowBoard(s, TM, { now: NOW });
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) expect(r.outlook).toEqual(ops.get(r.area.id));
+    expect(rows.some((r) => r.outlook.word === 'At risk')).toBe(true);
   });
 
   it('worstOutlook orders red, amber, at risk, on time', () => {

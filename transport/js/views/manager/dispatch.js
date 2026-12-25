@@ -15,12 +15,12 @@ import { isSetAside } from '../../../../shared/securityBlock.js';
 import { SEND_LABELS } from '../../../../shared/time/truckTiming.js';
 import { esc, fmtTime, openDrawer, closeDrawer, toast } from '../../ui.js';
 import { nextCardHtml, wireNextCard } from '../../../../shared/ui/dashboard.js';
+import { outlookChipHtml } from '../../../../shared/ui/windowBar.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw, poll: () => { if (!el?.querySelector('input[name="stop"]:checked')) draw(); } }; } // a redraw would lose the ticks
 export function destroy() { el = null; }
 
-const ALERT_LABEL = { red: 'Red — bags behind schedule', amber: 'Amber — a stage is running late' };
 
 function tripLine(t) {
   const driver = S().drivers.find((d) => d.id === t.driver_id);
@@ -104,7 +104,8 @@ function stopRow(stop) {
 }
 
 function row(r, fleet) {
-  const alertClass = r.alertLevel ? `alert-${r.alertLevel}` : '';
+  const o = r.outlook;
+  const alertClass = o.level === 'green' ? '' : `alert-${o.level === 'risk' ? 'amber' : o.level}`;
   const stops = r.stops;
   const waiting = stops.reduce((n, x) => n + x.bags.handedOver, 0);
   const drivers = S().drivers.filter((d) => d.status === 'Available');
@@ -114,7 +115,7 @@ function row(r, fleet) {
       <strong>${esc(r.area.name)}</strong>
       <span class="row gap-2 wrap">
         ${r.priorityRank < 99 ? chip(`P${r.priorityRank}`, 'blue') : ''}
-        ${r.alertLevel ? chip(ALERT_LABEL[r.alertLevel], r.alertLevel) : ''}
+        ${o.level === 'green' ? '' : `<span title="${esc(o.reason)}">${outlookChipHtml(o)}</span>`}
         <span class="fs-sm muted">${stops.length} building(s) · ${waiting} bag(s) handed over</span>
       </span>
     </div>
@@ -188,9 +189,9 @@ function draw() {
   for (const stop of stops) byArea.get(stop.area?.id)?.stops.push(stop);
   const rows = [...byArea.values()]
     .filter((r) => r.stops.length || r.openTrips.length)
-    // windowBoard ranks an area by the bags already HANDED OVER, which is 99 for every area until
-    // check-in starts. Rank it by its most urgent building instead, or the board would be in an
-    // arbitrary order exactly when the Manager needs to see the earliest cut-off first.
+    // windowBoard ranks an area by its live flights; a building can still be more urgent than that
+    // (a flight whose collections are all done but whose bags are not handed over yet), so take
+    // the most urgent of the two: the Manager must see the earliest cut-off first.
     .map((r) => ({ ...r, priorityRank: Math.min(r.priorityRank, ...r.stops.map((x) => x.priorityRank)) }))
     .sort((a, b) => bySend(a.stops[0]?.send, b.stops[0]?.send) || a.priorityRank - b.priorityRank || String(a.area.name).localeCompare(String(b.area.name)));
 

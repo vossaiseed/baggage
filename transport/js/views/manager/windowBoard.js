@@ -1,7 +1,8 @@
-/** Window board: read-only 12-hour-window status per collection area (amber/red time-rule alerts). */
+/** Window board: read-only 12-hour-window status per collection area, in the outlook words (On time · At risk · Behind · Will miss cut-off). */
 import { S, user, chip } from '../../data.js';
 import * as tr from '../../../../shared/services/transportService.js';
 import { esc } from '../../ui.js';
+import { outlookChipHtml } from '../../../../shared/ui/windowBar.js';
 
 let el = null;
 let timer = null;
@@ -9,15 +10,17 @@ export function render(params, app) { el = app; draw(); timer = setInterval(draw
 export function destroy() { el = null; if (timer) clearInterval(timer); timer = null; }
 
 function row(r) {
-  const alertClass = r.alertLevel ? `alert-${r.alertLevel}` : '';
-  return `<div class="board-row ${alertClass}">
+  const o = r.outlook;
+  const alertClass = o.level === 'green' ? '' : `alert-${o.level === 'risk' ? 'amber' : o.level}`;
+  return `<div class="board-row ${alertClass}" data-area="${esc(r.area.id)}">
     <div class="board-top">
       <strong>${esc(r.area.name)}</strong>
       <span class="row gap-2 wrap">
         ${r.priorityRank < 99 ? chip(`P${r.priorityRank}`, 'blue') : chip('No live flights', 'grey')}
-        ${r.alertLevel ? chip(r.alertLevel === 'red' ? 'Red — not on schedule' : 'Amber — running late', r.alertLevel) : chip('On schedule', 'green')}
+        ${outlookChipHtml(o)}
       </span>
     </div>
+    ${o.reason ? `<div class="fs-sm" data-reason>${esc(o.reason)}</div>` : ''}
     <div class="fs-sm muted">${r.pendingPickups} bag(s) waiting for pickup · ${r.openTrips.length} active trip(s)</div>
   </div>`;
 }
