@@ -12,6 +12,7 @@ import { createScanner } from '../../../shared/ui/scanner.js';
 import { flightsText, printButtonHtml, voucherLines, wirePrint } from './transportVoucher.js';
 import { confirmDialog, fmtDateTime, toast } from '../ui.js';
 import { navigate } from '../router.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let tripId = null;
@@ -70,7 +71,7 @@ function holdingHtml(bags) {
         <tbody>${bags.map((b) => `<tr>
           <td><input type="checkbox" class="hold-pick" value="${esc(b.id)}" aria-label="Hold ${esc(b.airline_tag_no)}" /></td>
           <td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td>
-          <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td></tr>`).join('')}</tbody></table></div>
+          <td>${esc(flightLabel(S().flights.find((f) => f.id === b.flight_id)) || '—')}</td></tr>`).join('')}</tbody></table></div>
       <div class="row gap-2 wrap">
         <input type="text" id="hold-rack" placeholder="Where are they held? e.g. Bay A rack 12" />
         <button type="button" class="btn btn-secondary" id="hold-go">Hold the selected bags</button>
@@ -94,7 +95,7 @@ function wireHolding() {
 function checklistHtml(t) {
   const m = t.offload.mismatch;
   const rows = S().bags.filter((b) => (m.bag_ids ? m.bag_ids.includes(b.id) : t.bag_ids.includes(b.id)) && b.status === 'In Transit to Airport');
-  const flight = (b) => S().flights.find((f) => f.id === b.flight_id)?.code || '—';
+  const flight = (b) => flightLabel(S().flights.find((f) => f.id === b.flight_id)) || '—';
   const who = (b) => S().travelers.find((x) => x.id === b.traveler_id)?.name || '—';
   return `<div class="stack gap-1" id="diff-rows">${rows.map((b) => `<label class="pick-row"><input type="checkbox" data-tick="${esc(b.id)}" ${ticked.has(b.id) ? 'checked' : ''} />
       <span class="mono fs-sm">${esc(b.airline_tag_no || '—')}</span> <span class="fs-xs muted">${esc(flight(b))} · ${esc(who(b))}</span></label>`).join('')}</div>`;

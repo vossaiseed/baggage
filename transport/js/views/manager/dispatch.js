@@ -16,6 +16,7 @@ import { SEND_LABELS } from '../../../../shared/time/truckTiming.js';
 import { esc, fmtTime, openDrawer, closeDrawer, toast } from '../../ui.js';
 import { nextCardHtml, wireNextCard } from '../../../../shared/ui/dashboard.js';
 import { outlookChipHtml } from '../../../../shared/ui/windowBar.js';
+import { flightLabel } from '../../../../shared/flight.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw, poll: () => { if (!el?.querySelector('input[name="stop"]:checked')) draw(); } }; } // a redraw would lose the ticks
@@ -90,7 +91,7 @@ function stopRow(stop) {
         ${stop.send ? chip(SEND[stop.send.label].text, SEND[stop.send.label].tone) : ''}
         ${chip(stop.readiness, READINESS_TONE[stop.readiness] || 'grey')}
         ${people.length > 1 ? `<span class="fs-xs">${people.length} travelers</span>` : ''}
-        ${stop.flights.length ? `<span class="fs-xs muted mono">${esc(stop.flights.map((f) => f.code).join(' · '))}</span>` : ''}
+        ${stop.flights.length ? `<span class="fs-xs muted mono">${esc(stop.flights.map((f) => flightLabel(f)).join(', '))}</span>` : ''}
       </span>
       <span class="fs-xs muted">${esc(stop.residence.street || stop.residence.district || '')}${who ? ` — ${who}` : ''}</span>
       <span class="fs-xs stop-send">${esc(sendText(stop.send))}</span>

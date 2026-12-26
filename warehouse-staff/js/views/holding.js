@@ -6,12 +6,13 @@
 import { S, user, run, chip, esc } from '../data.js';
 import * as wh from '../../../shared/services/warehouseService.js';
 import { openModal, toast, fmtDateTime } from '../ui.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, poll: () => { if (!selected().length) draw(); }, refresh: draw }; }
 export function destroy() { el = null; }
 
-const flightCode = (b) => S().flights.find((f) => f.id === b.flight_id)?.code || '—';
+const flightCode = (b) => flightLabel(S().flights.find((f) => f.id === b.flight_id)) || '—';
 const travelerName = (b) => S().travelers.find((t) => t.id === b.traveler_id)?.name || '—';
 const selected = () => [...(el?.querySelectorAll('[data-bag]:checked') || [])].map((c) => /** @type {HTMLElement} */ (c).dataset.bag);
 

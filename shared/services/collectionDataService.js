@@ -41,6 +41,7 @@ import { collectionBlock } from './travelerService.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
+import { flightLabel, sameDeparture, sourceFlightLabel } from '../flight.js';
 
 /** Which sources hold a traveler. `airline_only` is the one the fallback exists for. */
 export const DATA_SOURCES = Object.freeze({
@@ -132,7 +133,7 @@ function buildRow(state, t, nusukOffline, now) {
   return {
     traveler: t,
     flight,
-    flightCode: flight?.code || (t.airline?.flight_code ?? t.nusuk?.flight_code ?? null),
+    flightCode: flightLabel(flight) || (t.airline?.flight_code ?? t.nusuk?.flight_code ?? null),
     airlineCode,
     airline,
     airlineName: airline?.name || airlineCode || null,
@@ -160,6 +161,9 @@ function buildRow(state, t, nusukOffline, now) {
   };
 }
 
+/** By flight number, then by date (the label's "2 Jan" would sort before "26 Dec"). */
+const flightOrder = (r) => (r.flight ? `${r.flight.code} ${r.flight.flight_date || ''}` : r.flightCode || 'zz');
+
 /**
  * One row per traveler, with everything every screen needs. Scoped through RBAC on `travelers`,
  * so an area-scoped role only ever sees its own area.
@@ -174,7 +178,7 @@ export function collectionRows(state, user, filters = {}) {
     .filter((t) => (filters.areaId ? t.collection_area_id === filters.areaId : true))
     .map((t) => buildRow(state, t, nusuk.offline, filters.now))
     .filter((r) => (filters.airlineCode ? r.airlineCode === filters.airlineCode : true))
-    .sort((a, b) => String(a.flightCode || 'zz').localeCompare(String(b.flightCode || 'zz'))
+    .sort((a, b) => flightOrder(a).localeCompare(flightOrder(b))
       || String(a.traveler.name).localeCompare(String(b.traveler.name)));
 }
 
@@ -226,7 +230,7 @@ function flightBreakdown(rows) {
   return seen
     .map((r) => ({
       key: keyOf(r),
-      label: r.flight ? r.flight.code : 'No flight',
+      label: r.flight ? flightLabel(r.flight) : 'No flight',
       cutOffAt: r.flight?.cut_off_at || null,
       flightStatus: r.flight?.status || null,
       ...tally(rows.filter((x) => keyOf(x) === keyOf(r))),
@@ -247,7 +251,7 @@ export function byFlight(state, user, filters = {}) {
   for (const r of rows) {
     const key = r.flight?.id || '__none__';
     if (!groups.has(key)) {
-      groups.set(key, { key, flight: r.flight, label: r.flight ? r.flight.code : `No flight (${r.flightCode || 'unknown'})`, route: r.flight?.route || null, cutOffAt: r.flight?.cut_off_at || null, flightStatus: r.flight?.status || null, rows: [] });
+      groups.set(key, { key, flight: r.flight, label: r.flight ? flightLabel(r.flight) : `No flight (${r.flightCode || 'unknown'})`, route: r.flight?.route || null, cutOffAt: r.flight?.cut_off_at || null, flightStatus: r.flight?.status || null, rows: [] });
     }
     groups.get(key).rows.push(r);
   }
@@ -362,7 +366,7 @@ export function airlineBreakdown(state) {
 const COMPARE_FIELDS = Object.freeze([
   { field: 'name', label: 'Name', nusuk: (t) => t.nusuk?.name, airline: (t) => t.airline?.name, mission: (t) => t.mission?.name },
   { field: 'passport', label: 'Passport', nusuk: (t) => t.nusuk?.passport, airline: (t) => t.airline?.passport, mission: (t) => t.mission?.passport },
-  { field: 'flight', label: 'Flight', nusuk: (t) => t.nusuk?.flight_code, airline: (t) => t.airline?.flight_code, mission: () => null },
+  { field: 'flight', label: 'Flight', nusuk: (t) => sourceFlightLabel(t.nusuk), airline: (t) => sourceFlightLabel(t.airline), mission: () => null },
   { field: 'booking_ref', label: 'Booking ref', airlineOnly: true, nusuk: () => null, airline: (t) => t.airline?.booking_ref ?? t.booking_ref, mission: () => null },
   { field: 'boarding_pass_no', label: 'Boarding pass', airlineOnly: true, nusuk: () => null, airline: (t) => t.airline?.boarding_pass_no ?? t.boarding_pass_no, mission: () => null },
 ]);
@@ -398,7 +402,7 @@ export function travelerDetail(state, user, travelerId) {
       airline: b,
       mission: c,
       airlineOnly: !!f.airlineOnly,
-      agree: f.airlineOnly || held.length < 2 ? null : held.every((v) => same(v, held[0])),
+      agree: f.airlineOnly || held.length < 2 ? null : f.field === 'flight' ? sameDeparture(t.nusuk, t.airline) : held.every((v) => same(v, held[0])),
       disputed: disputed.includes(f.field),
       resolved: settled.includes(f.field),
     };
@@ -497,7 +501,7 @@ function requireFallback(state, travelerId, reason) {
   if (t.data_verified) throw new ServiceError('ALREADY_VERIFIED', `${t.name} is already verified.`);
   if (!t.airline) throw new ServiceError('NO_AIRLINE_DATA', `There is no airline flight data for ${t.name} to verify from — import the airline file first.`);
   if (t.nusuk) throw new ServiceError('HAS_NUSUK', `${t.name} is in Nusuk data — match & verify instead.`);
-  if (!t.flight_id) throw new ServiceError('NO_FLIGHT', `${t.name}'s airline record names flight "${t.airline.flight_code || '—'}", which Check In does not have. Create the flight first.`);
+  if (!t.flight_id) throw new ServiceError('NO_FLIGHT', `${t.name}'s airline record names flight "${sourceFlightLabel(t.airline) || '—'}", which Check In does not have. Create the flight first.`);
   return t;
 }
 
@@ -527,7 +531,7 @@ export function verifyFromFlightData(state, travelerId, reason, ctx) {
   notify(state, {
     role: ROLE.OPS_MANAGER, severity: 'warning',
     title: `Verified from flight data only: ${t.name}`,
-    body: `${flight?.code || 'no flight'} · no Nusuk record (${nusuk.note}). Reason: ${String(reason).trim()}`,
+    body: `${flightLabel(flight) || 'no flight'} · no Nusuk record (${nusuk.note}). Reason: ${String(reason).trim()}`,
   }, ctx);
   return { traveler: t, bagsVerified: advanced };
 }

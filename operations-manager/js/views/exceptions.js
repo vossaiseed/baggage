@@ -8,6 +8,7 @@ import { EXCEPTION_TYPES_V7, EXCEPTION_SEVERITIES } from '../../../shared/consta
 import { esc, icon, fmtDateTime, fmtRelative, fromDateTimeInput, openDrawer, closeDrawer, emptyState } from '../ui.js';
 import { kpiTile } from '../components/kpi-tile.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let filters = { q: '', type: '', severity: '', status: '', includeClosed: false };
@@ -32,7 +33,7 @@ function row(r) {
       <div>
         <strong>${esc(e.type)}</strong> <span class="mono fs-xs muted">${esc(e.id)}</span>
         <div class="fs-sm muted">${[
-    r.flight?.code, r.area?.name, r.traveler?.name,
+    flightLabel(r.flight), r.area?.name, r.traveler?.name,
     r.bag ? `bag ${r.bag.airline_tag_no || r.bag.id}` : null, e.value,
   ].filter(Boolean).map(esc).join(' · ') || 'No bag or flight attached'}</div>
         ${e.notes ? `<div class="fs-sm">${esc(e.notes)}</div>` : ''}

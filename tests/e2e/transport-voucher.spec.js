@@ -161,7 +161,7 @@ for (const [name, size] of SIZES) {
       await page.goto(`/airport-coordinator/index.html#/dep/${where}`);
       const line = page.locator(`[data-tv="${no}"]`);
       await expect(line).toContainText('A new seal was fitted.');
-      await expect(page.locator('#app-shell')).toContainText('SV 1821 (2)');
+      await expect(page.locator('#app-shell')).toContainText(/SV 1821 · \d+ \w{3} \(2\)/);
       await expect(page.locator('#app-shell')).not.toContainText('SEAL-9000');
       await expect(page.locator('#app-shell')).not.toContainText('SEAL-4471');
       await expect(page.locator('[data-print-tv]')).toHaveCount(0);

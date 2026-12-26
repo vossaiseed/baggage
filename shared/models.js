@@ -3,6 +3,7 @@
  * Entities are plain objects in arrays on the shared store state.
  */
 import { AIRLINE_DEFAULTS, WINDOW } from './constants.js';
+import { riyadhDate } from './flight.js';
 
 /** Every collection the v7 store owns (arrays unless noted). */
 export const COLLECTIONS = Object.freeze([
@@ -32,6 +33,9 @@ export function makeFlight(p = {}) {
   const cut = p.cut_off_at ? new Date(p.cut_off_at) : null;
   return {
     id: p.id, code: p.code || null, airline_code: p.airline_code || null, route: p.route || null,
+    flight_date: p.flight_date || (cut ? riyadhDate(cut) : null), // code + flight_date = one departure (shared/flight.js)
+    flight_date_provisional: !!p.flight_date_provisional, // guessed by an import whose file had no date
+    former_dates: p.former_dates || [], // dates Ops moved it away from: files still naming one mean this departure
     status: p.status || 'Scheduled',
     cut_off_at: cut ? cut.toISOString() : null,
     window_start_at: cut ? new Date(cut.getTime() - WINDOW.totalHours * 3600e3).toISOString() : null,

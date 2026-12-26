@@ -161,6 +161,69 @@ describe('Record prohibited item in one step (Monitor and Screening)', () => {
   });
 });
 
+describe('the bag is scanned before an item is recorded', () => {
+  const scan = (value, over = {}, opts = undefined, user = WM) => sc.scanBagForCheck(s, { value, method: 'HANDHELD', symbology: 'ITF', device_id: 'DEV-1', ...over }, c(user), opts);
+  const last = () => s.scanEvents.at(-1);
+  const item = (id = ids[0]) => sc.recordItem(s, id, { type: 'Lighter or matches', quantity: 1 }, c());
+
+  it('finds the bag, records the scan and changes nothing on the bag; the item then carries the scan', () => {
+    const before = JSON.stringify(bag());
+    const r = scan('0659000000');
+    expect(r).toMatchObject({ ok: true, bag: { id: ids[0] } });
+    expect(JSON.stringify(bag())).toBe(before);
+    expect(last()).toMatchObject({ step: sc.BAG_SCAN_STEP, method: 'HANDHELD', result: 'OK', bag_id: ids[0], user_id: 'WM-001', flight_id: bag().flight_id });
+    expect(item().bag_scan).toEqual({ at: last().at, by: 'WM-001', method: 'HANDHELD' });
+    expect(sc.addItem(s, ids[0], { type: 'Sharp object', quantity: 1 }, c()).bag_scan.at).toBe(last().at); // one scan per check
+    expect(sc.itemLedger(s, OPS)[0]).toMatchObject({ bag_scan_method: 'HANDHELD', bag_scanned_by: 'WM-001', bag_scanned_at: last().at });
+    expect(validateState(s)).toEqual([]);
+  });
+
+  it('refuses a wrong bag with the exact reason, and records that too', () => {
+    bag(ids[1]).status = 'Loaded to Airport Truck';
+    bag(ids[2]).warehouse_id = 'WH-OTHER';
+    const n = s.scanEvents.length;
+    for (const [value, result, why, opts] of [
+      ['12', 'INVALID_FORMAT', /not a 10-digit/], ['0659999999', 'UNKNOWN', /No bag has tag/], ['0659000001', 'WRONG_STEP', /Loaded to Airport Truck/],
+      ['0659000002', 'WRONG_STEP', /not in your warehouse/], ['0659000001', 'WRONG_STEP', /not the bag that is open \(0659000000\)/, { bagId: ids[0] }],
+    ]) {
+      const r = scan(value, {}, opts);
+      expect(r).toMatchObject({ ok: false, result, bag: null });
+      expect(r.message).toMatch(why);
+      expect(last()).toMatchObject({ result, note: r.message });
+    }
+    expect(s.scanEvents).toHaveLength(n + 5);
+    s.flights.find((f) => f.id === bag().flight_id).status = 'Cancelled';
+    expect(scan('0659000000').message).toMatch(/Holding/);
+    expect(() => scan('0659000000', {}, undefined, OPS)).toThrow(PermissionError);
+  });
+
+  it('a new check needs a new scan', () => {
+    scan('0659000000');
+    store(item()); sc.clearBag(s, ids[0], OK, c());
+    expect(sc.bagCheck(s, WM, ids[0]).scan).toBeNull();
+    sc.setAside(s, ids[0], c());
+    expect(sc.bagCheck(s, WM, ids[0]).scan).toBeNull();
+    scan('0659000000', { method: 'MANUAL' });
+    expect(sc.bagCheck(s, WM, ids[0]).scan.method).toBe('MANUAL');
+  });
+
+  it('Ops sees every scan and what came of it, and is told of every item', () => {
+    scan('0659999999'); scan('0659000001'); scan('0659000000');
+    const i = item();
+    expect(sc.bagScans(s, OPS).map((r) => r.outcome)).toEqual(['Recorded: Lighter or matches × 1', 'No item recorded', 'Not accepted: No bag has tag 0659999999.']);
+    expect(sc.bagScans(s, OPS, { query: '9000001' }).map((r) => r.bag.id)).toEqual([ids[1]]);
+    expect(sc.bagScans(s, { ...WM, id: 'WM-X', warehouse_id: 'WH-OTHER' })).toEqual([]);
+    expect(() => sc.bagScans(s, TM)).toThrow(PermissionError);
+    expect(ops().at(-1)).toMatchObject({ title: 'Prohibited item: Lighter or matches', severity: 'info', link: '#/items' });
+    expect(ops().at(-1).body).toMatch(/0659000000.*scanned with the handheld/);
+    expect(s.exceptions.some((e) => e.type === 'Prohibited Item')).toBe(false); // told, not asked
+    expect(sc.checkOf(i, bag()).status).toBe('Open');
+    store(i); sc.clearBag(s, ids[0], OK, c());
+    sc.setAside(s, ids[0], c()); // a later check does not reopen the first case
+    expect(sc.checkOf(i, bag()).status).toBe('Clear');
+  });
+});
+
 describe('witness and photos (Phase 1 of the records upgrade)', () => {
   const PHOTO = `data:image/jpeg;base64,${'A'.repeat(200)}`;
 

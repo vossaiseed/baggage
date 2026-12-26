@@ -25,6 +25,10 @@ import { outlookContext, outlookFor } from './forecastService.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
+import {
+  canonicalFlightCode, daysBetween, departureId, departuresOf, findDeparture, flightLabel, parseFlightDate, riyadhDate, riyadhInstant,
+  sameDeparture, shortDate,
+} from '../flight.js';
 
 const ms = (d) => new Date(d).getTime();
 /** Every role that works a bag — the audience for a cancellation or a closure. */
@@ -236,9 +240,16 @@ export const FORECAST_REFRESH_MIN = WINDOW.forecastRefreshMin;
 
 /* ───────────────────────── create / update ───────────────────────── */
 
+/** One flight number leaves once a day: a second row for the same code and date would split its bags. */
+function assertDateFree(state, code, date, exceptId = null) {
+  const twin = departuresOf(state, code).find((f) => f.flight_date === date && f.id !== exceptId);
+  if (twin) throw new ServiceError('DUPLICATE', `Flight ${flightLabel(twin)} already exists.`);
+}
+
 /**
- * A new flight. Status "New" until the airline tag list is imported (Backend).
- * @param {object} state @param {{ code: string, airline_code: string, route?: string, cut_off_at: string|number|Date }} input @param {object} ctx
+ * A new departure: a code that already exists is fine on another `flight_date` (default: the day of the cut-off).
+ * Status "New" until the airline tag list is imported (Backend).
+ * @param {object} state @param {{ code: string, airline_code: string, route?: string, flight_date?: string, cut_off_at: string|number|Date }} input @param {object} ctx
  */
 export function createFlight(state, input, ctx) {
   assertCan(ctx.user, 'flight:create');
@@ -246,14 +257,19 @@ export function createFlight(state, input, ctx) {
   if (!/^[A-Z0-9]{2}\s?\d{1,4}$/.test(code)) throw new ServiceError('INVALID', 'A flight code looks like "SV 1821".');
   const airline = (state.airlines || []).find((a) => a.code === String(input?.airline_code || '').trim().toUpperCase());
   if (!airline) throw new ServiceError('NO_AIRLINE', 'Choose an airline from the airline policy table.');
-  if ((state.flights || []).some((f) => String(f.code || '').toUpperCase() === code)) throw new ServiceError('DUPLICATE', `Flight ${code} already exists.`);
   const cut = ms(input?.cut_off_at ?? NaN);
   if (!Number.isFinite(cut)) throw new ServiceError('INVALID', 'A baggage cut-off time is required.');
   if (cut <= ms(nowIso(ctx))) throw new ServiceError('INVALID', 'The baggage cut-off must be in the future.');
 
-  const id = `FLT-${airline.code}-${code.replace(/\D/g, '')}`;
-  if ((state.flights || []).some((f) => f.id === id)) throw new ServiceError('DUPLICATE', `Flight ${id} already exists.`);
-  return addFlight(state, { id, code, airline_code: airline.code, route: String(input?.route || '').trim() || null, cut_off_at: new Date(cut).toISOString() },
+  const cutDay = riyadhDate(cut);
+  const date = input?.flight_date ? parseFlightDate(input.flight_date) : cutDay;
+  if (!date) throw new ServiceError('INVALID', 'That flight date is not a valid date.');
+  const gap = daysBetween(cutDay, date);
+  if (gap < 0 || gap > 1) throw new ServiceError('INVALID', 'The flight date must be the day of the baggage cut-off or the day after it.');
+  assertDateFree(state, code, date);
+
+  const id = departureId(state, code, date);
+  return addFlight(state, { id, code, flight_date: date, airline_code: airline.code, route: String(input?.route || '').trim() || null, cut_off_at: new Date(cut).toISOString() },
     (flight) => `Cut-off ${flight.cut_off_at}. Import the airline tag list before check-in starts.`, ctx);
 }
 
@@ -261,73 +277,175 @@ export function createFlight(state, input, ctx) {
 function addFlight(state, fields, noticeBody, ctx) {
   const flight = makeFlight({ ...fields, status: 'New' });
   state.flights.push(flight);
-  audit(state, ctx, { action: 'flight.create', entity: 'Flight', entityId: flight.id, after: { code: flight.code, cut_off_at: flight.cut_off_at } });
-  notify(state, { role_list: [ROLE.BACKEND, ROLE.OPS_MANAGER, ROLE.WINDOW_MONITOR], title: `New flight ${flight.code}`, body: noticeBody(flight) }, ctx);
+  audit(state, ctx, { action: 'flight.create', entity: 'Flight', entityId: flight.id, after: { code: flight.code, flight_date: flight.flight_date, cut_off_at: flight.cut_off_at } });
+  notify(state, { role_list: [ROLE.BACKEND, ROLE.OPS_MANAGER, ROLE.WINDOW_MONITOR], title: `New flight ${flightLabel(flight)}`, body: noticeBody(flight) }, ctx);
   return { flight };
 }
 
 /** A flight made from an imported file gets this cut-off until Ops enters the real one. */
 export const PROVISIONAL_CUTOFF_HOURS = 48;
 
-/** "sv1821" / "SV  1821" → "SV 1821"; anything that is not a flight code → ''. */
-export function canonicalFlightCode(raw) {
-  const m = String(raw ?? '').toUpperCase().replace(/\s+/g, '').match(/^([A-Z0-9]{2})(\d{1,4})$/);
-  return m ? `${m[1]} ${m[2]}` : '';
+export { canonicalFlightCode };
+
+const isPilgrim = (t) => !t.legacy;
+const refsOf = (t) => [t.nusuk, t.airline].filter((r) => r?.flight_code);
+/** Without a date, a pilgrim already on a departure of that number means that one. */
+const alreadyOn = (state, t, ref) => {
+  const on = t?.flight_id ? (state.flights || []).find((f) => f.id === t.flight_id) : null;
+  return on && !ref.flight_date && canonicalFlightCode(on.code) === canonicalFlightCode(ref.flight_code) ? on : null;
+};
+
+/** The cut-off an import guesses until Ops enters the real one: noon of the flight date (its last minute, if that is today). */
+function guessCutOff(date, now) {
+  if (!date) return new Date(ms(now) + PROVISIONAL_CUTOFF_HOURS * 3600e3).toISOString();
+  return riyadhInstant(date, date === riyadhDate(now) ? '23:59' : '12:00');
 }
 
 /**
- * Creates the flights that imported pilgrim records name and Check In does not have yet, then links those
- * pilgrims to them. The airline is the first two characters of the code and must be in the airline policy;
- * the cut-off is provisional (48 h ahead, for Ops to correct). A system step of an import — the caller has
- * checked its own permission — so it does not need Ops' `flight:create`.
- * @param {string[]} codes flight codes of the file being imported (pilgrims already held are looked at too)
- * @returns {{ created: string[], unknownAirlines: string[] }}
+ * Checks the flight cells of a file before anything is saved, and returns them as `{ flight_code, flight_date }`.
+ * Refused, naming the line: a date that cannot be read, a day that is over (unless Check In has that departure), and a
+ * flight with no date when several departures of it are ahead. Pilgrims must never land on the wrong day's flight.
+ * @param {any} state @param {{ line: number, flight: any, flight_date: any, pilgrim?: any }[]} rows @param {string} what the file's name
  */
-export function createFlightsNamedByImport(state, codes, ctx) {
-  const named = (t) => [t.nusuk?.flight_code, t.airline?.flight_code];
-  const pilgrims = (state.travelers || []).filter((t) => !t.legacy);
-  const byCode = () => new Map((state.flights || []).filter((f) => !f.legacy).map((f) => [canonicalFlightCode(f.code), f]));
-  const have = byCode();
-  const wanted = new Set([...(codes || []), ...pilgrims.filter((t) => !t.flight_id).flatMap(named)].map(canonicalFlightCode).filter(Boolean));
+export function readFlightCells(state, rows, what, ctx) {
+  const now = nowIso(ctx);
+  const inFile = rows.map((r) => ({ code: canonicalFlightCode(r.flight), date: parseFlightDate(r.flight_date) })).filter((r) => r.code && r.date);
+  return rows.map(({ line, flight, flight_date: rawDate, pilgrim }) => {
+    const where = `${what} file, line ${line}`;
+    const date = parseFlightDate(rawDate);
+    if (!date && String(rawDate ?? '').trim()) throw new ServiceError('BAD_ROW', `${where}: "${rawDate}" is not a flight date. Write it as YYYY-MM-DD, for example ${riyadhDate(now)}.`);
+    const ref = { flight_code: canonicalFlightCode(flight) || flight, flight_date: date || null };
+    const found = findDeparture(state, ref, now);
+    if (date && date < riyadhDate(now) && !found.flight) throw new ServiceError('BAD_ROW', `${where}: ${ref.flight_code} on ${date} is in the past.`);
+    const dates = date ? [] : [...new Set([
+      ...(found.flight ? [found.flight] : found.ambiguous).filter((f) => !f.flight_date_provisional).map((f) => f.flight_date),
+      ...inFile.filter((r) => r.code === ref.flight_code).map((r) => r.date),
+    ])].filter(Boolean).sort();
+    if ((dates.length > 1 || found.ambiguous.length) && !alreadyOn(state, pilgrim, ref)) {
+      throw new ServiceError('AMBIGUOUS_FLIGHT', `${where}: ${ref.flight_code} flies on ${[...new Set([...dates, ...found.ambiguous.map((f) => f.flight_date)])].filter(Boolean).sort().map(shortDate).join(', ')}. Add a flight_date column (YYYY-MM-DD) to say which one.`);
+    }
+    return ref;
+  });
+}
+
+/**
+ * Creates the departures that imported pilgrim records name and Check In does not have yet, then puts each pilgrim on
+ * the right one. A departure is code + date. The airline is the first two characters of the code and must be in the
+ * airline policy; the cut-off is provisional, for Ops to correct, and so is the date when the file gave none (the
+ * first file that has one corrects it). A system step of an import — the caller has checked its own permission — so it
+ * does not need Ops' `flight:create`.
+ * @param {{ flight_code: string, flight_date?: string|null, pilgrim?: any }[]} refs the flights of the file being imported (pilgrims already held are looked at too)
+ * @returns {{ created: string[], unknownAirlines: string[], moved: string[], stuck: string[] }} `moved` = pilgrims put on
+ *   another departure; `stuck` = pilgrims whose sources now name another one but whose collection has already started
+ */
+export function createFlightsNamedByImport(state, refs, ctx) {
+  const now = nowIso(ctx);
+  const pilgrims = (state.travelers || []).filter(isPilgrim);
+  const wanted = [
+    ...(refs || []).filter((r) => !alreadyOn(state, r.pilgrim, r)),
+    ...pilgrims.filter((t) => !t.flight_id).flatMap(refsOf),
+  ].map((r) => ({ flight_code: canonicalFlightCode(r.flight_code), flight_date: r.flight_date || null })).filter((r) => r.flight_code)
+    // dated ones first (earliest first), so that a record without a date finds them instead of making its own
+    .sort((a, b) => String(a.flight_date || '9999').localeCompare(String(b.flight_date || '9999')));
   const created = [];
   const unknownAirlines = new Set();
-  for (const code of wanted) {
-    if (have.has(code)) continue;
+  for (const ref of wanted) {
+    const { flight_code: code, flight_date: date } = ref;
+    const found = findDeparture(state, ref, now);
+    if (found.flight || found.ambiguous.length) continue;
     const airline = code.slice(0, 2);
-    const id = `FLT-${airline}-${code.slice(3)}`;
     if (!(state.airlines || []).some((a) => a.code === airline)) { unknownAirlines.add(airline); continue; }
-    if ((state.flights || []).some((f) => f.id === id)) continue;
-    addFlight(state, { id, code, airline_code: airline, route: null, cut_off_provisional: true, cut_off_at: new Date(ms(nowIso(ctx)) + PROVISIONAL_CUTOFF_HOURS * 3600e3).toISOString() },
-      (flight) => `Created from an imported file. The cut-off (${flight.cut_off_at}) is provisional — set the real one.`, ctx);
-    created.push(code);
+    if (date && date < riyadhDate(now)) continue;
+    const guessed = date ? departuresOf(state, code).find((f) => f.flight_date_provisional && !['Cancelled', 'Completed'].includes(f.status)) : null;
+    if (guessed) { confirmDate(state, guessed, date, ctx); continue; }
+    const { flight } = addFlight(state, {
+      id: departureId(state, code, date), code, airline_code: airline, route: null, flight_date: date, flight_date_provisional: !date,
+      cut_off_provisional: true, cut_off_at: guessCutOff(date, now),
+    }, (f) => `Created from an imported file. The cut-off (${f.cut_off_at}) is provisional — set the real one.`, ctx);
+    created.push(flightLabel(flight));
   }
-  const flights = byCode();
+
+  const moved = [];
+  const stuck = [];
   for (const t of pilgrims) {
-    if (t.flight_id) continue;
-    const flight = named(t).map(canonicalFlightCode).map((c) => flights.get(c)).find(Boolean);
-    if (flight) Object.assign(t, { flight_id: flight.id, airline_code: flight.airline_code });
+    const sources = refsOf(t);
+    if (!t.flight_id) {
+      const flight = [...sources].sort((a, b) => Number(!a.flight_date) - Number(!b.flight_date)).map((r) => findDeparture(state, r, now).flight).find(Boolean);
+      if (flight) Object.assign(t, { flight_id: flight.id, airline_code: flight.airline_code });
+      continue;
+    }
+    // Already on a flight: only a source that gives a date, and that no other source contradicts, can move them.
+    const dated = sources.find((r) => r.flight_date);
+    if (!dated || t.previous_flight_id || (t.mismatch_resolved?.fields || []).includes('flight') || !sources.every((r) => sameDeparture(r, dated))) continue;
+    const { flight } = findDeparture(state, dated, now);
+    if (!flight || flight.id === t.flight_id) continue;
+    (moveToDeparture(state, t, flight, ctx) ? moved : stuck).push(t.name);
   }
-  return { created, unknownAirlines: [...unknownAirlines] };
+  if (stuck.length) {
+    notify(state, {
+      role: ROLE.OPS_MANAGER, severity: 'warning', title: `${stuck.length} pilgrim(s) named on another flight date`,
+      body: `Their collection had already started, so they stay on their first flight: ${stuck.join(', ')}.`,
+    }, ctx);
+  }
+  return { created, unknownAirlines: [...unknownAirlines], moved, stuck };
+}
+
+/** An import guessed this departure's date; now a file gives it. The guessed cut-off follows. */
+function confirmDate(state, flight, date, ctx) {
+  const before = { flight_date: flight.flight_date, cut_off_at: flight.cut_off_at };
+  const cut = flight.cut_off_provisional ? guessCutOff(date, nowIso(ctx)) : flight.cut_off_at;
+  Object.assign(flight, { flight_date: date, flight_date_provisional: false, cut_off_at: cut, window_start_at: makeFlight({ cut_off_at: cut }).window_start_at });
+  audit(state, ctx, { action: 'flight.date_from_import', entity: 'Flight', entityId: flight.id, before, after: { flight_date: date, cut_off_at: cut } });
+}
+
+/**
+ * Put a pilgrim on another departure. Only before their bags exist: bags carry the flight, its tags and its visit.
+ * The data was checked for the old date, so Backend verifies it again.
+ * @returns {boolean} false = their collection has started, nothing changed
+ */
+export function moveToDeparture(state, t, flight, ctx) {
+  const started = liveBags(state).some((b) => b.traveler_id === t.id)
+    || (state.collectionAssignments || []).some((a) => a.traveler_id === t.id && a.status !== 'Cancelled');
+  if (started) return false;
+  const before = { flight_id: t.flight_id };
+  Object.assign(t, {
+    flight_id: flight.id, airline_code: flight.airline_code, data_verified: false,
+    boarding_pass_no: t.airline?.boarding_pass_no ?? t.boarding_pass_no, boarding_pass_verified: false, boarding_pass_flag: null,
+  });
+  audit(state, ctx, { action: 'traveler.move_flight', entity: 'Traveler', entityId: t.id, before, after: { flight_id: flight.id } });
+  return true;
 }
 
 /**
  * Correct a flight's route or cut-off. Moving the cut-off moves the whole 12 h window at once (collection has no
  * booked times to go stale); if the new window has already closed on collections still to do, Check-in and Ops are told.
- * @param {object} state @param {string} flightId @param {{ route?: string, cut_off_at?: string|number|Date }} patch @param {object} ctx
+ * @param {object} state @param {string} flightId @param {{ route?: string, flight_date?: string, cut_off_at?: string|number|Date }} patch @param {object} ctx
  */
 export function updateFlight(state, flightId, patch, ctx) {
   assertCan(ctx.user, 'flight:update');
   const flight = findFlight(state, flightId);
-  if (['Cancelled', 'Completed'].includes(flight.status)) throw new ServiceError('FLIGHT_CLOSED', `${flight.code} is ${flight.status} — it can no longer be edited.`);
-  const before = { route: flight.route, cut_off_at: flight.cut_off_at };
+  if (['Cancelled', 'Completed'].includes(flight.status)) throw new ServiceError('FLIGHT_CLOSED', `${flightLabel(flight)} is ${flight.status} — it can no longer be edited.`);
+  const before = { route: flight.route, flight_date: flight.flight_date, cut_off_at: flight.cut_off_at };
+  // Everything is checked before anything changes: a refused edit must leave the flight as it was.
+  const newCut = patch?.cut_off_at !== undefined ? ms(patch.cut_off_at) : null;
+  if (newCut !== null && !Number.isFinite(newCut)) throw new ServiceError('INVALID', 'That cut-off time is not a valid date.');
+  if (newCut !== null && newCut <= ms(nowIso(ctx))) throw new ServiceError('INVALID', 'The baggage cut-off must be in the future.');
+  const cutDay = riyadhDate(newCut ?? flight.cut_off_at ?? nowIso(ctx));
+  // A real cut-off settles a guessed date as well. A date somebody gave stays: a delay moves the cut-off, not the date.
+  const date = patch?.flight_date !== undefined ? parseFlightDate(patch.flight_date) : (newCut !== null && flight.flight_date_provisional ? cutDay : flight.flight_date);
+  if (patch?.flight_date !== undefined && !date) throw new ServiceError('INVALID', 'That flight date is not a valid date.');
+  if (date !== flight.flight_date) {
+    if (daysBetween(cutDay, date) > 1) throw new ServiceError('INVALID', 'The flight date cannot be more than one day after the baggage cut-off. Change the cut-off too.');
+    assertDateFree(state, flight.code, date, flight.id);
+    if (flight.flight_date && !flight.flight_date_provisional) flight.former_dates = [...new Set([...(flight.former_dates || []), flight.flight_date])];
+    flight.flight_date = date;
+  }
+  if (patch?.flight_date !== undefined || newCut !== null) flight.flight_date_provisional = false;
   if (patch?.route !== undefined) flight.route = String(patch.route || '').trim() || null;
 
   let pastWindow = 0;
-  if (patch?.cut_off_at !== undefined) {
-    const cut = ms(patch.cut_off_at);
-    if (!Number.isFinite(cut)) throw new ServiceError('INVALID', 'That cut-off time is not a valid date.');
-    if (cut <= ms(nowIso(ctx))) throw new ServiceError('INVALID', 'The baggage cut-off must be in the future.');
-    const next = makeFlight({ ...flight, cut_off_at: new Date(cut).toISOString() });
+  if (newCut !== null) {
+    const next = makeFlight({ ...flight, cut_off_at: new Date(newCut).toISOString() });
     flight.cut_off_at = next.cut_off_at;
     flight.window_start_at = next.window_start_at;
     flight.cut_off_provisional = false; // Ops has given the real time
@@ -338,12 +456,12 @@ export function updateFlight(state, flightId, patch, ctx) {
     if (pastWindow) {
       notify(state, {
         role_list: [ROLE.CHECKIN, ROLE.OPS_MANAGER], severity: 'warning',
-        title: `${flight.code}: ${pastWindow} collection(s) past the collection window`,
+        title: `${flightLabel(flight)}: ${pastWindow} collection(s) past the collection window`,
         body: 'The cut-off moved and residence collection should already be finished.',
       }, ctx);
     }
   }
-  audit(state, ctx, { action: 'flight.update', entity: 'Flight', entityId: flight.id, before, after: { route: flight.route, cut_off_at: flight.cut_off_at }, note: ctx.note });
+  audit(state, ctx, { action: 'flight.update', entity: 'Flight', entityId: flight.id, before, after: { route: flight.route, flight_date: flight.flight_date, cut_off_at: flight.cut_off_at }, note: ctx.note });
   return { flight, collectionsPastWindow: pastWindow };
 }
 
@@ -358,8 +476,8 @@ export function updateFlight(state, flightId, patch, ctx) {
 export function cancelFlight(state, flightId, input, ctx) {
   assertCan(ctx.user, 'flight:cancel');
   const flight = findFlight(state, flightId);
-  if (flight.status === 'Cancelled') throw new ServiceError('ALREADY_CANCELLED', `${flight.code} is already cancelled.`);
-  if (flight.status === 'Completed') throw new ServiceError('FLIGHT_CLOSED', `${flight.code} is closed — it cannot be cancelled.`);
+  if (flight.status === 'Cancelled') throw new ServiceError('ALREADY_CANCELLED', `${flightLabel(flight)} is already cancelled.`);
+  if (flight.status === 'Completed') throw new ServiceError('FLIGHT_CLOSED', `${flightLabel(flight)} is closed — it cannot be cancelled.`);
   const reason = String(input?.reason || '').trim();
   if (reason.length < 4) throw new ServiceError('REASON_REQUIRED', 'Record why the flight was cancelled.');
 
@@ -388,19 +506,19 @@ export function cancelFlight(state, flightId, input, ctx) {
   // 3. Fan-out: every operational role, then every affected traveler (in-app + simulated SMS).
   notify(state, {
     role_list: OPERATIONAL_ROLES, severity: 'critical',
-    title: `Flight ${flight.code} cancelled`,
+    title: `Flight ${flightLabel(flight)} cancelled`,
     body: `${reason} — ${toHold.length} bag(s) to move to holding, ${cancelledAssignments.length} collection(s) called off, ${groups.withTraveler} bag(s) still with travelers.`,
   }, ctx);
   const travelers = (state.travelers || []).filter((t) => t.flight_id === flight.id || bags.some((b) => b.traveler_id === t.id));
   for (const t of travelers) {
     notify(state, {
       traveler_id: t.id, severity: 'critical',
-      title: `Flight ${flight.code} cancelled`,
+      title: `Flight ${flightLabel(flight)} cancelled`,
       body: bags.some((b) => b.traveler_id === t.id && idx(b.status) >= idx('Checked-in'))
         ? 'Your bags are held safely in our warehouse. We will contact you about your new flight.'
         : 'Keep your bags with you. We will contact you about your new flight.',
     }, ctx);
-    integrations().sms.send(state, { traveler_id: t.id, text: `Check In: flight ${flight.code} was cancelled. ${reason}` }, ctx);
+    integrations().sms.send(state, { traveler_id: t.id, text: `Check In: flight ${flightLabel(flight)} was cancelled. ${reason}` }, ctx);
   }
 
   audit(state, ctx, {
@@ -434,8 +552,8 @@ export function rebookBags(state, input, ctx) {
   const ids = [...new Set(input?.bagIds || [])];
   if (!ids.length) throw new ServiceError('NOTHING_SELECTED', 'Select the bags to rebook.');
   const target = findFlight(state, input?.newFlightId);
-  if (target.status === 'Cancelled') throw new ServiceError('FLIGHT_CANCELLED', `${target.code} is cancelled — pick another flight.`);
-  if (target.status === 'Completed') throw new ServiceError('FLIGHT_CLOSED', `${target.code} is closed — pick another flight.`);
+  if (target.status === 'Cancelled') throw new ServiceError('FLIGHT_CANCELLED', `${flightLabel(target)} is cancelled — pick another flight.`);
+  if (target.status === 'Completed') throw new ServiceError('FLIGHT_CLOSED', `${flightLabel(target)} is closed — pick another flight.`);
 
   const fromFlightIds = new Set();
   const rebooked = [];
@@ -443,7 +561,7 @@ export function rebookBags(state, input, ctx) {
   for (const id of ids) {
     const was = (state.bags || []).find((b) => b.id === id)?.flight_id ?? null;
     try {
-      markRebooked(state, id, target.id, { user: ctx.user, now: ctx.now, note: `Rebooked to ${target.code}` });
+      markRebooked(state, id, target.id, { user: ctx.user, now: ctx.now, note: `Rebooked to ${flightLabel(target)}` });
       rebooked.push(id);
       if (was) fromFlightIds.add(was);
     } catch (err) { skipped.push({ bag_id: id, reason: err.message }); }
@@ -461,8 +579,8 @@ export function rebookBags(state, input, ctx) {
         t.flight_id = target.id;
         travelersMoved.push(t.id);
       }
-      notify(state, { traveler_id: t.id, title: `Rebooked to ${target.code}`, body: 'Your bags are being re-tagged for the new flight.' }, ctx);
-      integrations().sms.send(state, { traveler_id: t.id, text: `Check In: your bags are rebooked to ${target.code}.` }, ctx);
+      notify(state, { traveler_id: t.id, title: `Rebooked to ${flightLabel(target)}`, body: 'Your bags are being re-tagged for the new flight.' }, ctx);
+      integrations().sms.send(state, { traveler_id: t.id, text: `Check In: your bags are rebooked to ${flightLabel(target)}.` }, ctx);
     }
   }
   // When a whole cancelled flight has moved to one target, record where it went.
@@ -474,7 +592,7 @@ export function rebookBags(state, input, ctx) {
   }
   notify(state, {
     role_list: [ROLE.BACKEND, ROLE.WAREHOUSE_MANAGER], severity: 'warning',
-    title: `${rebooked.length} bag(s) rebooked to ${target.code}`,
+    title: `${rebooked.length} bag(s) rebooked to ${flightLabel(target)}`,
     body: 'Each bag needs a NEW tag from Backend before it can be released back to loading.',
   }, ctx);
   audit(state, ctx, { action: 'flight.rebook', entity: 'Flight', entityId: target.id, after: { bags: rebooked.length, skipped: skipped.length, travelers: travelersMoved.length } });
@@ -501,7 +619,7 @@ export function closureChecklist(state, flightId, user, { now = Date.now() } = {
   // Prohibited items are the Warehouse Manager's to handle, never Ops' to resolve (owner's request): an old one left open is a warning.
   const blocking = open.filter((e) => ['High', 'Critical'].includes(e.severity) && e.type !== 'Prohibited Item');
   const blockers = [];
-  if (flight.status === 'Completed') blockers.push(`${flight.code} is already closed.`);
+  if (flight.status === 'Completed') blockers.push(`${flightLabel(flight)} is already closed.`);
   if (outstanding.length) blockers.push(`${outstanding.length} bag(s) are not accounted for.`);
   if (blocking.length) blockers.push(`${blocking.length} High/Critical exception(s) are still open.`);
   return {
@@ -528,7 +646,7 @@ export function closeFlight(state, flightId, input, ctx) {
   flight.closure_note = String(input?.note || '').trim() || null;
   notify(state, {
     role_list: OPERATIONAL_ROLES,
-    title: `Flight ${flight.code} closed`,
+    title: `Flight ${flightLabel(flight)} closed`,
     body: `${check.counts.loaded} bag(s) on the aircraft, ${check.counts.held + check.counts.rebooked + check.counts.returned + check.counts.refused} accounted for otherwise.`,
   }, ctx);
   audit(state, ctx, { action: 'flight.close', entity: 'Flight', entityId: flight.id, before, after: { status: flight.status, counts: check.counts }, note: flight.closure_note });

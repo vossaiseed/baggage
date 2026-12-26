@@ -143,7 +143,7 @@ describe('the same words on Areas and Reports', () => {
     expect(withSv.length).toBeGreaterThan(0);
     for (const r of withSv) {
       expect(['At risk', 'Behind', 'Will miss cut-off']).toContain(r.outlook.word);
-      expect(r.outlook.reason).toMatch(/^[A-Z]{2} \d+: /);
+      expect(r.outlook.reason).toMatch(/^[A-Z]{2} \d+ · \d+ [A-Z][a-z]{2}: /);
     }
     SV.cut_off_at = at(10);
     expect(listAreas(s, OPS, { now: NOW }).filter((r) => withSv.some((w) => w.area.id === r.area.id)).every((r) => r.outlook.reason === '' || !r.outlook.reason.startsWith('SV 1821'))).toBe(true);

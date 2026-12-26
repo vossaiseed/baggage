@@ -15,6 +15,7 @@ import { truckTiming } from '../../../shared/time/truckTiming.js';
 import { MEASURED_TRIPS, truckTimes } from '../../../shared/services/truckTimesService.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { outlookChipHtml } from '../../../shared/ui/windowBar.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let openAreaId = null;
@@ -172,7 +173,7 @@ function openDetail(areaId) {
       <div class="table-wrap"><table><thead><tr><th>Traveler</th><th>Flight</th><th>Bags</th><th>Status</th></tr></thead>
         <tbody>${d.assignmentRows.map((r) => `<tr>
           <td>${esc(r.traveler?.name || '—')}</td>
-          <td>${esc(r.flight?.code || '—')}</td>
+          <td>${esc(flightLabel(r.flight) || '—')}</td>
           <td>${r.assignment.bags_declared ?? '—'}</td>
           <td>${esc(r.assignment.status)}</td>
         </tr>`).join('') || '<tr><td colspan="4" class="muted">No collections in this area.</td></tr>'}</tbody></table></div>`,

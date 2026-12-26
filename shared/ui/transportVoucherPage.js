@@ -6,6 +6,7 @@ import { esc, fmtDateTime, fmtWeight, downloadBlob } from './format.js';
 import { VOUCHER_COLUMNS, VOUCHER_FILTERS, voucherLedger, voucherRecords } from '../services/transportVoucherRecords.js';
 import { toCsv } from '../services/reportService.js';
 import { printVoucher } from './transportVoucherPrint.js';
+import { flightLabel } from '../flight.js';
 
 /** Rows drawn at once; the search and the CSV always cover all of them. */
 const SHOWN = 50;
@@ -21,7 +22,7 @@ function rowHtml(r, i, tripHref) {
   return `<div class="record-row" data-voucher="${esc(r.no)}"><div class="record-main">
       <strong class="mono">${tripHref ? `<a href="${esc(tripHref(trip.id))}">${esc(r.no)}</a>` : esc(r.no)}</strong> ${chip(r.status.label, r.status.tone)}
       <div class="fs-sm">${esc(v.truck.id)} (${esc(v.truck.plate_no || '—')}) · ${esc(v.driver.name || '—')} · ${r.sealHidden ? 'seal shown after the seal check' : `seal <span class="mono">${esc(r.seal)}</span>`}</div>
-      <div class="fs-sm">${esc(v.warehouse.name || v.warehouse.id)} → ${esc(v.airport.code || v.airport.id)} · ${v.bag_count} bag(s), ${esc(fmtWeight(v.weight_kg))} · ${esc(v.flights.map((f) => `${f.code || '—'} (${f.bags.length})`).join(', '))}</div>
+      <div class="fs-sm">${esc(v.warehouse.name || v.warehouse.id)} → ${esc(v.airport.code || v.airport.id)} · ${v.bag_count} bag(s), ${esc(fmtWeight(v.weight_kg))} · ${esc(v.flights.map((f) => `${flightLabel(f) || '—'} (${f.bags.length})`).join(', '))}</div>
       ${r.changes.map((c) => `<div class="fs-sm">${esc(c.text)}${c.seal ? ` New seal ${esc(c.seal)}.` : ''}</div>`).join('')}
       ${missing.length ? `<div class="fs-sm" style="color:var(--danger)">Missing: ${missing.map(tagHtml).join(', ')}</div>` : ''}
       ${r.matched.slice(0, 5).map((t) => `<div class="fs-sm" data-match>Tag ${tagHtml(t)} · ${esc(t.flight)} · the bag is now ${esc(t.status || '—')}</div>`).join('')}${r.matched.length > 5 ? `<div class="fs-sm">and ${r.matched.length - 5} more tags</div>` : ''}
@@ -55,7 +56,7 @@ export function voucherPage({ getState, getUser, back, tripHref }) {
     if (!el) return;
     let all;
     try { all = voucherRecords(getState(), getUser()); } catch (err) { el.innerHTML = `<div class="state-block error-state"><p>${esc(err.message)}</p></div>`; return; }
-    const flights = [...new Map(all.flatMap((r) => r.voucher.flights.map((f) => [f.flight_id, f.code || '—'])))];
+    const flights = [...new Map(all.flatMap((r) => r.voucher.flights.map((f) => [f.flight_id, flightLabel(f) || '—'])))];
     const option = (/** @type {readonly any[]} */ [value, label], now) => `<option value="${esc(value)}" ${value === now ? 'selected' : ''}>${esc(label)}</option>`;
     el.innerHTML = `
       <div class="page-header"><div><h1 class="page-title">Transport vouchers</h1>

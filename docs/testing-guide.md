@@ -220,6 +220,13 @@ C3456789,Ahmad Yusuf,G-12
 
 ---
 
+### The same flight on two dates
+Files: `docs/test-data/repeat-flight/`, from an empty database.
+1. Import 01 (Admin), then 02, 03, 04 (Backend). **Expect** two flights in Ops: `SV 1821 · 20 May` and `SV 1821 · 27 May`, two pilgrims each.
+2. Import 05 as a Nusuk file. **Expect** it is refused: line 2 has no date and SV 1821 flies on two.
+3. Ops → a flight's ⋯ → **Add another date**. **Expect** the form one week later; saving makes a third flight with no pilgrims.
+4. Cancel one date. **Expect** the others unchanged.
+
 ## Part D · Verified, but no bags (2 minutes)
 
 Verifying opens the collection, unless something stops it. Import one more traveler whose district is not a

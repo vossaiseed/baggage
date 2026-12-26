@@ -15,6 +15,7 @@ import { exceptionSummary, exceptionQueue } from './exceptionService.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
+import { flightLabel } from '../flight.js';
 
 const ACTIVE_TRIP_STATUSES = ['Dispatched', 'Loaded', 'En Route'];
 
@@ -76,7 +77,7 @@ export function alertOps(state, input, ctx) {
   if (message.length < 4) throw new ServiceError('INVALID', 'Say what Ops needs to look at.');
   const row = notify(state, {
     role_list: [ROLE.OPS_MANAGER], severity: 'critical',
-    title: `Window Monitor: ${flight.code}`,
+    title: `Window Monitor: ${flightLabel(flight)}`,
     body: message,
   }, ctx);
   audit(state, ctx, { action: 'monitor.alert_ops', entity: 'Flight', entityId: flight.id, after: { message } });

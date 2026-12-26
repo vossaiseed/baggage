@@ -13,6 +13,7 @@ import { bandChip, provisionalChip, closesText, priorityBadge } from '../../../s
 import { openFix, openDetail } from './collection.js';
 import { openBoardingFix } from './boarding.js';
 import { paceText, progressText } from './checkin.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let flightId = null;
@@ -119,7 +120,7 @@ function draw() {
   const line = f.band === 'done' ? 'Every bag is with Transport.' : [closesText(f.closesAt), paceText(f)].filter(Boolean).join(' · ');
   el.innerHTML = `${back}
     <div class="page-header"><div>
-      <div class="desk-top">${priorityBadge(f.priority)}<h1 class="page-title">${esc(f.flight.code)}</h1><span class="muted">${esc(f.flight.route || '')}</span>${bandChip(f.band)}${f.band === 'done' ? '' : provisionalChip(f.flight)}</div>
+      <div class="desk-top">${priorityBadge(f.priority)}<h1 class="page-title">${esc(flightLabel(f.flight))}</h1><span class="muted">${esc(f.flight.route || '')}</span>${bandChip(f.band)}${f.band === 'done' ? '' : provisionalChip(f.flight)}</div>
       <p class="page-subtitle">${esc(line)}</p>
       <p class="fs-sm">${plural(f.counts.travelers, 'traveler')}: ${esc(progressText(f.counts))}</p>
       ${f.flight.cut_off_provisional && f.band !== 'done' ? '<p class="fs-sm muted">The cut-off is a guess from the import. Ask Ops for the real time: the order depends on it.</p>' : ''}

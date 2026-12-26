@@ -21,6 +21,7 @@ import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { navigate } from '../router.js';
 import { createScanner } from '../../../shared/ui/scanner.js';
 import { confirmDialog, fmtCountdown, fmtDateTime, toast } from '../ui.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let scanner = null;
@@ -41,8 +42,8 @@ function waitingHtml(groups, selectable) {
     const all = ids.length && ids.every((id) => picked.has(id));
     return `<div class="card stack gap-2">
     <div class="row gap-2 wrap" style="align-items:center">
-      ${selectable ? `<label class="pick-row"><input type="checkbox" data-pick-flight="${esc(ids.join(','))}" ${all ? 'checked' : ''} aria-label="Pick every ${esc(g.flight?.code || 'unknown')} bag" /><strong>${esc(g.flight?.code || 'Unknown flight')}</strong></label>`
-    : `<strong>${esc(g.flight?.code || 'Unknown flight')}</strong>`}${g.priority <= 3 ? chip(`P${g.priority}`, 'blue') : ''}
+      ${selectable ? `<label class="pick-row"><input type="checkbox" data-pick-flight="${esc(ids.join(','))}" ${all ? 'checked' : ''} aria-label="Pick every ${esc(flightLabel(g.flight) || 'unknown')} bag" /><strong>${esc(flightLabel(g.flight) || 'Unknown flight')}</strong></label>`
+    : `<strong>${esc(flightLabel(g.flight) || 'Unknown flight')}</strong>`}${g.priority <= 3 ? chip(`P${g.priority}`, 'blue') : ''}
       <span class="fs-sm muted">cut-off ${g.flight?.cut_off_at ? esc(fmtCountdown(g.flight.cut_off_at)) : '—'}</span>
       <span class="grow"></span>${chip(`${g.bags.length} screened`, 'green')}
     </div>
@@ -58,7 +59,7 @@ function onBoardHtml(onBoard, open) {
   return `<div class="table-wrap"><table>
     <thead><tr><th>#</th><th>Airline tag</th><th>Flight</th>${open ? '<th></th>' : ''}</tr></thead>
     <tbody>${onBoard.map((b, i) => `<tr><td class="num">${i + 1}</td><td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td>
-      <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td>${open ? `<td style="text-align:end">${overflowHtml({ label: `More for ${b.airline_tag_no || b.id}`, items: [{ label: 'Take off the truck', iconName: 'undo-2', data: { off: b.id } }] })}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+      <td>${esc(flightLabel(S().flights.find((f) => f.id === b.flight_id)) || '—')}</td>${open ? `<td style="text-align:end">${overflowHtml({ label: `More for ${b.airline_tag_no || b.id}`, items: [{ label: 'Take off the truck', iconName: 'undo-2', data: { off: b.id } }] })}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
 }
 
 /** A closed truck: its Transport voucher, or why it still needs one (another driver, or closed before vouchers existed). */
@@ -89,7 +90,7 @@ function differenceHtml(trip, mismatch) {
       <div class="action-bar"><button type="button" class="btn btn-primary" id="back-to-count">Count again</button></div></div>`;
   }
   const rows = S().bags.filter((b) => (mismatch.bag_ids ? mismatch.bag_ids.includes(b.id) : true) && b.status === 'Screened' && !isSetAside(S(), b));
-  const flight = (b) => S().flights.find((f) => f.id === b.flight_id)?.code || '—';
+  const flight = (b) => flightLabel(S().flights.find((f) => f.id === b.flight_id)) || '—';
   const who = (b) => S().travelers.find((t) => t.id === b.traveler_id)?.name || '—';
   return `<div class="stack gap-2 alert-amber" style="padding:var(--s3);border-radius:var(--r)">${head}
     <p class="fs-sm">${mismatch.picked} bag(s) were picked but you counted ${mismatch.counted} on ${esc(trip.truck_id)}. Tick the ${mismatch.counted} that really are on the truck; the rest stay screened for another truck.</p>
@@ -196,7 +197,7 @@ function draw() {
     </div>
     ${trip ? truckHtml(trip) : '<div class="card"><p class="fs-sm">No airport truck here yet. Transport sends one to the screening area — there is nothing to request.</p></div>'}
     ${aside.length ? `<div class="card" id="aside-note" style="margin-block-start:var(--s4)"><p class="fs-sm"><strong>${aside.length} bag(s) set aside at screening, not to be loaded:</strong>
-      ${aside.map((r) => `<a class="mono" href="#/screening/${esc(r.bag.id)}">${esc(r.bag.airline_tag_no || r.bag.id)}</a> (${esc(r.flight?.code || '—')})`).join(' · ')}. They go once they are cleared, or on a later truck.</p></div>` : ''}
+      ${aside.map((r) => `<a class="mono" href="#/screening/${esc(r.bag.id)}">${esc(r.bag.airline_tag_no || r.bag.id)}</a> (${esc(flightLabel(r.flight) || '—')})`).join(' · ')}. They go once they are cleared, or on a later truck.</p></div>` : ''}
     <h2 class="section-title" style="margin-block-start:var(--s6)">Waiting for the airport</h2>
     <div id="waiting-host">${waitingHtml(q.groups, pickable)}</div>`;
 

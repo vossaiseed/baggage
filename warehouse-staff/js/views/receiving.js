@@ -9,6 +9,7 @@ import { stopLoaded } from '../../../shared/services/transportService.js';
 import { createScanner } from '../../../shared/ui/scanner.js';
 import { fmtDateTime, toast } from '../ui.js';
 import { navigate } from '../router.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let tripId = null;
@@ -47,7 +48,7 @@ function drawQueue() {
 /** Every bag on the truck — shown once the truck QR has been scanned. */
 function loadHtml() {
   const p = wh.truckLoad(S(), tripId, user());
-  const flights = [...new Set(p.bags.map((b) => S().flights.find((f) => f.id === b.flight_id)?.code).filter(Boolean))];
+  const flights = [...new Set(p.bags.map((b) => flightLabel(S().flights.find((f) => f.id === b.flight_id))).filter(Boolean))];
   return `
     <div class="row gap-3 wrap mb" style="align-items:center">
       <strong class="fs-lg">${p.bags.length}</strong>
@@ -60,7 +61,7 @@ function loadHtml() {
     const onBoard = b.status === 'Loaded to Collection Truck';
     return `<tr><td class="mono fs-sm">${esc(b.airline_tag_no || '—')}</td>
       <td>${esc(S().travelers.find((t) => t.id === b.traveler_id)?.name || '—')}</td>
-      <td>${esc(S().flights.find((f) => f.id === b.flight_id)?.code || '—')}</td>
+      <td>${esc(flightLabel(S().flights.find((f) => f.id === b.flight_id)) || '—')}</td>
       <td>${b.weight_kg != null ? `${esc(b.weight_kg)} kg` : '—'}</td>
       <td>${onBoard ? chip('On the truck', 'blue') : chip(b.status, 'red')}</td></tr>`;
   }).join('')}</tbody></table></div>`;

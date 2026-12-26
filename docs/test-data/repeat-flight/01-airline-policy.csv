@@ -1,0 +1,6 @@
+code,name,btic_codes,bags_allowed,extra_bags_max,max_bag_weight_kg,data_feed_status
+SV,Saudia,065,2,2,23,Connected
+GA,Garuda Indonesia,126,2,1,20,Connected
+PK,Pakistan International Airlines,214,2,1,23,Connected
+MH,Malaysia Airlines,232,2,0,23,Connected
+BG,Biman Bangladesh Airlines,997,2,1,23,Connected

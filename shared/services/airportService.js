@@ -25,6 +25,7 @@ import { integrations } from '../integrations/index.js';
 import { makeHandover, makeSgsVoucher } from '../models.js';
 import { onVoucher } from '../transportVoucher.js';
 import { ServiceError } from './errors.js';
+import { flightLabel } from '../flight.js';
 
 const norm = (s) => String(s ?? '').trim().toUpperCase();
 const ms = (d) => new Date(d).getTime();
@@ -106,7 +107,7 @@ export function incomingTrips(state, user, { now = Date.now() } = {}) {
         driver: state.drivers.find((d) => d.id === trip.driver_id) || null,
         truck: state.trucks.find((t) => t.id === trip.truck_id) || null,
         bags,
-        flights: flightIds.map((id) => state.flights.find((f) => f.id === id)?.code).filter(Boolean),
+        flights: flightIds.map((id) => flightLabel(state.flights.find((f) => f.id === id))).filter(Boolean),
         priority: flightIds.length ? Math.min(...flightIds.map((id) => r.get(id) ?? 99)) : 99,
         alertLevel: worstAlert(state, bags, now),
         sealChecked: !!trip.seal_check,
@@ -406,12 +407,12 @@ export function startHandover(state, flightId, ctx) {
   assertCan(ctx.user, 'handover:write');
   const flight = state.flights.find((f) => f.id === flightId);
   if (!flight) throw new ServiceError('NOT_FOUND', `Flight ${flightId} not found.`);
-  if (flight.status === 'Cancelled') throw new ServiceError('FLIGHT_CANCELLED', `${flight.code} is cancelled — hold its bags instead of handing them over.`);
+  if (flight.status === 'Cancelled') throw new ServiceError('FLIGHT_CANCELLED', `${flightLabel(flight)} is cancelled — hold its bags instead of handing them over.`);
   if ((state.handovers || []).some((h) => h.flight_id === flightId && h.status === 'Open')) {
-    throw new ServiceError('ALREADY_OPEN', `A handover for ${flight.code} is already open.`);
+    throw new ServiceError('ALREADY_OPEN', `A handover for ${flightLabel(flight)} is already open.`);
   }
   const bags = myBags(state, ctx.user).filter((b) => b.flight_id === flightId && b.status === 'Received at Airport');
-  if (!bags.length) throw new ServiceError('NOTHING_TO_HAND_OVER', `No ${flight.code} bags are standing at the airport.`);
+  if (!bags.length) throw new ServiceError('NOTHING_TO_HAND_OVER', `No ${flightLabel(flight)} bags are standing at the airport.`);
 
   state.handovers = state.handovers || [];
   const handover = makeHandover({
@@ -524,7 +525,7 @@ export function completeHandover(state, handoverId, proof, ctx) {
       notes: `Handover ${h.id}: ${why.join('; ')}. ${handedBags.length} of ${h.bag_ids.length} bag(s) on the manifest were handed over.`,
     }, ctx);
   }
-  notify(state, { role: 'backend', title: `${state.flights.find((f) => f.id === h.flight_id)?.code || 'Flight'} handed to the Authority`, body: `${handedBags.length} bag(s) on voucher ${voucher.voucher_no}.`, link: '#/manifest' }, ctx);
+  notify(state, { role: 'backend', title: `${flightLabel(state.flights.find((f) => f.id === h.flight_id)) || 'Flight'} handed to the Authority`, body: `${handedBags.length} bag(s) on voucher ${voucher.voucher_no}.`, link: '#/manifest' }, ctx);
   audit(state, ctx, { action: 'airport.handover_complete', entity: 'Handover', entityId: h.id, after: { manifest: h.bag_ids.length, handed: handedBags.length, withheld: unresolved.length, withdrawn: withdrawn.length, voucher: voucher.voucher_no } });
   return { handover: h, voucher, handed: handedBags.length, withheld: unresolved, withdrawn };
 }

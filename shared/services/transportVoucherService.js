@@ -11,6 +11,7 @@ import { raiseException } from './exceptionService.js';
 import { assertLoadClear } from './securityCheckService.js';
 import { sealOpened, voucherNo, voucherProblem, withdrawVoucher } from '../transportVoucher.js';
 import { ServiceError } from './errors.js';
+import { flightLabel } from '../flight.js';
 
 const norm = (v) => String(v ?? '').trim().toUpperCase();
 const round = (n) => Math.round(n * 10) / 10;
@@ -32,7 +33,7 @@ function makeVoucher(state, trip, sealNo, ctx) {
   const flights = [...new Set(onBoard.map((b) => b.flight_id))].map((id) => {
     const flight = by('flights', id);
     const bags = onBoard.filter((b) => b.flight_id === id).sort((a, b) => String(a.airline_tag_no).localeCompare(String(b.airline_tag_no)));
-    return { flight_id: id, code: flight.code || null, cut_off_at: flight.cut_off_at || null, weight_kg: weigh(bags), bags: bags.map((b) => ({ id: b.id, tag: b.airline_tag_no || null })) };
+    return { flight_id: id, code: flight.code || null, flight_date: flight.flight_date || null, cut_off_at: flight.cut_off_at || null, weight_kg: weigh(bags), bags: bags.map((b) => ({ id: b.id, tag: b.airline_tag_no || null })) };
   }).sort((a, b) => String(a.cut_off_at).localeCompare(String(b.cut_off_at)));
   return {
     seq: (trip.cancelled_vouchers || []).length + 1, issued_at: nowIso(ctx), issued_by: ctx.user.id, issued_by_name: ctx.user.name || ctx.user.id,
@@ -86,7 +87,7 @@ export function issueVoucher(state, tripId, input, ctx) {
   trip.status = 'Loaded';
   trip.loaded_at = nowIso(ctx);
   const no = voucherNo(trip);
-  const flights = trip.transport_voucher.flights.map((f) => f.code).filter(Boolean).join(', ') || 'mixed';
+  const flights = trip.transport_voucher.flights.map((f) => flightLabel(f)).filter(Boolean).join(', ') || 'mixed';
   notify(state, { role: 'transport_manager', title: `${trip.truck_id} loaded for the airport`, body: `Transport voucher ${no}: ${trip.bag_ids.length} bag(s), ${flights}. Ready to depart.`, link: `#/trips/${trip.id}` }, ctx);
   notify(state, { role: 'airport_coordinator', title: `${trip.truck_id} on its way`, body: `Transport voucher ${no}: ${trip.bag_ids.length} bag(s), ${flights}.` }, ctx);
   audit(state, ctx, { action: 'transport_voucher.issue', entity: 'Trip', entityId: trip.id, after: { voucher: no, bags: trip.bag_ids.length, seal_no: sealNo, truck_id: trip.truck_id, driver_id: trip.driver_id } });

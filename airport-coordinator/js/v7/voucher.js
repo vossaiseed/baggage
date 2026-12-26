@@ -7,6 +7,7 @@
 import { S, user, run, chip, esc, blockedHtml } from './data.js';
 import * as ap from '../../../shared/services/airportService.js';
 import { fmtDateTime, toast } from '../ui.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw, poll: draw }; }
@@ -21,7 +22,7 @@ function voucherCard(v) {
     <div class="row gap-2 wrap" style="align-items:center">
       <strong class="fs-md mono">${esc(v.voucher_no)}</strong>
       ${chip(v.status, STATUS_COLOR[v.status] || 'grey')}
-      <span class="mono fs-sm">${esc(v.flight?.code || '—')}</span>
+      <span class="mono fs-sm">${esc(flightLabel(v.flight) || '—')}</span>
     </div>
     <div class="fs-sm">${v.bag_ids.length} bag(s) handed over · ${v.counted_tags.length} on the Authority's count${waiting ? ` · ${waiting} still awaiting clearance` : ''}</div>
     <div class="fs-xs muted">Issued ${esc(fmtDateTime(v.issued_at))}${v.handover ? ` · handover ${esc(v.handover.id)} signed by ${esc(v.handover.officer || '—')}` : ''}

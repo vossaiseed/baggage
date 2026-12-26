@@ -8,6 +8,7 @@ import { read, run, chip, levelColor, untilText } from '../data.js';
 import * as mon from '../../../shared/services/monitorService.js';
 import { esc, fmtTime, openDrawer, closeDrawer, emptyState } from '../ui.js';
 import { windowBarHtml, outlookChipHtml } from '../../../shared/ui/windowBar.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let timer = null;
@@ -28,7 +29,7 @@ function flightCard(f, now) {
   return `<article class="wb-flight level-${f.level}" data-flight="${esc(f.flight.id)}">
     <div class="wb-flight-head">
       <div>
-        <span class="wb-code">${esc(f.flight.code)}</span>
+        <span class="wb-code">${esc(flightLabel(f.flight))}</span>
         <span class="wb-route">${esc(f.flight.route || '')}</span>
       </div>
       <div class="wb-count">
@@ -51,7 +52,7 @@ function flightCard(f, now) {
       ${side(f.counts, 'side') ? `<span><b>${side(f.counts, 'side')}</b> held / rebooked / refused</span>` : ''}
       <span class="wb-pri">P${f.priorityRank}</span>
     </div>
-    <button type="button" class="btn btn-ghost wb-raise" data-raise="${esc(f.flight.id)}" data-code="${esc(f.flight.code)}">Raise to Ops</button>
+    <button type="button" class="btn btn-ghost wb-raise" data-raise="${esc(f.flight.id)}" data-code="${esc(flightLabel(f.flight))}">Raise to Ops</button>
   </article>`;
 }
 
@@ -89,7 +90,7 @@ function draw() {
     ${late.length && next.length ? '<h2 class="wb-strip-title">Next 24 hours</h2>' : ''}
     ${next.length ? `<div class="wb-grid" data-section="next">${next.map((f) => flightCard(f, now)).join('')}</div>` : ''}
     ${!b.flights.length ? emptyState({ message: 'No flight needs watching in the next 24 hours.' }) : ''}
-    ${b.toConfirm.length || b.laterCount ? `<p class="wb-sub" data-later>${b.toConfirm.length ? `${b.toConfirm.length} flight(s) waiting for a real cut-off: ${esc(b.toConfirm.map((r) => r.flight.code).join(', '))}. ` : ''}${b.laterCount ? `${b.laterCount} more flight(s) after the next 24 hours.` : ''}</p>` : ''}
+    ${b.toConfirm.length || b.laterCount ? `<p class="wb-sub" data-later>${b.toConfirm.length ? `${b.toConfirm.length} flight(s) waiting for a real cut-off: ${esc(b.toConfirm.map((r) => flightLabel(r.flight)).join(', '))}. ` : ''}${b.laterCount ? `${b.laterCount} more flight(s) after the next 24 hours.` : ''}</p>` : ''}
 
     <section class="wb-strip">
       <h2 class="wb-strip-title">Collection areas</h2>
@@ -109,7 +110,7 @@ function draw() {
       </div>
       ${[...b.exceptions.critical, ...b.exceptions.high].length ? `<ul class="wb-exc">
         ${[...b.exceptions.critical, ...b.exceptions.high].slice(0, 6).map((r) => `<li>${chip(r.exception.severity, levelColor('red'))}
-          <strong>${esc(r.exception.type)}</strong> ${esc(r.flight?.code || r.area?.name || '')} — ${esc(r.exception.notes || r.exception.value || '')}</li>`).join('')}
+          <strong>${esc(r.exception.type)}</strong> ${esc(flightLabel(r.flight) || r.area?.name || '')} — ${esc(r.exception.notes || r.exception.value || '')}</li>`).join('')}
       </ul>` : ''}
     </section>`;
 

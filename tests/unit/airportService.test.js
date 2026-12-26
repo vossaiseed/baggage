@@ -178,7 +178,7 @@ describe('incoming + seal check (Airport Coordinator)', () => {
     const rows = ap.incomingTrips(s, APC, { now: NOW });
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ priority: 1, sealChecked: false, offloaded: false });
-    expect(rows[0].flights).toEqual(['SV 1821']);
+    expect(rows[0].flights).toEqual(['SV 1821 · 1 Jun']);
     expect(rows[0].trip.id).toBe(trip.id);
     expect(ap.sealQueue(s, APC, { now: NOW })).toHaveLength(1);
   });
@@ -349,7 +349,7 @@ describe('SGS handover', () => {
   it('refuses a cancelled flight and a flight with no bags here', () => {
     offloaded();
     expect(() => ap.startHandover(s, 'FLT-SV-1944', ctx(APC))).toThrow(/cancelled/);
-    expect(() => ap.startHandover(s, 'FLT-GA-981', ctx(APC))).toThrow(/No GA 981 bags/);
+    expect(() => ap.startHandover(s, 'FLT-GA-981', ctx(APC))).toThrow(/No GA 981 · 1 Jun bags/);
   });
 
   it('a dispute is cleared with a note, never a scan', () => {

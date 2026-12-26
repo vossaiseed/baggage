@@ -16,20 +16,28 @@ import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
 import { validateLpn } from '../tags/validateLpn.js';
 import { parseCsv } from '../tags/csv.js';
+import { flightLabel, parseFlightDate } from '../flight.js';
 
 const pad = (n, w) => String(n).padStart(w, '0');
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
 
-/** @param {any} state @param {string} flightRef flight id or code ("SV 1821") */
-export function findFlight(state, flightRef) {
+/**
+ * A flight by its id, or by its code ("SV 1821") when that names one departure only. A code that flies on several
+ * dates needs the date too; without it the answer is null, never a guess.
+ * @param {any} state @param {string} flightRef @param {string|null} [date] `YYYY-MM-DD`
+ */
+export function findFlight(state, flightRef, date = null) {
   const r = norm(flightRef);
-  return state.flights.find((f) => norm(f.id) === r || norm(f.code) === r) || null;
+  const byId = state.flights.find((f) => norm(f.id) === r);
+  if (byId) return byId;
+  const all = state.flights.filter((f) => norm(f.code) === r && (!date || f.flight_date === date));
+  return all.length === 1 ? all[0] : null;
 }
 
 /**
  * Import an airline tag list (CSV text or pre-parsed rows). Every row is validated; rejected rows are
  * returned with a reason and stored on the TagImportBatch.
- * CSV columns: booking_ref, flight, lpn
+ * CSV columns: booking_ref, flight (code or id), lpn; flight_date when the code flies on more than one date
  * @param {any} state
  * @param {{ source?: 'Airline DCS'|'SGS'|'Manual', fileName?: string, csv?: string, rows?: {line?:number, cells:Record<string,string>}[] }} input
  * @param {{ user: any, now?: any }} ctx
@@ -48,7 +56,7 @@ export function importTagBatch(state, input, ctx) {
   const touchedFlights = new Set();
 
   for (const { line, cells } of parsed.rows) {
-    const flight = findFlight(state, cells.flight);
+    const flight = findFlight(state, cells.flight, parseFlightDate(cells.flight_date) || null);
     const airline = flight ? state.airlines.find((a) => a.code === flight.airline_code) : null;
     const verdict = validateLpn(cells.lpn, { mode: 'import', airline, tags: state.bagTags, flightIds, flightId: flight?.id });
     if (!verdict.ok) {
@@ -130,7 +138,7 @@ export function releaseTags(state, flightId, ctx) {
 /** The airline could not tag these bags: the flight is flagged "No airline tag" and Ops told (once per flight). */
 function flagNoAirlineTag(state, flight, ctx) {
   flight.no_airline_tag = true;
-  const title = `No airline tags for ${flight.code}`;
+  const title = `No airline tags for ${flightLabel(flight)}`;
   if (!state.notifications.some((n) => n.title === title)) {
     notify(state, { role: 'ops_manager', title, body: 'Its bags cannot be checked in until they have airline tags. Please follow up with the airline.', severity: 'warning', link: null }, ctx);
   }
@@ -139,8 +147,8 @@ function flagNoAirlineTag(state, flight, ctx) {
 /** Ask the airline feed for one tag per booking ref and store them as an Imported batch (same validation as a CSV import). */
 function requestAirlineTags(state, flight, bookingRefs, ctx) {
   const rows = integrations().airlineFeed.issueTags(state, flight, bookingRefs)
-    .map((r, i) => ({ line: i + 1, cells: { booking_ref: r.booking_ref || '', flight: flight.code, lpn: r.lpn } }));
-  return importTagBatch(state, { source: 'Airline DCS', fileName: `${flight.code} airline feed`, rows }, ctx);
+    .map((r, i) => ({ line: i + 1, cells: { booking_ref: r.booking_ref || '', flight: flight.id, lpn: r.lpn } }));
+  return importTagBatch(state, { source: 'Airline DCS', fileName: `${flightLabel(flight)} airline feed`, rows }, ctx);
 }
 
 /**
@@ -301,7 +309,7 @@ export function issueRebookTags(state, travelerId, ctx) {
       const lpnTag = free.find((x) => x.traveler_id === t.id) || free.find((x) => !x.traveler_id) || null;
       if (!lpnTag) { waiting++; continue; }
       for (const old of state.bagTags.filter((x) => x.bag_id === bag.id && x.status !== 'Void')) { old.status = 'Void'; old.void_reason = 'Flight rebooked — new tag issued'; }
-      retagRebooked(state, bag.id, { airlineTagNo: lpnTag.lpn }, { user: ctx.user, now: ctx.now, note: `New airline tag ${lpnTag.lpn} for ${flight.code}` });
+      retagRebooked(state, bag.id, { airlineTagNo: lpnTag.lpn }, { user: ctx.user, now: ctx.now, note: `New airline tag ${lpnTag.lpn} for ${flightLabel(flight)}` });
       Object.assign(lpnTag, { bag_id: bag.id, traveler_id: t.id, collection_area_id: bag.collection_area_id ?? null, status: 'Released' });
       issued++;
     }

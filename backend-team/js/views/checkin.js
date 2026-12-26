@@ -7,6 +7,7 @@ import * as desk from '../../../shared/services/checkinDeskService.js';
 import { esc, icon } from '../ui.js';
 import { nextCardHtml } from '../../../shared/ui/dashboard.js';
 import { bandChip, provisionalChip, closesText, priorityBadge } from '../../../shared/ui/collectionBand.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 const filters = { flightId: '', areaId: '', airlineCode: '' };
@@ -54,7 +55,7 @@ function flightCard(f) {
   const pct = c.travelers ? Math.round((c.done / c.travelers) * 100) : 0;
   return `<article class="desk-flight band-${f.band}" data-flight="${esc(f.flight.id)}">
     <div class="desk-main">
-      <div class="desk-top">${priorityBadge(f.priority)}<h2>${esc(f.flight.code)}</h2><span class="muted fs-sm">${esc(f.flight.route || '')}</span>
+      <div class="desk-top">${priorityBadge(f.priority)}<h2>${esc(flightLabel(f.flight))}</h2><span class="muted fs-sm">${esc(f.flight.route || '')}</span>
         ${bandChip(f.band)}${f.band === 'done' ? '' : provisionalChip(f.flight)}${c.collectorWaiting ? chip(`${plural(c.collectorWaiting, 'collector')} waiting for you`, 'red') : ''}</div>
       ${f.band === 'done' ? '' : `<p class="desk-line">${esc([closesText(f.closesAt), pace].filter(Boolean).join(' · '))}</p>`}
       <p class="desk-line"><strong>${plural(c.travelers, 'traveler')}</strong> <span class="muted">${esc(progressText(c))}</span></p>
@@ -63,7 +64,7 @@ function flightCard(f) {
       ${c.stuck ? `<p class="desk-line">${chip(`${plural(c.stuck, 'visit')} with no step for ${desk.STUCK_AFTER_MIN} min`, 'amber')}</p>` : ''}
       <div class="desk-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Handed to Transport"><span style="width:${pct}%"></span></div>
     </div>
-    <a class="btn btn-secondary" href="#/checkin/f/${esc(f.flight.id)}" aria-label="Open ${esc(f.flight.code)}">Open ${icon('chevron-right', 16)}</a>
+    <a class="btn btn-secondary" href="#/checkin/f/${esc(f.flight.id)}" aria-label="Open ${esc(flightLabel(f.flight))}">Open ${icon('chevron-right', 16)}</a>
   </article>`;
 }
 
@@ -72,11 +73,11 @@ function nextCandidates(flights) {
   const waiting = flights.find((f) => f.counts.collectorWaiting);
   const busy = flights.find((f) => f.counts.needsDesk);
   const unverified = flights.find((f) => f.counts.canVerify);
-  const to = (f) => ({ href: `#/checkin/f/${f.flight.id}`, label: `Open ${f.flight.code}` });
+  const to = (f) => ({ href: `#/checkin/f/${f.flight.id}`, label: `Open ${flightLabel(f.flight)}` });
   return [
-    ...(waiting ? [{ count: waiting.counts.collectorWaiting, headline: (n) => `${waiting.flight.code}: ${plural(n, 'collector is', 'collectors are')} at the door waiting for you`, detail: needsText(waiting.counts.needs), ...to(waiting) }] : []),
-    ...(busy ? [{ count: busy.counts.needsDesk, headline: (n) => `${busy.flight.code}: ${plural(n, 'traveler needs', 'travelers need')} you`, detail: [needsText(busy.counts.needs), busy.counts.absent ? `${busy.counts.absent} absent` : ''].filter(Boolean).join(' · '), ...to(busy) }] : []),
-    ...(unverified ? [{ count: unverified.counts.canVerify, headline: (n) => `${unverified.flight.code}: ${plural(n, 'traveler')} ready to verify`, detail: 'No collector can visit them until you do.', ...to(unverified) }] : []),
+    ...(waiting ? [{ count: waiting.counts.collectorWaiting, headline: (n) => `${flightLabel(waiting.flight)}: ${plural(n, 'collector is', 'collectors are')} at the door waiting for you`, detail: needsText(waiting.counts.needs), ...to(waiting) }] : []),
+    ...(busy ? [{ count: busy.counts.needsDesk, headline: (n) => `${flightLabel(busy.flight)}: ${plural(n, 'traveler needs', 'travelers need')} you`, detail: [needsText(busy.counts.needs), busy.counts.absent ? `${busy.counts.absent} absent` : ''].filter(Boolean).join(' · '), ...to(busy) }] : []),
+    ...(unverified ? [{ count: unverified.counts.canVerify, headline: (n) => `${flightLabel(unverified.flight)}: ${plural(n, 'traveler')} ready to verify`, detail: 'No collector can visit them until you do.', ...to(unverified) }] : []),
   ];
 }
 
@@ -92,7 +93,7 @@ function draw() {
     <div class="page-header"><div><h1 class="page-title">Check-in</h1><p class="page-subtitle">Every residence visit, most urgent flight first. Check-in Staff see the same order.</p></div></div>
     ${nextCardHtml(nextCandidates(sum.flights), { idle: sum.flights.length ? 'No visit is waiting for the desk.' : 'Flights appear here once their travelers are imported.' })}
     ${sum.flights.length ? `<div class="toolbar desk-filters">
-      ${select('f-flight', 'Flight', 'All flights', sum.flights.map((f) => [f.flight.id, f.flight.code]), filters.flightId)}
+      ${select('f-flight', 'Flight', 'All flights', sum.flights.map((f) => [f.flight.id, flightLabel(f.flight)]), filters.flightId)}
       ${select('f-area', 'Collection area', 'All areas', S().collectionAreas.map((a) => [a.id, a.name]), filters.areaId)}
       ${select('f-airline', 'Airline', 'All airlines', S().airlines.map((a) => [a.code, `${a.code} — ${a.name}`]), filters.airlineCode)}
       ${filtered ? '<button type="button" class="btn btn-ghost" id="f-clear">Clear filters</button>' : ''}</div>` : ''}

@@ -111,7 +111,7 @@ describe('collection rows', () => {
 describe('groupings', () => {
   it('flight-wise: one group per flight, earliest cut-off first, counts adding up', () => {
     const groups = cd.byFlight(s, BE);
-    expect(groups.map((g) => g.label)).toEqual(['SV 1821', 'SV 1944', 'GA 981', 'PK 760', 'GA 7005']);
+    expect(groups.map((g) => g.label)).toEqual(['SV 1821 · 1 Jun', 'SV 1944 · 1 Jun', 'GA 981 · 1 Jun', 'PK 760 · 2 Jun', 'GA 7005 · 2 Jun']);
     const sv = groups[0];
     expect(sv.travelers).toBe(3);
     expect(sv.rows.every((r) => r.flight.id === 'FLT-SV-1821')).toBe(true);
@@ -125,7 +125,7 @@ describe('groupings', () => {
   it('flight-wise honours the flight filter', () => {
     const groups = cd.byFlight(s, BE, { flightId: GA7005 });
     expect(groups).toHaveLength(1);
-    expect(groups[0].label).toBe('GA 7005');
+    expect(groups[0].label).toBe('GA 7005 · 2 Jun');
   });
 
   it('nusuk-wise: flight-data-only first, then both, then Nusuk-only', () => {
@@ -145,7 +145,7 @@ describe('groupings', () => {
     expect(az.travelers).toBeGreaterThan(0);
     expect(az.rows.every((r) => r.area.id === AZIZIYAH)).toBe(true);
     expect(az.flights.reduce((n, f) => n + f.travelers, 0)).toBe(az.travelers);
-    expect(az.flights.map((f) => f.label)).toContain('SV 1821');
+    expect(az.flights.map((f) => f.label)).toContain('SV 1821 · 1 Jun');
   });
 
   it('airline-wise: one group per airline company, by code, carrying its policy', () => {
@@ -157,7 +157,7 @@ describe('groupings', () => {
     expect(sv.policy).toMatchObject({ bags_allowed: 2, extra_bags_max: 2, max_bag_weight_kg: 23, btic_codes: ['065'] });
     expect(sv.feedStatus).toBe('Connected');
     // SV 1821 + SV 1944 are both Saudia, and the group's flight breakdown says so
-    expect(sv.flights.map((f) => f.label)).toEqual(['SV 1821', 'SV 1944']);
+    expect(sv.flights.map((f) => f.label)).toEqual(['SV 1821 · 1 Jun', 'SV 1944 · 1 Jun']);
     expect(sv.flights.reduce((n, f) => n + f.travelers, 0)).toBe(sv.travelers);
     expect(groups.find((g) => g.code === 'PK').feedStatus).toBe('Not connected');
     for (const g of groups) {
@@ -179,7 +179,7 @@ describe('groupings', () => {
 
   it('the airline filter narrows every grouping, and a traveler Check In has no airline for is still shown', () => {
     expect(cd.collectionRows(s, BE, { airlineCode: 'GA' }).every((r) => r.airlineCode === 'GA')).toBe(true);
-    expect(cd.byFlight(s, BE, { airlineCode: 'SV' }).map((g) => g.label)).toEqual(['SV 1821', 'SV 1944']);
+    expect(cd.byFlight(s, BE, { airlineCode: 'SV' }).map((g) => g.label)).toEqual(['SV 1821 · 1 Jun', 'SV 1944 · 1 Jun']);
     expect(cd.collectionSummary(s, BE, { airlineCode: 'PK' }).airlines).toBe(1);
     expect(cd.collectionRows(s, BE, { airlineCode: 'ZZ' })).toHaveLength(0);
 

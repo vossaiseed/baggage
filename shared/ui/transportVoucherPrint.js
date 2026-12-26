@@ -4,6 +4,7 @@
  */
 import { esc, fmtDateTime, fmtWeight } from './format.js';
 import { voucherNo } from '../transportVoucher.js';
+import { flightLabel } from '../flight.js';
 
 const CSS = (no) => `
   #voucher-print{display:none}
@@ -45,11 +46,11 @@ export function voucherHtml(trip, voucher = trip.transport_voucher, changes = []
       ${row('Issued by', or(v.issued_by_name), 'Issued', `${esc(fmtDateTime(v.issued_at))} (Riyadh)`)}
     </table>
     <table><thead><tr><th>Flight</th><th>Baggage cut-off</th><th class="n">Bags</th><th class="n">Weight</th></tr></thead>
-      <tbody>${v.flights.map((f) => `<tr><td>${or(f.code)}</td><td>${f.cut_off_at ? esc(fmtDateTime(f.cut_off_at)) : '—'}</td><td class="n">${f.bags.length}</td><td class="n">${esc(fmtWeight(f.weight_kg))}</td></tr>`).join('')}
+      <tbody>${v.flights.map((f) => `<tr><td>${or(flightLabel(f))}</td><td>${f.cut_off_at ? esc(fmtDateTime(f.cut_off_at)) : '—'}</td><td class="n">${f.bags.length}</td><td class="n">${esc(fmtWeight(f.weight_kg))}</td></tr>`).join('')}
       <tr><th>Total</th><td></td><th class="n">${v.bag_count}</th><th class="n">${esc(fmtWeight(v.weight_kg))}</th></tr></tbody></table>
     <p>Weights are from check-in.${v.not_weighed ? ` ${v.not_weighed} bag(s) not weighed.` : ''}</p>
     <div class="v-sign"><div>Warehouse: name, signature</div><div>Driver: name, signature</div><div>Airport: name, signature, time</div></div>
-    ${v.flights.map((f) => `<h2>${or(f.code)}: ${f.bags.length} airline tag(s)</h2><div class="v-tags">${f.bags.map((b) => `<span>${or(b.tag)}</span>`).join('')}</div>`).join('')}`;
+    ${v.flights.map((f) => `<h2>${or(flightLabel(f))}: ${f.bags.length} airline tag(s)</h2><div class="v-tags">${f.bags.map((b) => `<span>${or(b.tag)}</span>`).join('')}</div>`).join('')}`;
 }
 
 /** @param {any} trip @param {any} [voucher] a cancelled one prints with CANCELLED across it @param {any[]} [changes] from `roadChanges` */

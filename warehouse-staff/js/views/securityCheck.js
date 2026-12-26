@@ -1,5 +1,5 @@
 /**
- * One bag set aside at screening (`#/screening/:id`): record each prohibited item against the bag's airline tag, say
+ * One bag set aside at screening (`#/screening/:id`): scan its tag (once per check), record each prohibited item against the bag's airline tag, say
  * where each one went, screen the bag again and clear it. Only then can it go on the airport truck
  * (docs/prohibited-items-plan.md). One main button follows the work: Add item → Removed → Clear bag.
  * ⋯ → "Refuse bag" is for a bag that may not travel at all; the same page then hands it to the traveler or the authorities.
@@ -12,6 +12,8 @@ import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { openModal, fmtDateTime, fmtTime, fmtWeight, toast } from '../ui.js';
 import { readPhoto, photosHtml, wirePhotos } from '../../../shared/ui/itemPhotos.js';
 import { navigate } from '../router.js';
+import { flightLabel } from '../../../shared/flight.js';
+import { openBagScan, scanLineHtml } from './scanBag.js';
 
 const [STORE, TRAVELER, DESTROYED, AUTHORITIES] = ITEM_OUTCOMES;
 const TONE = { Found: 'amber', Removed: 'green', 'Recorded by mistake': 'grey' };
@@ -106,7 +108,7 @@ function draw() {
   const gone = LEFT_BEHIND_STATUSES.includes(bag.status);
   el.innerHTML = `${back}
     <div class="page-header"><div><h1 class="page-title">Bag <span class="mono">${esc(tag)}</span></h1>
-      <p class="page-subtitle">${esc(row.traveler?.name || '—')} · ${esc(row.flight?.code || 'Unknown flight')} · ${esc(fmtWeight(bag.weight_kg))}${row.leaveBy && !gone ? ` · ${row.setAside ? leftHtml(row) : `last truck leaves ${esc(fmtTime(row.leaveBy))}`}` : ''}</p></div>
+      <p class="page-subtitle">${esc(row.traveler?.name || '—')} · ${esc(flightLabel(row.flight) || 'Unknown flight')} · ${esc(fmtWeight(bag.weight_kg))}${row.leaveBy && !gone ? ` · ${row.setAside ? leftHtml(row) : `last truck leaves ${esc(fmtTime(row.leaveBy))}`}` : ''}</p></div>
       ${gone ? chip(bag.status, row.refused ? 'red' : 'grey') : chip(row.setAside ? 'Set aside' : bag.status, row.setAside ? 'amber' : 'green')}</div>
     ${gone ? refusedHtml(row) : ''}
     ${row.live.some((i) => i.dangerous && i.status === 'Found') && !gone ? `<div class="card" role="alert" style="margin-block-end:var(--s4);border-color:var(--danger)"><p class="fs-sm"><strong>Dangerous item. Do not handle it yourself.</strong>
@@ -114,6 +116,7 @@ function draw() {
     <section class="card stack gap-3">
       <div class="row gap-2 wrap" style="align-items:center"><h2 class="section-title" style="margin:0">Items found</h2>
         ${row.live.length && !gone ? `<span class="fs-sm muted" id="progress">${row.removed} of ${row.live.length} removed</span>` : ''}</div>
+      ${row.setAside && !gone ? `<p class="fs-sm muted" id="bag-scan-line">${row.scan ? scanLineHtml(row.scan) : 'Bag not scanned yet. Add item asks for its tag first.'}</p>` : ''}
       ${itemsHtml(row, gone)}
       ${cancelled ? '<p class="fs-sm">This flight is cancelled. Move the bag to <a href="#/holding">Holding</a>; it stays blocked until it is cleared.</p>' : ''}
       ${row.setAside && !cancelled && !gone ? `<div class="action-bar">
@@ -127,7 +130,7 @@ function draw() {
     </section>`;
   window.lucide?.createIcons?.();
   mountOverflows(el);
-  el.querySelector('#add-item')?.addEventListener('click', askItem);
+  el.querySelector('#add-item')?.addEventListener('click', () => (row.scan ? askItem() : openBagScan({ bagId: bag.id, onBag: () => { draw(); askItem(); } })));
   el.querySelector('[data-refuse]')?.addEventListener('click', () => askRefuse(row));
   el.querySelector('#return-bag')?.addEventListener('click', () => askReturn(row));
   el.querySelector('#to-authorities')?.addEventListener('click', askAuthorities);
@@ -161,7 +164,7 @@ export function itemFieldsHtml() {
   const types = itemTypes(S()).filter((t) => !t.hidden);
   return `<div class="field"><label for="type">Type of item <span class="req">*</span></label><select id="type" name="type"><option value="">Choose…</option>
         ${types.filter((t) => !t.dangerous).map(option).join('')}
-        <optgroup label="Dangerous: Ops is told at once">${types.filter((t) => t.dangerous).map(option).join('')}</optgroup></select></div>
+        <optgroup label="Dangerous: only for the authorities">${types.filter((t) => t.dangerous).map(option).join('')}</optgroup></select></div>
       ${field('description', 'Description', 'placeholder="e.g. Black, 20,000 mAh"', false)}
       <div class="field"><label for="quantity">Quantity <span class="req">*</span></label><input id="quantity" name="quantity" type="number" min="1" inputmode="numeric" /></div>
       <div class="field"><label for="photoFile">Photo of the item (recommended)</label><input id="photoFile" type="file" accept="image/*" capture="environment" />
@@ -194,7 +197,7 @@ function askItem() {
     submit: 'Save item',
     body: itemFieldsHtml(),
     onMount: (form) => wireItemPhoto(form, (p) => { photo = p; }),
-    save: (v) => run((s, c) => sc.addItem(s, bagId, { ...v, photo: photo || undefined }, c), (i) => (i.dangerous ? `${i.type} recorded. Ops has been told.` : `${i.type} recorded.`)),
+    save: (v) => run((s, c) => sc.addItem(s, bagId, { ...v, photo: photo || undefined }, c), (i) => `${i.type} recorded. Ops has been told.`),
   });
 }
 

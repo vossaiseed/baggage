@@ -3,6 +3,7 @@ import { dashboardTiles } from '../../../shared/services/backendService.js';
 import { esc, fmtRelative } from '../ui.js';
 import { navigate } from '../router.js';
 import { nextCardHtml, tilesHtml } from '../../../shared/ui/dashboard.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw, poll: draw }; }
@@ -30,7 +31,7 @@ function draw() {
     { n: t.boarding_passes_unverified, label: 'Boarding passes unverified', href: '#/boarding', tone: tone(t.boarding_passes_unverified) },
     { n: t.manifest_gaps, label: 'Manifest gaps', href: '#/manifest', tone: tone(t.manifest_gaps, 'bad') },
   ], tile)}
-    ${noList.length ? `<div class="card" style="margin-block-end:var(--s5)"><strong>No airline tag list:</strong> ${noList.map((f) => `<span class="badge-noairline">${esc(f.code)}</span>`).join(' ')} <span class="muted fs-sm">— their bags wait until the airline supplies tags.</span></div>` : ''}
+    ${noList.length ? `<div class="card" style="margin-block-end:var(--s5)"><strong>No airline tag list:</strong> ${noList.map((f) => `<span class="badge-noairline">${esc(flightLabel(f))}</span>`).join(' ')} <span class="muted fs-sm">— their bags wait until the airline supplies tags.</span></div>` : ''}
     <div class="card"><h2 class="section-title">Notifications</h2>
       ${mine.length ? `<ul class="stack gap-2">${mine.map((n) => `<li><strong class="fs-sm">${esc(n.title)}</strong> <span class="muted fs-xs">${esc(fmtRelative(n.at))}</span><div class="fs-sm">${esc(n.body)}</div></li>`).join('')}</ul>` : '<p class="muted fs-sm">Nothing new.</p>'}</div>`;
   el.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => navigate(b.dataset.go)));

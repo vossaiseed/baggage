@@ -8,6 +8,7 @@ import { flightsText } from './transportVoucher.js';
 import { voucherNo } from '../../../shared/transportVoucher.js';
 import { fmtDateTime } from '../ui.js';
 import { nextCardHtml, tilesHtml } from '../../../shared/ui/dashboard.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 /** @returns {string} HTML for the departure section (never throws — a dead board is still a board) */
 export function departureSectionHtml() {
@@ -42,7 +43,7 @@ export function departureSectionHtml() {
       <div class="section-title">Flights waiting for handover</div>
       ${groups.length ? `<div class="stack gap-2">${groups.map((g) => `
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:var(--s2);padding:var(--s2) 0;border-bottom:1px solid var(--border)">
-          <div><strong class="mono">${esc(g.flight?.code || '—')}</strong>
+          <div><strong class="mono">${esc(flightLabel(g.flight) || '—')}</strong>
             <span class="fs-xs muted">&middot; ${g.bags.length} bag${g.bags.length === 1 ? '' : 's'} &middot; cut-off ${esc(fmtDateTime(g.flight?.cut_off_at))}</span></div>
           <div class="row gap-2 wrap">${g.alerts.length ? chip(g.alerts[0].level === 'red' ? 'Behind schedule' : 'Running late', g.alerts[0].level) : chip('On time', 'green')}
             ${g.handover ? chip('Manifest open', 'blue') : ''}</div>

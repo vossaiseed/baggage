@@ -11,6 +11,13 @@ const shot = (page, name) => (process.env.SHOTS ? page.screenshot({ path: `${pro
 const PNG = { name: 'item.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
 const readState = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')));
 
+/** The handheld: types the tag into the scan box and presses Enter. */
+async function scanBag(page, tag) {
+  await expect(page.locator('[data-rs-input]')).toBeFocused();
+  await page.keyboard.type(tag);
+  await page.keyboard.press('Enter');
+}
+
 async function open(page) {
   await page.goto('/index.html');
   await page.evaluate(async (tags) => {
@@ -46,8 +53,10 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
     await expect(page.locator('h1')).toContainText(TAGS[1]);
 
     // two items; the form refuses an empty quantity and keeps what was typed
+    let scanned = false; // the first item asks for the bag's tag, the next ones do not
     const add = async (type, description, quantity, photo = false) => {
       await page.locator('#add-item').click();
+      if (!scanned) { await scanBag(page, TAGS[0]); await expect(page.locator('[data-rs-result]')).toContainText('not the bag that is open'); await scanBag(page, TAGS[1]); scanned = true; }
       await page.selectOption('#type', type);
       await page.fill('#description', description);
       if (photo) {
@@ -137,7 +146,7 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
 }
 
 for (const [name, size] of /** @type {[string, {width:number,height:number}][]} */ ([['desktop', { width: 1366, height: 850 }], ['phone', { width: 390, height: 800 }]])) {
-  test(`Record prohibited item from the Monitor: find the bag by its tag, item and photo in one form (${name})`, async ({ page }) => {
+  test(`Record prohibited item from the Monitor: scan the bag, then item and photo; Ops sees both (${name})`, async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -145,17 +154,25 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
     await open(page);
     await page.goto('/warehouse-staff/index.html#/');
     await page.locator('#record-item').click();
-    await expect(page.locator('#find-bag')).toBeFocused();
-    await page.locator('#find-bag').pressSequentially('00');
-    await expect(page.locator('#bag-hint')).toContainText('3 bag(s) match');
+    await expect(page.locator('#type')).toHaveCount(0); // the bag first, then the item
+    await scanBag(page, '0659999999');
+    await expect(page.locator('[data-rs-result]')).toContainText('No bag has tag 0659999999');
+    await shot(page, `${name}-scan`);
+    if (name === 'desktop') await scanBag(page, TAGS[2]); // the scan box has the focus again after a refused scan
+    else { // the tag cannot be read: find it by its last digits
+      await page.locator('#by-hand summary').click();
+      await page.locator('#find-bag').click();
+      await page.locator('#find-bag').pressSequentially('00');
+      await expect(page.locator('[data-pick]')).toHaveCount(3);
+      await page.locator('#find-bag').pressSequentially('33');
+      await expect(page.locator('[data-pick]')).toHaveCount(1);
+      await shot(page, `${name}-by-hand`);
+      await page.locator('[data-use]').click();
+    }
+    await expect(page.locator('#scanned-bag')).toContainText(TAGS[2]);
+    await expect(page.locator('#scanned-bag')).toContainText(name === 'desktop' ? 'scanned with the handheld' : 'number typed, not scanned');
     await page.selectOption('#type', 'Power bank or loose battery');
     await page.fill('#quantity', '1');
-    await page.getByRole('button', { name: 'Save item' }).click();
-    await expect(page.locator('#toast-root')).toContainText('Pick the bag first');
-    await page.locator('#find-bag').press('End');
-    await page.locator('#find-bag').pressSequentially('33'); // "0033": one bag left, picked by itself
-    await expect(page.locator('[data-pick]')).toHaveCount(1);
-    await expect(page.locator('[name="bagId"]')).toBeChecked();
     await page.locator('#photoFile').setInputFiles(PNG);
     await expect(page.locator('#photo-state')).toContainText('Photo ready');
     await shot(page, `${name}-record`);
@@ -166,6 +183,7 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
     await expect(page.locator('[data-item] [data-photo]')).toHaveCount(1);
     const s = await readState(page);
     expect(s.prohibitedItems.map((i) => [i.airline_tag_no, i.type, i.photos.length])).toEqual([[TAGS[2], 'Power bank or loose battery', 1]]);
+    expect(s.prohibitedItems[0].bag_scan).toMatchObject({ by: 'WM-001', method: name === 'desktop' ? 'HANDHELD' : 'MANUAL' });
 
     // the same button on Screening; the row's own "Problem found" is on the screen, not behind a menu
     await page.goto('/warehouse-staff/index.html#/screening');
@@ -175,6 +193,18 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
     const b = await page.locator('[data-tag] [data-problem]').first().boundingBox();
     expect(b.x + b.width).toBeLessThanOrEqual(size.width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+    await signIn(page, 'operations-manager', 'OPS-001');
+    await page.goto('/operations-manager/index.html#/items');
+    await expect(page.locator('[data-scan]')).toHaveCount(2);
+    await expect(page.locator('[data-scan]').first()).toContainText(TAGS[2]);
+    await expect(page.locator('[data-scan]').first()).toContainText('Recorded: Power bank or loose battery × 1');
+    await expect(page.locator('[data-scan]').last()).toContainText('Not accepted: No bag has tag 0659999999');
+    await expect(page.locator('[data-record]')).toContainText('not cleared yet');
+    await page.locator('#q').pressSequentially('0033');
+    await expect(page.locator('[data-scan]')).toHaveCount(1);
+    await shot(page, `${name}-ops-scans`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
     expect(errors).toEqual([]);
   });
 }
@@ -183,6 +213,7 @@ test('a dangerous item: the warehouse hands it to the authorities and clears the
   await open(page);
   await page.locator('[data-tag]').first().locator('[data-problem]').click();
   await page.locator('#add-item').click();
+  await scanBag(page, TAGS[0]);
   await page.selectOption('#type', 'Weapon');
   await page.fill('#description', 'Knife, 20 cm');
   await page.fill('#quantity', '1');

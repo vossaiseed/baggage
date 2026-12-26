@@ -4,6 +4,7 @@ import * as be from '../../../shared/services/backendService.js';
 import { esc, openDrawer, closeDrawer } from '../ui.js';
 import { sectionHeaderHtml } from '../tagsSection.js';
 import { groupByFlight, cutOffLine, matches, searchHtml, wireSearch, foldTitle, foldAllHtml, wireFolds, panelId } from '../flightGroups.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let flightId = '';
@@ -68,7 +69,7 @@ function flightCard(g) {
         ${verified ? chip(`${verified} verified`, 'green') : ''} ${flagged ? chip(`${flagged} flagged`, 'amber') : ''} ${open ? chip(`${open} not verified`, 'grey') : ''}</div>
     </div>
     <div id="${id}"${shut ? ' hidden' : ''}><div class="table-wrap"><table class="data-table"><thead><tr><th>Traveler</th><th>Flight</th><th>Boarding pass</th><th>Airline data</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-    ${g.rows.map((t) => `<tr><td><strong>${esc(t.name)}</strong>${t.passport ? `<div class="fs-sm muted mono">${esc(t.passport)}</div>` : ''}</td><td>${esc(g.flight?.code || '—')}</td><td class="mono">${esc(t.boarding_pass_no || '—')}</td><td class="mono">${esc(t.airline?.boarding_pass_no || 'no airline data')}</td>
+    ${g.rows.map((t) => `<tr><td><strong>${esc(t.name)}</strong>${t.passport ? `<div class="fs-sm muted mono">${esc(t.passport)}</div>` : ''}</td><td>${esc(flightLabel(g.flight) || '—')}</td><td class="mono">${esc(t.boarding_pass_no || '—')}</td><td class="mono">${esc(t.airline?.boarding_pass_no || 'no airline data')}</td>
         <td>${t.boarding_pass_verified ? chip('Verified', 'green') : t.boarding_pass_flag ? chip(t.boarding_pass_flag, 'amber') : chip('Not verified', 'grey')}</td>
         <td><div class="row gap-2 wrap"><button type="button" class="btn btn-secondary" data-verify="${esc(t.id)}" ${t.airline?.boarding_pass_no ? '' : 'disabled'}>Verify</button>
         ${t.boarding_pass_flag ? `<button type="button" class="btn btn-secondary" data-fix="${esc(t.id)}">Fix &amp; re-verify</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div></div>

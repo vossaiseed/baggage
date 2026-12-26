@@ -14,7 +14,8 @@ import { findFlight, tagVerifiedTraveler } from './tagService.js';
 import { notifyPickupVerified } from './transportService.js';
 import { upsertFromNusuk, upsertFromAirline, upsertFromMission, areaForDistrict, collectionBlock, openCollection } from './travelerService.js';
 import { parseCsv } from '../tags/csv.js';
-import { canonicalFlightCode, createFlightsNamedByImport } from './flightService.js';
+import { createFlightsNamedByImport, moveToDeparture, readFlightCells } from './flightService.js';
+import { findDeparture, flightLabel, sameDeparture, sourceFlightLabel } from '../flight.js';
 
 const pad = (n, w) => String(n).padStart(w, '0');
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -43,8 +44,12 @@ export function syncNusuk(state, ctx) {
   return { checked: records.length, created, updated: records.length - created };
 }
 
+/** The pilgrim a file's row is about, if Check In already has them. */
+const pilgrimWith = (state, row) => liveTravelers(state).find((t) => (row.nusuk_id && t.nusuk_id === row.nusuk_id)
+  || [t.passport, t.nusuk?.passport, t.airline?.passport].some((p) => p && norm(p) === norm(row.passport))) || null;
+
 /**
- * "Import airline file" (CSV: booking_ref, passport, name, flight, boarding_pass_no). With no file, the
+ * "Import airline file" (CSV: booking_ref, passport, name, flight, flight_date, boarding_pass_no). With no file, the
  * simulated airline feed is used.
  */
 export function importAirlineFile(state, csv, ctx) {
@@ -54,16 +59,17 @@ export function importAirlineFile(state, csv, ctx) {
     const { header, rows } = parseCsv(csv);
     const required = ['booking_ref', 'passport', 'name', 'flight'];
     const missing = required.filter((c) => !header.includes(c));
-    if (missing.length) throw new ServiceError('BAD_HEADER', `The airline file must have the columns: ${required.join(', ')} (missing ${missing.join(', ')}). boarding_pass_no is optional.`);
-    records = rows.map(({ cells }) => ({ booking_ref: cells.booking_ref, passport: cells.passport, name: cells.name, flight_code: canonicalFlightCode(cells.flight) || cells.flight, boarding_pass_no: cells.boarding_pass_no || null }));
+    if (missing.length) throw new ServiceError('BAD_HEADER', `The airline file must have the columns: ${required.join(', ')} (missing ${missing.join(', ')}). flight_date and boarding_pass_no are optional.`);
+    const refs = readFlightCells(state, rows.map(({ line, cells }) => ({ line, flight: cells.flight, flight_date: cells.flight_date, pilgrim: pilgrimWith(state, cells) })), 'Airline', ctx);
+    records = rows.map(({ cells }, i) => ({ booking_ref: cells.booking_ref, passport: cells.passport, name: cells.name, ...refs[i], boarding_pass_no: cells.boarding_pass_no || null }));
   } else records = integrations().airlineFeed.fetchReservations();
   const fromFile = csv != null && !!String(csv).trim();
-  const flights = fromFile ? createFlightsNamedByImport(state, records.map((r) => r.flight_code), ctx) : { created: [], unknownAirlines: [] };
+  const flights = fromFile ? createFlightsNamedByImport(state, records.map((r) => ({ ...r, pilgrim: pilgrimWith(state, r) })), ctx) : { created: [], unknownAirlines: [] };
   let created = 0;
-  for (const rec of records) if (upsertFromAirline(state, rec).created) created++;
-  if (fromFile) createFlightsNamedByImport(state, [], ctx); // link the pilgrims just added
+  for (const rec of records) if (upsertFromAirline(state, rec, ctx).created) created++;
+  const linked = fromFile ? createFlightsNamedByImport(state, [], ctx) : { moved: [], stuck: [] }; // link the pilgrims just added
   audit(state, ctx, { action: 'data.airline_import', entity: 'Traveler', entityId: '*', after: { rows: records.length, created } });
-  return { rows: records.length, created, updated: records.length - created, flights_created: flights.created, unknown_airlines: flights.unknownAirlines };
+  return { rows: records.length, created, updated: records.length - created, flights_created: flights.created, unknown_airlines: flights.unknownAirlines, moved: linked.moved, stuck: linked.stuck };
 }
 
 /**
@@ -99,32 +105,32 @@ function uploadRows(csv, required, what) {
 }
 
 /**
- * "Import Nusuk file" (CSV: nusuk_id, name, passport, flight; optional building, flat_no, street,
+ * "Import Nusuk file" (CSV: nusuk_id, name, passport, flight; optional flight_date, building, flat_no, street,
  * district, phone, landmark, boarding_pass_no). The district links the address to a collection area.
- * @returns {{rows:number, created:number, updated:number, no_flight:number, flights_created:string[], unknown_airlines:string[]}} `no_flight` = rows naming a flight that does not exist yet
+ * @returns {{rows:number, created:number, updated:number, no_flight:number, flights_created:string[], unknown_airlines:string[], moved:string[], stuck:string[]}} `no_flight` = rows naming a flight that does not exist yet
  */
 export function importNusukFile(state, csv, ctx) {
   assertCan(ctx.user, 'nusuk:sync');
   const rows = uploadRows(csv, ['nusuk_id', 'name', 'passport', 'flight'], 'Nusuk');
   const bad = rows.find((r) => !/^\d{10}$/.test(r.cells.nusuk_id));
   if (bad) throw new ServiceError('BAD_ROW', `Nusuk file, line ${bad.line}: a Nusuk ID is exactly 10 digits ("${bad.cells.nusuk_id}").`);
-  const flights = createFlightsNamedByImport(state, rows.map((r) => r.cells.flight), ctx);
+  const refs = readFlightCells(state, rows.map(({ line, cells }) => ({ line, flight: cells.flight, flight_date: cells.flight_date, pilgrim: pilgrimWith(state, cells) })), 'Nusuk', ctx);
+  const flights = createFlightsNamedByImport(state, rows.map(({ cells }, i) => ({ ...refs[i], pilgrim: pilgrimWith(state, cells) })), ctx);
   let created = 0;
-  let noFlight = 0;
-  for (const { cells: c } of rows) {
+  const named = [];
+  for (const [i, { cells: c }] of rows.entries()) {
     const area = areaForDistrict(state, c.district);
     const residence = c.building || c.district ? {
       building: c.building || '', flat_no: c.flat_no || '', street: c.street || '', district: c.district || '',
       lat: area?.lat ?? null, lng: area?.lng ?? null, contact_phone: c.phone || '', landmark: c.landmark || '',
     } : null;
-    const code = canonicalFlightCode(c.flight) || c.flight;
-    const r = upsertFromNusuk(state, { nusuk_id: c.nusuk_id, name: c.name, passport: c.passport.toUpperCase(), flight_code: code, boarding_pass_no: c.boarding_pass_no || null, residence }, ctx);
+    const r = upsertFromNusuk(state, { nusuk_id: c.nusuk_id, name: c.name, passport: c.passport.toUpperCase(), ...refs[i], boarding_pass_no: c.boarding_pass_no || null, residence }, ctx);
     if (r.created) created++;
-    if (!state.flights.some((f) => canonicalFlightCode(f.code) === code)) noFlight++;
+    named.push(r.traveler);
   }
-  createFlightsNamedByImport(state, [], ctx); // link pilgrims whose flight existed before this upload
+  const linked = createFlightsNamedByImport(state, [], ctx); // link pilgrims whose flight existed before this upload
   audit(state, ctx, { action: 'data.nusuk_import', entity: 'Traveler', entityId: '*', after: { rows: rows.length, created } });
-  return { rows: rows.length, created, updated: rows.length - created, no_flight: noFlight, flights_created: flights.created, unknown_airlines: flights.unknownAirlines };
+  return { rows: rows.length, created, updated: rows.length - created, no_flight: named.filter((t) => !t.flight_id).length, flights_created: flights.created, unknown_airlines: flights.unknownAirlines, moved: linked.moved, stuck: linked.stuck };
 }
 
 /**
@@ -160,7 +166,7 @@ export function matchStatus(t) {
   const fields = [];
   if (new Set(sources.map((s) => norm(s.name))).size > 1) fields.push('name');
   if (new Set(sources.map((s) => norm(s.passport))).size > 1) fields.push('passport');
-  if (norm(t.nusuk.flight_code) !== norm(t.airline.flight_code)) fields.push('flight');
+  if (!sameDeparture(t.nusuk, t.airline)) fields.push('flight');
   const unresolved = fields.filter((f) => !(t.mismatch_resolved?.fields || []).includes(f));
   return { status: unresolved.length ? 'mismatch' : 'matched', fields: unresolved, missing_from: null, missing: [] };
 }
@@ -204,7 +210,7 @@ export function travelerDetail(state, user, travelerId) {
   // name / passport are held by all three sources; the flight only by Nusuk and the airline (the mission carries none)
   const sources = [{ id: 'nusuk', label: 'Nusuk', rec: t.nusuk }, { id: 'airline', label: 'Airline', rec: t.airline }, { id: 'mission', label: 'Hajj Mission', rec: t.mission }];
   const compare = (key, label, prop, holders) => {
-    const values = sources.map((src) => ({ source: src.label, held: holders.includes(src.id), value: holders.includes(src.id) ? (src.rec?.[prop] ?? null) : null }));
+    const values = sources.map((src) => ({ source: src.label, held: holders.includes(src.id), value: holders.includes(src.id) ? ((prop === 'flight_code' ? sourceFlightLabel(src.rec) : src.rec?.[prop]) ?? null) : null }));
     const differs = new Set(values.filter((v) => v.value != null).map((v) => norm(v.value))).size > 1;
     return { key, label, values, differs, resolved: differs && resolved.includes(key) };
   };
@@ -217,7 +223,7 @@ export function travelerDetail(state, user, travelerId) {
   return {
     traveler: t,
     identity: { name: t.name, passport: t.passport, nusuk_id: t.nusuk_id || null, booking_ref: t.booking_ref || null, source: t.source, nusuk_synced_at: t.nusuk_synced_at || null },
-    flight: flight ? { code: flight.code, route: flight.route || null, status: flight.status, cut_off_at: flight.cut_off_at || null, airline: airline?.name || null } : null,
+    flight: flight ? { code: flight.code, flight_date: flight.flight_date || null, route: flight.route || null, status: flight.status, cut_off_at: flight.cut_off_at || null, airline: airline?.name || null } : null,
     match: matchStatus(t),
     comparison,
     mission_group: t.mission?.group_no || null,
@@ -284,12 +290,16 @@ export function fixMismatch(state, travelerId, choices, reason, ctx) {
   const m = matchStatus(t);
   if (m.status !== 'mismatch') throw new ServiceError('NOT_MISMATCH', 'There is nothing to fix.');
   const before = { name: t.name, passport: t.passport };
+  // The chosen flight is where the pilgrim travels: find it first, so a refusal changes nothing.
+  const flight = m.fields.includes('flight') && ['nusuk', 'airline'].includes(choices?.flight) ? findDeparture(state, t[choices.flight], nowIso(ctx)).flight : null;
   for (const f of m.fields) {
     const pick = choices?.[f];
     if (!(f === 'flight' ? ['nusuk', 'airline'] : ['nusuk', 'airline', 'mission']).includes(pick)) throw new ServiceError('CHOICE_REQUIRED', `Choose the correct source for "${f}".`);
-    if (f === 'name') t.name = t[pick].name;
-    if (f === 'passport') t.passport = t[pick].passport;
   }
+  if (flight && flight.id !== t.flight_id && !moveToDeparture(state, t, flight, ctx)) {
+    throw new ServiceError('ALREADY_STARTED', `${t.name}'s collection has already started on another flight, so they cannot be moved to ${flightLabel(flight)}.`);
+  }
+  for (const f of m.fields) if (f !== 'flight') t[f] = t[choices[f]][f];
   t.mismatch_resolved = { fields: [...(t.mismatch_resolved?.fields || []), ...m.fields], reason: reason.trim(), by: ctx.user.id, at: nowIso(ctx) };
   t.data_rejected = false;
   audit(state, ctx, { action: 'traveler.fix_mismatch', entity: 'Traveler', entityId: t.id, before, after: { name: t.name, passport: t.passport }, note: reason.trim() });
@@ -314,7 +324,7 @@ export function rejectTraveler(state, travelerId, note, ctx) {
 export function unmappedAddresses(state) {
   return liveTravelers(state).map((t) => ({ t, res: state.residences.find((r) => r.id === t.residence_id) || null }))
     .filter(({ res }) => !res || !res.collection_area_id)
-    .map(({ t, res }) => ({ traveler: t, residence: res, flight: state.flights.find((f) => f.id === t.flight_id)?.code || '—' }));
+    .map(({ t, res }) => ({ traveler: t, residence: res, flight: flightLabel(state.flights.find((f) => f.id === t.flight_id)) || '—' }));
 }
 
 /** Link a residence to a collection area (also fixes the traveler's denormalised area). */
@@ -411,7 +421,7 @@ export function notifyOpsManifestGap(state, flightId, ctx) {
   if (!s.gap) throw new ServiceError('NO_GAP', 'There is no manifest gap for this flight.');
   const exc = { id: `EXC-${pad(nextCounter(state, 'exception'), 6)}`, type: 'Manifest Gap', severity: 'High', status: 'Open', flight_id: s.flight.id, notes: `${s.gap} bag(s) at SGS Voucher Accepted are missing from the airline manifest: ${s.missing_bags.map((b) => b.airline_tag_no || b.tag_no).join(', ')}`, time: nowIso(ctx) };
   state.exceptions.push(exc);
-  notify(state, { role: ROLE.OPS_MANAGER, title: `Manifest gap on ${s.flight.code}`, body: exc.notes, severity: 'critical' }, ctx);
+  notify(state, { role: ROLE.OPS_MANAGER, title: `Manifest gap on ${flightLabel(s.flight)}`, body: exc.notes, severity: 'critical' }, ctx);
   audit(state, ctx, { action: 'manifest.notify_ops', entity: 'Flight', entityId: s.flight.id, after: { gap: s.gap } });
   return exc;
 }

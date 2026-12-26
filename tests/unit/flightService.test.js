@@ -108,7 +108,7 @@ describe('flight board', () => {
 describe('createFlight', () => {
   it('creates a "New" flight with a 12 h window', () => {
     const { flight: f } = fl.createFlight(s, { code: 'sv 7777', airline_code: 'sv', route: 'JED → KUL', cut_off_at: NOW + 18 * H }, ctx(OPS));
-    expect(f.id).toBe('FLT-SV-7777');
+    expect(f.id).toBe('FLT-SV-7777-20260602');
     expect(f.code).toBe('SV 7777');
     expect(f.status).toBe('New');
     expect(new Date(f.window_start_at).getTime()).toBe(new Date(f.cut_off_at).getTime() - 12 * H);
@@ -331,7 +331,7 @@ describe('flights made from imported files', () => {
   it('the airline file header names only the required columns that are missing', () => {
     const s = fresh();
     expect(() => importAirlineFile(s, 'booking_ref,passport\nSVD1,PA1', as(s, 'BE-001')))
-      .toThrow('The airline file must have the columns: booking_ref, passport, name, flight (missing name, flight). boarding_pass_no is optional.');
+      .toThrow('The airline file must have the columns: booking_ref, passport, name, flight (missing name, flight). flight_date and boarding_pass_no are optional.');
     expect(importAirlineFile(s, 'booking_ref,passport,name,flight\nSVD1,PA1,One,SV 1821', as(s, 'BE-001')).rows).toBe(1); // no boarding_pass_no column is fine
   });
 
@@ -339,9 +339,9 @@ describe('flights made from imported files', () => {
     const s = fresh();
     importAirlinePolicyFile(s, policy, as(s, 'ADM-001'));
     const r = importNusukFile(s, nusuk, as(s, 'BE-001'));
-    expect(r).toMatchObject({ rows: 3, flights_created: ['SV 1821'], unknown_airlines: ['EK'], no_flight: 1 });
-    expect(s.flights.map((f) => [f.id, f.code, f.status, f.cut_off_at])).toEqual([['FLT-SV-1821', 'SV 1821', 'New', new Date(at + 48 * 3600e3).toISOString()]]);
-    expect(s.travelers.map((t) => t.flight_id)).toEqual(['FLT-SV-1821', 'FLT-SV-1821', null]);
+    expect(r).toMatchObject({ rows: 3, flights_created: ['SV 1821 · 3 Jun'], unknown_airlines: ['EK'], no_flight: 1 });
+    expect(s.flights.map((f) => [f.id, f.code, f.status, f.cut_off_at])).toEqual([['FLT-SV-1821-TBC', 'SV 1821', 'New', new Date(at + 48 * 3600e3).toISOString()]]);
+    expect(s.travelers.map((t) => t.flight_id)).toEqual(['FLT-SV-1821-TBC', 'FLT-SV-1821-TBC', null]);
     expect(s.notifications.some((n) => /provisional/.test(n.body) && n.roles.includes('ops_manager'))).toBe(true);
     const again = importAirlineFile(s, airlineFile, as(s, 'BE-001'));
     expect(again).toMatchObject({ flights_created: [] });
@@ -352,7 +352,7 @@ describe('flights made from imported files', () => {
     const s = fresh();
     expect(importNusukFile(s, nusuk, as(s, 'BE-001')).unknown_airlines).toEqual(['SV', 'EK']);
     expect(s.flights).toEqual([]);
-    expect(importAirlinePolicyFile(s, policy, as(s, 'ADM-001')).flights_created).toEqual(['SV 1821']);
-    expect(s.travelers.map((t) => t.flight_id)).toEqual(['FLT-SV-1821', 'FLT-SV-1821', null]);
+    expect(importAirlinePolicyFile(s, policy, as(s, 'ADM-001')).flights_created).toEqual(['SV 1821 · 3 Jun']);
+    expect(s.travelers.map((t) => t.flight_id)).toEqual(['FLT-SV-1821-TBC', 'FLT-SV-1821-TBC', null]);
   });
 });

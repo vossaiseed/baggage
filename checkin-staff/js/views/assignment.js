@@ -14,6 +14,7 @@ import { createScanner } from '../../../shared/ui/scanner.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { esc, icon, fmtTime, fmtDate, toast, confirmDialog, openModal } from '../ui.js';
 import { navigate } from '../router.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let id = null;
@@ -77,11 +78,11 @@ function draw() {
   const step = currentStep(a, cm);
 
   el.innerHTML = `<div class="page-wrap">
-    <a href="#/f/${esc(a.flight_id)}" class="btn btn-ghost" style="margin-block-end:var(--s3)">${icon('arrow-left', 16)} ${esc(flight?.code || 'Assignments')}</a>
+    <a href="#/f/${esc(a.flight_id)}" class="btn btn-ghost" style="margin-block-end:var(--s3)">${icon('arrow-left', 16)} ${esc(flightLabel(flight) || 'Assignments')}</a>
     <div class="step-card">
       <div class="asg-top"><strong class="fs-lg">${esc(t.name)}</strong><span class="chip chip-blue">${esc(a.status)}</span>
         ${res?.lat != null ? `<span class="row-actions"><a class="btn overflow-btn" href="https://www.google.com/maps?q=${res.lat},${res.lng}" target="_blank" rel="noopener" aria-label="Open this residence in Maps" title="Open in Maps">${icon('map-pin', 18)}</a></span>` : ''}</div>
-      <div class="asg-meta">${esc(flight?.code || '')} · ${esc(flight?.route || '')}</div>
+      <div class="asg-meta">${esc(flightLabel(flight) || '')} · ${esc(flight?.route || '')}</div>
       <div class="asg-meta" style="margin-block-start:var(--s2)"><strong>${esc(res?.building || '')}</strong>, flat ${esc(res?.flat_no || '')} · ${esc(res?.street || '')}, ${esc(res?.district || '')}${res?.landmark ? ` · ${esc(res.landmark)}` : ''}<br>${icon('phone', 14)} ${esc(res?.contact_phone || '')}</div>
       ${truckText(res?.id) ? `<div class="asg-meta truck-line">${truckText(res?.id)}</div>` : ''}
       ${res && !(inProgress && verified) ? `<div class="truck-confirm-row">${truckConfirmHtml(res.id)}</div>` : ''}
