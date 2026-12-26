@@ -187,7 +187,7 @@ test('a dangerous item: the warehouse hands it to the authorities and clears the
   await page.fill('#description', 'Knife, 20 cm');
   await page.fill('#quantity', '1');
   await page.getByRole('button', { name: 'Save item' }).click();
-  await expect(page.getByRole('alert')).toContainText('you do not need to wait for Ops');
+  await expect(page.getByRole('alert')).toContainText('nothing waits for Ops');
   await page.locator('[data-remove]').click();
   await expect(page.locator('#outcome option')).toHaveText(['Handed to the authorities']);
   await page.fill('#officer', 'Lt. Saleh');

@@ -110,7 +110,7 @@ function draw() {
       ${gone ? chip(bag.status, row.refused ? 'red' : 'grey') : chip(row.setAside ? 'Set aside' : bag.status, row.setAside ? 'amber' : 'green')}</div>
     ${gone ? refusedHtml(row) : ''}
     ${row.live.some((i) => i.dangerous && i.status === 'Found') && !gone ? `<div class="card" role="alert" style="margin-block-end:var(--s4);border-color:var(--danger)"><p class="fs-sm"><strong>Dangerous item. Do not handle it yourself.</strong>
-      Call the authorities, then mark it <strong>Removed → Handed to the authorities</strong> with their name and reference. Ops has been told; you do not need to wait for Ops.</p></div>` : ''}
+      Call the authorities, then mark it <strong>Removed → Handed to the authorities</strong> with their name and reference. Ops gets an alert, but nothing waits for Ops: once the item is removed, clear the bag yourself.</p></div>` : ''}
     <section class="card stack gap-3">
       <div class="row gap-2 wrap" style="align-items:center"><h2 class="section-title" style="margin:0">Items found</h2>
         ${row.live.length && !gone ? `<span class="fs-sm muted" id="progress">${row.removed} of ${row.live.length} removed</span>` : ''}</div>
@@ -237,7 +237,7 @@ function askRefuse(row) {
   ask({
     title: 'Refuse this bag',
     submit: 'Refuse bag',
-    body: `<p class="fs-sm">Bag <strong class="mono">${esc(row.bag.airline_tag_no || row.bag.id)}</strong> will not fly. This cannot be undone. ${danger ? 'Ops is told and decides what to say to the traveler.' : 'Ops, Backend and the traveler are told.'}</p>
+    body: `<p class="fs-sm">Bag <strong class="mono">${esc(row.bag.airline_tag_no || row.bag.id)}</strong> will not fly. This cannot be undone. ${danger ? 'Ops and Backend get an alert; the traveler is not told about a dangerous item.' : 'Ops, Backend and the traveler are told.'} Nobody has to approve it.</p>
       ${inside ? `<p class="fs-sm">${inside} item record(s) stay in the bag.</p>` : ''}
       ${field('reason', 'Why may it not travel?')}${field('place', 'Where the bag is kept', 'placeholder="e.g. Rack R-04"')}`,
     save: (v) => run((s, c) => sc.refuseBag(s, bagId, v, c), (b) => `${b.airline_tag_no || b.id} is refused and will not travel.`),
