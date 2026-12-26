@@ -44,6 +44,9 @@ for (const [name, size] of SIZES) {
     await page.goto('/warehouse-staff/index.html#/screening');
     await page.locator(`[data-tag="${TAGS[0]}"] [data-problem]`).click();
     await page.locator('#add-item').click();
+    await expect(page.locator('[data-rs-input]')).toBeFocused();
+    await page.keyboard.type(TAGS[0]);
+    await page.keyboard.press('Enter');
     await page.selectOption('#type', 'Power bank or loose battery');
     await page.fill('#quantity', '1');
     await page.getByRole('button', { name: 'Save item' }).click();
@@ -104,6 +107,8 @@ for (const [name, size] of SIZES) {
     await page.goto('/warehouse-staff/index.html#/screening');
     await page.locator('[data-tag] [data-problem]').first().click();
     await page.locator('#add-item').click();
+    await page.locator('#by-hand summary').click(); // the tag cannot be read
+    await page.locator('[data-use]').click();
     await expect(page.locator('#type optgroup option', { hasText: 'Hoverboard' })).toHaveCount(1);
     await expect(page.locator('#type option', { hasText: 'Sharp object' })).toHaveCount(0);
   });

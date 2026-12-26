@@ -7,9 +7,10 @@ import { S, chip, esc } from './data.js';
 import { roadChanges, voucherNo, voucherStatus } from '../../../shared/transportVoucher.js';
 import { printVoucher } from '../../../shared/ui/transportVoucherPrint.js';
 import { fmtTime } from '../ui.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 /** "SV 1821 (12), GA 981 (8)" as on the paper; `fallback` for a truck that travels without a voucher. */
-export const flightsText = (trip, fallback) => trip.transport_voucher?.flights.map((f) => `${f.code || '—'} (${f.bags.length})`).join(', ') || fallback.join(', ') || 'no flight yet';
+export const flightsText = (trip, fallback) => trip.transport_voucher?.flights.map((f) => `${flightLabel(f) || '—'} (${f.bags.length})`).join(', ') || fallback.join(', ') || 'no flight yet';
 
 /** Number, state and what changed on the road. Empty when the truck has no voucher. */
 export function voucherLines(trip) {

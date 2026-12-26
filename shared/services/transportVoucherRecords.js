@@ -4,6 +4,7 @@
  */
 import { assertCan, getPreset, scopeFilter } from '../rbac.js';
 import { roadChanges, voucherNo, voucherStatus } from '../transportVoucher.js';
+import { flightLabel } from '../flight.js';
 
 const has = (value, q) => String(value ?? '').toUpperCase().includes(q);
 
@@ -36,7 +37,7 @@ export function voucherRecords(state, user, { query = '', filter = '', flightId 
       const seal = sealHidden ? null : voucher.seal_no;
       const no = voucherNo(trip, voucher);
       const tags = voucher.flights.flatMap((f) => f.bags.map((b) => ({
-        id: b.id, tag: b.tag || '', flight: f.code || '', now: bags.get(b.id)?.airline_tag_no || '', status: bags.get(b.id)?.status || '', missing: !!status.missing?.includes(b.id),
+        id: b.id, tag: b.tag || '', flight: flightLabel(f) || '', now: bags.get(b.id)?.airline_tag_no || '', status: bags.get(b.id)?.status || '', missing: !!status.missing?.includes(b.id),
       })));
       const matched = q ? tags.filter((t) => has(t.tag, q) || has(t.now, q)) : [];
       const texts = [no, voucher.truck.id, voucher.truck.plate_no, voucher.driver.name, seal, ...changes.flatMap((c) => [c.text, c.seal])];
@@ -58,7 +59,7 @@ export function voucherLedger(state, user, filters = {}) {
     return {
       voucher: no, state: status.label, warehouse: v.warehouse.name || v.warehouse.id, airport: v.airport.code || v.airport.id,
       truck: v.truck.id, plate_no: v.truck.plate_no, driver: v.driver.name, driver_phone: v.driver.phone, driver_licence: v.driver.license_no,
-      seal: seal ?? '', flights: v.flights.map((f) => `${f.code || '—'} (${f.bags.length})`).join('; '), bags: v.bag_count, weight_kg: v.weight_kg,
+      seal: seal ?? '', flights: v.flights.map((f) => `${flightLabel(f) || '—'} (${f.bags.length})`).join('; '), bags: v.bag_count, weight_kg: v.weight_kg,
       received: status.received ?? '', missing: status.missing?.length ?? '', missing_tags: tags.filter((t) => t.missing).map((t) => t.tag).join(' '),
       issued_at: v.issued_at, issued_by: v.issued_by_name, departed_at: live.departed_at || '', arrived_at: live.arrived_at || '', received_at: live.offload?.completed_at || '',
       changed_on_the_road: changes.map((c) => c.text).join(' '), new_seal: changes.map((c) => c.seal).filter(Boolean).join(' '),

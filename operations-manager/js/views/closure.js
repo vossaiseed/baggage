@@ -7,6 +7,7 @@ import { run, read, chip, severityColor } from '../data.js';
 import * as fl from '../../../shared/services/flightService.js';
 import { esc, fmtDateTime, openDrawer, closeDrawer, emptyState, confirmDialog } from '../ui.js';
 import { navigate } from '../router.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let selected = null;
@@ -17,7 +18,7 @@ export function destroy() { el = null; }
 function candidateRow(r) {
   const f = r.flight;
   return `<tr>
-    <td>${esc(f.code)}</td>
+    <td>${esc(flightLabel(f))}</td>
     <td>${esc(fmtDateTime(f.cut_off_at))}</td>
     <td>${chip(f.status, f.status === 'Cancelled' ? 'red' : f.status === 'Completed' ? 'green' : 'blue')}</td>
     <td class="num">${r.counts.total}</td>
@@ -69,7 +70,7 @@ function draw() {
       <div><h1 class="page-title">Closure</h1><p class="page-subtitle">A flight closes when every bag is accounted for and nothing High or Critical is open</p></div>
     </div>
     ${c ? `<section class="card mb">
-      <h2 class="section-title">${esc(c.flight.code)}</h2>
+      <h2 class="section-title">${esc(flightLabel(c.flight))}</h2>
       ${checklistHtml(c)}
       <div class="action-bar">
         ${c.flight.status === 'Completed'
@@ -86,7 +87,7 @@ function draw() {
 
   el.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => { selected = b.getAttribute('data-pick'); draw(); }));
   el.querySelector('#clear')?.addEventListener('click', () => { selected = null; navigate('#/closure'); draw(); });
-  el.querySelector('#close-go')?.addEventListener('click', () => openClose(selected, c.flight.code));
+  el.querySelector('#close-go')?.addEventListener('click', () => openClose(selected, flightLabel(c.flight)));
 }
 
 function openClose(id, code) {
@@ -100,6 +101,6 @@ function openClose(id, code) {
   d.el.querySelector('#cl-go').addEventListener('click', async () => {
     if (!(await confirmDialog({ title: `Close ${code}?`, body: 'The flight will be marked Completed.', confirmLabel: 'Close flight' }))) return;
     run((s, c) => fl.closeFlight(s, id, { note: /** @type {HTMLTextAreaElement} */ (d.el.querySelector('#cl-note')).value }, c),
-      (res) => `${res.flight.code} closed.`, () => { closeDrawer(); draw(); });
+      (res) => `${flightLabel(res.flight)} closed.`, () => { closeDrawer(); draw(); });
   });
 }

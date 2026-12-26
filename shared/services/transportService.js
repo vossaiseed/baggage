@@ -27,6 +27,7 @@ import { assertLoadClear } from './securityCheckService.js';
 import { isSetAside } from '../securityBlock.js';
 import { onVoucher, voucherNo, voucherProblem, withdrawVoucher } from '../transportVoucher.js';
 import { ServiceError } from './errors.js';
+import { flightLabel } from '../flight.js';
 
 const ACTIVE_TRIP_STATUSES = ['Dispatched', 'Loaded', 'En Route'];
 /** The truck has not left the area: it can still load. */
@@ -427,9 +428,9 @@ export function notifyPickupVerified(state, { residence, traveler, bags }, ctx) 
     traveler_ids: [...new Set([...was.traveler_ids, traveler.id])],
     flight_ids: [...new Set([...was.flight_ids, traveler.flight_id].filter(Boolean))],
   };
-  const codes = pickup.flight_ids.map((id) => state.flights.find((f) => f.id === id)?.code).filter(Boolean);
+  const codes = pickup.flight_ids.map((id) => flightLabel(state.flights.find((f) => f.id === id))).filter(Boolean);
   const who = pickup.traveler_ids.length > 1 ? `${pickup.traveler_ids.length} travelers` : traveler.name;
-  const body = `${pickup.bags} bag(s) for ${who} at ${residence.building}, ${residence.district}.${codes.length ? ` Flight ${codes.join(' · ')}.` : ''}`;
+  const body = `${pickup.bags} bag(s) for ${who} at ${residence.building}, ${residence.district}.${codes.length ? ` Flight ${codes.join(', ')}.` : ''}`;
   if (open) return Object.assign(open, { body, pickup, at: nowIso(ctx) });
   return Object.assign(notify(state, { role: 'transport_manager', title: `Pickup verified — ${residence.building}`, body, link: '#/' }, ctx), { pickup });
 }

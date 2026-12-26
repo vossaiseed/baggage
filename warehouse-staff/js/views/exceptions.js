@@ -6,6 +6,7 @@
 import { S, user, chip, esc } from '../data.js';
 import { warehouseExceptions } from '../../../shared/services/warehouseService.js';
 import { fmtDateTime } from '../ui.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let showClosed = false;
@@ -33,7 +34,7 @@ function draw() {
         <td><strong class="fs-sm">${esc(e.type)}</strong></td>
         <td>${chip(e.severity, SEV[e.severity] || 'grey')}</td>
         <td class="mono fs-sm">${esc(e.bag?.airline_tag_no || e.value || '—')}</td>
-        <td>${esc(e.flight?.code || '—')}</td>
+        <td>${esc(flightLabel(e.flight) || '—')}</td>
         <td class="fs-sm">${esc(e.notes)}</td>
         <td>${chip(e.status, e.status === 'Open' ? 'amber' : 'green')}</td>
       </tr>`).join('')}</tbody></table></div>`

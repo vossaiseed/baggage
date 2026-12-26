@@ -3,8 +3,8 @@
  * (the bags were scanned on the way in and are scanned again onto the airport truck), so it is a
  * selection: tick what has been through the scanner and screen it.
  * Cancelled-flight bags never appear here — they belong in Holding.
- * A bag with a problem is found by typing its tag number (never by a scan: a tag is scanned once, by Check-in), and
- * ⋯ → "Problem found" moves it to the Set aside list, where its own page (securityCheck.js) takes over.
+ * A bag with a problem is found in the list by typing its tag number, and "Problem found" on its row moves it to the Set aside list, where its own page (securityCheck.js) takes over.
+ * "Record prohibited item" scans the bag's tag instead (scanBag.js).
  */
 import { S, user, run, chip, esc } from '../data.js';
 import { screeningQueue, screenBags, startScreening } from '../../../shared/services/warehouseService.js';
@@ -16,6 +16,7 @@ import { navigate } from '../router.js';
 import { airportPlan } from '../../../shared/services/truckTimingService.js';
 import { truckTiming } from '../../../shared/time/truckTiming.js';
 import { fmtTime, fmtCountdown, fmtWeight, toast } from '../ui.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 /** what is typed in the tag box, kept across redraws */
@@ -27,7 +28,7 @@ export function destroy() { el = null; find = ''; }
 function group(g) {
   return `<section class="card stack gap-3" data-group="${esc(g.flight?.id || '')}">
     <div class="row gap-2 wrap" style="align-items:center">
-      <h2 class="section-title" style="margin:0">${esc(g.flight?.code || 'Unknown flight')}</h2>
+      <h2 class="section-title" style="margin:0">${esc(flightLabel(g.flight) || 'Unknown flight')}</h2>
       ${g.priority <= 3 ? chip(`P${g.priority}`, 'blue') : ''}
       <span class="fs-sm muted">cut-off ${g.flight?.cut_off_at ? esc(fmtCountdown(g.flight.cut_off_at)) : '—'}</span>
       <span class="grow"></span>
@@ -54,7 +55,7 @@ function asideHtml(rows) {
     <div>${rows.map((r) => `<div class="check-row" data-aside="${esc(r.bag.id)}">
       <div class="check-main"><strong class="mono">${esc(r.bag.airline_tag_no || r.bag.id)}</strong> <span class="fs-sm">${esc(r.traveler?.name || '—')}</span>
         <div class="fs-sm">${r.live.length ? `${esc(r.live.map((i) => `${i.type} × ${i.quantity}`).join(', '))} · <strong>${r.removed} of ${r.live.length} removed</strong>` : '<span class="muted">Nothing recorded yet</span>'}</div>
-        <div class="fs-xs muted">${esc(r.flight?.code || '—')} · ${leftHtml(r)}</div></div>
+        <div class="fs-xs muted">${esc(flightLabel(r.flight) || '—')} · ${leftHtml(r)}</div></div>
       <a class="btn btn-secondary" href="#/screening/${esc(r.bag.id)}">Open</a></div>`).join('')}</div>
   </section>`;
 }

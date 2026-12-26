@@ -9,6 +9,7 @@ import { toCsv } from '../../../shared/services/reportService.js';
 import { fmtDateTime, downloadBlob } from '../ui.js';
 import { ask, field, takePhoto } from './securityCheck.js';
 import { photosHtml, wirePhotos } from '../../../shared/ui/itemPhotos.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let filters = { query: '', flightId: '', type: '', inStore: false };
@@ -32,7 +33,7 @@ function rowHtml({ item: i, bag, traveler, flight }) {
   const newTag = bag?.airline_tag_no && bag.airline_tag_no !== i.airline_tag_no ? ` (now <span class="mono">${esc(bag.airline_tag_no)}</span>)` : '';
   return `<div class="check-row" data-record="${esc(i.id)}"><div class="check-main">
       <strong>${esc(i.type)} × ${esc(i.quantity)}</strong> ${state} ${i.dangerous ? chip('Dangerous', 'red') : ''}
-      <div class="fs-sm">Tag <a class="mono" href="#/screening/${esc(i.bag_id)}">${esc(i.airline_tag_no || i.bag_id)}</a>${newTag} · ${esc(traveler?.name || '—')} · ${esc(flight?.code || '—')}</div>
+      <div class="fs-sm">Tag <a class="mono" href="#/screening/${esc(i.bag_id)}">${esc(i.airline_tag_no || i.bag_id)}</a>${newTag} · ${esc(traveler?.name || '—')} · ${esc(flightLabel(flight) || '—')}</div>
       <div class="fs-sm">${i.description ? `${esc(i.description)} · ` : ''}${esc(sc.whereIsIt(i))}</div>${photosHtml(i)}
       <div class="fs-xs muted"><span class="mono">${esc(i.id)}</span> · found ${esc(fmtDateTime(i.found_at))} by ${esc(personName(i.found_by))}${i.removed_at ? ` · removed ${esc(fmtDateTime(i.removed_at))} by ${esc(personName(i.removed_by))}${i.witness ? `, witness ${esc(i.witness)}` : ''}` : ''}${i.returned_at ? ` · given back ${esc(fmtDateTime(i.returned_at))} by ${esc(personName(i.returned_by))}` : ''}</div></div>
     <span class="row gap-2" style="align-items:center">
@@ -47,7 +48,7 @@ function refusedHtml(rows) {
     <h2 class="section-title" style="margin:0">Refused bags here (${rows.length})</h2>
     <div>${rows.map((r) => `<div class="check-row"><div class="check-main"><strong class="mono">${esc(r.bag.airline_tag_no || r.bag.id)}</strong> <span class="fs-sm">${esc(r.traveler?.name || '—')}</span>
       <div class="fs-sm">${esc(r.check.note)}</div>
-      <div class="fs-xs muted">${esc(r.flight?.code || '—')} · kept at ${esc(r.check.place)} · here ${esc(storedFor(r.check.closed_at))}</div></div>
+      <div class="fs-xs muted">${esc(flightLabel(r.flight) || '—')} · kept at ${esc(r.check.place)} · here ${esc(storedFor(r.check.closed_at))}</div></div>
       <a class="btn btn-secondary" href="#/screening/${esc(r.bag.id)}">Open</a></div>`).join('')}</div></section>`;
 }
 
@@ -59,7 +60,7 @@ function draw() {
     return;
   }
   const stored = all.filter((r) => sc.isInStore(r.item)).length;
-  const flights = [...new Map(all.filter((r) => r.flight).map((r) => [r.flight.id, r.flight.code]))];
+  const flights = [...new Map(all.filter((r) => r.flight).map((r) => [r.flight.id, flightLabel(r.flight)]))];
   const types = [...new Set(all.map((r) => r.item.type))].sort();
   const option = (value, label, now) => `<option value="${esc(value)}" ${value === now ? 'selected' : ''}>${esc(label)}</option>`;
   el.innerHTML = `

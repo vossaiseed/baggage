@@ -9,6 +9,7 @@ import { S, user, run, runScan, chip, esc, blockedHtml } from './data.js';
 import * as ap from '../../../shared/services/airportService.js';
 import { fmtDateTime, toast } from '../ui.js';
 import { navigate } from '../router.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let handoverId = null;
@@ -33,7 +34,7 @@ function drawQueue() {
       <p class="page-subtitle">${groups.length} flight(s) waiting to be handed to the Airport Authority</p></div></div>
     ${groups.length ? `<div class="grid grid-cols-2 gap-3">${groups.map((g) => `
       <div class="card stack gap-2 ${g.alerts.some((a) => a.level === 'red') ? 'alert-red' : g.alerts.length ? 'alert-amber' : ''}">
-        <div class="row gap-2 wrap" style="align-items:center"><strong class="fs-md mono">${esc(g.flight?.code || '—')}</strong>
+        <div class="row gap-2 wrap" style="align-items:center"><strong class="fs-md mono">${esc(flightLabel(g.flight) || '—')}</strong>
           ${g.priority <= 3 ? chip(`P${g.priority}`, 'blue') : ''}
           ${g.noAirlineTag ? chip(`${g.noAirlineTag} with no airline tag`, 'amber') : ''}
           ${g.handover ? chip('Manifest open', 'blue') : ''}</div>
@@ -46,7 +47,7 @@ function drawQueue() {
     ${recent.length ? `<h2 class="section-title" style="margin-block-start:var(--s6)">Handed over</h2>
       <div class="table-wrap"><table><thead><tr><th>Handover</th><th>Flight</th><th>Bags</th><th>Officer</th><th>When</th><th>SGS voucher</th></tr></thead>
       <tbody>${recent.map((h) => `<tr><td class="mono fs-sm">${esc(h.id)}</td>
-        <td class="mono">${esc(S().flights.find((f) => f.id === h.flight_id)?.code || '—')}</td>
+        <td class="mono">${esc(flightLabel(S().flights.find((f) => f.id === h.flight_id)) || '—')}</td>
         <td>${h.handed_bag_ids.length}${h.handed_bag_ids.length < h.bag_ids.length ? ` <span class="fs-xs muted">of ${h.bag_ids.length}</span>` : ''}</td>
         <td>${esc(h.officer || '—')}</td><td>${esc(fmtDateTime(h.handed_at))}</td>
         <td><a href="#/dep/voucher">${esc(S().sgsVouchers.find((v) => v.id === h.voucher_id)?.voucher_no || '—')}</a></td></tr>`).join('')}</tbody></table></div>` : ''}`;
@@ -91,7 +92,7 @@ function drawManifest() {
   const unresolved = h.disputed.filter((d) => !d.resolved_at);
 
   el.innerHTML = `
-    <div class="page-header"><div><h1 class="page-title mono">${esc(flight?.code || '')}</h1>
+    <div class="page-header"><div><h1 class="page-title mono">${esc(flightLabel(flight) || '')}</h1>
       <p class="page-subtitle">${esc(h.id)} · ${open ? `${h.bag_ids.length} bag(s) on the manifest`
         : `${h.handed_bag_ids.length} of ${h.bag_ids.length} bag(s) handed over`} · ${chip(open ? 'Open' : 'Handed over', open ? 'blue' : 'green')}</p></div></div>
     ${open ? `<div class="card stack gap-2" style="margin-block-end:var(--s4)">

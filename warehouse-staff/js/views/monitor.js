@@ -9,6 +9,7 @@ import { fmtCountdown } from '../ui.js';
 import { navigate } from '../router.js';
 import { nextCardHtml, tilesHtml } from '../../../shared/ui/dashboard.js';
 import { recordItemButtonHtml, wireRecordItem } from './recordItem.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, poll: draw, refresh: draw }; }
@@ -38,7 +39,7 @@ function draw() {
   const live = rows.filter((r) => !isCancelled(r));
   const cancelled = rows.filter(isCancelled);
   const rowHtml = (r) => `<tr${isCancelled(r) ? ' class="row-muted"' : ''}>
-        <td><strong>${esc(r.flight?.code || '—')}</strong> ${r.priority <= 3 && !isCancelled(r) ? chip(`P${r.priority}`, 'blue') : ''}
+        <td><strong>${esc(flightLabel(r.flight) || '—')}</strong> ${r.priority <= 3 && !isCancelled(r) ? chip(`P${r.priority}`, 'blue') : ''}
           ${isCancelled(r) ? chip('Cancelled', 'red') : ''}</td>
         <td class="mono fs-sm">${r.flight?.cut_off_at ? esc(fmtCountdown(r.flight.cut_off_at)) : '—'}</td>
         <td class="num">${r.received}</td><td class="num">${r.screened}</td><td class="num">${r.loaded}</td><td class="num">${r.held}</td>

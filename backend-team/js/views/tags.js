@@ -4,6 +4,7 @@ import * as tags from '../../../shared/services/tagService.js';
 import { esc, toast, fmtDateTime } from '../ui.js';
 import { sectionHeaderHtml } from '../tagsSection.js';
 import { groupByFlight, cutOffLine, matches, searchHtml, wireSearch, foldTitle, foldAllHtml, wireFolds, panelId } from '../flightGroups.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let flightId = '';
@@ -39,15 +40,15 @@ function draw() {
 
     ${extra.length ? `<h2 class="section-title">Extra-bag tag requests <span class="chip chip-amber">${extra.length}</span></h2>
     <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Check-in staff accepted extra bag(s) at the residence (within the airline's extra-bag limit). Issue the tag(s) — the airline supplies them.</p>
-      ${extra.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(x.flight?.code || '')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-extra="${esc(x.traveler.id)}">Issue tag(s)</button></div>`).join('')}</div>` : ''}
+      ${extra.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(flightLabel(x.flight) || '')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-extra="${esc(x.traveler.id)}">Issue tag(s)</button></div>`).join('')}</div>` : ''}
 
     ${rebooked.length ? `<h2 class="section-title">Rebooked bags — new tag needed <span class="chip chip-amber">${rebooked.length}</span></h2>
     <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Ops moved these held bags to another flight. Each needs a <strong>new</strong> airline tag for that flight (the old ones are voided) before the Warehouse Manager can release it back onto the line.</p>
-      ${rebooked.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(x.fromFlight?.code || '—')} → ${esc(x.flight?.code || '—')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-rebook-tag="${esc(x.traveler.id)}">Issue new tag(s)</button></div>`).join('')}</div>` : ''}
+      ${rebooked.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(flightLabel(x.fromFlight) || '—')} → ${esc(flightLabel(x.flight) || '—')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-rebook-tag="${esc(x.traveler.id)}">Issue new tag(s)</button></div>`).join('')}</div>` : ''}
 
     ${waiting.length ? `<h2 class="section-title">Waiting for an airline tag <span class="chip chip-amber">${waiting.length}</span></h2>
     <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Verified, but the airline gave no tag — check its tag code under Admin → Airline policy. These bags cannot be checked in until they have one.</p>
-      ${waiting.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(x.flight?.code || '')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-waiting="${esc(x.traveler.id)}">Issue tag(s)</button></div>`).join('')}</div>` : ''}
+      ${waiting.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(flightLabel(x.flight) || '')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-waiting="${esc(x.traveler.id)}">Issue tag(s)</button></div>`).join('')}</div>` : ''}
 
     ${groups.map((g) => flightCard(g, groups.length > 1)).join('') || (query
     ? `<p class="muted">No tagged bag matches “${esc(query)}”.</p>`
@@ -108,7 +109,7 @@ function flightCard(g, ownPrint) {
       <thead><tr><th>Traveler</th><th>Flight</th><th>Bag</th><th>Airline tag</th><th>Status</th><th>Print</th></tr></thead>
       <tbody>${g.rows.map((r) => `<tr>
         <td><strong>${esc(r.traveler?.name || '—')}</strong>${r.traveler?.passport ? `<div class="fs-sm muted mono">${esc(r.traveler.passport)}</div>` : ''}</td>
-        <td data-label="Flight">${esc(r.flight?.code || '—')}</td>
+        <td data-label="Flight">${esc(flightLabel(r.flight) || '—')}</td>
         <td data-label="Bag">Bag ${r.bag_no}</td>
         <td data-label="Airline tag"><span class="mono">${esc(r.airline_tag_no)}</span></td>
         <td data-label="Status">${chip(r.bag.status, 'blue')}</td>
@@ -120,7 +121,7 @@ function flightCard(g, ownPrint) {
 function labelHtml(r) {
   return `<div class="label"><strong class="label-no">${esc(r.airline_tag_no)}</strong>
     <svg class="bc" data-bc="${esc(r.airline_tag_no)}"></svg>
-    <span class="fs-sm">${esc(r.traveler?.name || '')} · ${esc(r.flight?.code || '')} · Bag ${r.bag_no}</span></div>`;
+    <span class="fs-sm">${esc(r.traveler?.name || '')} · ${esc(flightLabel(r.flight) || '')} · Bag ${r.bag_no}</span></div>`;
 }
 
 /** Print these tags: a sheet of labels is built off-screen, shown only to the printer, then removed. */

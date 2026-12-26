@@ -31,6 +31,8 @@ If you meant something else (for example, drop the truck QR scans too), say so b
 
 > **A bag's airline tag is scanned exactly once, by Check-in Staff, at the residence. Every later hand-off scans the truck and matches the count. A difference is found by ticking bags off a list, never by scanning them.**
 
+**One exception, added later at the owner's request:** before a prohibited item is recorded, the Warehouse Manager scans the tag of the bag it was found in (`WAREHOUSE_SECURITY_TAG`, `docs/prohibited-items-plan.md` §12). It identifies the bag and moves nothing.
+
 Allowed ScanEvent steps after the change: `RESIDENCE_AIRLINE_TAG` (bag) plus the four truck steps `COLLECTION_TRUCK_QR`, `WAREHOUSE_TRUCK_QR`, `WAREHOUSE_AIRPORT_TRUCK_QR`, `AIRPORT_TRUCK_QR`.
 
 ## 3. What replaces the three scans

@@ -42,8 +42,9 @@ const vibrate = (ms) => { try { navigator.vibrate?.(ms); } catch { /* unsupporte
  *   hint?: string,
  *   onScan: (scan: {value:string, method:string, symbology:string, device_id:string}) => Promise<{ok?:boolean, message?:string}|void>|{ok?:boolean, message?:string}|void,
  *   autofocus?: boolean,
+ *   manualEntry?: boolean,
  *   readFilter?: ReturnType<typeof createReadFilter>,
- * }} opts
+ * }} opts  `manualEntry: false` = no Manual entry button (the screen has its own way to find what cannot be scanned)
  */
 export function createScanner(container, opts) {
   const filter = opts.readFilter || createReadFilter();
@@ -63,7 +64,7 @@ export function createScanner(container, opts) {
       <div class="rs-camera" id="${camId}" data-rs-camera></div>
       <div class="rs-row">
         <button type="button" class="btn btn-secondary" data-rs-cam>Use camera</button>
-        <button type="button" class="btn btn-ghost" data-rs-manual>Manual entry</button>
+        ${opts.manualEntry === false ? '' : '<button type="button" class="btn btn-ghost" data-rs-manual>Manual entry</button>'}
       </div>
       <div data-rs-result role="status" aria-live="polite"></div>
     </div>`;
@@ -75,7 +76,7 @@ export function createScanner(container, opts) {
     $('[data-rs-sub]').textContent = manual ? 'Manual entry — exception path. Type the exact code and press Enter (logged as MANUAL).' : cameraOn ? 'Point the camera at the barcode.' : 'Scan with the handheld scanner, or use the camera.';
     input.classList.toggle('is-manual', manual);
     input.placeholder = manual ? 'Type the code, press Enter' : 'Waiting for scan…';
-    $('[data-rs-manual]').textContent = manual ? 'Back to scanning' : 'Manual entry';
+    if (opts.manualEntry !== false) $('[data-rs-manual]').textContent = manual ? 'Back to scanning' : 'Manual entry';
     $('[data-rs-cam]').textContent = cameraOn ? 'Stop camera' : 'Use camera';
     $('[data-rs]').setAttribute('aria-busy', String(busy));
   }
@@ -86,8 +87,10 @@ export function createScanner(container, opts) {
    */
   const isTypingField = (node) => !!node && node !== input && (node.isContentEditable || ['TEXTAREA', 'SELECT'].includes(node.tagName)
     || (node.tagName === 'INPUT' && !['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'range', 'color'].includes(node.type)));
-  function refocus() {
-    if (destroyed || cameraOn || isTypingField(document.activeElement) || document.querySelector('.overlay, .drawer-overlay')) return;
+  /** @param {unknown} [afterScan] true = a scan was just handled: inside its own dialog the scanner may then take the focus back */
+  function refocus(afterScan) {
+    const covered = Array.from(document.querySelectorAll('.overlay, .drawer-overlay')).some((o) => afterScan !== true || !o.contains(container));
+    if (destroyed || cameraOn || isTypingField(document.activeElement) || covered) return;
     input.focus({ preventScroll: true });
   }
   /** They have finished with another box: give the focus back to the handheld scanner. */
@@ -113,7 +116,7 @@ export function createScanner(container, opts) {
       showResult(false, err?.message || String(err));
     } finally {
       busy = false;
-      if (!destroyed) { input.value = ''; paint(); refocus(); }
+      if (!destroyed) { input.value = ''; paint(); refocus(true); }
     }
   }
 
@@ -127,7 +130,7 @@ export function createScanner(container, opts) {
   window.addEventListener('focus', refocus);
   document.addEventListener('focusout', leftTypingField);
 
-  $('[data-rs-manual]').addEventListener('click', () => { manual = !manual; if (manual && cameraOn) stopCamera(); paint(); input.focus(); });
+  $('[data-rs-manual]')?.addEventListener('click', () => { manual = !manual; if (manual && cameraOn) stopCamera(); paint(); input.focus(); });
   $('[data-rs-cam]').addEventListener('click', () => (cameraOn ? stopCamera() : startCamera()));
 
   async function startCamera() {
@@ -162,7 +165,7 @@ export function createScanner(container, opts) {
     cameraOn = false;
     $('[data-rs-camera]')?.classList.remove('is-on');
     try { await cam?.stop(); cam?.clear?.(); } catch { /* already stopped */ }
-    cam = null; filter.reset(); paint(); refocus();
+    cam = null; filter.reset(); paint(); refocus(true);
   }
 
   paint();

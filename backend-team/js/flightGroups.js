@@ -4,6 +4,7 @@
  * Presentation only — the rows come from the services as before.
  */
 import { esc } from './ui.js';
+import { flightLabel } from '../../shared/flight.js';
 
 /**
  * Group rows by flight, earliest cut-off first (the order Data collection uses); rows with no flight last.
@@ -16,7 +17,7 @@ export function groupByFlight(rows, flightOf) {
   for (const r of rows) {
     const f = flightOf(r) || null;
     const key = f?.id || '__none__';
-    if (!groups.has(key)) groups.set(key, { key, flight: f, label: f ? f.code : 'No flight', cutOffAt: f?.cut_off_at || null, flightStatus: f?.status || null, rows: [] });
+    if (!groups.has(key)) groups.set(key, { key, flight: f, label: f ? flightLabel(f) : 'No flight', cutOffAt: f?.cut_off_at || null, flightStatus: f?.status || null, rows: [] });
     groups.get(key).rows.push(r);
   }
   return [...groups.values()].sort((a, b) => String(a.cutOffAt || '9999').localeCompare(String(b.cutOffAt || '9999')) || a.label.localeCompare(b.label));

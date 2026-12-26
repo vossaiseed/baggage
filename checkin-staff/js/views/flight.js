@@ -11,6 +11,7 @@ import { truckConfirmHtml, wireTruckConfirm } from './truckArrival.js';
 import { esc, icon, fmtTime, fmtCountdown } from '../ui.js';
 import { navigate } from '../router.js';
 import { bandChip, provisionalChip, closesText, priorityBadge } from '../../../shared/ui/collectionBand.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let flightId = null;
@@ -136,7 +137,7 @@ function draw() {
     <div class="page-wrap">
     ${back}
     <div class="step-card flt-head">
-      <div class="asg-top">${priorityBadge(data.priority)}<strong class="fs-lg">${esc(f.code)}</strong><span class="asg-meta">${esc(f.route || '')}</span>${bandChip(data.band)}${data.band === 'done' ? '' : provisionalChip(f)}</div>
+      <div class="asg-top">${priorityBadge(data.priority)}<strong class="fs-lg">${esc(flightLabel(f))}</strong><span class="asg-meta">${esc(f.route || '')}</span>${bandChip(data.band)}${data.band === 'done' ? '' : provisionalChip(f)}</div>
       ${f.cut_off_at ? `<div class="asg-meta">Cut-off ${esc(fmtTime(f.cut_off_at))} · ${upcoming ? `in ${esc(fmtCountdown(f.cut_off_at))}` : 'passed'}${data.band === 'done' ? '' : ` · ${esc(closesText(data.closesAt))}`}</div>` : ''}
       <div class="flt-stats">
         <div title="${plural(data.customers, 'customer')}"><b>${data.customers}</b><span>Total</span></div>

@@ -19,6 +19,7 @@ import { photosHtml, wirePhotos } from '../../../shared/ui/itemPhotos.js';
 import { esc, fmtDateTime, openDrawer, closeDrawer, toast, confirmDialog } from '../ui.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { foldTitle, foldAllHtml, wireFolds, panelId } from '../flightGroups.js';
+import { flightLabel, sourceFlightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let flightId = '';
@@ -321,19 +322,19 @@ function verifiedMessage(r) {
 }
 
 /** What an upload did about flights: the ones it created, and any it could not. */
-const flightNote = (r) => `${r.flights_created?.length ? ` Flight ${r.flights_created.join(', ')} created — cut-off 48 h ahead, Ops can change it.` : ''}${r.unknown_airlines?.length ? ` No flight made for airline ${r.unknown_airlines.join(', ')}: add it in Admin → Airline policy.` : ''}`;
+const flightNote = (r) => `${r.flights_created?.length ? ` Flight ${r.flights_created.join(', ')} created — the cut-off is a guess until Ops sets the real one.` : ''}${r.moved?.length ? ` ${r.moved.length} pilgrim(s) moved to their new flight date: verify them again.` : ''}${r.stuck?.length ? ` ${r.stuck.length} pilgrim(s) stay on their first flight, their collection had started: ${r.stuck.join(', ')}. Ops has been told.` : ''}${r.unknown_airlines?.length ? ` No flight made for airline ${r.unknown_airlines.join(', ')}: add it in Admin → Airline policy.` : ''}`;
 
 /** The three files a traveler is checked against. */
 const UPLOADS = {
   nusuk: {
-    title: 'Import Nusuk file', columns: ['nusuk_id', 'name', 'passport', 'flight', 'building', 'flat_no', 'street', 'district', 'phone', 'landmark'],
-    note: 'The first four are required. The district links the address to a collection area.',
+    title: 'Import Nusuk file', columns: ['nusuk_id', 'name', 'passport', 'flight', 'flight_date', 'building', 'flat_no', 'street', 'district', 'phone', 'landmark'],
+    note: 'The first four are required. flight_date (YYYY-MM-DD) is the day the flight leaves; it is needed when the same flight number flies on more than one date. The district links the address to a collection area.',
     send: (s, csv, c) => be.importNusukFile(s, csv, c),
     done: (r) => `Nusuk: ${r.rows} rows (${r.created} new).${flightNote(r)}`,
   },
   airline: {
-    title: 'Import airline file', columns: ['booking_ref', 'passport', 'name', 'flight', 'boarding_pass_no'],
-    note: '',
+    title: 'Import airline file', columns: ['booking_ref', 'passport', 'name', 'flight', 'flight_date', 'boarding_pass_no'],
+    note: 'flight_date (YYYY-MM-DD) is the day the flight leaves; it is needed when the same flight number flies on more than one date.',
     send: (s, csv, c) => be.importAirlineFile(s, csv, c),
     done: (r) => `Airline data: ${r.rows} rows (${r.created} new).${flightNote(r)}`,
   },
@@ -381,7 +382,7 @@ function openDetails(id) {
   const body = [
     section('Identity', kv([['Name', `<strong>${esc(i.name)}</strong>`], ['Passport number', val(i.passport, true)], ['Nusuk ID', val(i.nusuk_id, true)], ['Booking reference', val(i.booking_ref, true)],
       ['Hajj Mission group', val(d.mission_group, true)], ['Record came from', val(i.source)], ['Last Nusuk sync', i.nusuk_synced_at ? esc(fmtDateTime(i.nusuk_synced_at)) : dash]])),
-    section('Flight', f ? kv([['Flight', `<strong>${esc(f.code)}</strong> ${chip(f.status, f.status === 'Cancelled' ? 'red' : 'grey')}`], ['Route', val(f.route)], ['Airline', val(f.airline)], ['Cut-off', f.cut_off_at ? esc(fmtDateTime(f.cut_off_at)) : dash]]) : '<p class="muted fs-sm">No flight on file.</p>'),
+    section('Flight', f ? kv([['Flight', `<strong>${esc(flightLabel(f))}</strong> ${chip(f.status, f.status === 'Cancelled' ? 'red' : 'grey')}`], ['Route', val(f.route)], ['Airline', val(f.airline)], ['Cut-off', f.cut_off_at ? esc(fmtDateTime(f.cut_off_at)) : dash]]) : '<p class="muted fs-sm">No flight on file.</p>'),
     section('Data check', `<p>${chip(d.match.status + detail, COLOR[d.match.status])} ${v.verified ? chip('Verified', 'green') : chip('Pending', 'amber')}${v.rejected ? ` ${chip('Rejected', 'red')}` : ''}</p>${comparison}
       ${v.fixed ? `<p class="fs-sm muted">Fixed (${esc(v.fixed.fields.join(', '))}) by ${esc(v.fixed.by)}${v.fixed.at ? ` on ${esc(fmtDateTime(v.fixed.at))}` : ''} — “${esc(v.fixed.reason)}”</p>` : ''}`),
     section('Boarding pass', kv([['Number on file', val(bp.number, true)], ['Number in the airline file', val(bp.airline_number, true)], ['Status', bp.verified ? chip('Verified', 'green') : bp.flag ? chip('Flagged', 'red') : chip('Not verified', 'grey')], ...(bp.flag ? [['Note', esc(bp.flag)]] : [])])),
@@ -403,7 +404,7 @@ export function openFix(id, after = draw) {
   const m = be.matchStatus(t);
   const d = openDrawer({ title: `Fix mismatch — ${t.name}`, bodyHtml: `
     ${m.fields.map((f) => `<fieldset class="card" style="margin-block-end:var(--s3)"><legend class="fw-semibold">${esc(f)}</legend>
-      ${(f === 'flight' ? ['nusuk', 'airline'] : ['nusuk', 'airline', 'mission']).map((src) => `<label class="checkbox-row"><input type="radio" name="c-${f}" value="${src}" /> <span><strong>${SOURCE_LABEL[src]}:</strong> ${esc(f === 'flight' ? t[src].flight_code : t[src][f])}</span></label>`).join('')}</fieldset>`).join('')}
+      ${(f === 'flight' ? ['nusuk', 'airline'] : ['nusuk', 'airline', 'mission']).map((src) => `<label class="checkbox-row"><input type="radio" name="c-${f}" value="${src}" /> <span><strong>${SOURCE_LABEL[src]}:</strong> ${esc(f === 'flight' ? sourceFlightLabel(t[src]) : t[src][f])}</span></label>`).join('')}</fieldset>`).join('')}
     <div class="field"><label for="why">Reason <span class="req">*</span></label><textarea id="why" rows="3"></textarea></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="save">Apply fix</button>' });
   d.el.querySelector('#save').addEventListener('click', () => {
@@ -419,7 +420,7 @@ function openFlightData(id) {
     <ul class="fs-sm stack gap-1">
       <li>Name: <strong>${esc(t.airline?.name || '—')}</strong></li>
       <li>Passport: <strong>${esc(t.airline?.passport || '—')}</strong></li>
-      <li>Flight: <strong>${esc(t.airline?.flight_code || '—')}</strong></li>
+      <li>Flight: <strong>${esc(sourceFlightLabel(t.airline) || '—')}</strong></li>
       <li>Booking ref: <strong>${esc(t.booking_ref || '—')}</strong></li>
     </ul>
     <p class="fs-sm muted">The traveler stays badged “Flight data only” until Nusuk confirms them. Operations is notified.</p>

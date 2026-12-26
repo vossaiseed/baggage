@@ -6,6 +6,7 @@
 import { S, run, me } from '../v7.js';
 import * as av from '../../../shared/services/addressVisitService.js';
 import { esc, fmtTime, openModal } from '../ui.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -53,7 +54,7 @@ export function openAddressSheet({ assignmentId, step, after }) {
   const flights = [...new Set(can.map((v) => v.flight))];
   const body = flights.map((f) => {
     const here = can.filter((v) => v.flight === f);
-    return `<fieldset class="sheet-flight"><legend>${esc(f?.code || '')}${here[0].sameFlight ? '' : `<span class="muted fs-xs"> also here · cut-off ${esc(fmtTime(f.cut_off_at))}</span>`}</legend>${here.map(line).join('')}</fieldset>`;
+    return `<fieldset class="sheet-flight"><legend>${esc(flightLabel(f) || '')}${here[0].sameFlight ? '' : `<span class="muted fs-xs"> also here · cut-off ${esc(fmtTime(f.cut_off_at))}</span>`}</legend>${here.map(line).join('')}</fieldset>`;
   }).join('');
   openModal({
     title: cfg.title(residence?.building || 'this address'),

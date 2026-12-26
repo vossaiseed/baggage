@@ -13,6 +13,7 @@ import { exceptionSummary } from '../../../shared/services/exceptionService.js';
 import { lateSetAside } from '../../../shared/services/securityCheckService.js';
 import { nextCardHtml } from '../../../shared/ui/dashboard.js';
 import { FLIGHT_GROUP_LABELS } from '../../../shared/constants.js';
+import { flightLabel, riyadhDate } from '../../../shared/flight.js';
 
 let el = null;
 let timer = null;
@@ -69,7 +70,7 @@ function row(r) {
   return `<article class="flight-row ${tint}" data-flight="${esc(f.id)}">
     <div class="row wrap" style="justify-content:space-between;align-items:flex-start;gap:var(--s3)">
       <div>
-        <h3 class="fs-lg" style="margin:0">${esc(f.code || f.id)}
+        <h3 class="fs-lg" style="margin:0">${esc(flightLabel(f) || f.id)}
           <span class="fs-sm muted fw-medium">${esc(f.route || '')}</span></h3>
         <div class="fs-sm muted">${esc(r.airline?.name || f.airline_code || '')} · cut-off ${esc(fmtDateTime(f.cut_off_at))} (${esc(untilText(f.cut_off_at))})</div>
       </div>
@@ -78,6 +79,7 @@ function row(r) {
         ${r.group.group === 'on_time' && r.outlook?.level === 'risk' ? `<span data-risk>${chip('At risk', 'amber')}</span>` : ''}
         ${['Cancelled', 'Completed'].includes(f.status) ? '' : chip(f.status, flightColor(f.status))}
         ${f.cut_off_provisional ? chip('Provisional cut-off', 'amber') : ''}
+        ${f.flight_date_provisional ? chip('Date to confirm', 'amber') : ''}
         ${r.priorityRank ? chip(`P${r.priorityRank}`, 'blue') : ''}
       </div>
     </div>
@@ -116,9 +118,10 @@ function actionBar(r) {
       ${rebook || ready ? detail.replace('btn-secondary', 'btn') : ''}
       ${canClose && !ready ? closure : ''}
       ${overflowHtml({
-        label: `More actions for ${f.code || f.id}`,
+        label: `More actions for ${flightLabel(f) || f.id}`,
         items: [
           open && { label: 'Edit cut-off', data: { edit: f.id }, iconName: 'clock' },
+          { label: 'Add another date', data: { repeat: f.id }, iconName: 'calendar-plus' },
           open && { label: 'Cancel flight', data: { cancel: f.id }, iconName: 'ban', danger: true },
         ],
       })}
@@ -164,16 +167,17 @@ function draw() {
       <button type="button" class="btn btn-primary" id="new-flight">New flight</button>
     </div>
     ${nextCardHtml([
-    { count: aside.length, headline: (n) => (n === 1 ? `Bag ${aside[0].bag.airline_tag_no || aside[0].bag.id} may miss ${aside[0].flight.code}` : `${n} bags set aside at screening may miss their flight`), detail: 'Set aside at screening, with 30 minutes or less until the last truck. Call the warehouse.', href: `#/flights/${aside[0]?.flight.id}`, label: 'Open flight' },
-    { count: delayed.length, headline: (n) => (n === 1 ? `${delayed[0].flight.code} is delayed: ${delayed[0].group.label.toLowerCase()}` : `${n} flights are delayed: ${delayed[0].flight.code} ${delayed[0].group.label.toLowerCase()}`), detail: delayed[0]?.group.reason, scroll: '[data-group="delayed"]', label: 'Show delayed flights' },
+    { count: aside.length, headline: (n) => (n === 1 ? `Bag ${aside[0].bag.airline_tag_no || aside[0].bag.id} may miss ${flightLabel(aside[0].flight)}` : `${n} bags set aside at screening may miss their flight`), detail: 'Set aside at screening, with 30 minutes or less until the last truck. Call the warehouse.', href: `#/flights/${aside[0]?.flight.id}`, label: 'Open flight' },
+    { count: delayed.length, headline: (n) => (n === 1 ? `${flightLabel(delayed[0].flight)} is delayed: ${delayed[0].group.label.toLowerCase()}` : `${n} flights are delayed: ${flightLabel(delayed[0].flight)} ${delayed[0].group.label.toLowerCase()}`), detail: delayed[0]?.group.reason, scroll: '[data-group="delayed"]', label: 'Show delayed flights' },
     { count: open, headline: (n) => `${n} open exception${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} an owner`, detail: 'Only Operations can work an exception off.', href: '#/exceptions', label: 'Open Exceptions' },
-    { count: ready.length, headline: (n) => (n === 1 ? `${ready[0].flight.code} is ready to close` : `${n} flights are ready to close`), detail: 'Every bag is accounted for.', href: `#/closure/${ready[0]?.flight.id}`, label: 'Open Closure' },
+    { count: ready.length, headline: (n) => (n === 1 ? `${flightLabel(ready[0].flight)} is ready to close` : `${n} flights are ready to close`), detail: 'Every bag is accounted for.', href: `#/closure/${ready[0]?.flight.id}`, label: 'Open Closure' },
   ], { idle: 'No open exceptions and no flight is delayed.' })}
     ${tilesHtml(sum)}
     ${only ? `<p class="fs-sm muted">Showing ${esc(FLIGHT_GROUP_LABELS[only])} only · <button type="button" class="btn btn-ghost" id="show-all">Show all</button></p>` : ''}
     <div class="stack gap-4 mt">${rows.length ? shown.map(groupHtml).join('') : emptyState({ message: 'No flights yet. They are made by the Nusuk and airline imports, or with New flight.' })}</div>`;
 
-  el.querySelector('#new-flight').addEventListener('click', openCreate);
+  el.querySelector('#new-flight').addEventListener('click', () => openCreate());
+  el.querySelectorAll('[data-repeat]').forEach((b) => b.addEventListener('click', () => openCreate(S().flights.find((f) => f.id === b.dataset.repeat))));
   el.querySelectorAll('[data-only]').forEach((b) => b.addEventListener('click', () => { const k = b.getAttribute('data-only'); only = only === k ? null : k; draw(); }));
   el.querySelector('#show-all')?.addEventListener('click', () => { only = null; draw(); });
   el.querySelectorAll('[data-fold]').forEach((b) => b.addEventListener('click', () => {
@@ -194,29 +198,53 @@ function draw() {
 
 /* ───────────────────────── new flight ───────────────────────── */
 
-function openCreate() {
+const DAY = 24 * 3600e3;
+
+/** The day of what the cut-off box shows, as a flight date. */
+const dayOf = (cut) => (cut ? riyadhDate(fromDateTimeInput(cut)) : '');
+
+/**
+ * A new flight. With `like`, the same flight on another date ("Add another date"): number, airline, route and times are
+ * filled in, one week later (or the first such week still ahead); each date is a flight of its own.
+ */
+function openCreate(like = null) {
   const airlines = S().airlines;
+  let weeks = 1;
+  while (like?.cut_off_at && new Date(like.cut_off_at).getTime() + weeks * 7 * DAY <= Date.now()) weeks++;
+  const later = (at) => new Date(new Date(at).getTime() + weeks * 7 * DAY);
+  const cutAt = like?.cut_off_at ? toDateTimeInput(later(like.cut_off_at)) : '';
+  const dateAt = like?.flight_date ? later(like.flight_date).toISOString().slice(0, 10) : '';
   const d = openDrawer({
-    title: 'New flight',
+    title: like ? `${like.code} on another date` : 'New flight',
     bodyHtml: `
+      ${like ? '<p class="fs-sm muted">A separate flight with its own pilgrims, bags and cut-off. Nothing is copied from the other date.</p>' : ''}
       <div class="field"><label for="f-code">Flight code <span class="req">*</span></label>
-        <input id="f-code" placeholder="SV 1821" autocomplete="off" /><div class="fs-xs muted">Two letters or digits, then the number.</div></div>
+        <input id="f-code" placeholder="SV 1821" autocomplete="off" value="${esc(like?.code || '')}" /><div class="fs-xs muted">Two letters or digits, then the number.</div></div>
       <div class="field"><label for="f-airline">Airline <span class="req">*</span></label>
-        <select id="f-airline">${airlines.map((a) => `<option value="${esc(a.code)}">${esc(a.code)} — ${esc(a.name)}</option>`).join('')}</select></div>
-      <div class="field"><label for="f-route">Route</label><input id="f-route" placeholder="JED → CGK" /></div>
+        <select id="f-airline">${airlines.map((a) => `<option value="${esc(a.code)}" ${like?.airline_code === a.code ? 'selected' : ''}>${esc(a.code)} — ${esc(a.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="f-route">Route</label><input id="f-route" placeholder="JED → CGK" value="${esc(like?.route || '')}" /></div>
       <div class="field"><label for="f-cut">Baggage cut-off (Riyadh time) <span class="req">*</span></label>
-        <input id="f-cut" type="datetime-local" />
-        <div class="fs-xs muted">The 12-hour window ends here: 8 h collection, 2 h warehouse, 2 h drive.</div></div>`,
+        <input id="f-cut" type="datetime-local" value="${esc(cutAt)}" />
+        <div class="fs-xs muted">The 12-hour window ends here: 8 h collection, 2 h warehouse, 2 h drive.</div></div>
+      <div class="field"><label for="f-date">Flight date <span class="req">*</span></label>
+        <input id="f-date" type="date" value="${esc(dateAt)}" />
+        <div class="fs-xs muted">The day the flight leaves: the day of the cut-off, or the next day for a flight after midnight.</div></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="f-go">Create flight</button>',
   });
+  // The date follows the cut-off until someone types one.
+  const dateBox = /** @type {HTMLInputElement} */ (d.el.querySelector('#f-date'));
+  let typed = !!dateAt;
+  dateBox.addEventListener('input', () => { typed = true; });
+  d.el.querySelector('#f-cut').addEventListener('input', (e) => { if (!typed) dateBox.value = dayOf(/** @type {HTMLInputElement} */ (e.target).value); });
   d.el.querySelector('#f-go').addEventListener('click', () => {
     const cut = /** @type {HTMLInputElement} */ (d.el.querySelector('#f-cut')).value;
     run((s, c) => fl.createFlight(s, {
       code: /** @type {HTMLInputElement} */ (d.el.querySelector('#f-code')).value,
       airline_code: /** @type {HTMLSelectElement} */ (d.el.querySelector('#f-airline')).value,
       route: /** @type {HTMLInputElement} */ (d.el.querySelector('#f-route')).value,
+      flight_date: dateBox.value,
       cut_off_at: fromDateTimeInput(cut),
-    }, c), (res) => `${res.flight.code} created.`, () => { closeDrawer(); draw(); });
+    }, c), (res) => `${flightLabel(res.flight)} created.`, () => { closeDrawer(); draw(); });
   });
 }
 
@@ -227,20 +255,24 @@ export function openEdit(id, after = draw) {
   const f = S().flights.find((x) => x.id === id);
   const local = toDateTimeInput(f.cut_off_at);
   const d = openDrawer({
-    title: `Edit ${f.code}`,
+    title: `Edit ${flightLabel(f)}`,
     bodyHtml: `
       <div class="field"><label for="e-route">Route</label><input id="e-route" value="${esc(f.route || '')}" /></div>
       <div class="field"><label for="e-cut">Baggage cut-off (Riyadh time)</label><input id="e-cut" type="datetime-local" value="${esc(local)}" />
         <div class="fs-xs muted">Moving this moves the whole 12 h window.</div></div>
+      <div class="field"><label for="e-date">Flight date</label><input id="e-date" type="date" value="${esc(f.flight_date || '')}" />
+        <div class="fs-xs muted">The day the flight leaves${f.flight_date_provisional ? '. The import guessed it: check it against the airline.' : '. A delay changes the cut-off, not this date.'}</div></div>
       ${f.cut_off_provisional ? `<div class="field"><p class="fs-sm">${chip('Provisional cut-off', 'amber')} The import guessed this time. Enter the airline’s real one.</p>
         <label class="checkbox-row"><input type="checkbox" id="e-real" /> <span>The time shown is already the real cut-off</span></label></div>` : ''}`,
     footerHtml: '<button type="button" class="btn btn-primary" id="e-go">Save</button>',
   });
   d.el.querySelector('#e-go').addEventListener('click', () => {
     const cut = /** @type {HTMLInputElement} */ (d.el.querySelector('#e-cut')).value;
+    const date = /** @type {HTMLInputElement} */ (d.el.querySelector('#e-date')).value;
     const confirmed = /** @type {HTMLInputElement|null} */ (d.el.querySelector('#e-real'))?.checked;
     run((s, c) => fl.updateFlight(s, id, {
       route: /** @type {HTMLInputElement} */ (d.el.querySelector('#e-route')).value,
+      ...(date !== (f.flight_date || '') ? { flight_date: date } : {}),
       // Compare what the box shows, not the stored time: the box has no seconds, so an untouched one would look changed.
       ...(cut && cut !== local ? { cut_off_at: fromDateTimeInput(cut) } : confirmed ? { cut_off_at: f.cut_off_at } : {}),
     }, c), (res) => (res.collectionsPastWindow
@@ -254,7 +286,7 @@ export function openEdit(id, after = draw) {
 function openCancel(id) {
   const f = S().flights.find((x) => x.id === id);
   const d = openDrawer({
-    title: `Cancel ${f.code}`,
+    title: `Cancel ${flightLabel(f)}`,
     bodyHtml: `
       <p class="text-2">Cancelling calls off every collection that has not happened yet, and notifies every role and every affected traveler.
       Bags already in the line are <strong>not</strong> moved here — they appear in the Warehouse Manager's holding queue to be racked.</p>
@@ -264,9 +296,9 @@ function openCancel(id) {
   });
   d.el.querySelector('#c-go').addEventListener('click', async () => {
     const reason = /** @type {HTMLTextAreaElement} */ (d.el.querySelector('#c-why')).value;
-    if (!(await confirmDialog({ title: `Cancel ${f.code}?`, body: 'This cannot be undone from here.', confirmLabel: 'Cancel flight', danger: true, requireText: f.code }))) return;
+    if (!(await confirmDialog({ title: `Cancel ${flightLabel(f)}?`, body: 'This cannot be undone from here.', confirmLabel: 'Cancel flight', danger: true, requireText: f.code }))) return;
     run((s, c) => fl.cancelFlight(s, id, { reason }, c),
-      (res) => `${f.code} cancelled — ${res.assignmentsCancelled.length} collection(s) called off, ${res.bagsToHold.length} bag(s) to move to holding, ${res.travelersNotified} traveler(s) notified.`,
+      (res) => `${flightLabel(f)} cancelled — ${res.assignmentsCancelled.length} collection(s) called off, ${res.bagsToHold.length} bag(s) to move to holding, ${res.travelersNotified} traveler(s) notified.`,
       () => { closeDrawer(); draw(); });
   });
 }
@@ -281,7 +313,7 @@ function openRebook(id) {
   const from = s.flights.find((f) => f.id === id);
   const same = targets.filter((f) => f.airline_code === from?.airline_code);
   const other = targets.filter((f) => f.airline_code !== from?.airline_code);
-  const opt = (f) => `<option value="${esc(f.id)}" data-airline="${esc(f.airline_code || '')}">${esc(f.code)} — ${esc(f.route || '')} (cut-off ${esc(fmtDateTime(f.cut_off_at))})</option>`;
+  const opt = (f) => `<option value="${esc(f.id)}" data-airline="${esc(f.airline_code || '')}">${esc(flightLabel(f))} — ${esc(f.route || '')} (cut-off ${esc(fmtDateTime(f.cut_off_at))})</option>`;
   const nameOf = (b) => s.travelers.find((t) => t.id === b.traveler_id)?.name || b.traveler_id;
   const d = openDrawer({
     title: 'Rebook held bags',
@@ -323,13 +355,13 @@ function openDetail(id) {
   if (!d) return;
   const f = d.flight;
   openDrawer({
-    title: `${f.code} — ${d.counts.total} bag(s)`,
+    title: `${flightLabel(f)} — ${d.counts.total} bag(s)`,
     large: true,
     bodyHtml: `
       <div class="stack gap-2">
         <div class="fs-sm muted">${esc(d.airline?.name || '')} · ${esc(f.route || '')} · cut-off ${esc(fmtDateTime(f.cut_off_at))}</div>
         ${d.window ? `<div class="fs-sm">Collection ${esc(fmtDateTime(d.window.collection.start))} → ${esc(fmtDateTime(d.window.collection.end))} · warehouse until ${esc(fmtDateTime(d.window.warehouse.end))} · at the airport by ${esc(fmtDateTime(d.window.redAt))}</div>` : ''}
-        ${d.rebookedTo ? `<div class="fs-sm">${chip(`Rebooked to ${d.rebookedTo.code}`, 'amber')}</div>` : ''}
+        ${d.rebookedTo ? `<div class="fs-sm">${chip(`Rebooked to ${flightLabel(d.rebookedTo)}`, 'amber')}</div>` : ''}
         ${d.alerts.map((a) => `<div class="fs-sm level-${a.level}">${esc(a.message)}</div>`).join('')}
         ${d.exceptions.length ? `<div class="fs-sm">${chip(`${d.exceptions.length} open exception(s)`, 'red')} <a href="#/exceptions">Work them</a></div>` : ''}
       </div>

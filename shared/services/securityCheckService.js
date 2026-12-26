@@ -2,12 +2,13 @@
  * securityCheckService — prohibited items found while screening (docs/prohibited-items-plan.md). The only place that
  * writes `bag.security_check` and `state.prohibitedItems`.
  *
- *   setAside → addItem → removeItem (each item, saying where it went) → clearBag (→ Screened)
+ *   scanBagForCheck (which bag is it?) → setAside → addItem → removeItem (each item, saying where it went) → clearBag (→ Screened)
  *   refuseBag (may not travel → Refused at Screening) → returnRefused or handToAuthorities
  *   itemRecords / itemLedger   every record, searchable by tag; giveBack   a stored item leaves the store
  *
  * "Set aside" is no bag status: it is worked out by `securityBlock`, which `advanceBag` also asks. The bag's tag is
- * typed or picked from the list, never scanned (a tag is scanned once, by Check-in).
+ * scanned before an item is recorded (owner's request): the one bag-tag scan outside Check-in. It only says which bag
+ * it is, never moves it. A tag that cannot be read is typed or picked, and logged as MANUAL. Ops sees every scan.
  * A record is never deleted: a wrong one is marked "Recorded by mistake" and stays.
  */
 import { assertCan, scopeFilter } from '../rbac.js';
@@ -21,9 +22,16 @@ import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { integrations } from '../integrations/index.js';
 import { ServiceError } from './errors.js';
+import { flightLabel } from '../flight.js';
+import { recordScan } from './scanService.js';
+import { validateLpn } from '../tags/validateLpn.js';
 
 /** Bags still inside the warehouse: here a problem can be found, or found out about late. */
 const HERE = ['Received at Warehouse', 'Screened', 'Loaded to Airport Truck'];
+/** Before the airport truck: where a problem is normally found. */
+const CHECKABLE = ['Received at Warehouse', 'Screened'];
+/** The ScanEvent step of the bag tag scanned before an item is recorded. */
+export const BAG_SCAN_STEP = 'WAREHOUSE_SECURITY_TAG';
 const text = (v) => String(v ?? '').trim();
 const flightOf = (state, bag) => (state.flights || []).find((f) => f.id === bag.flight_id) || null;
 
@@ -77,7 +85,7 @@ function rowOf(state, bag) {
   const live = items.filter((i) => i.status !== 'Recorded by mistake');
   const flight = flightOf(state, bag);
   return {
-    bag, flight, traveler: (state.travelers || []).find((t) => t.id === bag.traveler_id) || null, check: bag.security_check || null,
+    scan: scanOf(state, bag), bag, flight, traveler: (state.travelers || []).find((t) => t.id === bag.traveler_id) || null, check: bag.security_check || null,
     items, live, removed: live.filter((i) => i.status === 'Removed').length, setAside: isSetAside(state, bag),
     blocked: bag.security_check?.status === 'Refused' ? 'This bag was refused. Take it out and refuse it again.' : notReady(state, items),
     /** refused, and still in our hands */
@@ -116,12 +124,12 @@ const asideRows = (state, user) => scopeFilter(user, 'bags', state.bags)
 
 /**
  * Bags here that a prohibited item can be recorded against: received or screened, not yet on a truck, flight not cancelled.
- * Set-aside ones included (another item may be found). For "Record prohibited item", which finds the bag by its typed tag.
+ * Set-aside ones included (another item may be found). For "Record prohibited item", when the tag cannot be scanned.
  */
 export function checkableBags(state, user) {
   assertCan(user, 'security:check');
   return scopeFilter(user, 'bags', state.bags)
-    .filter((b) => ['Received at Warehouse', 'Screened'].includes(b.status) && !b.legacy && flightOf(state, b)?.status !== 'Cancelled')
+    .filter((b) => CHECKABLE.includes(b.status) && !b.legacy && flightOf(state, b)?.status !== 'Cancelled')
     .map((b) => ({ bag: b, traveler: (state.travelers || []).find((t) => t.id === b.traveler_id) || null, flight: flightOf(state, b), setAside: isSetAside(state, b) }))
     .sort((a, b) => String(a.bag.airline_tag_no || a.bag.id).localeCompare(String(b.bag.airline_tag_no || b.bag.id)));
 }
@@ -177,13 +185,13 @@ export function itemRecords(state, user, { query = '', flightId = '', type = '',
     .sort((a, b) => (inStore ? a.item.removed_at.localeCompare(b.item.removed_at) : b.item.found_at.localeCompare(a.item.found_at) || b.item.id.localeCompare(a.item.id)));
 }
 
-export const ITEM_COLUMNS = Object.freeze(['id', 'airline_tag_no', 'current_tag_no', 'bag_id', 'traveler', 'nusuk_id', 'flight', 'type', 'dangerous', 'description', 'quantity',
-  'status', 'outcome', 'place', 'given_to', 'officer', 'reference', 'note', 'found_at', 'found_by', 'removed_at', 'removed_by', 'witness', 'photos', 'returned_to', 'returned_at', 'returned_by', 'mistake_reason']);
+export const ITEM_COLUMNS = Object.freeze(['id', 'airline_tag_no', 'current_tag_no', 'bag_id', 'traveler', 'nusuk_id', 'flight', 'flight_date', 'type', 'dangerous', 'description', 'quantity',
+  'status', 'outcome', 'place', 'given_to', 'officer', 'reference', 'note', 'found_at', 'found_by', 'bag_scanned_at', 'bag_scan_method', 'bag_scanned_by', 'removed_at', 'removed_by', 'witness', 'photos', 'returned_to', 'returned_at', 'returned_by', 'mistake_reason']);
 
 /** The same records as flat rows, ready for CSV. */
 export function itemLedger(state, user, filters = {}) {
   return itemRecords(state, user, filters).map(({ item, bag, traveler, flight }) => ({
-    ...item, photos: String(item.photos?.length || 0), dangerous: item.dangerous ? 'yes' : 'no', current_tag_no: bag?.airline_tag_no || '', traveler: traveler?.name || '', nusuk_id: traveler?.nusuk_id || '', flight: flight?.code || '',
+    ...item, bag_scanned_at: item.bag_scan?.at || '', bag_scan_method: item.bag_scan?.method || '', bag_scanned_by: item.bag_scan?.by || '', photos: String(item.photos?.length || 0), dangerous: item.dangerous ? 'yes' : 'no', current_tag_no: bag?.airline_tag_no || '', traveler: traveler?.name || '', nusuk_id: traveler?.nusuk_id || '', flight: flight?.code || '', flight_date: flight?.flight_date || '',
   }));
 }
 
@@ -201,6 +209,86 @@ export function shownStatus(state, bag) {
   return bag.status === SIDE_STATUSES.REFUSED && isDangerous(state, bag) ? bag.security_check?.refused_from || bag.status : bag.status;
 }
 
+/* ───────────────────────── which bag is it? ───────────────────────── */
+
+/** The accepted scan this bag's present check stands on: the newest since its last finished check, or null. */
+export function scanOf(state, bag) {
+  const { previous = [], ...now } = bag.security_check || {};
+  const after = (now.status && now.status !== 'Open' ? now.closed_at : previous.at(-1)?.closed_at) || '';
+  return (state.scanEvents || []).filter((e) => e.step === BAG_SCAN_STEP && e.result === 'OK' && e.bag_id === bag.id && e.at > after)
+    .reduce((last, e) => (!last || e.at > last.at ? e : last), null);
+}
+
+/**
+ * The first step of recording an item: scan the airline tag of the bag it was found in. Records the scan, accepted or
+ * refused with the exact reason, and changes nothing on the bag.
+ * @param {{ value: string, method: string, symbology?: string|null, device_id?: string }} scan
+ * @param {any} ctx
+ * @param {{ bagId?: string }} [expected]  `bagId`: the bag already open on the screen, any other one is refused
+ * @returns {{ ok: boolean, result: string, message: string, bag: any }}
+ */
+export function scanBagForCheck(state, scan, ctx, expected = {}) {
+  const { bagId = '' } = expected;
+  assertCan(ctx.user, 'security:check');
+  const value = text(scan.value);
+  const mine = new Set(scopeFilter(ctx.user, 'bags', state.bags).map((b) => b.id));
+  const canCheck = (b) => mine.has(b.id) && (CHECKABLE.includes(b.status) || (HERE.includes(b.status) && isSetAside(state, b)));
+  const found = value ? (state.bags || []).filter((b) => !b.legacy && (b.airline_tag_no === value || (!b.airline_tag_no && b.id === value))) : [];
+  const bag = found.find(canCheck) || found[0] || null;
+  const refusal = () => {
+    if (!bag) {
+      const verdict = validateLpn(value, { mode: 'scan', tags: state.bagTags });
+      if (['INVALID_FORMAT', 'VOID'].includes(verdict.code)) return [verdict.result, verdict.message];
+      return ['UNKNOWN', `No bag has tag ${value}.`];
+    }
+    if (bagId && bag.id !== bagId) return ['WRONG_STEP', `This is bag ${value}, not the bag that is open (${tagOf(state.bags.find((b) => b.id === bagId) || { id: bagId })}).`];
+    if (!mine.has(bag.id)) return ['WRONG_STEP', `Bag ${value} is not in your warehouse.`];
+    if (flightOf(state, bag)?.status === 'Cancelled') return ['WRONG_STEP', `The flight of bag ${value} is cancelled. Move the bag to Holding.`];
+    if (!canCheck(bag)) return ['WRONG_STEP', `Bag ${value} is "${bag.status}". A bag is checked after it is received and before it is loaded.`];
+    return null;
+  };
+  const no = refusal();
+  const result = no ? no[0] : 'OK';
+  recordScan(state, {
+    step: 'WAREHOUSE_SECURITY_TAG', method: scan.method, symbology: scan.symbology || undefined, device_id: scan.device_id, raw_value: value, result,
+    bag_id: bag?.id, traveler_id: bag?.traveler_id, flight_id: bag?.flight_id, note: no ? no[1] : null,
+  }, ctx);
+  return { ok: !no, result, message: no ? no[1] : `Bag ${tagOf(bag)} found.`, bag: no ? null : bag };
+}
+
+/** How the bag was identified, in words: one wording for the warehouse and Ops. */
+export const scanMethodText = (method) => (method === 'MANUAL' ? 'number typed, not scanned' : method === 'CAMERA' ? 'scanned with the camera' : 'scanned with the handheld');
+
+/**
+ * Every bag scanned for a check, newest first, with what came of it: for Ops, who must see which bag was scanned even
+ * when nothing was recorded.
+ * @param {any} state @param {any} user @param {{ query?: string, flightId?: string }} [filters]
+ */
+export function bagScans(state, user, { query = '', flightId = '' } = {}) {
+  assertCan(user, 'security:read');
+  const q = text(query).toUpperCase();
+  const by = (list) => new Map((list || []).map((x) => [x.id, x]));
+  const [bags, travelers, flights] = [by(scopeFilter(user, 'bags', state.bags)), by(state.travelers), by(state.flights)];
+  return (state.scanEvents || [])
+    .filter((e) => e.step === BAG_SCAN_STEP && (user.warehouse_id ? e.user_id === user.id || bags.has(e.bag_id) : true))
+    .map((scan) => {
+      const bag = bags.get(scan.bag_id) || null;
+      const items = bag && scan.result === 'OK' ? itemsOf(state, bag.id).filter((i) => i.bag_scan?.at === scan.at && i.status !== 'Recorded by mistake') : [];
+      const outcome = scan.result !== 'OK' ? `Not accepted: ${scan.note}`
+        : items.length ? `Recorded: ${items.map((i) => `${i.type} × ${i.quantity}`).join(', ')}` : 'No item recorded';
+      return { scan, bag, items, outcome, traveler: travelers.get(scan.traveler_id) || null, flight: flights.get(scan.flight_id) || null };
+    })
+    .filter((r) => (!flightId || r.scan.flight_id === flightId)
+      && (!q || [r.scan.raw_value, r.bag?.airline_tag_no, r.traveler?.name, ...r.items.map((i) => i.id)].some((v) => String(v || '').toUpperCase().includes(q))))
+    .sort((a, b) => b.scan.at.localeCompare(a.scan.at) || b.scan.id.localeCompare(a.scan.id));
+}
+
+/** The check an item belongs to (a bag can be checked more than once), so its outcome can be shown with it. */
+export function checkOf(item, bag) {
+  const { previous = [], ...now } = bag?.security_check || {};
+  return [...previous, ...(now.status ? [now] : [])].filter((c) => (c.since || c.opened_at) <= item.found_at).at(-1) || null;
+}
+
 /* ───────────────────────── the work ───────────────────────── */
 
 /** "Problem found": the bag stops here until it is cleared. Its status does not change. */
@@ -216,8 +304,8 @@ export function setAside(state, bagId, ctx) {
 
 /**
  * Record one kind of item found in a set-aside bag. The airline tag is copied, so the record keeps the number the bag
- * had even if the tag is replaced. A dangerous item tells Ops at once (an alert, nothing for Ops to resolve: the
- * Warehouse Manager hands it to the authorities and carries on).
+ * had even if the tag is replaced; so are the facts of the scan that found the bag. Ops is told of every item (a message,
+ * nothing for Ops to resolve): a dangerous one as a warning, which the Warehouse Manager hands to the authorities.
  * @param {{ type?: string, description?: string, quantity?: number|string, photo?: string }} input  `photo`: optional, see addItemPhoto
  */
 export function addItem(state, bagId, input, ctx) {
@@ -225,19 +313,23 @@ export function addItem(state, bagId, input, ctx) {
   const { kind, quantity, description } = checkItem(state, input);
   if (bag.security_check?.status !== 'Open') openCheck(bag, ctx);
 
+  const scan = scanOf(state, bag);
   const item = {
     id: `PRH-${String(nextCounter(state, 'prohibitedItem')).padStart(6, '0')}`, bag_id: bag.id, airline_tag_no: bag.airline_tag_no,
     traveler_id: bag.traveler_id, flight_id: bag.flight_id, warehouse_id: bag.warehouse_id, type: kind.name, dangerous: !!kind.dangerous,
     description, quantity, status: 'Found', found_by: ctx.user.id, found_at: nowIso(ctx), exception_id: null,
     outcome: null, place: null, given_to: null, officer: null, reference: null, note: null, removed_by: null, removed_at: null, witness: null, mistake_reason: null,
-    photos: [],
+    photos: [], bag_scan: scan ? { at: scan.at, by: scan.user_id, method: scan.method } : null,
   };
   state.prohibitedItems = state.prohibitedItems || [];
   state.prohibitedItems.push(item);
-  if (kind.dangerous) {
-    const what = `${item.type} × ${quantity} (${description}) in bag ${tagOf(bag)}`;
-    notify(state, { role: 'ops_manager', title: `Dangerous item: ${item.type}`, body: `${what}, ${flightOf(state, bag)?.code || 'unknown flight'}. The warehouse is handing it to the authorities.`, severity: 'warning', link: '#/items' }, ctx);
-  }
+  const owner = (state.travelers || []).find((x) => x.id === bag.traveler_id)?.name;
+  const what = `${item.type} × ${quantity}${description ? ` (${description})` : ''} in bag ${tagOf(bag)}${owner ? ` of ${owner}` : ''}, ${flightLabel(flightOf(state, bag)) || 'unknown flight'}.`;
+  const seen = scan ? ` Bag ${scanMethodText(scan.method)}.` : '';
+  notify(state, {
+    role: ROLE.OPS_MANAGER, title: `${kind.dangerous ? 'Dangerous item' : 'Prohibited item'}: ${item.type}`, link: '#/items', ...(kind.dangerous ? { severity: 'warning' } : {}),
+    body: `${what}${seen} ${kind.dangerous ? 'The warehouse is handing it to the authorities.' : 'The bag is set aside until the item is removed.'}`,
+  }, ctx);
   audit(state, ctx, { action: 'security.item_found', entity: 'ProhibitedItem', entityId: item.id, after: { bag_id: bag.id, airline_tag_no: item.airline_tag_no, type: item.type, quantity } });
   if (input?.photo) addItemPhoto(state, item.id, input.photo, ctx);
   return item;
@@ -401,7 +493,7 @@ export function clearBag(state, bagId, input, ctx) {
   }
   const truckHere = (state.trips || []).some((t) => t.type === 'Airport' && t.warehouse_id === bag.warehouse_id && t.status === 'Dispatched');
   if (bag.status === 'Screened' && !truckHere) {
-    notify(state, { role: 'transport_manager', title: 'A checked bag needs an airport truck', body: `Bag ${tagOf(bag)} (${flight?.code || 'unknown flight'}) was set aside at screening and is now cleared.`, link: '#/' }, ctx);
+    notify(state, { role: 'transport_manager', title: 'A checked bag needs an airport truck', body: `Bag ${tagOf(bag)} (${flightLabel(flight) || 'unknown flight'}) was set aside at screening and is now cleared.`, link: '#/' }, ctx);
   }
   audit(state, ctx, { action: 'security.clear', entity: 'Bag', entityId: bag.id, after: { result: bag.security_check.result, items: row.live.length, witness: bag.security_check.witness, weight_after_kg: weight }, note: note || undefined });
   return bag;
@@ -437,7 +529,7 @@ export function refuseBag(state, bagId, input, ctx) {
   takeOffTruck(state, bag, ctx);
 
   const dangerous = isDangerous(state, bag);
-  const code = flight?.code || 'unknown flight';
+  const code = flightLabel(flight) || 'unknown flight';
   const told = dangerous ? ' The traveler has not been told: a dangerous item was found.' : '';
   notify(state, { role: ROLE.OPS_MANAGER, title: `Bag refused on ${code}`, body: `Bag ${tagOf(bag)} may not travel: ${reason}. Kept at ${place}.${told}`, severity: 'warning', link: '#/items' }, ctx);
   notify(state, { role: ROLE.BACKEND, title: `Tag ${tagOf(bag)} will not fly on ${code}`, body: `The bag was refused at screening. Tell the airline not to expect this tag.${told}`, severity: 'warning' }, ctx);
@@ -509,7 +601,7 @@ export function warnLate(state, ctx) {
     const { minutes, level } = timeLeft(r, now);
     const left = level === 'late' ? 'The last truck for this flight should already have left.' : `The last truck for this flight must leave in ${minutes} min.`;
     notify(state, {
-      role: ROLE.OPS_MANAGER, severity: 'warning', title: `Bag may miss ${r.flight.code}`, link: `#/flights/${r.flight.id}`,
+      role: ROLE.OPS_MANAGER, severity: 'warning', title: `Bag may miss ${flightLabel(r.flight)}`, link: `#/flights/${r.flight.id}`,
       body: `Bag ${tagOf(r.bag)} is still set aside at screening. ${left}`,
     }, ctx);
   }

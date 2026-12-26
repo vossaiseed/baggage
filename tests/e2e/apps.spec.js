@@ -468,7 +468,7 @@ test.describe('nothing made up', () => {
     await upload('Import Hajj Mission file', 'passport,name,group_no\nZZ1234567,My Pilgrim,G1');
     await page.getByRole('button', { name: 'Match & verify' }).first().click();
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).travelers.map((t) => [t.name, t.data_verified, t.flight_id, t.collection_area_id])))
-      .toEqual([['My Pilgrim', true, 'FLT-SV-1821', 'AREA-AZIZIYAH']]);
+      .toEqual([['My Pilgrim', true, 'FLT-SV-1821-TBC', 'AREA-AZIZIYAH']]);
     // verifying arranged the visit and tagged the bags the airline allows — the traveler books nothing
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).bags.map((b) => b.status))).toEqual(['Tag Assigned', 'Tag Assigned']);
 
@@ -910,7 +910,7 @@ test.describe('the shared store', () => {
     await page.fill('#c-why', 'Browser check: airline cancelled the departure.');
     await page.locator('#c-go').click();
     const code = await page.locator('#confirm-title').innerText();
-    await page.fill('#confirm-input', code.replace(/^Cancel |\?$/g, ''));
+    await page.fill('#confirm-input', code.replace(/^Cancel | · .*$/g, ''));
     await page.locator('[data-act="confirm"]').click();
     await expect(page.locator('.overlay')).toHaveCount(0);
     const cancelled = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7'))
@@ -935,7 +935,7 @@ test.describe('the shared store', () => {
     await page.goto('/backend-team/index.html#/data');
     await expect(page.getByText('Nusuk connected')).toBeVisible();
     const headings = await page.locator('.section-title').allInnerTexts();
-    expect(headings.filter((h) => /^[A-Z]{2} \d+$/.test(h))).toEqual(['SV 1821', 'SV 1944', 'GA 981', 'PK 760', 'GA 7005']); // earliest cut-off first
+    expect(headings.filter((h) => /^[A-Z]{2} \d+ · /.test(h)).map((h) => h.split(' · ')[0])).toEqual(['SV 1821', 'SV 1944', 'GA 981', 'PK 760', 'GA 7005']); // earliest cut-off first
     await page.selectOption('#view', 'nusuk');
     await expect(page.getByText('Nusuk only')).toBeVisible();
     await page.selectOption('#view', 'area');
@@ -992,7 +992,7 @@ test.describe('the shared store', () => {
     await page.selectOption('#air', 'SV');
     await expect(page.locator('.card .section-title', { hasText: ' · ' })).toHaveText(['SV · Saudia']);
     await page.selectOption('#view', 'flight');
-    await expect(page.locator('.card .section-title', { hasText: /^[A-Z]{2} \d+$/ })).toHaveText(['SV 1821', 'SV 1944']);
+    await expect(page.locator('.card .section-title', { hasText: /^[A-Z]{2} \d+ · / })).toHaveText([/^SV 1821 · \d+ \w{3}$/, /^SV 1944 · \d+ \w{3}$/]);
     await expect(page.locator('thead th', { hasText: 'Airline' })).toHaveCount(0);
 
     // Any row opens the airline company's own record for that traveler, beside Nusuk's.

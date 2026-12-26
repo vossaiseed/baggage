@@ -13,6 +13,7 @@ import { roadChanges, voucherNo, voucherProblem, voucherStatus } from '../../../
 import { printVoucher } from '../../../../shared/ui/transportVoucherPrint.js';
 import { esc, fmtTime, fmtDateTime, toast, openDrawer, closeDrawer } from '../../ui.js';
 import { navigate } from '../../router.js';
+import { flightLabel } from '../../../../shared/flight.js';
 
 let el = null;
 let tripId = null;
@@ -181,7 +182,7 @@ function airportBody(trip) {
     }
     return `<div class="card stack gap-3" id="voucher">
       <h2 class="section-title">Ready to leave — ${trip.bag_ids.length} bag(s)</h2>
-      <p class="fs-sm">Transport voucher <strong class="mono">${esc(voucherNo(trip))}</strong> · seal <strong class="mono">${esc(v.seal_no)}</strong> · ${esc(v.driver.name || '—')} · ${esc(v.flights.map((f) => `${f.code || '—'} (${f.bags.length})`).join(', '))}</p>
+      <p class="fs-sm">Transport voucher <strong class="mono">${esc(voucherNo(trip))}</strong> · seal <strong class="mono">${esc(v.seal_no)}</strong> · ${esc(v.driver.name || '—')} · ${esc(v.flights.map((f) => `${flightLabel(f) || '—'} (${f.bags.length})`).join(', '))}</p>
       <p class="fs-sm muted">Check that the driver has the signed paper. Every bag then moves to <strong>In Transit to Airport</strong>.</p>
       <div class="action-bar"><button type="button" class="btn btn-primary" id="depart-airport">Depart</button>
         <span class="action-alt"><button type="button" class="btn btn-secondary" id="print-voucher">Print voucher</button></span></div>

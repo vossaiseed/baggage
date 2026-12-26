@@ -34,8 +34,8 @@ All of it is done by the **Warehouse Manager** on the Screening page.
 
 | Step | What the person does | What the app does |
 | --- | --- | --- |
-| 1 · Set aside | Finds the bag by its tag number and taps **Problem found** on its row, or taps **Record prohibited item** on Monitor or Screening and types the tag number with the first item (one form) | Moves the bag to a **Set aside** list. It can no longer be ticked as screened |
-| 2 · Record | Adds each item: type, description, quantity | Saves one record per item with the airline tag, traveler, flight, person and time |
+| 1 · Set aside | Finds the bag by its tag number and taps **Problem found** on its row, or taps **Record prohibited item** on Monitor or Screening, scans the bag's tag and records the first item (§12) | Moves the bag to a **Set aside** list. It can no longer be ticked as screened |
+| 2 · Record | Scans the bag's tag if this check has no scan yet (§12), then adds each item: type, description, quantity | Saves one record per item with the airline tag, traveler, flight, person and time |
 | 3 · Remove | For each item, taps **Removed** and says where it went (§3) | The item shows as removed. The page shows "1 of 2 items removed" |
 | 4 · Screen again | Closes the bag, checks the airline tag is still on it, passes it through again | **Clear bag** works only when every item is removed |
 | 5 · Clear | Taps **Clear bag** | The bag becomes `Screened` and appears on Loading. The traveler is told what was removed |
@@ -116,8 +116,8 @@ that moves every bag (`advanceBag`), so no screen can go around it:
 
 **The 13 statuses stay as they are** (Phase 3 adds one side status, `Refused at Screening`); *Set aside* is worked out from the open check.
 
-**The tag is not scanned here.** The rule that a bag's tag is scanned once, by Check-in, stays. The person types the
-tag number, or its last 4 digits, and picks the bag from the matches. The app shows the full number and the traveler's
+**The tag is scanned before the first item is recorded** (changed at the owner's request, §12). If it cannot be read, the
+person types the tag number, or its last 4 digits, and picks the bag from the matches. The app shows the full number and the traveler's
 name to compare with the bag.
 
 ---
@@ -194,7 +194,7 @@ adding items at once; and one browser run of the example in §2. The two testing
 
 | # | Question | Recommended |
 | --- | --- | --- |
-| 1 | How is the bag found at screening? | **Type or pick the tag number.** Scanning would be faster, but changes the rule that a tag is scanned once |
+| 1 | How is the bag found at screening? | **Scan its tag** (the owner's answer, §12). First built as typing or picking the number, which stays as the fallback |
 | 2 | Must Ops approve before a bag is cleared? | **No** for normal items, because it would hold up the truck. Dangerous items: also **no** (changed at the owner's request). Ops is alerted and sees the record on its read-only **Prohibited items** page |
 | 3 | Is a second person (witness) needed when a bag is opened? | **Optional name box** when the bag is cleared. **Required when an item is removed** (records upgrade, Phase 1, §11) |
 | 4 | Weigh the bag again after removal? | **Optional.** The bag only gets lighter, so it stays within the limit |
@@ -245,3 +245,34 @@ Phase 1 can start with the recommended answers. Question 7 should be answered be
 * Next (not built): Phase 2, a screening record for clean bags (machine or lane) and the weight before and after;
   Phase 3, a printed item receipt and the storage time limit.
 
+
+---
+
+## 12 · Scan the bag first, and what Ops sees (built, owner's request)
+
+**Scan, then record.** **Record prohibited item** opens **Scan the bag**: handheld or camera. Only an accepted scan opens
+the item form, with the bag's tag, traveler and flight on top. **Add item** on a bag's own page asks for the same scan once
+per check, and accepts only that bag. Later items of the same check need no new scan; a new check does.
+
+| Scan | Result |
+| --- | --- |
+| A bag received or screened in my warehouse | The item form opens |
+| Not a 10-digit tag, a voided tag, or a tag no bag has | Refused, with the reason |
+| Another warehouse's bag, a cancelled flight's, one already loaded or not here yet | Refused, with the reason |
+| A different bag from the one that is open | Refused, naming both |
+| **The tag cannot be scanned** | Found by its number, last 4 digits or the traveler's name. Logged as *typed, not scanned* |
+
+**What is kept.** Each scan, accepted or refused, is a ScanEvent with step `WAREHOUSE_SECURITY_TAG` (`scanBagForCheck`).
+The scan moves no bag and does not set it aside; saving the item does. Each item keeps a copy: `bag_scan` = when, who, how.
+No new table, so no SQL has to be run.
+
+**What Ops sees**, on **Prohibited items** (read only):
+
+* **Bags scanned at screening:** every scan, with tag, traveler, flight, time, person and method, and what came of it:
+  the items recorded, *No item recorded*, or why it was not accepted.
+* **Items recorded:** also how the bag was identified and how the case ended: not cleared yet, cleared (when, by whom),
+  or refused (why, where the bag is).
+* **A message for every item**, not only a dangerous one, which opens this page. The CSV has the scan's time, method and person.
+
+Nothing waits for Ops: this raises no exception and blocks no flight. It is the only bag-tag scan outside Check-in;
+`scanScope.test.js` allows it in this one service and this one dialog.

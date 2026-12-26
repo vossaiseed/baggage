@@ -13,6 +13,7 @@ import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { shownStatus, takenFrom } from './securityCheckService.js';
 import { ServiceError } from './errors.js';
+import { findDeparture, flightLabel, sameDeparture } from '../flight.js';
 
 const pad = (n, w) => String(n).padStart(w, '0');
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -27,7 +28,11 @@ export function areaForDistrict(state, district) {
   return state.collectionAreas.find((a) => norm(a.district) === d || norm(a.name) === d) || null;
 }
 
-const flightByCode = (state, code) => state.flights.find((f) => norm(f.code) === norm(code)) || null;
+/** What a source says about the flight. A later file without the date does not erase one it gave before. */
+const flightOfRecord = (rec, before) => {
+  const date = rec.flight_date || (before && before.flight_code === rec.flight_code ? before.flight_date : null);
+  return { flight_code: rec.flight_code, ...(date ? { flight_date: date } : {}) };
+};
 
 /* ───────────────────────── Nusuk / airline upserts (used by login-sync and Backend) ───────────────────────── */
 
@@ -45,7 +50,7 @@ export function upsertFromNusuk(state, rec, ctx = {}) {
   if (!t) t = state.travelers.find((x) => !x.legacy && !x.nusuk && x.airline && norm(x.passport) === norm(rec.passport));
   const created = !t;
   if (t && !t.nusuk_id) t.nusuk_id = rec.nusuk_id;
-  const flight = flightByCode(state, rec.flight_code);
+  const { flight } = findDeparture(state, rec, nowIso(ctx));
   const area = areaForDistrict(state, rec.residence?.district);
   if (!t) {
     t = {
@@ -56,7 +61,7 @@ export function upsertFromNusuk(state, rec, ctx = {}) {
     };
     state.travelers.push(t);
   }
-  t.nusuk = { name: rec.name, passport: rec.passport, flight_code: rec.flight_code };
+  t.nusuk = { name: rec.name, passport: rec.passport, ...flightOfRecord(rec, t.nusuk) };
   if (created || !t.data_verified) { t.name = t.name || rec.name; }
   if (rec.boarding_pass_no && !t.boarding_pass_verified) t.boarding_pass_no = rec.boarding_pass_no;
   t.nusuk_synced_at = nowIso(ctx);
@@ -81,12 +86,12 @@ export function upsertFromNusuk(state, rec, ctx = {}) {
 }
 
 /** Attach an airline reservation to a traveler (matched by passport), or create an Airline-only traveler. */
-export function upsertFromAirline(state, rec) {
-  const flight = flightByCode(state, rec.flight_code);
+export function upsertFromAirline(state, rec, ctx = {}) {
+  const { flight } = findDeparture(state, rec, nowIso(ctx));
   // Match by passport first; if the passports disagree, fall back to same name + same flight (that is a MISMATCH to review, not a new traveler).
   // Pre-v7 (legacy) imported travelers are never matched to airline data.
   let t = state.travelers.filter((x) => !x.legacy).find((x) => (rec.booking_ref && x.booking_ref === rec.booking_ref) || norm(x.passport) === norm(rec.passport) || norm(x.nusuk?.passport) === norm(rec.passport))
-    || state.travelers.filter((x) => !x.legacy).find((x) => x.nusuk && !x.airline && norm(x.nusuk.name) === norm(rec.name) && norm(x.nusuk.flight_code) === norm(rec.flight_code));
+    || state.travelers.filter((x) => !x.legacy).find((x) => x.nusuk && !x.airline && norm(x.nusuk.name) === norm(rec.name) && sameDeparture(x.nusuk, rec));
   const created = !t;
   if (!t) {
     t = {
@@ -97,7 +102,7 @@ export function upsertFromAirline(state, rec) {
     state.travelers.push(t);
   }
   t.booking_ref = rec.booking_ref;
-  t.airline = { name: rec.name, passport: rec.passport, flight_code: rec.flight_code, booking_ref: rec.booking_ref, boarding_pass_no: rec.boarding_pass_no };
+  t.airline = { name: rec.name, passport: rec.passport, ...flightOfRecord(rec, t.airline), booking_ref: rec.booking_ref, boarding_pass_no: rec.boarding_pass_no };
   if (!t.boarding_pass_no) t.boarding_pass_no = rec.boarding_pass_no;
   if (!t.flight_id && flight) { t.flight_id = flight.id; t.airline_code = flight.airline_code; }
   return { traveler: t, created };
@@ -216,9 +221,9 @@ export function activeAssignment(state, travelerId) {
 export function collectionBlock(state, t, ctx = {}) {
   const flight = state.flights.find((f) => f.id === t.flight_id);
   if (!flight) return { code: 'NO_FLIGHT', message: 'No flight on this traveler.' };
-  if (flight.status === 'Cancelled') return { code: 'FLIGHT_CANCELLED', message: `${flight.code} was cancelled.` };
+  if (flight.status === 'Cancelled') return { code: 'FLIGHT_CANCELLED', message: `${flightLabel(flight)} was cancelled.` };
   if (activeAssignment(state, t.id)) return { code: 'ALREADY_OPEN', message: 'This traveler already has a collection.' };
-  if (!collectionOpenFor(flight, ctx)) return { code: 'COLLECTION_CLOSED', message: `Residence collection for ${flight.code} has closed.` };
+  if (!collectionOpenFor(flight, ctx)) return { code: 'COLLECTION_CLOSED', message: `Residence collection for ${flightLabel(flight)} has closed.` };
   const res = state.residences.find((r) => r.id === t.residence_id);
   if (!res) return { code: 'NO_RESIDENCE', message: 'No residence on file.' };
   if (!state.collectionAreas.some((a) => a.id === res.collection_area_id)) return { code: 'UNMAPPED', message: 'The address is not linked to a collection area.' };
@@ -271,7 +276,7 @@ export function openCollection(state, travelerId, input = {}, ctx = {}) {
   };
   state.collectionAssignments.push(assignment);
 
-  integrations().sms.send(state, { traveler_id: t.id, phone: res.contact_phone, text: `Check In: we will collect your bags from ${res.building}, flat ${res.flat_no} before flight ${flight.code}. ${policy.airline.code} allows ${policy.bags_allowed} bag(s), up to ${policy.max_bag_weight_kg} kg each. We will message you when our collector is on the way.` }, ctx);
+  integrations().sms.send(state, { traveler_id: t.id, phone: res.contact_phone, text: `Check In: we will collect your bags from ${res.building}, flat ${res.flat_no} before flight ${flightLabel(flight)}. ${policy.airline.code} allows ${policy.bags_allowed} bag(s), up to ${policy.max_bag_weight_kg} kg each. We will message you when our collector is on the way.` }, ctx);
   audit(state, ctx, { action: 'assignment.open', entity: 'CollectionAssignment', entityId: assignment.id, after: { bags: n, assumed } });
   return { assignment, bags, extraCount };
 }
@@ -324,7 +329,7 @@ export function trackingFor(state, travelerId, ctx = {}) {
   });
   const banners = [];
   if (flight?.status === 'Cancelled') banners.push({ kind: 'cancelled', text: 'Flight cancelled — bags held safely in our warehouse' });
-  if (rebookedTo) banners.push({ kind: 'rebooked', text: `Your flight was rebooked to ${rebookedTo.code}.` });
+  if (rebookedTo) banners.push({ kind: 'rebooked', text: `Your flight was rebooked to ${flightLabel(rebookedTo)}.` });
   const canRevisit = assignment?.status === 'Traveler Absent' && collectionOpenFor(flight, ctx);
   if (assignment?.status === 'Traveler Absent') banners.push({ kind: 'absent', text: canRevisit ? 'We missed you — ask us to visit again' : 'We missed you — please contact support' });
   const checkedIn = bags.length > 0 && bags.every((b) => BAG_STATUSES.indexOf(b.status) >= BAG_STATUSES.indexOf('Checked-in') || isSide(b) || b.status === SIDE_STATUSES.REFUSED);

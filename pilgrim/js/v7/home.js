@@ -4,6 +4,7 @@ import { navigate } from '../router.js';
 import { residenceHtml, maskPassport, bannersHtml, noCollectionText } from './format.js';
 import { statusChip } from '../components/status-chip.js';
 import { sampleRecordsOn } from '../../../shared/sample.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let appEl = null;
 
@@ -23,7 +24,7 @@ function draw() {
   appEl.innerHTML = `
     <div class="stack gap-1" style="margin-block-end:var(--s5)">
       <p class="greeting">Welcome, ${esc(t.name.split(' ')[0])}</p>
-      <p class="muted fs-sm">${esc(tr.flight?.code || '')} · ${esc(tr.flight?.route || '')}</p>
+      <p class="muted fs-sm">${esc(flightLabel(tr.flight) || '')} · ${esc(tr.flight?.route || '')}</p>
     </div>
     ${bannersHtml(tr.banners)}
     <div class="stack gap-4">
@@ -50,7 +51,7 @@ function draw() {
         <dl class="kv">
           <div><dt>Name</dt><dd>${esc(t.name)}</dd></div>
           <div><dt>Passport</dt><dd>${esc(maskPassport(t.passport))}</dd></div>
-          <div><dt>Flight</dt><dd>${esc(tr.flight?.code || '—')} · ${esc(tr.airline?.name || '')}</dd></div>
+          <div><dt>Flight</dt><dd>${esc(flightLabel(tr.flight) || '—')} · ${esc(tr.airline?.name || '')}</dd></div>
           <div><dt>Residence</dt><dd>${residenceHtml(res)}</dd></div>
         </dl>
         <p class="fs-sm">Bag allowance: <strong>${pol.bags_allowed}</strong>${pol.extra_bags_max ? ` (+${pol.extra_bags_max} extra with airline approval)` : ''} · up to <strong>${pol.max_bag_weight_kg} kg</strong> per bag (${esc(pol.airline.name)} policy).</p>

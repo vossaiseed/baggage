@@ -50,7 +50,7 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
     await expect(late.locator('[data-group-reason]')).toContainText('not at the airport');
     await expect(page.locator('[data-flight="FLT-SV-902"] [data-group-chip]')).toHaveText('On time');
     await expect(page.locator('#app')).not.toContainText(/\bAmber\b|\bRed\b|On schedule/);
-    await expect(page.locator('.next-card')).toContainText('SV 901 is delayed: will miss cut-off');
+    await expect(page.locator('.next-card')).toContainText(/SV 901 · \d+ \w{3} is delayed: will miss cut-off/);
 
     // Completed is open: SV 903 is ready to close, so Ops has something to do; its button is Closure
     const done = page.locator('[data-flight="FLT-SV-903"]');

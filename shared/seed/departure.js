@@ -80,7 +80,7 @@ export function seedDeparture(state, opts = {}) {
   // Travelers: Nusuk first (identity + residence), then airline data (booking ref, boarding pass), then the Hajj Mission roster.
   const { nusuk, airlineFeed, hajjMission } = integrations();
   for (const rec of nusuk.fetchAll()) upsertFromNusuk(state, rec, ctx);
-  for (const rec of airlineFeed.fetchReservations()) upsertFromAirline(state, rec);
+  for (const rec of airlineFeed.fetchReservations()) upsertFromAirline(state, rec, ctx);
   for (const rec of hajjMission.fetchAll()) upsertFromMission(state, rec);
 
   // Boarding passes: verify every traveler whose number matches airline data; the 2 demo mismatches stay flagged/unverified.

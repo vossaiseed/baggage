@@ -15,6 +15,7 @@ import { windowFor, stageAt, computeAlerts, countedBags } from '../time/window.j
 import { PRE_COLLECTION_ASSIGNMENT_STATUSES } from '../constants.js';
 import { flightPriorities } from './checkinService.js';
 import { truckTimes } from './truckTimesService.js';
+import { flightLabel } from '../flight.js';
 
 const M = 60e3;
 const ms = (d) => new Date(d).getTime();
@@ -40,7 +41,7 @@ export function areaOutlook(state, areaId, ctx) {
   const outlooks = (state.flights || []).filter((f) => flightIds.has(f.id)).map((f) => {
     const mine = bags.filter((b) => b.flight_id === f.id);
     const o = outlookFor({ flight: f, alerts: computeAlerts(ctx.now, f, mine) }, mine, ctx);
-    return { ...o, flightCode: f.code, reason: o.level === 'green' ? '' : `${f.code}: ${o.reason}` };
+    return { ...o, flightCode: flightLabel(f), reason: o.level === 'green' ? '' : `${flightLabel(f)}: ${o.reason}` };
   });
   return worstOutlook(outlooks);
 }

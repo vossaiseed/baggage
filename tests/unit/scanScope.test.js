@@ -4,6 +4,10 @@
  * Rule: a bag's airline tag is scanned exactly ONCE, by Check-in Staff at the residence. Every later hand-off scans
  * the TRUCK's QR and matches the bag count; a difference is found by ticking bags off a list, never by scanning them.
  *
+ * One exception, asked for by the owner: before a prohibited item is recorded, the Warehouse Manager scans the tag of the
+ * bag it was found in (docs/prohibited-items-plan.md §12). It identifies the bag and moves nothing, so it is allowed in
+ * that one service and that one dialog only.
+ *
  * These read the source, not the behaviour, on purpose: they fail the day anyone adds a second place that scans a
  * bag's tag, whichever role or screen it is in. They are written to FAIL on the code as it stood before the plan
  * (the Warehouse Loading, Airport Offload and SGS-dispute fallbacks) and to pass once those are removed.
@@ -19,8 +23,11 @@ import * as ck from '../../shared/services/checkinService.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
-/** The only step that scans a BAG. */
+/** The only step of the bag's journey that scans a BAG. */
 const BAG_TAG_STEP = 'RESIDENCE_AIRLINE_TAG';
+/** The one exception: which bag was a prohibited item found in? */
+const CHECK_STEP = 'WAREHOUSE_SECURITY_TAG';
+const CHECK_SCREEN = 'warehouse-staff/js/views/scanBag.js';
 /** Steps that scan a TRUCK (QR). They are not bag-tag scans and stay. */
 const TRUCK_STEPS = ['COLLECTION_TRUCK_QR', 'WAREHOUSE_TRUCK_QR', 'WAREHOUSE_AIRPORT_TRUCK_QR', 'AIRPORT_TRUCK_QR'];
 /** Per-bag scan functions the plan removes. */
@@ -51,11 +58,12 @@ function scanStepsByService() {
 }
 
 describe('the airline tag is scanned in one place only: Check-in', () => {
-  it('only checkinService records a bag-tag scan; every other service records truck QR scans only', () => {
+  it('only checkinService (and the prohibited-item check) records a bag-tag scan; every other service records truck QR scans only', () => {
     const byService = scanStepsByService();
     expect(byService['checkinService.js']).toEqual([BAG_TAG_STEP]);
+    expect(byService['securityCheckService.js']).toEqual([CHECK_STEP]);
     for (const [file, steps] of Object.entries(byService)) {
-      if (file === 'checkinService.js') continue;
+      if (file === 'checkinService.js' || file === 'securityCheckService.js') continue;
       for (const step of steps) expect(TRUCK_STEPS, `${file} records "${step}", which scans a bag`).toContain(step);
     }
     // and each truck step is really there — a guard that scans nothing would pass for the wrong reason
@@ -69,7 +77,7 @@ describe('the airline tag is scanned in one place only: Check-in', () => {
     expect(typeof ck.scanTag).toBe('function');
   });
 
-  it('only the Check-in app mounts a scanner that asks for an airline tag', () => {
+  it('only the Check-in app, and the prohibited-item dialog, mount a scanner that asks for an airline tag', () => {
     const offenders = [];
     for (const file of liveFiles(ROOT)) {
       const src = read(file);
@@ -77,7 +85,7 @@ describe('the airline tag is scanned in one place only: Check-in', () => {
       if (rel(file) === 'shared/ui/scanner.js' || rel(file).startsWith('checkin-staff/') || !/createScanner\(/.test(src)) continue;
       if (/hint:[^\n]*airline tag/i.test(src) || /setHint\([^)]*airline tag/i.test(src)) offenders.push(rel(file));
     }
-    expect(offenders, 'these screens still ask for a bag\'s airline tag').toEqual([]);
+    expect(offenders, 'these screens still ask for a bag\'s airline tag').toEqual([CHECK_SCREEN]);
     // … and Check-in still does: its scanner feeds scanTag
     const checkin = read(join(ROOT, 'checkin-staff/js/views/assignment.js'));
     expect(checkin).toMatch(/createScanner\(/);

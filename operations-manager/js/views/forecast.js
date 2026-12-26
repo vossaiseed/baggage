@@ -12,6 +12,7 @@ import { WINDOW } from '../../../shared/constants.js';
 import { esc, fmtDateTime, fmtTime, emptyState } from '../ui.js';
 import { windowBarHtml, outlookChipHtml } from '../../../shared/ui/windowBar.js';
 import { openEdit } from './flights.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let timer = null;
@@ -35,7 +36,7 @@ function row(r, now) {
   return `<article class="board-row ${tint}" data-flight="${esc(f.id)}">
     <div class="board-top">
       <div>
-        <strong class="fs-lg">${esc(f.code)}</strong> <span class="fs-sm muted">${esc(f.route || '')}</span>
+        <strong class="fs-lg">${esc(flightLabel(f))}</strong> <span class="fs-sm muted">${esc(f.route || '')}</span>
         <div class="fs-sm muted">cut-off ${esc(fmtDateTime(f.cut_off_at))} · ${esc(untilText(f.cut_off_at))}</div>
       </div>
       <div class="row gap-2 wrap">
@@ -57,7 +58,7 @@ function confirmRow(r, now) {
   return `<article class="board-row" data-confirm="${esc(f.id)}">
     <div class="board-top">
       <div>
-        <strong class="fs-lg">${esc(f.code)}</strong> <span class="fs-sm muted">${esc(f.route || '')}</span>
+        <strong class="fs-lg">${esc(flightLabel(f))}</strong> <span class="fs-sm muted">${esc(f.route || '')}</span>
         <div class="fs-sm muted">cut-off ${esc(fmtDateTime(f.cut_off_at))} · ${esc(untilText(f.cut_off_at))}</div>
       </div>
       <div class="row gap-2 wrap">${chip('Provisional cut-off', 'amber')} ${chip(`${r.bagsToMove} bag(s)`, 'grey')}</div>

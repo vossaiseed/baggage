@@ -11,6 +11,7 @@ import { resetDemoData } from '../../../shared/services/adminService.js';
 import { esc, fmtDateTime, downloadBlob, emptyState, toast, confirmDialog } from '../ui.js';
 import { kpiTile } from '../components/kpi-tile.js';
 import { outlookChipHtml } from '../../../shared/ui/windowBar.js';
+import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
 let hours = 24;
@@ -31,7 +32,7 @@ function flightTable(r) {
       <th>Flight</th><th>Cut-off</th><th class="num">Bags</th><th class="num">To move</th><th class="num">Accounted</th>
       <th class="num">Residence→WH</th><th class="num">WH dwell</th><th class="num">WH→Airport</th><th>State</th></tr></thead>
     <tbody>${r.flights.map((f) => `<tr>
-      <td>${esc(f.flight.code)}</td>
+      <td>${esc(flightLabel(f.flight))}</td>
       <td>${esc(fmtDateTime(f.flight.cut_off_at))}</td>
       <td class="num">${f.counts.total}</td>
       <td class="num">${f.counts.toMove}</td>

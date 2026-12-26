@@ -6,6 +6,7 @@ import { getStore } from '../../shared/store.js';
 import { authenticate } from '../../shared/services/staffService.js';
 import { getSession, setSession } from './session.js';
 import { toast } from './ui.js';
+import { flightLabel } from '../../shared/flight.js';
 
 export const S = () => getStore().get();
 export const save = () => getStore().save();
@@ -48,4 +49,4 @@ export function read(fn, fallback = null) {
 }
 
 export const chip = (text, color = 'grey') => `<span class="chip chip-${color}">${String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`;
-export const flightOptions = (sel = '') => S().flights.filter((f) => !f.legacy).map((f) => `<option value="${f.id}" ${sel === f.id ? 'selected' : ''}>${f.code} — ${f.status}</option>`).join('');
+export const flightOptions = (sel = '') => S().flights.filter((f) => !f.legacy).map((f) => `<option value="${f.id}" ${sel === f.id ? 'selected' : ''}>${flightLabel(f)} — ${f.status}</option>`).join('');
