@@ -1,0 +1,51 @@
+nusuk_id,passport,name,flight,area,building,flat_no,booking_ref
+2300000001,E1000001,Mahmoud Hassan,SV 1821,Aziziyah,Burj Al Noor,201,SV5001
+2300000002,E1000002,Amira Farouk,SV 1821,Aziziyah,Burj Al Noor,202,SV5002
+2300000003,E1000003,Khaled Mostafa,SV 1821,Aziziyah,Al Rawda Tower,203,SV5003
+2300000004,E1000004,Heba Saeed,SV 1821,Aziziyah,Al Rawda Tower,204,SV5004
+2300000005,E1000005,Tarek Nabil,SV 1821,Al-Awali,Awali Pearl Residence,205,SV5005
+2300000006,E1000006,Mona Ibrahim,SV 1821,Al-Awali,Awali Pearl Residence,206,SV5006
+2300000007,E1000007,Youssef Adel,SV 1821,Al-Awali,Awali Pearl Residence,207,SV5007
+2300000008,E1000008,Dina Samir,SV 1821,Shisha,Shisha Garden Hotel,208,SV5008
+2300000009,E1000009,Omar Fathy,SV 1821,Shisha,Shisha Garden Hotel,209,SV5009
+2300000010,E1000010,Laila Mansour,SV 1821,Shisha,Shisha Garden Hotel,210,SV5010
+2300000011,F2000001,Siti Nurhaliza,GA 981,Aziziyah,Dar Al Salam,201,GA5011
+2300000012,F2000002,Bayu Pratama,GA 981,Aziziyah,Dar Al Salam,202,GA5012
+2300000013,F2000003,Intan Permata,GA 981,Aziziyah,Al Fajr Residence,203,GA5013
+2300000014,F2000004,Rizky Ramadhan,GA 981,Aziziyah,Al Fajr Residence,204,GA5014
+2300000015,F2000005,Dewi Kusuma,GA 981,Al-Awali,Al Marwa Inn,205,GA5015
+2300000016,F2000006,Fajar Nugroho,GA 981,Al-Awali,Al Marwa Inn,206,GA5016
+2300000017,F2000007,Ayu Lestari,GA 981,Al-Awali,Al Marwa Inn,207,GA5017
+2300000018,F2000008,Hadi Susanto,GA 981,Shisha,Al Hidaya Residence,208,GA5018
+2300000019,F2000009,Nia Rahmawati,GA 981,Shisha,Al Hidaya Residence,209,GA5019
+2300000020,F2000010,Irfan Hakim,GA 981,Shisha,Al Hidaya Residence,210,GA5020
+2300000021,G3000001,Abdul Rehman,PK 760,Aziziyah,Makkah Towers Residence,201,PK5021
+2300000022,G3000002,Saima Akhtar,PK 760,Aziziyah,Makkah Towers Residence,202,PK5022
+2300000023,G3000003,Farhan Qureshi,PK 760,Aziziyah,Zamzam Residency,203,PK5023
+2300000024,G3000004,Rabia Siddiqui,PK 760,Aziziyah,Zamzam Residency,204,PK5024
+2300000025,G3000005,Asif Mehmood,PK 760,Al-Awali,Al Noor Suites,205,PK5025
+2300000026,G3000006,Hina Javed,PK 760,Al-Awali,Al Noor Suites,206,PK5026
+2300000027,G3000007,Waqas Anwar,PK 760,Al-Awali,Al Noor Suites,207,PK5027
+2300000028,G3000008,Amna Riaz,PK 760,Shisha,Shisha Plaza Hotel,208,PK5028
+2300000029,G3000009,Tahir Hussain,PK 760,Shisha,Shisha Plaza Hotel,209,PK5029
+2300000030,G3000010,Shazia Malik,PK 760,Shisha,Shisha Plaza Hotel,210,PK5030
+2300000031,H4000001,Mohd Azlan,MH 151,Aziziyah,Al Safa Tower,201,MH5031
+2300000032,H4000002,Nur Aisyah,MH 151,Aziziyah,Al Safa Tower,202,MH5032
+2300000033,H4000003,Hafiz Ismail,MH 151,Aziziyah,Al Kawthar Residence,203,MH5033
+2300000034,H4000004,Siti Zubaidah,MH 151,Aziziyah,Al Kawthar Residence,204,MH5034
+2300000035,H4000005,Amirul Hakim,MH 151,Al-Awali,Awali Gardens,205,MH5035
+2300000036,H4000006,Farah Nadia,MH 151,Al-Awali,Awali Gardens,206,MH5036
+2300000037,H4000007,Zulkifli Omar,MH 151,Al-Awali,Awali Gardens,207,MH5037
+2300000038,H4000008,Aminah Yusof,MH 151,Shisha,Shisha Crescent Hotel,208,MH5038
+2300000039,H4000009,Khairul Anuar,MH 151,Shisha,Shisha Crescent Hotel,209,MH5039
+2300000040,H4000010,Rosnah Abdullah,MH 151,Shisha,Shisha Crescent Hotel,210,MH5040
+2300000041,K5000001,Rafiqul Islam,BG 3011,Aziziyah,Al Huda Residence,201,BG5041
+2300000042,K5000002,Nasrin Akter,BG 3011,Aziziyah,Al Huda Residence,202,BG5042
+2300000043,K5000003,Mizanur Rahman,BG 3011,Aziziyah,Al Iman Tower,203,BG5043
+2300000044,K5000004,Shirin Sultana,BG 3011,Aziziyah,Al Iman Tower,204,BG5044
+2300000045,K5000005,Kamal Hossain,BG 3011,Al-Awali,Awali Heights,205,BG5045
+2300000046,K5000006,Taslima Begum,BG 3011,Al-Awali,Awali Heights,206,BG5046
+2300000047,K5000007,Jahangir Alam,BG 3011,Al-Awali,Awali Heights,207,BG5047
+2300000048,K5000008,Rokeya Khatun,BG 3011,Shisha,Shisha Palm Inn,208,BG5048
+2300000049,K5000009,Shahidul Haque,BG 3011,Shisha,Shisha Palm Inn,209,BG5049
+2300000050,K5000010,Parvin Ahmed,BG 3011,Shisha,Shisha Palm Inn,210,BG5050

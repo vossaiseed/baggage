@@ -223,6 +223,60 @@ def three_flights():
     write(os.path.join(THREE, "travelers.csv"), ["nusuk_id", "passport", "name", "flight", "area", "building", "flat_no", "booking_ref"], cheat)
 
 
+# ─────────────── five-flights/: 5 airlines × 1 flight × 10 travelers, all clean ───────────────
+FIVE = os.path.join(HERE, "five-flights")
+FIVE_FLIGHTS = [
+    # flight, policy row, mission group, passport prefix, 10 travelers
+    ("SV 1821", POLICY[0], "G-EG-31", "E", ["Mahmoud Hassan", "Amira Farouk", "Khaled Mostafa", "Heba Saeed", "Tarek Nabil",
+                                           "Mona Ibrahim", "Youssef Adel", "Dina Samir", "Omar Fathy", "Laila Mansour"]),
+    ("GA 981", POLICY[1], "G-ID-32", "F", ["Siti Nurhaliza", "Bayu Pratama", "Intan Permata", "Rizky Ramadhan", "Dewi Kusuma",
+                                          "Fajar Nugroho", "Ayu Lestari", "Hadi Susanto", "Nia Rahmawati", "Irfan Hakim"]),
+    ("PK 760", POLICY[2], "G-PK-33", "G", ["Abdul Rehman", "Saima Akhtar", "Farhan Qureshi", "Rabia Siddiqui", "Asif Mehmood",
+                                          "Hina Javed", "Waqas Anwar", "Amna Riaz", "Tahir Hussain", "Shazia Malik"]),
+    ("MH 151", POLICY[3], "G-MY-34", "H", ["Mohd Azlan", "Nur Aisyah", "Hafiz Ismail", "Siti Zubaidah", "Amirul Hakim",
+                                          "Farah Nadia", "Zulkifli Omar", "Aminah Yusof", "Khairul Anuar", "Rosnah Abdullah"]),
+    ("BG 3011", POLICY[4], "G-BD-35", "K", ["Rafiqul Islam", "Nasrin Akter", "Mizanur Rahman", "Shirin Sultana", "Kamal Hossain",
+                                           "Taslima Begum", "Jahangir Alam", "Rokeya Khatun", "Shahidul Haque", "Parvin Ahmed"]),
+]
+# Each flight: 4 in Aziziyah (2 buildings × 2), 3 in Al-Awali (1 building), 3 in Shisha (1 building) → 4 stops per flight.
+FIVE_PLACES = [0, 0, 1, 1, 2, 2, 2, 3, 3, 3]
+FIVE_BUILDINGS = {
+    "SV 1821": [("Burj Al Noor", "King Fahd Rd", AZ), ("Al Rawda Tower", "King Fahd Rd", AZ),
+                ("Awali Pearl Residence", "Al Awali Rd", AW), ("Shisha Garden Hotel", "Shisha Rd", SH)],
+    "GA 981": [("Dar Al Salam", "Al Hijrah Rd", AZ), ("Al Fajr Residence", "Al Hijrah Rd", AZ),
+               ("Al Marwa Inn", "Al Awali Rd", AW), ("Al Hidaya Residence", "Al Hidaya St", SH)],
+    "PK 760": [("Makkah Towers Residence", "Ajyad St", AZ), ("Zamzam Residency", "Ajyad St", AZ),
+               ("Al Noor Suites", "Al Awali Rd", AW), ("Shisha Plaza Hotel", "Shisha Rd", SH)],
+    "MH 151": [("Al Safa Tower", "King Abdulaziz Rd", AZ), ("Al Kawthar Residence", "King Abdulaziz Rd", AZ),
+               ("Awali Gardens", "Al Awali Rd", AW), ("Shisha Crescent Hotel", "Shisha Rd", SH)],
+    "BG 3011": [("Al Huda Residence", "Ibrahim Al Khalil St", AZ), ("Al Iman Tower", "Ibrahim Al Khalil St", AZ),
+                ("Awali Heights", "Al Awali Rd", AW), ("Shisha Palm Inn", "Shisha Rd", SH)],
+}
+
+
+def five_flights():
+    nusuk, air, mis, cheat = [], [], [], []
+    for f, (flight, _, group, prefix, people) in enumerate(FIVE_FLIGHTS):
+        for i, name in enumerate(people):
+            n = f * 10 + i + 1
+            nid = f"23000000{n:02d}"
+            passport = f"{prefix}{f + 1}{i + 1:06d}"
+            building, street, district = FIVE_BUILDINGS[flight][FIVE_PLACES[i]]
+            flat = str(201 + i)
+            code, num = flight.split()
+            ref = f"{code}5{n:03d}"
+            nusuk.append([nid, name, passport, flight, building, flat, street, district, f"+9665003{n:05d}", ""])
+            air.append([ref, passport, name, flight, f"BP{num.zfill(4)}5{n:02d}"])
+            mis.append([passport, name, group])
+            cheat.append([nid, passport, name, flight, district, building, flat, ref])
+    write(os.path.join(FIVE, "01-airline-policy.csv"), POLICY_COLS, [f[1] for f in FIVE_FLIGHTS])
+    write(os.path.join(FIVE, "02-nusuk.csv"), ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
+    write(os.path.join(FIVE, "03-airline.csv"), ["booking_ref", "passport", "name", "flight", "boarding_pass_no"], air)
+    write(os.path.join(FIVE, "04-hajj-mission.csv"), ["passport", "name", "group_no"], mis)
+    write(os.path.join(FIVE, "travelers.csv"), ["nusuk_id", "passport", "name", "flight", "area", "building", "flat_no", "booking_ref"], cheat)
+
+
 if __name__ == "__main__":
     main()
     three_flights()
+    five_flights()

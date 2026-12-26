@@ -122,3 +122,28 @@ Hajj Mission 36 new, 0 unmatched · **36 matched**. **Verify all 36 matched** gi
 Nusuk IDs are `2200000001`–`2200000036` and passports `C1000001`–`C3000012`. Travelers 1–6 of each flight have
 IDs `01`–`18`; the second-building travelers have `19`–`36`. Neither range overlaps the main set, but both sets
 reuse names and buildings, so import one set per run (start from empty each time).
+
+## Five airlines (`five-flights/`): 5 flights × 10 travelers
+
+A clean set with one flight per airline and exactly 10 travelers on each, 50 in all. Every traveler is in all three
+sources (Nusuk, airline, Hajj Mission) with the same name and passport, so all 50 match. Import the four files in the
+same order as above. `travelers.csv` lists the sign-in details (Nusuk ID + passport) and booking ref for each traveler.
+
+| Flight | Airline (policy) | Mission group | Aziziyah (2 + 2) | Al-Awali (3) | Shisha (3) |
+| --- | --- | --- | --- | --- | --- |
+| SV 1821 | Saudia (2 + 2 bags, 23 kg, BTIC 065) | G-EG-31 | Burj Al Noor · Al Rawda Tower | Awali Pearl Residence | Shisha Garden Hotel |
+| GA 981 | Garuda Indonesia (2 + 1, 20 kg, 126) | G-ID-32 | Dar Al Salam · Al Fajr Residence | Al Marwa Inn | Al Hidaya Residence |
+| PK 760 | Pakistan International (2 + 1, 23 kg, 214) | G-PK-33 | Makkah Towers Residence · Zamzam Residency | Al Noor Suites | Shisha Plaza Hotel |
+| MH 151 | Malaysia Airlines (2 + 0, 23 kg, 232) | G-MY-34 | Al Safa Tower · Al Kawthar Residence | Awali Gardens | Shisha Crescent Hotel |
+| BG 3011 | Biman Bangladesh (2 + 1, 23 kg, 997) | G-BD-35 | Al Huda Residence · Al Iman Tower | Awali Heights | Shisha Palm Inn |
+
+Each flight therefore has 4 truck stops: two buildings of 2 people in Aziziyah, one of 3 in Al-Awali, one of 3 in Shisha.
+
+Expected (checked against the services on an empty store): policy **5 added** · Nusuk **50 rows, 50 new**, flights
+SV 1821, GA 981, PK 760, MH 151, BG 3011 created (cut-off provisional, 48 h ahead) · airline **50 rows, 0 new, 50 updated** ·
+Hajj Mission **50 new, 0 unmatched** · **50 matched**. **Verify all 50 matched** gives **100 bags at Tag Assigned**
+(2 per traveler, every airline allows 2), 50 residences, none unmapped.
+
+Nusuk IDs are `2300000001`–`2300000050` (10 per flight, in the order above), passports `E1000001`–`E1000010` (SV),
+`F2…` (GA), `G3…` (PK), `H4…` (MH), `K5…` (BG), booking refs `SV5001`… and phones `+966500300001`…. None of them overlap
+the other sets, but the buildings and flight codes are shared, so import one set per run (start from empty each time).
