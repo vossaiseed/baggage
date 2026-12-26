@@ -4,9 +4,10 @@ import m3 from './003-normalize-statuses.js';
 import m4 from './004-retire-transport-staff.js';
 import m5 from './005-address-stops.js';
 import m6 from './006-single-account-per-role.js';
+import m7 from './007-close-prohibited-item-requests.js';
 
 /** Append-only. Never edit a shipped migration — add a new one with the next `v`. */
-export const MIGRATIONS = Object.freeze([m1, m2, m3, m4, m5, m6]);
+export const MIGRATIONS = Object.freeze([m1, m2, m3, m4, m5, m6, m7]);
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].v;
 
 /**
