@@ -147,3 +147,47 @@ Hajj Mission **50 new, 0 unmatched** · **50 matched**. **Verify all 50 matched*
 Nusuk IDs are `2300000001`–`2300000050` (10 per flight, in the order above), passports `E1000001`–`E1000010` (SV),
 `F2…` (GA), `G3…` (PK), `H4…` (MH), `K5…` (BG), booking refs `SV5001`… and phones `+966500300001`…. None of them overlap
 the other sets, but the buildings and flight codes are shared, so import one set per run (start from empty each time).
+
+## Boarding pass and tag workflow (`airline-docs/`): 2 flights × 9 travelers
+
+For testing the airline's pre-printed documents: Backend records the boarding passes and tags the airline hands over
+(**Tags & boarding pass → From the airline**), Ops and System Admin are told, and at the door the Check-in Staff scan
+the **Nusuk ID card** (or type its number with **Manual entry**) and **scan the boarding pass** before handing it over.
+Every traveler is in all three sources and matches. `travelers.csv` lists each one's Nusuk ID, passport, boarding
+pass and what they test.
+
+| # | Traveler | Flight | Nusuk ID | Boarding pass | Tests |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Layla Haddad | SV 1821 | `2400000001` | `BP1821601` | normal; type the Nusuk ID with **Manual entry** |
+| 2 | Yusuf Karim | SV 1821 | `2400000002` | `BP1821602` | same building as Layla (Burj Al Noor): one stop, but his own ID and pass |
+| 3 | Rania Fawzi | SV 1821 | `2400000003` | `BP1821603` | type Layla's ID `2400000001` → refused; then Layla's pass `BP1821601` → refused |
+| 4 | Mona Saleh | SV 1821 | `2400000004` | `BP1821604` | type the pass as `BP 1821 604`: spaces are ignored |
+| 5 | Tariq Aziz | SV 1821 | `2400000005` | *(none)* | the airline gave no boarding pass: the card says so and check-in is not held |
+| 6 | Dewi Anggraini | GA 981 | `2400000006` | `BP0981606` | normal |
+| 7 | Budi Hartono | GA 981 | `2400000007` | `BP0981607` | same building as Dewi (Dar Al Salam) |
+| 8 | Siti Nurhaliza | GA 981 | `2400000008` | `BP0981608` | type `2400000099` three times → **High Data Mismatch**; then the right ID still works |
+| 9 | Ahmad Fauzi | GA 981 | `2400000009` | `BP0981609` | normal |
+
+**Run it** (start from empty):
+
+1. Admin → Airline policy → import `01-airline-policy.csv` → "2 added, 0 updated" (SV 2 + 2 bags, GA 2 + 1).
+2. Backend → Data collection → import `02-nusuk.csv` (9 rows, 9 new; SV 1821 and GA 981 created), `03-airline.csv`
+   (9 rows, 0 new, 9 updated), `04-hajj-mission.csv` (9 new, 0 unmatched) → **9 matched**.
+3. Ops → Flights → **Edit** the cut-offs: SV 1821 = **now + 60 h** (the documents are due in 12 h), GA 981 =
+   **now + 30 h** (already past the 48 h mark).
+4. Backend → **Verify all 9 matched** → 18 bags at Tag Assigned (2 each).
+5. Backend → Tags & boarding pass → **From the airline**:
+   * GA 981 reads **Overdue** (4 boarding passes, 8 tags needed); within 15 s Ops and System Admin get
+     "No airline documents yet: GA 981 · …", once.
+   * SV 1821 reads **Due in 12 h** (4 boarding passes: Tariq has none, 10 tags). **Record received** → `3` boarding passes and `10` tags
+     → **Some still missing**, and Ops gets "Airline documents short". **Update counts** → `4` and `10` →
+     **Received on time**.
+   * GA 981 → `4` and `8` → **Received late** (the message says "after the 48 h deadline").
+6. Check-in Staff (`CHK-001`) → each traveler → **Start route** → **Arrived** → tick the photo box → Nusuk ID → count
+   2 → weigh → scan the two tags → **Scan boarding pass** → **Complete check-in**. Use the table above for the
+   failure cases. **Complete check-in** stays off until the pass is handed over (except Tariq).
+
+Expected: the results above were checked against the services on an empty store. Nusuk IDs
+`2400000001`–`2400000009`, passports `L1000001`–`L1000005` (SV) and `M2000006`–`M2000009` (GA), booking refs `SV6001`…,
+phones `+966500400001`…. They do not overlap the other sets, but the buildings and flight codes are shared, so import
+one set per run.
