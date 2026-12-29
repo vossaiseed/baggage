@@ -234,3 +234,33 @@ authorities), Nadia's bag 1 **Returned to Traveler**. Ops gets a message per ite
 flights can still close. Nusuk IDs `2500000001`–`2500000010`, passports `R1000001`… (SV) and `Q2000006`… (PK), booking refs
 `SV7001`…, phones `+966500500001`…. They do not overlap the other sets, but the buildings and flight codes are shared,
 so import one set per run.
+
+## Transport voucher for the airport truck (`transport-voucher/`): 2 flights × 10 travelers
+
+For testing **Warehouse → Loading → Issue transport voucher**, cancelling and re-issuing it, a reroute before and after
+the truck leaves, the Airport Coordinator's seal check, and the voucher records. Every traveler matches in all three
+sources and has 2 bags: 12 on SV 1821, 8 on GA 981. The fleet is the one every empty start has (TRK-001…003,
+DRV-001…003). `travelers.csv` says which airport run takes each traveler's bags; **`cases.csv` is the script**: 37 steps
+in order, each with who does it, what to type and what they should see. Voucher numbers are `TRV-` + the trip's
+number (it depends on how many collection trips ran before), `-2` for the second one on the same run.
+
+| Run | Truck · driver | Bags | Tests |
+| --- | --- | --- | --- |
+| 1 | TRK-002 · Idris Mwangi | 8 → 7 (SV) | seal empty / ID not ticked refused; **Cancel voucher** (reason required); **Take off the truck** (Lina's bag 2); the old seal `SEAL-1001` refused, `SEAL-1002` works; the Coordinator sees no seal before the seal check |
+| 2 | TRK-003 · Tariq Siddiqui → Hamza Qureshi, then TRK-001 | 5 (SV, with Lina's bag 2) | a **driver** changed before leaving cancels the voucher, Depart is refused, the **same** seal is accepted again; a **truck** changed on the road keeps the voucher, adds "Changed on the road…", and the new seal `SEAL-2002` matches at the airport |
+| 3 | TRK-002 → TRK-003 · Idris Mwangi | 8 (GA) | a **truck** changed before leaving: scan the new truck first, count every bag again (7 → Medium Count Mismatch, 8 works), the old seal refused; a wrong seal at the airport (`SEAL-3009`) → High **Seal Broken**, the offload still works, the flight cannot close until Ops resolves it |
+
+**Run it** (start from empty):
+
+1. Admin → Airline policy → import `01-airline-policy.csv` → "2 added" (SV, GA).
+2. Backend → Data collection → import `02-nusuk.csv` (10 new; SV 1821 and GA 981 created), `03-airline.csv` (10 updated),
+   `04-hajj-mission.csv` (10 new, 0 unmatched) → **Verify all 10 matched** → 20 bags at Tag Assigned.
+3. Bring the bags to the warehouse and screen them the normal way: Check-in checks in all ten, Transport runs the
+   collection trucks, Warehouse → **Receiving**, then **Screening** → **Mark screened** → 20 bags Screened.
+4. Work through `cases.csv` from step 1 to 37.
+
+Expected (checked against the services on an empty store): 6 vouchers, 3 Cancelled and 3 Received (7 of 7, 5 of 5,
+8 of 8); a search for Lina Barakat's bag 2 finds 3 of them; one Medium Count Mismatch and one High Seal Broken are open.
+Nusuk IDs `2600000001`–`2600000010`, passports `T1000001`… (SV) and `U2000007`… (GA), booking refs `SV8001`…, phones
+`+966500600001`…. They do not overlap the other sets, but the buildings and flight codes are shared, so import one set
+per run.

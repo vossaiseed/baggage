@@ -385,9 +385,94 @@ def prohibited_items():
     write(os.path.join(ITEMS, "cases.csv"), ["case", "traveler", "flight", "bag", "item_type", "quantity", "description", "where_it_goes", "proof", "witness", "then"], cases)
 
 
+# ───────────── transport voucher for the airport truck (`transport-voucher/`): 2 flights × 10 travelers ─────────────
+# Three airport truck runs from WH-MAKKAH, with the fleet every empty start has (TRK-001..003, DRV-001..003).
+# cases.csv is the script, one line per step, in order: who does it, what to type, what they should see.
+VOUCH = os.path.join(HERE, "transport-voucher")
+VOUCH_FLIGHTS = [("SV 1821", POLICY[0], "G-EG-61", "T"), ("GA 981", POLICY[1], "G-ID-62", "U")]
+# flight, name, building, street, district, flat, airport run
+VOUCH_PEOPLE = [
+    ("SV 1821", "Adel Mansour", "Burj Al Noor", "King Fahd Rd", AZ, "601", 1),
+    ("SV 1821", "Rasha Kamal", "Burj Al Noor", "King Fahd Rd", AZ, "602", 1),
+    ("SV 1821", "Hisham Darwish", "Al Rawda Tower", "Ibrahim Al-Khalil St", AZ, "301", 1),
+    ("SV 1821", "Lina Barakat", "Al Rawda Tower", "Ibrahim Al-Khalil St", AZ, "302", "1 (bag 2 is taken off, goes on run 2)"),
+    ("SV 1821", "Omar Shafik", "Awali Pearl Residence", "Al-Awali Main Rd", AW, "31", 2),
+    ("SV 1821", "Dalia Nour", "Awali Pearl Residence", "Al-Awali Main Rd", AW, "32", 2),
+    ("GA 981", "Rizky Pratama", "Dar Al Salam", "Al Hijrah Rd", AZ, "21", 3),
+    ("GA 981", "Putri Ayu", "Dar Al Salam", "Al Hijrah Rd", AZ, "22", 3),
+    ("GA 981", "Fajar Nugroho", "Shisha Garden Hotel", "Shisha Rd", SH, "11", 3),
+    ("GA 981", "Intan Permata", "Shisha Garden Hotel", "Shisha Rd", SH, "12", 3),
+]
+WM, TM, APC, OPS = "Warehouse (WM-001)", "Transport (TM-001)", "Airport (APC-001)", "Ops (OPS-001)"
+# run, who, do, type, you should see
+VOUCH_STEPS = [
+    ("1", TM, "Dispatch -> Airport runs -> send an airport truck to WH-MAKKAH", "truck TRK-002, driver Idris Mwangi (DRV-002)", "the run is open at the warehouse"),
+    ("1", WM, "Loading -> scan the airport truck QR (Manual entry)", "TRK-002", "the truck is accepted"),
+    ("1", WM, "tick the 8 SV 1821 bags of Adel, Rasha, Hisham and Lina -> type the count -> Load the picked bags", "8", "8 bags Loaded to Airport Truck"),
+    ("1", WM, "Issue transport voucher with the seal box empty", "", "Type the seal number fitted to the truck door."),
+    ("1", WM, "type the seal, leave 'Driver's ID checked' unticked", "SEAL-1001", "Check the driver's ID."),
+    ("1", WM, "tick the ID -> Issue", "SEAL-1001", "voucher TRV-<trip no.> issued; Transport and Airport are told 8 bag(s), SV 1821"),
+    ("1", WM, "the voucher's menu -> Cancel voucher with a short reason, then a real one", "no / Wrong bag loaded", "Write why the voucher is cancelled.; then the load is open again"),
+    ("1", WM, "Lina Barakat's bag 2 -> menu -> Take off the truck", "", "the bag is Screened again; 7 on the truck"),
+    ("1", WM, "Issue transport voucher with the old seal", "SEAL-1001", "The doors were opened after seal SEAL-1001. Fit a new seal and type its number."),
+    ("1", WM, "Issue with a new seal, ID ticked", "SEAL-1002", "voucher TRV-<trip no.>-2, 7 bags"),
+    ("1", TM, "Airport trips -> the run -> Depart -> Arrived", "", "the bags are In Transit to Airport, then the truck is at the gate"),
+    ("1", APC, "Transport voucher of the truck before the seal check", "", "no seal number and no Print button"),
+    ("1", APC, "Seal check -> type the seal on the door", "SEAL-1002", "Seal SEAL-1002 matches - start the offload."),
+    ("1", APC, "Offload -> scan the truck -> type the count", "TRK-002 / 7", "7 bags Received at Airport; the voucher reads Received 7 of 7"),
+    ("2", TM, "send the next airport truck", "truck TRK-003, driver Tariq Siddiqui (DRV-003)", "the run is open"),
+    ("2", WM, "scan TRK-003, tick the 5 bags left (Omar, Dalia, and Lina's bag 2), count, load", "TRK-003 / 5", "5 bags Loaded to Airport Truck"),
+    ("2", WM, "Issue transport voucher", "SEAL-2001", "voucher TRV-<trip no.>"),
+    ("2", TM, "before it leaves: Reroute -> another driver, with a reason", "Hamza Qureshi (DRV-001) / Driver unwell", "a message 'Transport voucher TRV-<trip no.> cancelled': Driver changed: Driver unwell. TRK-003 cannot leave until the warehouse issues a new one."),
+    ("2", TM, "Depart", "", "The warehouse must issue the transport voucher first."),
+    ("2", WM, "Issue again with the SAME seal (the doors were not opened)", "SEAL-2001", "accepted: voucher TRV-<trip no.>-2 names Hamza Qureshi"),
+    ("2", TM, "Depart -> on the road: Reroute -> another truck, with the new truck's seal", "TRK-001 / Truck broke down / SEAL-2002", "the voucher is NOT cancelled; it carries 'Changed on the road to truck TRK-001: Truck broke down.' TRK-003 goes Off duty"),
+    ("2", APC, "Seal check", "SEAL-2002", "Seal SEAL-2002 matches - start the offload."),
+    ("2", APC, "Offload TRK-001 -> count", "TRK-001 / 5", "5 bags Received at Airport"),
+    ("2", TM, "Trucks -> TRK-003 -> set Available again (it was repaired)", "", "TRK-003 Available"),
+    ("3", TM, "send the airport truck for GA 981", "truck TRK-002, driver Idris Mwangi (DRV-002)", "the run is open"),
+    ("3", WM, "scan TRK-002, tick the 8 GA 981 bags, count, load, Issue transport voucher", "TRK-002 / 8 / SEAL-3001", "voucher TRV-<trip no.>"),
+    ("3", TM, "before it leaves: Reroute -> another truck", "TRK-003 / Flat tyre", "the voucher is cancelled and the load opens again; the bags now belong to TRK-003"),
+    ("3", WM, "Issue transport voucher before scanning the new truck", "", "Scan the airport truck's QR code first."),
+    ("3", WM, "scan TRK-003, then Issue transport voucher counting every bag again, wrongly", "TRK-003 / 7", "8 bag(s) are on the list but you counted 7. ...; a Medium Count Mismatch"),
+    ("3", WM, "count 8, with the old seal", "8 / SEAL-3001", "The doors were opened after seal SEAL-3001. Fit a new seal and type its number."),
+    ("3", WM, "count 8, new seal, ID ticked", "8 / SEAL-3002", "voucher TRV-<trip no.>-2 names TRK-003"),
+    ("3", TM, "Depart -> Arrived", "", "the truck is at the gate"),
+    ("3", APC, "Seal check -> type a seal that is not on the voucher", "SEAL-3009", "Seal problem recorded. Ops has been told; offload the truck and keep the bags together.; a High Seal Broken exception"),
+    ("3", APC, "Offload TRK-003 -> count", "TRK-003 / 8", "8 bags Received at Airport: the offload is flagged, not blocked"),
+    ("3", OPS, "Closure for GA 981 while the Seal Broken exception is open, then resolve it in Exceptions", "", "the checklist says '1 High/Critical exception(s) are still open.' (and the bags are not on the aircraft yet); Resolve it with a note and that line goes"),
+    ("all", WM, "Loading -> All transport vouchers -> search Lina Barakat's bag 2 tag", "", "3 vouchers carried it: run 1's first (Cancelled), run 2's first (Cancelled) and run 2's second (Received 5 of 5). Run 1's second does not: it was taken off"),
+    ("all", "Reports (OPS-001)", "Reports -> Transport vouchers -> Download CSV", "", "6 vouchers: 3 Cancelled, 3 Received"),
+]
+
+
+def transport_voucher():
+    nusuk, air, mis, cheat = [], [], [], []
+    for n, (flight, name, building, street, district, flat, run) in enumerate(VOUCH_PEOPLE, start=1):
+        f = next(i for i, x in enumerate(VOUCH_FLIGHTS) if x[0] == flight)
+        _, _, group, prefix = VOUCH_FLIGHTS[f]
+        nid = f"26000000{n:02d}"
+        passport = f"{prefix}{f + 1}{n:06d}"
+        code, num = flight.split()
+        ref = f"{code}8{n:03d}"
+        bp = f"BP{num.zfill(4)}8{n:02d}"
+        nusuk.append([nid, name, passport, flight, building, flat, street, district, f"+9665006{n:05d}", ""])
+        air.append([ref, passport, name, flight, bp])
+        mis.append([passport, name, group])
+        cheat.append([nid, passport, name, flight, district, building, flat, bp, run])
+    write(os.path.join(VOUCH, "01-airline-policy.csv"), POLICY_COLS, [x[1] for x in VOUCH_FLIGHTS])
+    write(os.path.join(VOUCH, "02-nusuk.csv"), ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
+    write(os.path.join(VOUCH, "03-airline.csv"), ["booking_ref", "passport", "name", "flight", "boarding_pass_no"], air)
+    write(os.path.join(VOUCH, "04-hajj-mission.csv"), ["passport", "name", "group_no"], mis)
+    write(os.path.join(VOUCH, "travelers.csv"), ["nusuk_id", "passport", "name", "flight", "area", "building", "flat_no", "boarding_pass_no", "airport_run"], cheat)
+    write(os.path.join(VOUCH, "cases.csv"), ["step", "run", "who", "do", "type", "you_should_see"],
+          [[i, *row] for i, row in enumerate(VOUCH_STEPS, start=1)])
+
+
 if __name__ == "__main__":
     main()
     three_flights()
     five_flights()
     airline_docs()
     prohibited_items()
+    transport_voucher()
