@@ -110,8 +110,8 @@ nusuk_id,name,passport,flight,building,flat_no,street,district,phone,landmark
 ```
 
 First four columns required; `nusuk_id` is exactly 10 digits. **`district` is what links the address to a
-collection area** — `Aziziyah` puts both travelers in `CHK-001`'s area, so one Check-in tab sees the whole
-run. Change it to `Al-Awali` or `Shisha` to hand the work to `CHK-002` / `CHK-003`.
+collection area** (`Aziziyah`, `Al-Awali` or `Shisha`). `CHK-001` works every area, so one Check-in tab sees the
+whole run.
 
 **3 · Airline** — Backend → Data collection → *Import airline file*
 
@@ -237,14 +237,16 @@ Back in Backend → Data collection, the bulk bar now offers **Verify all 2 matc
   first, each with address, bags, boarding pass, tags ready, Maps and phone.
 * Tap the customer → the stop `#/a/ASG-000001`. Its **back link returns to the flight**, not to the home.
 
-Then run the door, in order: **Start route** → **Arrived — capture location** → **Confirm identity**
-(passport last 4 `4567`, photo ✓) → **Check count** with 2 presented → **Save weights** 20 kg each
-(each row reads *Meets airline criteria ✓ (max 23 kg)*) → the tag scans.
+Then run the door, in order: **Start route** → **Arrived — capture location** →
+1. **Confirm identity**: tick the photo box, then scan the Nusuk ID card (**Manual entry** → `2000000001` → Enter).
+2. **Give the boarding pass**: **Manual entry** → `BP1821001` → Enter. The Bags card opens only now.
+3. **Bags**: type `2` in the (empty) count → **Check count**. Then bag by bag: the airline tag → Enter, its weight
+   `20` → Enter. Each row reads *✓ Meets the airline’s limit (max 23 kg)*. There is no Save button.
 
-To scan with no scanner: **Manual entry**, type the code, Enter. Each bag row carries **Show codes**
-`demo`, which reveals that bag's own airline tag and Check In label — **two scans per bag**, airline tag
-(ITF) first, then the internal label. The *Count match* panel must read declared = weighed = tags scanned
-before **Complete check-in** (bags → `Checked-in`, receipt + SMS) → **Hand bags to Transport**.
+To scan with no scanner: **Manual entry**, type the code, Enter. **Show code** `demo` reveals the Nusuk ID, the boarding
+pass number and each bag's airline tag. Each bag is scanned **once**. The *Finish* card must read "All counts match ✓"
+before **Complete check-in** (bags → `Checked-in`, receipt + SMS) → **Hand bags to Transport**. If the traveler brings
+fewer bags, the card names the left-over tag to give back to Backend (Backend → Tags → **Unused tags to give back**).
 
 ---
 

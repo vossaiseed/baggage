@@ -51,13 +51,13 @@ tab, press **F5** in the next role's tab before judging what you see.
 
 **Scanning without hardware.** Every scan screen uses the one shared scanner. Click **Manual entry**,
 type the code, press **Enter** (it is logged with method `MANUAL`; a handheld wedge would be `HANDHELD`).
-Each screen tells you what it wants — *Scan truck QR*, *Scan Check In label*, *Scan airline tag (10 digits)*.
+Each screen tells you what it wants — *Scan the Nusuk ID card*, *Scan the boarding pass*, *Scan airline tag (10 digits)*, *Scan truck QR*.
 
 **Where the codes come from**
 
-* **On the check-in tag step, just ask the screen.** *Attach & scan tags* → each bag row has
-  **Show codes (demo)**, which reveals that bag's own airline tag and Check In label (on a real round
-  they are printed on the tag in your hand, so a pending scan reads "to scan"). Click it again to hide.
+* **At the door, just ask the screen.** The ID card, the boarding pass and each bag row have
+  **Show code (demo)**, which reveals the Nusuk ID, the boarding pass number or that bag's airline tag (on a real
+  round they are printed on the card, pass or tag in your hand). Click it again to hide.
 * **Check In internal label** `RBL-D-xxxxxx` — printed on screen everywhere you need it: the check-in bag
   rows, the warehouse receiving/loading tables, the airport offload table, the traveler's *Track* screen,
   and *Backend → Tags → Internal label sheet → Generate sheet*.
@@ -160,11 +160,11 @@ Sign in `CHK-001` / `1234` (Omar, Aziziyah). Nav: Assignments · Exceptions · H
 | 6.1 | **Assignments** | Grouped by flight, SV 1821 first (flight priority), stop order nearest-first. Siti's card shows *Boarding pass: Verified* and 2 bags. No counters, no appointments anywhere. |
 | 6.2 | Open Siti → **Start route** | Status **En Route**, ETA set; the traveler gets an in-app + SMS notice (check her tab). |
 | 6.3 | **Arrived — capture location** | Status **Arrived**, GPS recorded (simulated if the browser blocks it). |
-| 6.4 | **Confirm identity**: last 4 = `4567`, tick *Photo / ID matches* | Green "Verified by Backend ✓". A traveler Backend has **not** verified would instead show **Call supervisor — stop**. |
-| 6.5 | **Bag count**: presented `2` → *Check count* | "Count matches the booking." |
-| 6.6 | **Weigh**: 20 and 21 kg → *Save weights* | Each row "Meets airline criteria ✓ (max 23 kg)". Enter 25 kg to see ✗ + repack, then fix it back. |
-| 6.7 | **Attach & scan tags** — Manual entry, 4 scans: `0650012345`, then that bag's `RBL-D-…`, then `0650012346`, then the second `RBL-D-…` (*Show codes (demo)* on a bag row reveals its two codes) | Each accepted once; the hint rotates between airline tag and Check In label; a repeat is refused as **Duplicate**. The Check In label typed at the airline step is refused with "scan the airline tag first". |
-| 6.8 | **Count match** card | declared 2 = weighed 2 = tags 2, no repack → green. |
+| 6.4 | **1 · Confirm identity**: tick *Photo / ID matches the traveler*, then scan the **Nusuk ID card**: **Manual entry** → `2000000001` → Enter | "Nusuk ID matches." → **1 · ID confirmed**, "Verified by Backend ✓". There is no passport box. A traveler Backend has **not** verified shows **Call supervisor — stop** instead. |
+| 6.5 | **2 · Give the boarding pass**: **Manual entry** → `BP-SV1821-001` → Enter, then give the pass to the traveler | "✓ BP-SV1821-001 given to Siti Rahmah". Until then the Bags card reads "Opens when the boarding pass is given." Another traveler's pass is refused. |
+| 6.6 | **3 · Bags**: how many bags? `2` → **Check count** | "Count matches." One row per bag appears. |
+| 6.7 | Bag by bag: **Manual entry** → the bag's airline tag → Enter, then its weight → Enter (`20`, then `21`). **Show code** `demo` on the row reveals the tag | One scan per bag. After the scan the cursor is in that bag's weight; after Enter the scanner is ready for the next bag. Each row reads "✓ Meets the airline’s limit (max 23 kg)". Type `25` to see the row turn red with **Repack required**, then correct it. A repeated tag is refused as **Duplicate**. There is no Save button. |
+| 6.8 | **Finish** card | 2 bags, 2 tagged, 2 weighed, "All counts match ✓". While something is missing it says what, for example "Bag 2 has no weight". |
 | 6.9 | **Complete check-in** | Bags **Tag Assigned → Checked-in**; receipt `RCPT-ASG-…` + SMS. Assignment **Collected**. Traveler's *Track*/*Receipt* tab (F5) shows the receipt with both tag numbers. |
 | 6.10 | **Hand bags to Transport (pickup point)** | Assignment **Handed to Transport**; Aziziyah `pending_pickups` +2; the Transport Manager gets a notification. |
 
@@ -270,12 +270,12 @@ Each is independent; most need a fresh traveler rather than a reset.
 
 | # | Case | Who / where | Steps | Expect |
 | --- | --- | --- | --- | --- |
-| 15.1 | **Traveler absent** | `CHK-003` Bilal (Shisha) | Fatima Noor (`2000000003`) is seeded absent: *Start route* → *Traveler not at residence* | **Traveler Absent** exception + **Visit again** offered while collection is open; if no slot is left, Ops is notified instead. |
-| 15.2 | **Not verified by Backend** | `CHK-002` Yusuf | Reach a traveler Backend has not verified, *Confirm identity* | **Call supervisor — stop**, check-in cannot continue, Ops notified. |
-| 15.3 | **Extra bag at the residence** | Check-in → Backend | Presented count one above the booking (within the airline's extra limit) → *Check count* | Extra bag created + tag request → *Backend → Tags → Extra-bag tag requests → Issue tag(s)*. |
+| 15.1 | **Traveler absent** | `CHK-001` | Fatima Noor (`2000000003`) is seeded absent: *Start route* → *Traveler not at residence* | **Traveler Absent** exception + **Visit again** offered while collection is open; if no slot is left, Ops is notified instead. |
+| 15.2 | **Not verified by Backend** | `CHK-001` | Open a traveler Backend has not verified → *Start route* → *Arrived* | **Call supervisor — stop**, check-in cannot continue, Ops notified. |
+| 15.3 | **Extra bag at the residence** | Check-in → Backend | After the boarding pass, count one bag more than expected (within the airline's extra limit) → *Check count* | Extra bag created, "Waiting for a tag from Backend", + tag request → *Backend → Tags → Extra-bag tag requests → Issue tag(s)*. |
 | 15.4 | **Over the airline limit** | Traveler `PKT9S2` / `PK4455667` (Mariam, PK 760) | Book 3 bags | Refused — PK allows 2 + 0. At the residence the surplus stays with the traveler as **Over Airline Limit**. |
-| 15.5 | **Fewer bags presented** | Check-in | Presented count below the booking | Missing bags withdrawn + **Count Mismatch**. |
-| 15.6 | **Repack** | Check-in | Weigh a bag over the airline max | Row ✗, count match blocked until it is re-weighed under the limit. |
+| 15.5 | **Fewer bags presented** | Check-in | After the boarding pass, count fewer than expected | Missing bags withdrawn + **Count Mismatch** (none when the expected number was only the airline's allowance). The tags of the bags not brought become **Unused**: the card says which to give back to Backend, the scanner refuses them, and Backend → Tags lists them under **Unused tags to give back** → **Mark returned**. |
+| 15.6 | **Repack** | Check-in | Type a weight over the airline max | The row turns red, "Repack required", and Finish reads "Bag N is over the weight limit: repack it" until it is re-weighed under the limit. |
 | 15.7 | **Damaged tag** | Check-in → Backend | Bag row → *Damaged tag* → Backend → **Tags** → *Void & replace* | Old LPN **Void**, a spare from the **same batch** (`0650012351`/`52`) assigned and released; no reprint. The request closes. |
 | 15.8 | **Bad scans** | any scan screen | Type `12345`, then a tag from another flight, then repeat a good one | **Invalid format** / **Wrong flight** / **Duplicate** — each a ScanEvent plus a deduped exception. |
 | 15.9 | **Data mismatch** | `BE-001` → Data collection | Dewi Lestari (name differs), Hassan Ali (passport differs) → *Fix* (choose the right source + reason) or *Reject & notify Ops* | Fix re-verifies; reject sends a note to Ops. Verify is refused while a row is mismatched. |
@@ -326,7 +326,7 @@ order, who may set each status, scan methods) — run that first when triaging.
 | §3 | Ops Manager | flights · forecast · areas · exceptions |
 | §4 | Traveler | login (Nusuk / booking ref + OTP) · profile · booking · tracking · receipt |
 | §5 | Backend Team | Nusuk + airline sync · verify · tag import/assign/release · label sheet · boarding pass |
-| §6 | Check-in Staff | route · identity · count · weights · 2 scans per bag · receipt · hand-off |
+| §6 | Check-in Staff | route · identity · boarding pass · count · tag and weight per bag · receipt · hand-off |
 | §7, §8, §10, §12 | Transport Manager | dispatch · fleet · window board · load · depart · arrive · airport run · seal · drive |
 | §9, §11 | Warehouse Manager | receive · screen · request · load · close · holding |
 | §13 | Airport Coordinator | seal · offload · SGS handover · voucher |
