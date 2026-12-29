@@ -361,7 +361,23 @@ What each role should see appear **by itself** (within a few seconds on a shared
 
 ---
 
-## 13 · If a step does not do what it says
+## 13 · Rehearsing the boarding pass and tag steps (`docs/test-data/airline-docs/`)
+
+The main run above uses two travelers. To rehearse the airline's documents with their failure cases, start from
+empty and load `docs/test-data/airline-docs/` instead (SV 1821 with 5 travelers, GA 981 with 4). Each role does:
+
+| Role | Steps | You should see |
+| --- | --- | --- |
+| System Admin | AD-2 with `01-airline-policy.csv` | "Airline policy: 2 added, 0 updated." |
+| Backend | BE-1 to BE-3 with files 02, 03, 04 | 9 rows each; **9 matched** |
+| Ops | OP-1 with SV 1821 = **now + 60 h** and GA 981 = **now + 30 h** | GA 981 is already past its 48 h mark |
+| Backend | BE-5 (**Verify all 9 matched**), then BE-5b on **From the airline**: SV 1821 `3` + `10`, then **Update counts** `4` + `10`; GA 981 `4` + `8` | **Some still missing** → **Received on time**; GA 981 **Received late** |
+| Ops, System Admin | the bell (OP-2c, AD-5) | "No airline documents yet: GA 981 · …" once, then "Airline documents short / received" |
+| Check-in Staff | CI-2 to CI-6 for each traveler, with the Nusuk ID and boarding pass from `travelers.csv` | as CI-3 and CI-4b. The failure cases: Rania Fawzi (another traveler's ID and pass refused), Siti Nurhaliza (3 wrong IDs → High Data Mismatch), Tariq Aziz (no boarding pass: not held), Mona Saleh (pass typed with spaces) |
+
+The full list with every expected message is `testing-guide.md` → "The airline's boarding passes and tags".
+
+## 14 · If a step does not do what it says
 
 Write down: the **role**, the **step number** (for example `TM-3`), the **flow number**, what you clicked, and the
 exact message or screen. Then check `testing-guide.md` Part G ("Known issues — do not report again") before

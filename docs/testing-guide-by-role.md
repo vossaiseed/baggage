@@ -24,6 +24,20 @@ If you see something else, stop and write down the role, the case number and the
 * Most role cases need a little data. Fastest way: do **Part B steps 1–9 of the flow guide** (airline policy,
   three imports, cut-offs, verify (which creates and tags the bags), truck dispatched) and then test any role from there.
   The "Needs" column says how far along the flow a case has to be.
+* **Boarding pass and tag cases** (B15b–B15d, C5–C5c, C7b, C10b–C10c, O2b, D12): load `docs/test-data/airline-docs/`
+  instead and follow `testing-guide.md` → "The airline's boarding passes and tags". It has a traveler for each case:
+
+  | Case | Use | Type |
+  | --- | --- | --- |
+  | B15b, O2b, D12 (overdue warning) | GA 981 with its cut-off at now + 30 h | — |
+  | B15c / B15d (short, then on time) | SV 1821 with its cut-off at now + 60 h | `3` + `10`, then `4` + `10` |
+  | C5 (Nusuk ID typed) | Layla Haddad | `2400000001` |
+  | C7b (wrong Nusuk ID, 3 tries) | Siti Nurhaliza | `2400000099` ×3, then `2400000008` |
+  | C10b (wrong boarding pass) | Rania Fawzi | `BP1821601`, then `BP1821603` |
+  | C10c (right pass, typed with spaces) | Mona Saleh | `BP 1821 604` |
+  | C10c (no pass from the airline) | Tariq Aziz | — |
+  | C5c (no Nusuk ID) | not in the files: needs a traveler verified from flight data (B13) | passport last 4 |
+
 * A role's console only works with its own ID prefix. The sign-in boundary check below is the same for every
   console.
 

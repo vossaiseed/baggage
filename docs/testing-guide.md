@@ -229,6 +229,29 @@ Files: `docs/test-data/repeat-flight/`, from an empty database.
 3. Ops → a flight's ⋯ → **Add another date**. **Expect** the form one week later; saving makes a third flight with no pilgrims.
 4. Cancel one date. **Expect** the others unchanged.
 
+### The airline's boarding passes and tags
+Files: `docs/test-data/airline-docs/`, from an empty database (SV 1821 with 5 travelers, GA 981 with 4; the list of
+travelers and what each one tests is in `travelers.csv` and `docs/test-data/README.md`).
+1. Import 01 (Admin), then 02, 03, 04 (Backend). **Expect** 9 matched travelers on SV 1821 and GA 981.
+2. Ops → Flights → **Edit**: SV 1821 cut-off **now + 60 h**, GA 981 **now + 30 h**. Backend → **Verify all 9 matched**.
+   **Expect** 18 bags at Tag Assigned.
+3. Backend → Tags & boarding pass → **From the airline**. **Expect** GA 981 **Overdue** (4 boarding passes, 8 tags);
+   within 15 s Ops and System Admin get "No airline documents yet: GA 981 · …", once. SV 1821 reads **Due in 12 h**
+   (4 boarding passes — Tariq Aziz has none — and 10 tags).
+4. SV 1821 → **Record received** → `3` and `10`. **Expect** **Some still missing** and "Airline documents short" for Ops
+   and Admin. **Update counts** → `4` and `10` → **Received on time**. GA 981 → `4` and `8` → **Received late**.
+5. Check-in (`CHK-001`) at the door, tick the photo box first each time:
+
+| Traveler | Do | You should see |
+| --- | --- | --- |
+| Layla Haddad | **Manual entry** → `2400000001` → Enter; later **Scan boarding pass** → `BP1821601` | "Nusuk ID matches." · "Boarding pass BP1821601 handed to Layla Haddad." |
+| Rania Fawzi | Nusuk ID `2400000001` (Layla's) | "This Nusuk ID does not match the traveler. Check the card and scan again." Then `2400000003` works |
+| Rania Fawzi | boarding pass `BP1821601` (Layla's) | "This is not Rania Fawzi's boarding pass. Check the name on it and scan the right one." **Complete check-in** stays off. Then `BP1821603` works |
+| Mona Saleh | boarding pass typed `BP 1821 604` | accepted: spaces are ignored |
+| Tariq Aziz | the **Boarding pass** card | "The airline gave no boarding pass for this traveler. Tell Backend; check-in can go on." **Complete check-in** works without it |
+| Siti Nurhaliza | Nusuk ID `2400000099`, three times | the third try raises a **High Data Mismatch** (Ops → Exceptions); `2400000008` still works after |
+| Yusuf Karim | open him after Layla | same building (Burj Al Noor), one stop, but his own Nusuk ID `2400000002` and pass `BP1821602` |
+
 ## Part D · Verified, but no bags (2 minutes)
 
 Verifying opens the collection, unless something stops it. Import one more traveler whose district is not a
