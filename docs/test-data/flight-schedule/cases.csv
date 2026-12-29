@@ -1,0 +1,20 @@
+step,who,do,file_or_type,you_should_see
+1,Admin (ADM-001),Airline policy -> Import policy file,01-airline-policy.csv,"Airline policy: 4 added, 0 updated. (SV, GA, PK, MH)"
+2,Ops (OPS-001),Flights -> Import flight schedule,07-schedule-refused-unknown-airline.csv,"Flight schedule, line 3: airline EK is not in the airline policy. Ask System Admin to add it first. Nothing is saved: no flight appears (line 2 was good)"
+3,Ops (OPS-001),Import flight schedule,08-schedule-refused-cutoff-passed.csv,"Flight schedule, line 2: the baggage cut-off of SV 1899 on <today> has already passed."
+4,Ops (OPS-001),Import flight schedule,09-schedule-refused-bad-date.csv,"Flight schedule, line 2: ""31/12/2027"" is not a flight date. Write it as YYYY-MM-DD."
+5,Backend (BE-001),Data collection -> Import Nusuk file (BEFORE the schedule),03-nusuk.csv,"Nusuk: 11 rows (11 new). Not in the flight schedule yet: SV 1821 · <date A>, GA 981 · <date A>, PK 760 · <date A+1>, MH 151 · <date A+2>, SV 1821 · <date B>. Those pilgrims wait until Ops uploads it (Ops has been told). Every row reads Flight not in the schedule"
+6,Ops (OPS-001),the bell,,Flight not in the schedule: ... once per departure (5 messages)
+7,Ops (OPS-001),Flights -> Import flight schedule,02-flight-schedule.csv,"Flight schedule: 4 new, 0 updated. 9 waiting pilgrim(s) linked to their flight. SV 1821 shows twice (two dates); PK 760's cut-off is 20:00 the evening BEFORE its date"
+8,Backend (BE-001),the bell,,"Flight schedule uploaded: 4 new flight(s) ..., 0 updated. 9 pilgrim(s) who were waiting for their flight are now on it: verify them."
+9,Backend (BE-001),"Import airline file, then Import Hajj Mission file",04-airline.csv / 05-hajj-mission.csv,11 rows each. 9 matched; Hafizah Rahman and Amirul Hakim (MH 151) still read Flight not in the schedule
+10,Backend (BE-001),Hafizah Rahman -> Match & verify,,Cannot verify: Hafizah Rahman's flight is not in the flight schedule yet. Ops uploads it (Flights -> Import flight schedule).
+11,Backend (BE-001),Verify all 9 matched,,9 verified; 18 bags at Data Verified (they wait for the airline's documents file)
+12,Ops (OPS-001),Flights -> SV 1821 on <date B> -> Cancel flight,reason: Airline cancelled the second rotation,SV 1821 · <date B> is Cancelled; Reem and Majed's collections are cancelled; SV 1821 on <date A> is untouched
+13,Ops (OPS-001),Import flight schedule (the airline's revised schedule),06-flight-schedule-update.csv,"Flight schedule: 1 new, 1 updated, 2 unchanged, 1 closed or cancelled left alone. 2 waiting pilgrim(s) linked to their flight."
+14,Ops (OPS-001),Flights -> GA 981,,the cut-off is now 10:00 (was 12:00); the collection window moved with it
+15,Ops (OPS-001),Flights -> SV 1821 on <date B>,,still Cancelled: the upload did not bring it back (its new 19:00 / 13:00 times are ignored)
+16,Backend (BE-001),Data collection,,Hafizah and Amirul read To verify on MH 151 -> Verify all 2 matched -> 4 more bags at Data Verified
+17,Backend (BE-001),From the airline -> Import airline documents file,10-airline-documents.csv,"Airline documents: 18 tag(s) accepted, 4 line(s) refused. 18 bag(s) tagged. The box lists lines 8-11 (Reem's and Majed's): SV 1821 · <date B> is cancelled."
+18,Check-in (CHK-001),Assignments,,"flight cards SV 1821 · <date A>, GA 981, PK 760, MH 151 - never the cancelled SV 1821 · <date B>"
+19,Ops (OPS-001),Import flight schedule,02-flight-schedule.csv (the first file again),"Flight schedule: 0 new, 1 updated, 2 unchanged, 1 closed or cancelled left alone. GA 981's cut-off goes back to 12:00: the latest file wins"

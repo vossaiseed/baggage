@@ -18,6 +18,8 @@ test('one start, one arrival and one hand-over for everyone at the address', asy
   await page.evaluate(async () => {
     const { getStore } = await import('/shared/store.js'); const be = await import('/shared/services/backendService.js');
     const st = getStore(); const s = st.get(); const c = { user: s.users.find((u) => u.id === 'BE-001'), now: Date.now() };
+    const { importFlightSchedule } = await import('/shared/services/flightService.js'); // Ops uploads SV 1830
+    importFlightSchedule(s, `flight,flight_date,departure_time,baggage_cutoff_time,airport\nSV 1830,${new Date(Date.now() + 27 * 3600e3).toISOString().slice(0, 10)},12:00,06:00,JED`, { user: s.users.find((u) => u.id === 'OPS-001'), now: Date.now() });
     const g = [['Guest A', 'SV 1821', 'Makkah Towers'], ['Guest B', 'SV 1821', 'MAKKAH  TOWERS'], ['Guest C', 'SV 1821', 'Makkah-Towers'], ['Guest D', 'SV 1821', 'Makkah Towers'], ['Guest E', 'SV 1830', 'Makkah Towers']];
     const csv = (h, f) => [h, ...g.map(f)].join('\n');
     be.importNusukFile(s, csv('nusuk_id,name,passport,flight,building,flat_no,street,district,phone,landmark', (r, i) => [2990000000 + i, r[0], `Q100000${i}`, r[1], r[2], 101 + i, '', 'Aziziyah', '+966500000099', ''].join()), c);

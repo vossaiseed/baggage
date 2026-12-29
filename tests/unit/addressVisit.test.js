@@ -10,7 +10,7 @@ import * as be from '../../shared/services/backendService.js';
 import * as desk from '../../shared/services/checkinDeskService.js';
 import * as tr from '../../shared/services/transportService.js';
 import { notificationsFor } from '../../shared/services/notify.js';
-import { areaStaff } from './helpers.js';
+import { areaStaff, schedule } from './helpers.js';
 
 const NOW = new Date('2026-06-01T08:00:00Z').getTime();
 const MIN = 60e3;
@@ -137,6 +137,7 @@ describe('one tap for everyone', () => {
     expect(statuses(as)).toEqual(['Assigned', 'Assigned']);
   });
   it('offers another flight of the same airline, marked; never another airline or a cancelled flight', () => {
+    schedule(s, [{ code: 'SV 1830' }, { code: 'SV 1840' }], NOW); // flights the seed does not have: Ops uploads them first
     const as = guests([{ flight: 'SV 1821' }, { flight: 'SV 1830' }, { flight: 'GA 981' }, { flight: 'SV 1840' }]);
     s.flights.find((f) => f.code === 'SV 1840').status = 'Cancelled';
     const g = av.addressGroup(s, CHK, as[0].id).visits.filter((v) => ids(as).includes(v.assignment.id));

@@ -64,12 +64,12 @@ export function importAirlineFile(state, csv, ctx) {
     records = rows.map(({ cells }, i) => ({ booking_ref: cells.booking_ref, passport: cells.passport, name: cells.name, ...refs[i], boarding_pass_no: cells.boarding_pass_no || null }));
   } else records = integrations().airlineFeed.fetchReservations();
   const fromFile = csv != null && !!String(csv).trim();
-  const flights = fromFile ? createFlightsNamedByImport(state, records.map((r) => ({ ...r, pilgrim: pilgrimWith(state, r) })), ctx) : { created: [], unknownAirlines: [] };
+  const flights = fromFile ? createFlightsNamedByImport(state, records.map((r) => ({ ...r, pilgrim: pilgrimWith(state, r) })), ctx) : { created: [], unscheduled: [], unknownAirlines: [] };
   let created = 0;
   for (const rec of records) if (upsertFromAirline(state, rec, ctx).created) created++;
   const linked = fromFile ? createFlightsNamedByImport(state, [], ctx) : { moved: [], stuck: [] }; // link the pilgrims just added
   audit(state, ctx, { action: 'data.airline_import', entity: 'Traveler', entityId: '*', after: { rows: records.length, created } });
-  return { rows: records.length, created, updated: records.length - created, flights_created: flights.created, unknown_airlines: flights.unknownAirlines, moved: linked.moved, stuck: linked.stuck };
+  return { rows: records.length, created, updated: records.length - created, flights_created: flights.created, unscheduled: [...(flights.unscheduled || [])], unknown_airlines: flights.unknownAirlines, moved: linked.moved, stuck: linked.stuck };
 }
 
 /**
@@ -107,7 +107,7 @@ function uploadRows(csv, required, what) {
 /**
  * "Import Nusuk file" (CSV: nusuk_id, name, passport, flight; optional flight_date, building, flat_no, street,
  * district, phone, landmark, boarding_pass_no). The district links the address to a collection area.
- * @returns {{rows:number, created:number, updated:number, no_flight:number, flights_created:string[], unknown_airlines:string[], moved:string[], stuck:string[]}} `no_flight` = rows naming a flight that does not exist yet
+ * @returns {{rows:number, created:number, updated:number, no_flight:number, flights_created:string[], unscheduled:string[], unknown_airlines:string[], moved:string[], stuck:string[]}} `no_flight` = rows naming a flight that does not exist yet
  */
 export function importNusukFile(state, csv, ctx) {
   assertCan(ctx.user, 'nusuk:sync');
@@ -130,7 +130,7 @@ export function importNusukFile(state, csv, ctx) {
   }
   const linked = createFlightsNamedByImport(state, [], ctx); // link pilgrims whose flight existed before this upload
   audit(state, ctx, { action: 'data.nusuk_import', entity: 'Traveler', entityId: '*', after: { rows: rows.length, created } });
-  return { rows: rows.length, created, updated: rows.length - created, no_flight: named.filter((t) => !t.flight_id).length, flights_created: flights.created, unknown_airlines: flights.unknownAirlines, moved: linked.moved, stuck: linked.stuck };
+  return { rows: rows.length, created, updated: rows.length - created, no_flight: named.filter((t) => !t.flight_id).length, flights_created: flights.created, unscheduled: [...(flights.unscheduled || [])], unknown_airlines: flights.unknownAirlines, moved: linked.moved, stuck: linked.stuck };
 }
 
 /**
@@ -257,6 +257,9 @@ export function matchAndVerify(state, travelerId, ctx) {
   const m = matchStatus(t);
   if (m.status !== 'matched') throw new ServiceError('NOT_MATCHED', m.status === 'missing' ? `Cannot verify: record missing from ${m.missing_from} data.` : `Cannot verify: mismatch on ${m.fields.join(', ')}. Fix or reject it first.`);
   if (t.data_rejected) throw new ServiceError('REJECTED', 'This traveler was rejected. Fix the data first.');
+  if (!t.flight_id || !state.flights.some((f) => f.id === t.flight_id)) {
+    throw new ServiceError('NO_FLIGHT', `Cannot verify: ${t.name}'s flight is not in the flight schedule yet. Ops uploads it (Flights → Import flight schedule).`);
+  }
   t.data_verified = true;
   // Travelers do not book: verifying is what opens the residence visit and creates the bags. Bags already in the line
   // (a rebooked traveler's, a visit opened earlier) are never doubled; a visit that cannot open yet does not undo the verdict.

@@ -39,7 +39,7 @@ export function findFlight(state, flightRef, date = null) {
  * returned with a reason and stored on the TagImportBatch.
  * CSV columns: booking_ref, flight (code or id), lpn; flight_date when the code flies on more than one date
  * @param {any} state
- * @param {{ source?: 'Airline DCS'|'SGS'|'Manual', fileName?: string, csv?: string, rows?: {line?:number, cells:Record<string,string>}[] }} input
+ * @param {{ source?: 'Airline DCS'|'Airline documents'|'SGS'|'Manual', fileName?: string, csv?: string, rows?: {line?:number, cells:Record<string,string>}[] }} input
  * @param {{ user: any, now?: any }} ctx
  */
 export function importTagBatch(state, input, ctx) {
@@ -140,7 +140,7 @@ function flagNoAirlineTag(state, flight, ctx) {
   flight.no_airline_tag = true;
   const title = `No airline tags for ${flightLabel(flight)}`;
   if (!state.notifications.some((n) => n.title === title)) {
-    notify(state, { role: 'ops_manager', title, body: 'Its bags cannot be checked in until they have airline tags. Please follow up with the airline.', severity: 'warning', link: null }, ctx);
+    notify(state, { role: 'ops_manager', title, body: 'Its bags wait at Data Verified until the airline\'s documents file brings their tags. Please follow up with the airline.', severity: 'warning', link: null }, ctx);
   }
 }
 
@@ -189,7 +189,9 @@ export function voidAndReplace(state, tagId, reason, ctx) {
   if (tag.status === 'Void') throw new ServiceError('ALREADY_VOID', 'Tag is already void.');
   if (tag.status === 'Unused') throw new ServiceError('TAG_UNUSED', 'This tag was left unused, so no bag needs a replacement. Mark it returned instead.');
   const bag = state.bags.find((b) => b.id === tag.bag_id) || null;
-  let spare = state.bagTags.find((t) => t.tag_type === 'IATA_LPN' && t.batch_id === tag.batch_id && t.flight_id === tag.flight_id && t.status === 'Imported' && !t.bag_id);
+  const free = (t) => t.tag_type === 'IATA_LPN' && t.flight_id === tag.flight_id && t.status === 'Imported' && !t.bag_id;
+  let spare = state.bagTags.find((t) => free(t) && t.batch_id === tag.batch_id)
+    || state.bagTags.find((t) => free(t) && t.traveler_id && t.traveler_id === tag.traveler_id);
   tag.status = 'Void';
   tag.void_reason = reason.trim();
   audit(state, ctx, { action: 'tag.void', entity: 'BagTag', entityId: tag.id, before: { lpn: tag.lpn }, note: tag.void_reason });

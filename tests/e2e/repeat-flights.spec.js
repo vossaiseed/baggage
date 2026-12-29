@@ -23,6 +23,14 @@ test('imports and Ops keep each date of SV 1821 apart', async ({ page }) => {
     const st = getStore(); importAirlinePolicyFile(st.get(), csv, { user: st.get().users.find((u) => u.id === 'ADM-001'), now: Date.now() }); st.save();
   }, file('01-airline-policy.csv'));
 
+  // Ops uploads the airline's schedule: it is what makes the two departures
+  await signIn(page, 'operations-manager', 'OPS-001');
+  await page.click('#schedule-import');
+  await page.fill('#sched-csv', file('01b-flight-schedule.csv'));
+  await page.click('#sched-go');
+  await expect(page.locator('#sched-go')).toHaveCount(0);
+  expect(await flights(page)).toEqual(['SV 1821 2027-05-20', 'SV 1821 2027-05-27']);
+
   await signIn(page, 'backend-team', 'BE-001');
   await page.goto('/backend-team/index.html#/data');
   const upload = async (button, csv) => { await page.click(button); await page.fill('#t', csv); await page.click('#go'); };
@@ -37,7 +45,7 @@ test('imports and Ops keep each date of SV 1821 apart', async ({ page }) => {
   await expect(page.getByText('SV 1821 flies on 20 May, 27 May')).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).travelers.length)).toBe(4);
 
-  await signIn(page, 'operations-manager', 'OPS-001');
+  await page.goto('/operations-manager/index.html#/'); // still signed in from the schedule upload
   await expect(page.locator('.flight-row h3')).toContainText(['SV 1821 · 20 May', 'SV 1821 · 27 May']);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/repeat-flights.png`, fullPage: true });
   const last = page.locator('.flight-row').last();

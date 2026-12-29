@@ -41,15 +41,15 @@ function draw() {
     </div>
 
     ${extra.length ? `<h2 class="section-title">Extra-bag tag requests <span class="chip chip-amber">${extra.length}</span></h2>
-    <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Check-in staff accepted extra bag(s) at the residence (within the airline's extra-bag limit). Issue the tag(s) — the airline supplies them.</p>
+    <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Check-in staff accepted extra bag(s) at the residence (within the airline's extra-bag limit). <strong>Issue tag(s)</strong> gives each one a tag the airline sent in its documents file; if there is none on file yet, ask the airline for one and import it under <a href="#/airline-docs">From the airline</a>.</p>
       ${extra.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(flightLabel(x.flight) || '')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-extra="${esc(x.traveler.id)}">Issue tag(s)</button></div>`).join('')}</div>` : ''}
 
     ${rebooked.length ? `<h2 class="section-title">Rebooked bags — new tag needed <span class="chip chip-amber">${rebooked.length}</span></h2>
-    <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Ops moved these held bags to another flight. Each needs a <strong>new</strong> airline tag for that flight (the old ones are voided) before the Warehouse Manager can release it back onto the line.</p>
+    <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Ops moved these held bags to another flight. Each needs a <strong>new</strong> airline tag for that flight, from the airline's documents file (the old ones are voided) before the Warehouse Manager can release it back onto the line.</p>
       ${rebooked.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(flightLabel(x.fromFlight) || '—')} → ${esc(flightLabel(x.flight) || '—')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-rebook-tag="${esc(x.traveler.id)}">Issue new tag(s)</button></div>`).join('')}</div>` : ''}
 
     ${waiting.length ? `<h2 class="section-title">Waiting for an airline tag <span class="chip chip-amber">${waiting.length}</span></h2>
-    <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Verified, but the airline gave no tag — check its tag code under Admin → Airline policy. These bags cannot be checked in until they have one.</p>
+    <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Verified, but the airline has not sent their tags yet. Import its documents file under <a href="#/airline-docs">From the airline</a>: the bags are tagged as soon as it is in. <strong>Issue tag(s)</strong> uses tags already on file. These bags cannot be checked in until they have one.</p>
       ${waiting.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(flightLabel(x.flight) || '')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-waiting="${esc(x.traveler.id)}">Issue tag(s)</button></div>`).join('')}</div>` : ''}
 
     ${unused.length ? `<h2 class="section-title">Unused tags to give back <span class="chip chip-amber">${unused.length}</span></h2>
@@ -62,7 +62,7 @@ function draw() {
 
     <h2 class="section-title mt">Damaged tag — void &amp; replace</h2>
     <div class="card stack gap-3">
-      <p class="fs-sm muted">Check-in staff report a damaged tag; you void the old airline tag and a replacement is issued and released.</p>
+      <p class="fs-sm muted">Check-in staff report a damaged tag; you void the old airline tag and a spare tag the airline sent for that traveler or flight replaces it.</p>
       ${damaged.length ? `<ul class="stack gap-2">${damaged.map((e) => `<li class="row gap-2 wrap fs-sm" style="justify-content:space-between"><span>${esc(e.notes || e.id)}</span>${e.tag_id ? `<button type="button" class="btn btn-secondary" data-void-exc="${esc(e.id)}">Void &amp; replace</button>` : ''}</li>`).join('')}</ul>` : '<p class="fs-sm muted">No open requests from check-in.</p>'}
       <form class="row gap-2 wrap" id="void-form"><input id="void-lpn" class="mono" placeholder="10-digit tag number" maxlength="10" style="min-width:200px" />
         <input id="void-why" placeholder="Reason (required)" style="min-width:220px" /><button type="submit" class="btn btn-secondary">Void &amp; replace</button></form>

@@ -12,8 +12,11 @@ const DEFAULTS = Object.freeze({
   // How long one residence visit takes, until a day has enough finished visits to measure it (checkinService.visitMinutes).
   minutesPerVisit: 30,
   // The airline's pre-printed boarding passes and bag tags must reach Backend this many hours before the cut-off
-  // (shared/services/airlineDocsService.js). Ops and System Admin are told when they arrive, and warned when they have not.
+  // (shared/services/airlineDocsService.js). Ops is told when they arrive; Ops and Backend are warned when they have not.
   airlineDocsLeadHours: 48,
+  // Flights come only from the airline's schedule that Ops uploads (flightService.importFlightSchedule). A Nusuk or
+  // airline file naming a flight that is not in it holds those pilgrims and tells Ops. Off: the imports make the flight.
+  flightsFromSchedule: true,
   // Minutes used to send trucks on time (shared/time/truckTiming.js). Drive times can be set per area in Ops → Areas.
   truckTiming: {
     earlyMin: 10, earlyMax: 15,      // arrive this long before loading / screening starts

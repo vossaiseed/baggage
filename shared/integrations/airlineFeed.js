@@ -12,6 +12,7 @@
 import { AIRLINE_RECORDS } from './simulatedData.js';
 import { BAG_STATUSES } from '../constants.js';
 import { sampleRecordsOn } from '../sample.js';
+import { getConfig } from '../config.js';
 
 /**
  * The simulated airline's next unused tag number for an issuer: issuer + 6-digit serial + check digit.
@@ -35,12 +36,15 @@ export const simulatedAirlineFeed = {
   mode: 'simulated',
   fetchReservations() { return sampleRecordsOn() ? structuredClone([...AIRLINE_RECORDS]) : []; },
   /**
-   * The simulated airline has tags for every flight except one whose airline has no tag code
-   * (the demo's "airline has not sent a tag list" flight), as long as it has an issuer (BTIC) code.
+   * The simulated airline answers with tags only where the sample records are on (Node, the tests, the seed script),
+   * like `fetchReservations`. In the apps it gives none: the airline sends its tags in the airline documents file,
+   * which Backend imports (`airlineDocsService.importAirlineDocsFile`). Check In never makes a tag number.
+   * With sample records, every flight whose airline has an issuer (BTIC) code has tags. `simulatedAirlineTags` in the
+   * config switches it on without the sample records, for a test that sets its own config; never in an app.
    * @param {any} state @param {{airline_code?:string}|null} flight
    */
   canIssueTags(state, flight) {
-    if (!flight) return false;
+    if (!flight || !(sampleRecordsOn() || /** @type {any} */ (getConfig()).simulatedAirlineTags)) return false;
     return !!state.airlines.find((a) => a.code === flight.airline_code)?.btic_codes?.length;
   },
   /**

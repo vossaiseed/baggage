@@ -1,3 +1,4 @@
+import { importFlightSchedule } from '../../shared/services/flightService.js';
 import { makeBag, makeUser } from '../../shared/models.js';
 import { createEmptyState } from '../../shared/store.js';
 import { runMigrations } from '../../shared/migrations/index.js';
@@ -50,4 +51,16 @@ export function areaStaff(state) {
     return u;
   };
   return { CHK1: one, CHK2: add('CHK-002', 'Yusuf', 'AREA-AL-AWALI'), CHK3: add('CHK-003', 'Bilal', 'AREA-SHISHA') };
+}
+
+/**
+ * Ops uploads the airline's flight schedule (flights come only from it): `[{ code, date?, departure?, cutOff?, airport? }]`.
+ * The date defaults to tomorrow (Riyadh) of `now`, the departure to 12:00 and the cut-off to 06:00 of that day.
+ */
+export function schedule(state, flights, now = Date.now()) {
+  const ops = state.users.find((u) => u.id === 'OPS-001');
+  const tomorrow = new Date(now + 27 * 3600e3).toISOString().slice(0, 10);
+  const csv = ['flight,flight_date,departure_time,baggage_cutoff_time,airport',
+    ...flights.map((f) => [f.code, f.date || tomorrow, f.departure || '12:00', f.cutOff || '06:00', f.airport || 'JED'].join(','))].join('\n');
+  return importFlightSchedule(state, csv, { user: ops, now });
 }

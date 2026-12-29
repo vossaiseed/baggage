@@ -56,6 +56,7 @@ export const STAGES = Object.freeze({
   verified: { label: 'Verified', color: 'green', action: null },
   to_verify: { label: 'To verify', color: 'blue', action: 'Match & verify' },
   mismatch: { label: 'Mismatch', color: 'amber', action: 'Fix' },
+  no_flight: { label: 'Flight not in the schedule', color: 'amber', action: null },
   awaiting_airline: { label: 'Awaiting flight data', color: 'grey', action: 'Import airline file' },
   awaiting_nusuk: { label: 'Awaiting Nusuk', color: 'grey', get action() { return sampleRecordsOn() ? 'Sync Nusuk' : 'Import Nusuk file'; } },
   flight_data_only: { label: 'Verify from flight data', color: 'amber', action: 'Verify from flight data' },
@@ -104,6 +105,7 @@ function stageOf(t, source, match, nusukOffline) {
     return (t.verified_source === 'airline_only' && t.nusuk && match.status !== 'matched') ? 'recheck' : 'verified';
   }
   if (t.data_rejected) return 'rejected';
+  if (!t.flight_id && (t.nusuk?.flight_code || t.airline?.flight_code)) return 'no_flight'; // waits for Ops' schedule
   if (source === 'both') return match.status === 'mismatch' ? 'mismatch' : 'to_verify';
   if (source === 'nusuk_only') return 'awaiting_airline';
   if (source === 'airline_only') return nusukOffline ? 'flight_data_only' : 'awaiting_nusuk';

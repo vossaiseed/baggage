@@ -1,0 +1,3 @@
+flight,flight_date,departure_time,baggage_cutoff_time,airport
+SV 1821,2027-05-20,16:00,12:00,JED
+SV 1821,2027-05-27,16:00,12:00,JED

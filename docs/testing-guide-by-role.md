@@ -22,22 +22,24 @@ If you see something else, stop and write down the role, the case number and the
 * Serve and reset exactly as in `testing-guide.md` Part A (private profile is the safest way to test one role).
   Staff PIN is **1234**; Admin's second step and the traveler OTP are **123456**.
 * Most role cases need a little data. Fastest way: do **Part B steps 1–9 of the flow guide** (airline policy,
-  three imports, cut-offs, verify (which creates and tags the bags), truck dispatched) and then test any role from there.
+  Ops' flight schedule, three imports, cut-offs, verify (which creates the bags), the airline documents file (which
+  tags them), truck dispatched) and then test any role from there.
   The "Needs" column says how far along the flow a case has to be.
-* **Boarding pass and tag cases** (B15b–B15d, C5–C5c, C7b, C10b–C10c, O2b, D12): load `docs/test-data/airline-docs/`
+* **Boarding pass and tag cases** (B15b–B15e, C5–C5c, C7b, C10b–C10c, O2b): load `docs/test-data/airline-docs/`
   instead and follow `testing-guide.md` → "The airline's boarding passes and tags". It has a traveler for each case:
 
   | Case | Use | Type |
   | --- | --- | --- |
-  | B15b, O2b, D12 (overdue warning) | GA 981 with its cut-off at now + 30 h | — |
-  | B15c / B15d (short, then on time) | SV 1821 with its cut-off at now + 60 h | `5` + `14`, then `6` + `14` |
+  | B15b, O2b (overdue warning) | GA 981 with its cut-off at now + 30 h | — |
+  | B15c / B15d (short, then on time) | SV 1821 with its cut-off at now + 60 h | import `05-airline-documents-part1.csv`, then `06-…-part2.csv` |
+  | B15e (refused lines) | after part 1 and 2 | import `07-airline-documents-refused.csv` |
   | C5 (Nusuk ID typed) | Layla Haddad | `2400000001` |
   | C7b (wrong Nusuk ID, 3 tries) | Siti Nurhaliza | `2400000099` ×3, then `2400000008` |
   | C10b (wrong boarding pass) | Rania Fawzi | `BP1821601`, then `BP1821603` |
   | C10c (right pass, typed with spaces) | Mona Saleh | `BP 1821 604` |
   | C10c (no pass from the airline) | Tariq Aziz | — |
   | C7c (one bag, one left-over tag; also B15f) | Nabil Qasim | count `1` |
-  | C8 (three bags, one waits for a tag) | Huda Mansour | count `3` |
+  | C8 (three bags, one waits for a tag) | Huda Mansour (the airline sent a spare 3rd tag) | count `3` |
   | C5c (no Nusuk ID) | not in the files: needs a traveler verified from flight data (B13) | passport last 4 |
 * **Prohibited item cases** (W5c–W5g): load `docs/test-data/prohibited-items/` instead, bring the bags to the warehouse,
   and follow `testing-guide.md` → "Prohibited items at screening" (`cases.csv` is the script). It has a traveler for each case:
@@ -53,6 +55,17 @@ If you see something else, stop and write down the role, the case number and the
   | W5f / W5g (refuse, then return to the traveler) | Nadia Aslam | `Cage 2`, signature `Nadia Aslam` |
   | a record made by mistake | Zubair Khan | `It was a plastic comb` |
   | an item given to a relative; only one bag set aside | Amina Yusuf | `Bilal Yusuf (son)` |
+* **Flight schedule cases** (O0d, O0e, B1): load `docs/test-data/flight-schedule/` instead (run `generate.py` first)
+  and follow `cases.csv` (19 steps; `testing-guide.md` → "The airline's flight schedule (Ops)"). Where each case is:
+
+  | Case | Step | File or type |
+  | --- | --- | --- |
+  | O0d (a bad line refuses the whole file) | 2–4 | `07-…`, `08-…`, `09-schedule-refused-….csv` |
+  | B1, O0e (imported before the schedule: they wait, Ops is told) | 5–6 | `03-nusuk.csv` |
+  | O0d (new flights, waiting pilgrims linked, a night flight's cut-off the evening before) | 7 | `02-flight-schedule.csv` |
+  | B1 (verify refused until the flight is scheduled) | 10 | Hafizah Rahman |
+  | O0d (an upload moves a cut-off, adds a flight, leaves a cancelled one alone) | 12–15 | `06-flight-schedule-update.csv` |
+  | B15e (the airline's tags for a cancelled flight refused) | 17 | `10-airline-documents.csv` |
 * **Transport voucher cases** (W9–W9d, X15, X15b, A3–A3d, A4): load `docs/test-data/transport-voucher/` instead, bring
   the 20 bags to the warehouse and screen them, then follow `cases.csv` (37 steps, three airport runs; `testing-guide.md`
   → "Transport voucher for the airport truck"). Where each case is:
@@ -146,9 +159,9 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · **Tags
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
-| B1 | Data collection → import **Nusuk**, **airline**, **Hajj Mission** (flow step 2) | the three upload messages; flights SV 1821 / GA 981 created with a **provisional 48 h** cut-off | ✅ run |
+| B1 | Data collection → import **Nusuk**, **airline**, **Hajj Mission** (flow step 2, after Ops' schedule, O0d) | the three upload messages; the pilgrims are linked to the flights the schedule made. **No upload makes a flight**: one naming a flight not in the schedule says "Not in the flight schedule yet: …", the rows read **Flight not in the schedule** and Match & verify refuses them until Ops uploads it | ✅ run |
 | B2 | Order matters: matching needs all three. After only Nusuk | rows are not yet matched (a source is missing); after all three, **matched · To verify** | ✅ run for the end state; the in-between wording 📖 code |
-| B3 | **Verify all 2 matched** (flow step 5) | rows **Verified**; each traveler gets a collection and the bags their airline allows, at Tag Assigned **by themselves** | 🤖 auto |
+| B3 | **Verify all 2 matched** (flow step 5) | rows **Verified**; each traveler gets a collection and the bags their airline allows, at **Data Verified**: they get their tags from the airline's documents file (B15c), never from Check In. If the file is already in, they reach Tag Assigned at once | 🤖 auto |
 | B4 | Verify all **with a flight or airline filter on** | verifies only that filter's rows | 🤖 auto (`apps.spec.js`) |
 | B4b | Verify a traveler whose collection **cannot open** (address not linked, collection closed) | still **Verified**; the row shows **No bags yet — <reason>**. Linking the area creates and tags the bags at once | 🤖 auto (`apps.spec.js`) |
 | B5 | A traveler verified earlier with no collection → **Arrange collection** (row) or **Arrange N missing collection(s)** (bulk) | the collection is created and its bags tagged; nobody else is touched | 🤖 auto (unit) |
@@ -168,14 +181,15 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · **Tags
 | B14 | Unmapped address → **Link area** | row leaves the "unmapped" group | ✅ run — a traveler whose district is "Mina" appears under **Unmapped address (1)**, offered Aziziyah / Al-Awali / Shisha; **Link area** → "Address linked to the collection area."; the section disappears and the traveler's area is set |
 | B15 | Tags & boarding pass → **Boarding pass** tab → verify / fix | per-traveler boarding-pass number checked against the airline file | ✅ run — equal numbers: **Verify** → "Boarding pass verified."; Nusuk BPX111 vs airline BPY222: "Flagged for check-in supervisor." and the row offers **Fix & re-verify**; no reason (or no number) → "A reason is required."; number + reason → "Fixed and verified." |
 | B15b | Tags & boarding pass → **From the airline** | one row per flight: cut-off, **due** (48 h before it), boarding passes and bag tags needed, a status (*Due in …* · **Overdue** · **Received on time** · **Received late** · **Some still missing**). Overdue and short first | 🤖 auto (`airlineDocs.test.js`, `airline-docs.spec.js`) |
-| B15c | **Record received** → leave a box empty → **Save and tell Ops** | refused: the counts are typed, never pre-filled | 🤖 auto |
-| B15d | Type the counts → **Save and tell Ops** | "Saved. Ops and System Admin have been told." Both get "Airline documents received: <flight>"; fewer than needed → "Airline documents short" and "The rest are still to come." **Update counts** later keeps the first time | 🤖 auto |
+| B15c | **Import airline documents file** → a CSV (`booking_ref, passport, flight, flight_date, boarding_pass_no, tag_no`, one line per tag) → **Import and verify** | "Airline documents: N tag(s) accepted. N bag(s) tagged." The boarding passes are marked received, the tags are on file, verified travelers' bags reach **Tag Assigned**. Nothing is typed in: there is no count box | 🤖 auto (`airlineDocs.test.js`, `airline-docs.spec.js`) |
+| B15d | Part of a flight's documents only, then the rest | first **Some still missing**, Ops **and Backend** get "Airline documents short" ("The rest are still to come."); after the rest, **Received on time** and Ops gets "Airline documents received: <flight>". Importing a line again counts it "already on file" | 🤖 auto |
+| B15e | A file with wrong lines | the good lines go in; "N line(s) refused" and a box with each line and why: a flight not in the schedule, nobody with that booking ref / passport on the flight, someone else's boarding pass, a tag already on file or twice in the file, a tag of another airline, more tags than the airline allows (bags + extra) | 🤖 auto |
 | B17 | **Check-in** | flights in priority order (P1, P2…), the same order and numbers as the Check-in Staff home; each with a band (Overdue / At risk / Open / Coming up / Done), when collection closes, the time the visits need, and what needs you. The filters never change a number | 🤖 auto (`checkinDesk.test.js`, `checkin-desk.spec.js`) |
 | B17b | Check-in → open a flight | travelers grouped: Needs Backend · Absent · In progress · To visit · Not ready · Done. Empty groups are hidden. A name opens the visit's timeline | 🤖 auto |
 | B17c | Check-in Staff count one bag more than expected at the door | the traveler moves to the top of **Needs Backend** with **Collector waiting**; **Issue tag(s)** clears it and the collector can go on | 🤖 auto (`checkin-desk.spec.js`) |
 | B17d | Traveler absent | **Visit again** puts them back on the collector's list. After collection has closed it is **Tell Ops** instead, once | 🤖 auto (unit) |
 | B17e | Leave a flight past its collection time with visits left | it is **Overdue** and stays at the top, even after the cut-off, until Ops closes or cancels it | 🤖 auto (unit) |
-| B17f | A flight made by an import | **Provisional cut-off** chip here, on the Check-in Staff home and on Ops → Flights, until Ops changes the time or ticks "The time shown is already the real cut-off". Changing only the route keeps it | 🤖 auto (`checkin-desk.spec.js`) |
+| B17f | A flight dated provisionally (only when the schedule is switched off, `flightsFromSchedule: false`) | **Provisional cut-off** chip here, on the Check-in Staff home and on Ops → Flights, until Ops changes the time or ticks "The time shown is already the real cut-off". Changing only the route keeps it | 🤖 auto (`checkin-desk.spec.js`) |
 | B15f | A traveler brought fewer bags than the airline packed tags for → **Tags** | **Unused tags to give back**: tag, traveler, flight, collector. "Collector still at the door" until the check-in is complete, then **Mark returned** takes it off the list | 🤖 auto (`door.spec.js`, `checkin.test.js`) |
 | B16 | Try to open **Dispatch** or any Transport/Warehouse screen | not possible: those are other consoles; Backend cannot advance bags to Checked-in, Screened, Received at Airport… | 🤖 auto (`rbac`, `departure-line.test.js`) |
 
@@ -207,7 +221,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · **Tags
 | C7b | Another traveler's Nusuk ID | "This Nusuk ID does not match the traveler. Check the card and scan again." Third wrong try also raises a **High Data Mismatch**; the right ID still works afterwards. Every read is a scan event (`RESIDENCE_NUSUK_ID`) | 🤖 auto (saved at once) |
 | C8 | Count: extra bag within the airline's limit (SV allows 4; presented 3) | "1 extra bag(s) accepted — tag request sent to Backend." The bag appears as Bag 3 · **Extra** with "Waiting for a tag from Backend"; Backend gets "Extra tag request: <name>" | ✅ run |
 | C8b | Count beyond the limit (GA allows 3; presented 5) | "1 extra bag(s) accepted — tag request sent to Backend. 2 stay with the traveler (over the limit)." and **Over Airline Limit · Medium** "5 bags presented; GA allows 3. 2 stay with the traveler." | ✅ run |
-| C8c | Backend → Tags → **Extra-bag tag requests** → **Issue tag(s)** | "1 extra bag(s) tagged." per traveler; the extra bag gets an airline tag, status Tag Assigned | ✅ run |
+| C8c | Backend → Tags → **Extra-bag tag requests** → **Issue tag(s)** | "1 extra bag(s) tagged." per traveler; the extra bag gets a spare tag the airline sent in its documents file, status Tag Assigned. No spare on file → "… waiting for an airline tag": the airline must send one | ✅ run |
 | C7c | …the tag of the bag that was not brought | the card says "Give this tag back to Backend: <tag>". The scanner refuses it ("left unused at <name>’s visit"). A re-count that finds the bag brings the tag back. The receipt repeats which tag to give back | 🤖 auto (`door.spec.js`, `checkin.test.js`) |
 | C9 | One bag at a time: scan its tag, then type its weight and press Enter | after the scan the cursor is in that bag's weight; after Enter the scanner is ready for the next bag. There is no Save button: leaving the box also saves. A tag read while the cursor is in a weight box is taken as a tag, never as a weight | 🤖 auto (`door.spec.js`, desktop and phone) |
 | C9b | A bag over the airline's kg | the row turns red, "✗ Over the airline’s limit (max X kg) — Repack required"; the cursor stays in that box; Finish names the bag | 🤖 auto (`door.spec.js`) |
@@ -356,11 +370,13 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | O0 | Flights: the four tiles **Delayed · On time · Completed · Cancelled** and the groups under them | each flight is in one group: *Will miss cut-off* / *Behind* (Delayed, listed first, never folded), *On time* (with the stage, or "Not started · opens in …"), *Ready to close* / *Closed* / *No bags* (Completed), *Cancelled*. A tile shows only its group, tapped again shows all. Completed and Cancelled start folded unless something is left to do (ready to close, held bags). **Do this next** names a delayed flight first, then a flight ready to close. A flight moves group by itself when its bags catch up or time passes | 🤖 auto (`ops-flight-groups.spec.js`, `flightGroups.test.js`) |
 | O0b | **Forecast** | tiles *Will miss cut-off · Behind · At risk · On time* (tap = only those); **Past cut-off, not finished** (red, ranked first) · **Next 24 hours** · **Cut-off to confirm** (imported flights with a provisional cut-off more than 24 h away, each with **Edit cut-off**) · "N more flight(s) after the next 24 hours". An at-risk flight says why ("3 visit(s) left need about 1 h 30 min; residence collection closes in 30 min"); the window bar marks *now*. No airport-run amber while a truck drives | 🤖 auto (`forecast.spec.js`, `forecastBoard.test.js`) |
 | O0c | **Areas** and **Reports** | the same words as the Forecast: each area card says *On time / At risk / Behind / Will miss cut-off* for the worst of its open flights, and why ("SV 1821: 2 bag(s) not at the airport by cut-off − 30 min"); the Reports flight table's *State* column says the same per flight. No Red / Amber / On schedule | 🤖 auto (`forecast.spec.js`, `forecastBoard.test.js`) |
+| O0d | Flights → **Import flight schedule** → the airline's schedule (`flight, flight_date, departure_time, baggage_cutoff_time, airport`) | "Flight schedule: N new, N updated." The flights appear with their cut-off; pilgrims already uploaded are linked ("N waiting pilgrim(s) linked"); Backend is told. A bad line (airline with no policy, past date, time not HH:MM, a line twice, unknown airport) refuses the **whole** file and names the line. Uploading again updates the cut-offs; cancelled and completed flights are left alone | 🤖 auto (`flightService.test.js`, `repeat-flights.spec.js`) |
+| O0e | The bell, when an import names a flight that is not in the schedule | "Flight not in the schedule: <flight>", once | 🤖 auto |
 | O1 | Flights → ⋯ → **Edit** → set the cut-off (Riyadh time) | "Saved."; the flight's priority re-ranks; collections left outside the new window are reported | ✅ run (flow step 3) |
 | O1b | Areas → ⋯ → **Edit** → truck minutes (whole numbers, 0–300) | saved; Dispatch uses them at once. Empty = the usual time | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
 | O1c | Areas, when a drive is already measured → enter another number | Areas shows "40 min (measured)"; the new number counts at once until 10 newer trips | 🤖 auto (`truck-report.spec.js`, `truckTimes.test.js`) |
 | O2 | Exceptions | everything raised by every role. After a Check-in absence: **Traveler Absent · EXC-000001 · Medium · Open · "Dewi Lestari was not at the residence."**, raised by the Check-in user | ✅ run |
-| O2b | The bell | "Airline documents received: <flight>" when Backend records the airline's boarding passes and tags (a warning when late or short); "No airline documents yet: <flight>" once, when they are missing 48 h before a confirmed cut-off | 🤖 auto (`airlineDocs.test.js`) |
+| O2b | The bell | "Airline documents received: <flight>" when Backend imports the airline's documents file (a warning when late; "Airline documents short" when some are still missing — Backend gets that one too); "No airline documents yet: <flight>" once, to Ops **and Backend**, when nothing came 48 h before a confirmed cut-off | 🤖 auto (`airlineDocs.test.js`) |
 | O3 | Exception → **Assign** | "Assigned." | ✅ run |
 | O4 | **Resolve** with an empty text | "Record how this was resolved." | ✅ run |
 | O5 | **Resolve** with text → (Show resolved & closed) **Close** → **Reopen** (needs a reason) | "Resolved." → "Closed." → "Reopened." | ✅ run |
@@ -374,7 +390,7 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | O15 | Flights → card ⋯ → **Cancel flight** → reason → **Cancel flight** → type the flight code in the confirm box | The confirm button stays disabled until the code is typed exactly (`GA 981`; `GA 98` is not enough). Empty reason → "Record why the flight was cancelled." Then "GA 981 cancelled — 0 collection(s) called off, 2 bag(s) to move to holding, 1 traveler(s) notified." Notified: Backend, Check-in, Transport, Warehouse, Airport, Window Monitor, Ops, and the traveler. The card moves to the **Cancelled** group (the Cancelled tile counts it) | ✅ run |
 | O16 | **Cancelled** tile (or group) → **Rebook N held bag(s)** | The target list shows **Same airline (GA)** flights first (default) and **Different airline — new tags come from that airline** separately; choosing another airline shows a warning | ✅ run (was Finding F4, fixed) |
 | O16b | **Rebook selected** | "2 bag(s) rebooked. Backend has been asked for new tags." Status `Rebooked` | ✅ run |
-| O16c | Backend → Tags → **Rebooked bags — new tag needed** → **Issue new tag(s)** | "2 rebooked bag(s) re-tagged." New airline tags for the new flight; bags `Tag Assigned`; the Warehouse Manager is told | ✅ run (was Finding F2, fixed) |
+| O16c | Backend → Tags → **Rebooked bags — new tag needed** → **Issue new tag(s)** | "2 rebooked bag(s) re-tagged." New airline tags for the new flight, taken from its documents file (none on file → the bags wait and the flight is flagged); bags `Tag Assigned`; the Warehouse Manager is told | ✅ run (was Finding F2, fixed) |
 | O16d | Warehouse → Holding → **Release back to the line** | "<airline tag> is back on the line at “Screened”." (the stage the bag was held from) | ✅ run |
 | O17 | Reports → **Export bags / exceptions / scans CSV** | Three downloads `check-in-<kind>-<date-time>.csv`. Bags: `bag_id,tag_no,airline_tag_no,status,traveler,nusuk_id,flight,flight_status,area,weight_kg,extra,checked_in_at,received_at_warehouse_at,screened_at,received_at_airport_at,loaded_on_aircraft_at,updated_at`. Exceptions: `id,type,severity,status,raised_at,raised_by,owner,bag_id,flight_id,area_id,value,notes,resolution,resolved_at,closed_at`. Scans: `id,at,step,method,symbology,result,raw_value,user_id,bag_id,flight_id,device_id`. Row counts matched the data (4 bags, 2 exceptions, 17 scans); no PIN or secret in any file | ✅ run |
 | O17b | Reports → **Prohibited items** card and **Export prohibited items CSV** | bags set aside, average time, kept in store now, items by type; one CSV row per record | 🤖 auto (`prohibited-items.spec.js`, `securityCheck.test.js`) |
@@ -405,7 +421,7 @@ traveler or bag permission by design. **Menu:** Accounts · Roles · Integration
 | D10 | Audit | "49 entries · every service writes here · PINs are never recorded"; filter facets (action…); **Export CSV** | ✅ run |
 | D10b | **Prohibited items** → **Add type**; a row ⋯ → **Mark as dangerous**, **Hide from the list** | the warehouse's **Add item** list changes at once; saved records stay as they were. The four dangerous starting types and *Other* have no ⋯ | 🤖 auto (`refused-bags.spec.js`, `refusedBags.test.js`) |
 | D11 | Admin looks for travelers or bags anywhere | no screen shows them | 🤖 auto (preset has no `traveler:read`) |
-| D12 | The bell, after Backend records the airline's documents (B15d) | "Airline documents received: <flight>". A flight 48 h from a **confirmed** cut-off with nothing received: "No airline documents yet: <flight>", once per cut-off (moving the cut-off can warn again; a provisional one never does) | 🤖 auto (`airlineDocs.test.js`) |
+| D12 | The bell, about the airline's documents | nothing: these messages go to Ops and Backend only (O2b) | 🤖 auto (`airline-docs.spec.js`) |
 
 ---
 

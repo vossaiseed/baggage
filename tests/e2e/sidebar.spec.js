@@ -208,8 +208,8 @@ test('Ops flight card: the ⋯ sits next to its button, on desktop and on a phon
   await page.waitForTimeout(250);
   g = await gap();
   expect(g.dy, 'phone: still the same row').toBeLessThan(4);
-  // the page header's primary takes the full width on a phone
-  const w = await page.evaluate(() => Math.round(document.querySelector('#new-flight').getBoundingClientRect().width));
+  // the page header's buttons take the full width on a phone
+  const w = await page.evaluate(() => Math.round(document.querySelector('.page-header > .page-actions').getBoundingClientRect().width));
   expect(w).toBeGreaterThan(PHONE.width - 48);
 });
 

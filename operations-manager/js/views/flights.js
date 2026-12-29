@@ -164,7 +164,7 @@ function draw() {
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Flights</h1><p class="page-subtitle">Every flight against its 12-hour window — the last 2 hours are the drive to the airport</p></div>
-      <button type="button" class="btn btn-primary" id="new-flight">New flight</button>
+      <div class="page-actions"><button type="button" class="btn btn-secondary" id="new-flight">New flight</button><button type="button" class="btn btn-primary" id="schedule-import">Import flight schedule</button></div>
     </div>
     ${nextCardHtml([
     { count: aside.length, headline: (n) => (n === 1 ? `Bag ${aside[0].bag.airline_tag_no || aside[0].bag.id} may miss ${flightLabel(aside[0].flight)}` : `${n} bags set aside at screening may miss their flight`), detail: 'Set aside at screening, with 30 minutes or less until the last truck. Call the warehouse.', href: `#/flights/${aside[0]?.flight.id}`, label: 'Open flight' },
@@ -174,9 +174,10 @@ function draw() {
   ], { idle: 'No open exceptions and no flight is delayed.' })}
     ${tilesHtml(sum)}
     ${only ? `<p class="fs-sm muted">Showing ${esc(FLIGHT_GROUP_LABELS[only])} only · <button type="button" class="btn btn-ghost" id="show-all">Show all</button></p>` : ''}
-    <div class="stack gap-4 mt">${rows.length ? shown.map(groupHtml).join('') : emptyState({ message: 'No flights yet. They are made by the Nusuk and airline imports, or with New flight.' })}</div>`;
+    <div class="stack gap-4 mt">${rows.length ? shown.map(groupHtml).join('') : emptyState({ message: 'No flights yet. Upload the airline\'s flight schedule with Import flight schedule, or add one with New flight.' })}</div>`;
 
   el.querySelector('#new-flight').addEventListener('click', () => openCreate());
+  el.querySelector('#schedule-import').addEventListener('click', openSchedule);
   el.querySelectorAll('[data-repeat]').forEach((b) => b.addEventListener('click', () => openCreate(S().flights.find((f) => f.id === b.dataset.repeat))));
   el.querySelectorAll('[data-only]').forEach((b) => b.addEventListener('click', () => { const k = b.getAttribute('data-only'); only = only === k ? null : k; draw(); }));
   el.querySelector('#show-all')?.addEventListener('click', () => { only = null; draw(); });
@@ -194,6 +195,28 @@ function draw() {
   el.querySelectorAll('[data-rebook]').forEach((b) => b.addEventListener('click', () => openRebook(b.dataset.rebook)));
   mountOverflows(el);
   window.lucide?.createIcons?.();
+}
+
+/* ───────────────────────── the airline's flight schedule ───────────────────────── */
+
+const SCHEDULE_COLUMNS = ['flight', 'flight_date', 'departure_time', 'baggage_cutoff_time', 'airport'];
+
+/** Ops takes the schedule from the airline and uploads it: new flights are made, known ones updated, waiting pilgrims linked. */
+function openSchedule() {
+  const blank = `data:text/csv;charset=utf-8,${encodeURIComponent(`${SCHEDULE_COLUMNS.join(',')}\r\n`)}`;
+  const d = openDrawer({ title: 'Import flight schedule', bodyHtml: `
+    <p class="fs-sm muted">CSV columns: <span class="mono">${SCHEDULE_COLUMNS.join(', ')}</span>. One row per departure. Times are Riyadh time, HH:MM (24 h); a cut-off later than the departure is the day before. airport is optional (JED or MED). A flight already here is updated; one wrong line refuses the whole file.</p>
+    <p class="fs-sm"><a href="${blank}" download="flight-schedule.csv">Download a blank file</a>, fill it in (Excel can save it as CSV) and choose it below.</p>
+    <div class="field"><label for="sched-file">File</label><input id="sched-file" type="file" accept=".csv,text/csv" /></div>
+    <div class="field"><label for="sched-csv">…or paste CSV</label><textarea id="sched-csv" class="mono-area"></textarea></div>`,
+    footerHtml: '<button type="button" class="btn btn-primary" id="sched-go">Import</button>' });
+  d.el.querySelector('#sched-file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) d.el.querySelector('#sched-csv').value = await f.text(); });
+  d.el.querySelector('#sched-go').addEventListener('click', () => {
+    const csv = d.el.querySelector('#sched-csv').value;
+    run((s, c) => fl.importFlightSchedule(s, csv, c),
+      (r) => `Flight schedule: ${r.created.length} new, ${r.updated.length} updated${r.unchanged.length ? `, ${r.unchanged.length} unchanged` : ''}${r.skipped.length ? `, ${r.skipped.length} closed or cancelled left alone` : ''}.${r.linked ? ` ${r.linked} waiting pilgrim(s) linked to their flight.` : ''}`,
+      () => { closeDrawer(); draw(); });
+  });
 }
 
 /* ───────────────────────── new flight ───────────────────────── */
