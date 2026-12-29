@@ -8,7 +8,9 @@
  *   · collection — the Check-in priority (`checkinService.flightPriorities`) says `at_risk`: the very rule Backend →
  *     Check-in and the Check-in home use, so the screens cannot disagree;
  *   · warehouse + drive — the bags already past the door but not yet on the road to the airport need more minutes
- *     (receive, screen, load, drive: `truckTimes`, measured or the settings) than are left until cut-off − 30 min.
+ *     (receive, screen, load, drive: `truckTimes`, measured or the settings) than are left until cut-off − 30 min;
+ *   · the airline's documents — from cut-off − 24 h, boarding passes or tags still missing (`docsAtRisk`). A flight
+ *     matter, so an area's outlook leaves it out.
  */
 import { BAG_STATUSES } from '../constants.js';
 import { windowFor, stageAt, computeAlerts, countedBags } from '../time/window.js';
@@ -16,6 +18,7 @@ import { PRE_COLLECTION_ASSIGNMENT_STATUSES } from '../constants.js';
 import { flightPriorities } from './checkinService.js';
 import { truckTimes } from './truckTimesService.js';
 import { flightLabel } from '../flight.js';
+import { docsAtRisk } from './airlineDocsService.js';
 
 const M = 60e3;
 const ms = (d) => new Date(d).getTime();
@@ -40,7 +43,7 @@ export function areaOutlook(state, areaId, ctx) {
   const flightIds = new Set(areaFlightIds(state, areaId));
   const outlooks = (state.flights || []).filter((f) => flightIds.has(f.id)).map((f) => {
     const mine = bags.filter((b) => b.flight_id === f.id);
-    const o = outlookFor({ flight: f, alerts: computeAlerts(ctx.now, f, mine) }, mine, ctx);
+    const o = outlookFor({ flight: f, alerts: computeAlerts(ctx.now, f, mine) }, mine, { ...ctx, docs: false });
     return { ...o, flightCode: flightLabel(f), reason: o.level === 'green' ? '' : `${flightLabel(f)}: ${o.reason}` };
   });
   return worstOutlook(outlooks);
@@ -75,13 +78,13 @@ const STAGE_WORDS = { before: 'Not started', collection: 'Residence collection',
  * @param {any} state @param {number} now
  */
 export function outlookContext(state, now) {
-  return { now, priorities: new Map(flightPriorities(state, { now }).map((p) => [p.flight.id, p])), times: truckTimes(state, now) };
+  return { now, state, priorities: new Map(flightPriorities(state, { now }).map((p) => [p.flight.id, p])), times: truckTimes(state, now) };
 }
 
 /**
  * @param {{ flight: any, alerts: any[], stage?: string|null }} row a `flightService` row (its bags are the counted ones)
  * @param {any[]} bags the flight's counted bags
- * @param {{ now: number, priorities: Map<string, any>, times: any }} ctx from `outlookContext`
+ * @param {{ now: number, priorities: Map<string, any>, times: any, state?: any, docs?: boolean }} ctx from `outlookContext`
  * @returns {{ word: 'On time'|'At risk'|'Behind'|'Will miss cut-off', tone: string, level: 'green'|'risk'|'amber'|'red', reason: string, stage: string|null }}
  */
 export function outlookFor(row, bags, ctx) {
@@ -115,5 +118,7 @@ export function outlookFor(row, bags, ctx) {
       return { word: 'At risk', tone: 'warn', level: 'risk', reason: `${pending.length} bag(s) still need about ${aboutMinutes(need)} at the warehouse and on the road; they must be at the airport in ${aboutMinutes(leftMin)}`, stage };
     }
   }
+  const docs = ctx.state && ctx.docs !== false ? docsAtRisk(ctx.state, f, ctx.now) : null;
+  if (docs) return { word: 'At risk', tone: 'warn', level: 'risk', reason: docs.reason, stage };
   return onTime;
 }

@@ -1,3 +1,4 @@
+import { docsReceived } from './helpers.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createStore as emptyStore } from '../../shared/store.js';
 import { importAirlinePolicyFile } from '../../shared/services/adminService.js';
@@ -56,6 +57,7 @@ function fullCheckin(nid, user = CHK1) {
 beforeEach(() => {
   s = createStore({ storage: null, baseAccounts: false }).get();
   seedDeparture(s, { now: NOW });
+  docsReceived(s, NOW); // the documents rule has its own tests (airlineDocsTimeline.test.js)
   BE = s.users.find((u) => u.id === 'BE-001');
   CHK1 = s.users.find((u) => u.id === 'CHK-001');
   WM = s.users.find((u) => u.id === 'WM-001');

@@ -212,7 +212,7 @@ boarding pass on every line but Tariq's). `06-airline-documents-part2.csv` = Mon
 5. Backend → **Verify all 11 matched** → 22 bags at **Data Verified** (2 each): no tag yet, Check In makes none.
 6. Backend → Tags & boarding pass → **From the airline**:
    * GA 981 reads **Overdue** (4 boarding passes, 8 tags needed); within 15 s Ops and Backend get
-     "No airline documents yet: GA 981 · …", once.
+     "No airline documents yet: GA 981 · …", once, and Ops "Call the airline: GA 981 · … documents 18 h overdue".
    * SV 1821 reads **Due in 12 h** (6 boarding passes: Tariq has none, 14 tags).
    * **Import airline documents file** → `05-airline-documents-part1.csv` → "21 tag(s) accepted. 20 bag(s) tagged."
      SV 1821 → **Some still missing** (5 of 6 boarding passes, 13 of 14 tags: Huda's spare counts, Mona's two do not),
@@ -376,7 +376,9 @@ so import one set per run.
 For testing the **airline portal** (`/airline-portal/`, `docs/airline-portal-plan.md` Phase 1): System Admin makes one
 account per airline (AIR-001 Saudia, AIR-002 Garuda); each airline sends its own flight schedule (it waits for Ops),
 passenger list and documents file (both checked by Backend's own rules and imported at once). A line naming another
-airline's flight is refused. The dates are 3 days from the day `generate.py` ran. **`cases.csv` is the script**: 24 steps.
+airline's flight is refused. The dates are 3 days from the day `generate.py` ran. **`cases.csv` is the script**: 28 steps,
+with the follow-up messages (Phase 2): the schedule notice, the 72 h reminder, and — after Ops moves SV 1821's cut-off
+to 20 h from now — "Call the airline" and **At risk** on the Forecast.
 
 | # | Traveler | Flight | Tests |
 | --- | --- | --- | --- |
@@ -404,6 +406,8 @@ Expected (checked against the services on an empty store): AIR-001 / AIR-002, a 
 schedule Pending then "1 new"; GA's refused, then GA 981 at 10:00; passenger lists "0 new, 3 updated" (SV: line 5
 refused); 6 verified, 12 bags at Data Verified; SV part 1: 4 accepted, lines 6 and 7 refused, Huda "0 of 2 tag(s); no
 boarding pass", Backend's board "2 of 3 boarding passes, 4 of 6 tags, Some still missing"; part 2 → **Received on time**;
-part 1 again: 0 accepted, 4 already; GA: 6 accepted. All 12 bags at Tag Assigned with `0658…` (SV) or `1268…` (GA) tags.
+part 1 again: 0 accepted, 4 already; GA: 6 accepted. With SV's cut-off moved to now + 20 h after part 1: Ops and
+SV get "Call the airline: SV 1821 · … documents 28 h overdue", the Forecast reads At risk "airline documents missing: 1
+boarding pass(es), 2 tag(s)", and after part 2 it is On time. All 12 bags at Tag Assigned with `0658…` (SV) or `1268…` (GA) tags.
 
 Nusuk IDs `2800000001`–`2800000006`, passports `S1…` (SV), `G2…` (GA), booking refs `SV8001`…, tags `0658…` / `1268…`.

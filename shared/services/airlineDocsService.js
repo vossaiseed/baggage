@@ -32,7 +32,10 @@ const TOLD = [ROLE.OPS_MANAGER, ROLE.BACKEND];
 const ms = (at) => new Date(at).getTime();
 
 /** @returns {number} hours before the cut-off the documents are due */
-export const leadHours = () => Number(getConfig().airlineDocsLeadHours) || 48;
+export const leadHours = () => Number(/** @type {any} */ (getConfig()).airlineDocs?.leadHours ?? getConfig().airlineDocsLeadHours) || 48;
+/** Hours before the cut-off the airline is reminded (72) and Ops is asked to call it (36). */
+export const remindHours = () => Number(getConfig().airlineDocs?.remindHours) || 72;
+export const escalateHours = () => Number(getConfig().airlineDocs?.escalateHours) || 36;
 
 /** When this flight's boarding passes and tags are due: cut-off − 48 h. `null` without a cut-off. */
 export function docsDueAt(flight) {
@@ -189,7 +192,9 @@ export function importAirlineDocsFile(state, csv, ctx) {
     const short = row.status === 'short';
     const counts = `${flight.airline_docs.boarding_passes} of ${row.expected.boardingPasses} boarding pass(es), ${flight.airline_docs.tags} of ${row.expected.tags} bag tag(s)`;
     notify(state, {
-      role_list: short ? TOLD : [ROLE.OPS_MANAGER], link: '#/', severity: short || late ? 'warning' : 'info',
+      // the airline is told too when something is still short (its portal shows who); a full file tells Ops only
+      role_list: short ? [...TOLD, ROLE.AIRLINE] : [ROLE.OPS_MANAGER], airline_code: short ? flight.airline_code : null,
+      link: '#/', severity: short || late ? 'warning' : 'info',
       title: `${short ? 'Airline documents short' : 'Airline documents received'}: ${flightLabel(flight)}`,
       body: `The airline's file brought ${counts}${late ? ', after the 48 h deadline' : ''}.${short ? ' The rest are still to come.' : ''}`,
     }, ctx);
@@ -199,29 +204,131 @@ export function importAirlineDocsFile(state, csv, ctx) {
   return { rows: rows.length, accepted: fresh.length, already, rejected, flights: labels, tagged };
 }
 
+/* ─────────────────────────────── the follow-up timeline (docs/airline-portal-plan.md §8) ───────────────────────────────
+ * Every step is sent once per flight and cut-off (moving the cut-off can send them again), never on a provisional cut-off,
+ * a cancelled or a completed flight. A step that fires marks the earlier ones done, so a flight first seen late gets the
+ * latest message only, never three at once. The messages to the airline name its code, so only its accounts see them.
+ *   added to the schedule → the airline: when its documents are due
+ *   cut-off − 72 h, something missing → the airline: what is missing
+ *   cut-off − 48 h, nothing received → Ops, Backend and the airline (warnMissingAirlineDocs)
+ *   cut-off − 48 h, received but short → Ops, Backend and the airline
+ *   cut-off − 36 h, still not complete → Ops (a warning: call the airline) and the airline
+ * The Forecast shows the flight At risk from cut-off − 24 h while it is not complete (forecastService).
+ */
+const RIYADH = 3 * HOUR;
+/** "30 Dec 12:00", Riyadh time. */
+const when = (at) => { const d = new Date(ms(at) + RIYADH); return `${d.getUTCDate()} ${d.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} ${d.toISOString().slice(11, 16)}`; };
+const COMPLETE = ['received', 'received_late'];
+const STEP_FIELDS = ['airline_docs_announced_for', 'airline_docs_reminded_for', 'airline_docs_warned_for', 'airline_docs_short_warned_for', 'airline_docs_escalated_for'];
+/** Mark this step and every earlier one done for the current cut-off. */
+function markUpTo(f, field) { for (const k of STEP_FIELDS.slice(0, STEP_FIELDS.indexOf(field) + 1)) f[k] = f.cut_off_at; }
+const due = (f, field) => !f.cut_off_provisional && !!f.cut_off_at && f[field] !== f.cut_off_at;
+/** What is still missing, in words: "3 boarding pass(es), 4 tag(s)". */
+function missingWords(row) {
+  const bp = Math.max(0, row.expected.boardingPasses - (row.received?.boarding_passes || 0));
+  const tags = Math.max(0, row.expected.tags - (row.received?.tags || 0));
+  return [bp && `${bp} boarding pass(es)`, tags && `${tags} tag(s)`].filter(Boolean).join(', ') || 'nothing';
+}
+
+/** The flights this user's timer may follow up: all of them for Backend and Ops, only its own for an airline. */
+function timelineFlights(state, user) {
+  if (user?.role === ROLE.AIRLINE) {
+    assertCan(user, 'airline_portal:read');
+    return liveFlights(state).filter((f) => f.airline_code === user.airline_code);
+  }
+  assertCan(user, 'airline_docs:read');
+  return liveFlights(state);
+}
+
 /**
- * Warn Ops and Backend once per cut-off for every flight whose deadline has passed with no documents received.
- * A provisional cut-off (made by an import, not confirmed by Ops) is a guess, so it warns nobody until it is confirmed.
- * Safe to call often (every app timer may): `airline_docs_warned_for` remembers the cut-off already warned about.
+ * Warn Ops, Backend and the airline once per cut-off for every flight whose deadline has passed with no documents
+ * received. A provisional cut-off (made by an import, not confirmed by Ops) is a guess, so it warns nobody until it is
+ * confirmed. Safe to call often (every app timer may): `airline_docs_warned_for` remembers the cut-off already warned about.
  * @returns {number} how many warnings were sent
  */
 export function warnMissingAirlineDocs(state, ctx) {
-  assertCan(ctx.user, 'airline_docs:read');
   const t = ms(ctx.now ?? Date.now());
   let sent = 0;
-  for (const f of liveFlights(state)) {
-    if (f.airline_docs || f.cut_off_provisional || !f.cut_off_at || f.airline_docs_warned_for === f.cut_off_at) continue;
+  for (const f of timelineFlights(state, ctx.user)) {
+    if (f.airline_docs || !due(f, 'airline_docs_warned_for')) continue;
     const dueAt = docsDueAt(f);
     if (!dueAt || t < ms(dueAt)) continue;
     const exp = expectedDocs(state, f.id);
     if (!exp.travelers) continue;
-    f.airline_docs_warned_for = f.cut_off_at;
-    notify(state, {
-      role_list: TOLD, link: '#/', severity: 'warning',
-      title: `No airline documents yet: ${flightLabel(f)}`,
-      body: `The airline's boarding passes (${exp.boardingPasses}) and bag tags (${exp.tags}) were due 48 h before the cut-off. Its documents file has not been imported yet.`,
-    }, ctx);
+    warnNothing(state, f, exp, ctx);
     sent++;
   }
   return sent;
+}
+
+function warnNothing(state, f, exp, ctx) {
+  markUpTo(f, 'airline_docs_warned_for');
+  notify(state, {
+    role_list: [...TOLD, ROLE.AIRLINE], airline_code: f.airline_code, link: '#/', severity: 'warning',
+    title: `No airline documents yet: ${flightLabel(f)}`,
+    body: `The airline's boarding passes (${exp.boardingPasses}) and bag tags (${exp.tags}) were due ${leadHours()} h before the cut-off. Its documents file has not been imported yet.`,
+  }, ctx);
+}
+
+const escalateAt = (f) => ms(f.cut_off_at) - escalateHours() * HOUR;
+
+/**
+ * The whole follow-up timeline for every flight this user may follow: the schedule notice, the 72 h reminder, the 48 h
+ * warnings (nothing / short) and the 36 h escalation. Backend, Ops and the airline portal call it on a timer.
+ * @returns {number} how many messages were sent
+ */
+export function airlineDocsTimeline(state, ctx) {
+  const t = ms(ctx.now ?? Date.now());
+  let sent = 0;
+  const send = (f, field, n) => { markUpTo(f, field); notify(state, n, ctx); sent++; };
+  for (const f of timelineFlights(state, ctx.user)) {
+    if (!f.cut_off_at || f.cut_off_provisional) continue;
+    const row = docsRow(state, f, t);
+    const complete = COMPLETE.includes(row.status);
+    const dueAt = docsDueAt(f);
+    const label = flightLabel(f);
+    const toAirline = { role: ROLE.AIRLINE, airline_code: f.airline_code, link: `#/f/${encodeURIComponent(f.id)}` };
+    if (complete || !row.expected.travelers) {
+      // nothing to chase; a flight just added to the schedule still gets its notice
+      if (f.from_schedule && due(f, 'airline_docs_announced_for') && !complete && t < ms(dueAt)) {
+        send(f, 'airline_docs_announced_for', { ...toAirline, title: `${label}: documents due ${when(dueAt)}`, body: `Send the boarding passes and bag tags for ${label} by ${when(dueAt)} (Riyadh time), ${leadHours()} h before the baggage cut-off.` });
+      }
+      continue;
+    }
+    if (t >= escalateAt(f)) {
+      // Nothing received and nobody warned yet: Backend, who imports the file, still gets the 48 h warning first.
+      if (!f.airline_docs && due(f, 'airline_docs_escalated_for') && due(f, 'airline_docs_warned_for')) { warnNothing(state, f, row.expected, ctx); sent++; }
+      if (due(f, 'airline_docs_escalated_for')) {
+        const late = Math.max(0, Math.round((t - ms(dueAt)) / HOUR));
+        send(f, 'airline_docs_escalated_for', { role_list: [ROLE.OPS_MANAGER, ROLE.AIRLINE], airline_code: f.airline_code, link: '#/', severity: 'warning',
+          title: `Call the airline: ${label} documents ${late} h overdue`,
+          body: `Still missing: ${missingWords(row)}. The baggage cut-off is ${when(f.cut_off_at)}.` });
+      }
+    } else if (t >= ms(dueAt)) {
+      if (!f.airline_docs) { if (due(f, 'airline_docs_warned_for')) { warnNothing(state, f, row.expected, ctx); sent++; } } else if (due(f, 'airline_docs_short_warned_for')) {
+        send(f, 'airline_docs_short_warned_for', { role_list: [...TOLD, ROLE.AIRLINE], airline_code: f.airline_code, link: '#/', severity: 'warning',
+          title: `Airline documents short at the deadline: ${label}`,
+          body: `The deadline (${leadHours()} h before the cut-off) has passed. Still missing: ${missingWords(row)}.` });
+      }
+    } else if (t >= ms(f.cut_off_at) - remindHours() * HOUR) {
+      if (due(f, 'airline_docs_reminded_for')) {
+        send(f, 'airline_docs_reminded_for', { ...toAirline, severity: 'info',
+          title: `Documents due in ${Math.max(0, Math.round((ms(dueAt) - t) / HOUR))} h: ${label}`,
+          body: `Still missing: ${missingWords(row)}. Due ${when(dueAt)} (Riyadh time).` });
+      }
+    } else if (f.from_schedule && due(f, 'airline_docs_announced_for')) {
+      send(f, 'airline_docs_announced_for', { ...toAirline, title: `${label}: documents due ${when(dueAt)}`, body: `Send the boarding passes and bag tags for ${label} by ${when(dueAt)} (Riyadh time), ${leadHours()} h before the baggage cut-off.` });
+    }
+  }
+  return sent;
+}
+
+/** At cut-off − 24 h a flight still missing documents is At risk on the Forecast. Pure. */
+export function docsAtRisk(state, flight, now = Date.now()) {
+  if (!flight?.cut_off_at || flight.cut_off_provisional || ['Cancelled', 'Completed'].includes(flight.status)) return null;
+  const t = ms(now);
+  if (t < ms(flight.cut_off_at) - 24 * HOUR || t >= ms(flight.cut_off_at)) return null;
+  const row = docsRow(state, flight, t);
+  if (!row.expected.travelers || COMPLETE.includes(row.status)) return null;
+  return { reason: `airline documents missing: ${missingWords(row)}` };
 }

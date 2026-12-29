@@ -129,9 +129,9 @@ documents.
     "AIR-SV-001 via the airline portal". Return the import's own result.
   * `postMessage(state, flightId, text, ctx)` / `threadFor(state, user, flightId)`.
   * `markPackSent` (airline) / `receivePack(state, flightId, ctx)` (Backend, `airline_docs:receive`).
-* **`airlineDocsService`** gains the timeline (§8): `remindAirlineDocs(state, ctx)` (T−72 h) and
-  `escalateAirlineDocs(state, ctx)` (T−36 h), both once per flight and cut-off, like `warnMissingAirlineDocs`
-  (`flight.airline_docs_reminded_for`, `airline_docs_escalated_for`). They are still the only writers of
+* **`airlineDocsService`** gains the timeline (§8) — *built as one function*, `airlineDocsTimeline(state, ctx)`, that
+  runs every step once per flight and cut-off (`flight.airline_docs_announced_for`, `_reminded_for`, `_warned_for`,
+  `_short_warned_for`, `_escalated_for`; `warnMissingAirlineDocs` is its 48 h step). It is still the only writer of
   `flight.airline_docs*`.
 * **Notifications to one airline:** `notify` gains `airline_code`; `notificationsFor` shows an `airline` user only
   rows with its own code. (A message to role `airline` with no code reaches nobody.)
@@ -186,12 +186,18 @@ per airline, the app `airline-portal/` (My flights · a flight's gaps by passeng
 submit functions, Ops → Flights → **Schedules from airlines** (Review → Accept and import / Refuse with a reason), and
 `notify({ airline_code })` so a message reaches one airline only. Test data: `docs/test-data/airline-portal/`.
 
+**Phase 2 is built**: `airlineDocsTimeline` (the schedule notice, 72 h reminder, 48 h warnings — nothing received or
+short — and the 36 h escalation, each once per flight and cut-off; a flight first seen late gets only the latest), the
+airline on the 48 h alert and on the "short" message, the portal app running the timeline for its own flights, and
+**At risk** on the Forecast from 24 h ("airline documents missing: …"). The hours are settings (`airlineDocs`); 72 / 48
+/ 36 stay until the owner answers question 3.
+
 Each phase ends with `npm run check` and the browser tests green, CLAUDE.md and the guides updated.
 
 | Phase | What | Tests |
 | --- | --- | --- |
 | **1 · Portal and uploads** — **built** | role, scope, preset, account in Admin; the app with My flights + Uploads; `airlinePortalService` submit functions; schedule submissions and Ops' **Schedules from airlines** (Accept / Refuse); upload history | unit: scope (an SV account never sees GA rows; never Nusuk/Hajj Mission fields), a line for another airline refused, the same refusals as Backend's import, Ops accept/refuse; browser: sign in, upload a documents file, see refused lines; `apps.spec.js` boots the new app with no console errors |
-| **2 · Reminders and escalation** | T−72 h and T−36 h, airline-scoped notifications, the airline on the 48 h alert, **At risk** on Forecast | unit: each message once per cut-off, never on a provisional cut-off, never to another airline |
+| **2 · Reminders and escalation** — **built** | T−72 h and T−36 h, airline-scoped notifications, the airline on the 48 h alert, **At risk** on Forecast | unit: each message once per cut-off, never on a provisional cut-off, never to another airline |
 | **3 · Messages** | one thread per flight, bell on both sides, system messages in the thread | unit: scope, who may post; browser: airline posts, Backend answers |
 | **4 · Printed pack** | the two ticks, "complete" = data + pack, Backend's board column | unit: complete only with both |
 | **5 · Real security** (§9) | real sign-in, row-level security, server-side import | to be planned with the database work |
@@ -203,7 +209,7 @@ Test data: a `docs/test-data/airline-portal/` set (two airlines, so the scope ca
 
 1. ~~Schedule from the airline: does Ops accept it or does it apply at once?~~ **Answered: Ops accepts it** (built in Phase 1).
 2. ~~May the airline see bag progress?~~ **Answered: no**, only its documents (built in Phase 1).
-3. **Reminder hours:** 72 h / 48 h / 36 h as above, or other numbers?
+3. **Reminder hours:** 72 h / 48 h / 36 h as above, or other numbers? (Built with these as settings: `getConfig().airlineDocs`.)
 4. **E-mail too?** The plan sends messages inside the portal only. E-mail or SMS to the airline's contact would need
    an address per airline and the e-mail adapter.
 5. **Arabic** for the portal now, or later?

@@ -267,7 +267,8 @@ travelers and what each one tests is in `travelers.csv` and `docs/test-data/READ
 2. Ops → Flights → **Edit**: SV 1821 cut-off **now + 60 h**, GA 981 **now + 30 h**. Backend → **Verify all 11 matched**.
    **Expect** 22 bags at **Data Verified** (no tag yet).
 3. Backend → Tags & boarding pass → **From the airline**. **Expect** GA 981 **Overdue** (4 boarding passes, 8 tags);
-   within 15 s Ops and Backend get "No airline documents yet: GA 981 · …", once. SV 1821 reads **Due in 12 h**
+   within 15 s Ops and Backend get "No airline documents yet: GA 981 · …", once, and Ops also gets "Call the airline:
+   GA 981 · … documents 18 h overdue" (its cut-off is under 36 h away). SV 1821 reads **Due in 12 h**
    (6 boarding passes — Tariq Aziz has none — and 14 tags).
 4. **Import airline documents file** → `05-airline-documents-part1.csv`. **Expect** "21 tag(s) accepted. 20 bag(s)
    tagged."; SV 1821 **Some still missing** (Mona Saleh's are not in it) and "Airline documents short" for Ops and

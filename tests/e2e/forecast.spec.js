@@ -25,6 +25,10 @@ async function board(page) {
     const extra = s.flights.find((f) => f.status === 'Cancelled');
     if (extra) Object.assign(extra, { status: 'Scheduled', cut_off_at: at(30) });
     s.exceptions = [];
+    // The sample flights carry no airline documents, which would make PK 760 At risk too ("airline documents missing",
+    // tested in airlineDocsTimeline.test.js): count them as received, so each flight shows the rule it is here for.
+    const { expectedDocs } = await import('/shared/services/airlineDocsService.js');
+    for (const f of s.flights) { const e = expectedDocs(s, f.id); f.airline_docs = { received_at: at(-1), boarding_passes: e.boardingPasses, tags: e.tags, late: false }; }
     st.save();
   });
 }

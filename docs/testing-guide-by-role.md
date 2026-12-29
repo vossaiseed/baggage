@@ -378,7 +378,8 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | O1b | Areas → ⋯ → **Edit** → truck minutes (whole numbers, 0–300) | saved; Dispatch uses them at once. Empty = the usual time | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
 | O1c | Areas, when a drive is already measured → enter another number | Areas shows "40 min (measured)"; the new number counts at once until 10 newer trips | 🤖 auto (`truck-report.spec.js`, `truckTimes.test.js`) |
 | O2 | Exceptions | everything raised by every role. After a Check-in absence: **Traveler Absent · EXC-000001 · Medium · Open · "Dewi Lestari was not at the residence."**, raised by the Check-in user | ✅ run |
-| O2b | The bell | "Airline documents received: <flight>" when Backend imports the airline's documents file (a warning when late; "Airline documents short" when some are still missing — Backend gets that one too); "No airline documents yet: <flight>" once, to Ops **and Backend**, when nothing came 48 h before a confirmed cut-off | 🤖 auto (`airlineDocs.test.js`) |
+| O2b | The bell | "Airline documents received: <flight>" when Backend imports the airline's documents file (a warning when late; "Airline documents short" when some are still missing — Backend gets that one too); "No airline documents yet: <flight>" once, to Ops **and Backend** (and the airline), when nothing came 48 h before a confirmed cut-off | 🤖 auto (`airlineDocs.test.js`) |
+| O2c | The bell, 36 h before the cut-off, documents still not complete | "Call the airline: <flight> documents N h overdue" (a warning; the airline gets it too). From 24 h, Forecast shows the flight **At risk**: "airline documents missing: N boarding pass(es), N tag(s)" | 🤖 auto (`airlineDocsTimeline.test.js`) |
 | O3 | Exception → **Assign** | "Assigned." | ✅ run |
 | O4 | **Resolve** with an empty text | "Record how this was resolved." | ✅ run |
 | O5 | **Resolve** with text → (Show resolved & closed) **Close** → **Reopen** (needs a reason) | "Resolved." → "Closed." → "Reopened." | ✅ run |
@@ -443,6 +444,9 @@ addresses, phones, or where the bags are. **Menu:** My flights · Uploads. Test 
 | AL6 | **Upload boarding passes + tags** → `10-sv-documents-part1.csv` | "Documents: 4 tag(s) accepted, 2 line(s) refused." and the box of refused lines with why (line 6 another airline, line 7 not a 10-digit tag). The same checks as Backend's import (B-airline docs) | ✅ run (`airline-portal.spec.js`) |
 | AL7 | My flights → the flight | **Some still missing**; the list by passenger: "Huda Mansour · SV8002 · 0 of 2 · Missing · 0 of 2 tag(s); no boarding pass" | 🤖 auto (`airlinePortal.test.js`) |
 | AL8 | The same file again | "0 tag(s) accepted, 4 already on file": nothing counted twice | 🤖 auto (`airlinePortal.test.js`) |
+| AL10 | The bell, after Ops accepts the schedule | "SV 1821 · <date>: documents due <date − 2 days> 12:00", once | 🤖 auto (`airlineDocsTimeline.test.js`) |
+| AL11 | The bell, once the cut-off is less than 72 h away and something is missing | "Documents due in N h: SV 1821 · …" with what is missing, once | 🤖 auto (`airlineDocsTimeline.test.js`) |
+| AL12 | The bell after the 48 h deadline / 36 h before the cut-off | "No airline documents yet" or "Airline documents short at the deadline"; then "Call the airline: … N h overdue". Signing in sends any that are due at once | ✅ run (`airline-portal.spec.js`: sample data, the overdue message) |
 | AL9 | Signed in as GA (`AIR-002`) | none of SV's flights, uploads or bell messages | 🤖 auto (`airlinePortal.test.js`) |
 
 ---
