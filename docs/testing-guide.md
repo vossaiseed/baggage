@@ -353,10 +353,15 @@ that day). SV 1821 on two dates (A and B, a week apart), GA 981, PK 760 (a night
 | 3 | `08-schedule-refused-cutoff-passed.csv` | "Flight schedule, line 2: the baggage cut-off of SV 1899 on <today> has already passed." |
 | 4 | `09-schedule-refused-bad-date.csv` | "Flight schedule, line 2: "31/12/2027" is not a flight date. Write it as YYYY-MM-DD." |
 | 5 | Backend → **Import Nusuk file** → `03-nusuk.csv`, before any schedule | "Nusuk: 11 rows (11 new). Not in the flight schedule yet: …" (all 5 departures); every row reads **Flight not in the schedule**; Ops' bell has 5 "Flight not in the schedule: …" |
+| 6 | Ops → the bell | 5 messages "Flight not in the schedule: …", one per departure |
 | 7 | Ops → `02-flight-schedule.csv` | "Flight schedule: 4 new, 0 updated. 9 waiting pilgrim(s) linked to their flight." SV 1821 has two cards; PK 760 departs 01:30 and its cut-off is 20:00 the evening before |
+| 8 | Backend → the bell | "Flight schedule uploaded: 4 new flight(s) (…), 0 updated. 9 pilgrim(s) who were waiting for their flight are now on it: verify them." |
 | 9–11 | Backend → airline + Hajj Mission files → Hafizah Rahman → **Match & verify** → **Verify all 9 matched** | "Cannot verify: Hafizah Rahman's flight is not in the flight schedule yet. Ops uploads it (Flights → Import flight schedule)."; then 9 verified, 18 bags at Data Verified |
 | 12–13 | Ops cancels SV 1821 on date B, then imports `06-flight-schedule-update.csv` | "Flight schedule: 1 new, 1 updated, 2 unchanged, 1 closed or cancelled left alone. 2 waiting pilgrim(s) linked to their flight." GA 981's cut-off is now 10:00; date B stays Cancelled |
+| 14–15 | Ops → Flights → GA 981, then SV 1821 on date B | GA 981's cut-off reads 10:00 and its collection window moved with it; date B still Cancelled (its new 19:00 / 13:00 times are ignored) |
+| 16 | Backend → Data collection → **Verify all 2 matched** | Hafizah Rahman and Amirul Hakim are on MH 151 and verified: 4 more bags at Data Verified |
 | 17 | Backend → **From the airline** → `10-airline-documents.csv` | "Airline documents: 18 tag(s) accepted, 4 line(s) refused. 18 bag(s) tagged."; lines 8–11: "SV 1821 · … is cancelled." |
+| 18 | Check-in (`CHK-001`) → Assignments | flight cards GA 981, SV 1821 (date A), PK 760, MH 151 — never the cancelled date B |
 | 19 | Ops → `02-flight-schedule.csv` again | "0 new, 1 updated, 2 unchanged, 1 closed or cancelled left alone." GA 981 is back at 12:00: the latest file wins |
 
 ## Part D · Verified, but no bags (2 minutes)
