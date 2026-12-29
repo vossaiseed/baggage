@@ -1,4 +1,4 @@
-# Test data: airline policy, Nusuk, airline and Hajj Mission files
+# Test data: airline policy, flight schedule, Nusuk, airline, Hajj Mission and airline documents files
 
 A bigger data set than the two-traveler files in [`testing-guide.md`](../testing-guide.md) A5. It has 8 airlines,
 9 flights and 43 travelers across all three collection areas. Each traveler is there to test one thing.
@@ -8,14 +8,26 @@ The files are built by [`generate.py`](generate.py). To add or change travelers,
 run `python3 docs/test-data/generate.py`. Nusuk IDs start at `2100000001`, so they never collide with the
 seeded demo (`20000000xx`).
 
+**The flight schedule files carry dates.** `generate.py` writes them three days after the day it runs (Riyadh), every
+flight departing at 18:00 with its bag cut-off at 12:00. A schedule with a past date is refused, so **run
+`python3 docs/test-data/generate.py` on the day you test** (it changes only the dates). The other files have no dates.
+
 ## Run order (start from empty: `/system-admin/index.html?seed=departure`)
 
 | # | Who | Screen | File |
 | --- | --- | --- | --- |
 | 1 | Admin | Airline policy → **Import policy file** | `main/01-airline-policy.csv` |
+| 1b | Ops | Flights → **Import flight schedule** | `main/01b-flight-schedule.csv` |
 | 2 | Backend | Data collection → **Import Nusuk file** | `main/02-nusuk.csv` |
 | 3 | Backend | **Import airline file** | `main/03-airline.csv` |
 | 4 | Backend | **Import Hajj Mission file** | `main/04-hajj-mission.csv` |
+| 4b | Backend | **Verify all N matched** | — |
+| 5 | Backend | Tags & boarding pass → **From the airline** → **Import airline documents file** | `main/05-airline-documents.csv` |
+
+The schedule is what makes the flights: a Nusuk or airline file naming a flight that is not in it keeps those
+pilgrims with no flight (**Flight not in the schedule**) until Ops uploads it. The airline documents file brings the
+boarding passes and the tags, one line per tag; until it is in, verified bags wait at **Data Verified**. It can
+come before or after **Verify**.
 
 `main/travelers-expected.csv` lists every traveler and what the run should show for them.
 
@@ -24,11 +36,14 @@ seeded demo (`20000000xx`).
 | File | Result |
 | --- | --- |
 | Policy | 8 added, 0 updated |
-| Nusuk | 42 rows, 42 new. Creates 9 flights: SV 1821, SV 1944, GA 981, PK 760, MH 151, BG 3011, 6E 61, XY 401, TK 95. No unknown airline |
+| Flight schedule | 9 new: SV 1821, SV 1944, GA 981, PK 760, MH 151, BG 3011, 6E 61, XY 401, TK 95 |
+| Nusuk | 42 rows, 42 new. No flight outside the schedule, no unknown airline |
 | Airline | 42 rows, 1 new (Zainab, airline only), 41 updated |
 | Hajj Mission | 43 rows, 42 new, **1 unmatched** (Hamid Ansari names nobody) |
+| Verify all | 37 verified → 69 bags at **Data Verified** (Abdul Karim's address is unmapped: no bags yet) |
+| Airline documents | 71 tag(s) accepted, 0 refused, **69 bag(s) tagged** (all at Tag Assigned). Only the 37 matched travelers have lines, so SV 1821 (6 of 10 boarding passes, 12 of 22 tags) and PK 760 (5 of 6, 10 of 12) read **Some still missing**, and Ops and Backend get "Airline documents short"; the other 7 flights read **Received** |
 
-After all four: **37 matched**, 3 mismatch, 3 missing.
+After the four data files: **37 matched**, 3 mismatch, 3 missing.
 
 | Flight | Matched | Other |
 | --- | --- | --- |
@@ -80,8 +95,8 @@ After all four: **37 matched**, 3 mismatch, 3 missing.
 
 ## Edge-case files (`edge/`): import each one on its own
 
-The policy files are all-or-nothing: a bad line saves nothing. The Nusuk, airline and mission files are meant
-for a store that already has the main policy.
+The policy and schedule files are all-or-nothing: a bad line saves nothing. The Nusuk, airline, mission and schedule
+files are meant for a store that already has the main policy.
 
 | File | Expect |
 | --- | --- |
@@ -98,16 +113,23 @@ for a store that already has the main policy.
 | `nusuk-bad-id.csv` | line 2: a Nusuk ID is exactly 10 digits ("210000001") |
 | `nusuk-blank-passport.csv` | line 2: "passport" is empty. |
 | `nusuk-missing-column.csv` | must have the columns: nusuk_id, name, passport, flight (missing flight) |
-| `nusuk-unknown-airline.csv` | 2 rows, 2 new; SV 1821 is created, EK is named as the airline skipped; `no_flight: 1` |
+| `nusuk-unknown-airline.csv` | (before any schedule) 2 rows, 2 new, `no_flight: 2`: EK is named as an airline with no policy, and "Not in the flight schedule yet: SV 1821" (Ops gets "Flight not in the schedule: SV 1821") |
 | `airline-missing-column.csv` | must have the columns: … (missing flight) |
 | `mission-header-only.csv` | header line but no rows |
 | `mission-blank-name.csv` | line 2: "name" is empty. |
+| `schedule-unknown-airline.csv` | line 3: airline EK is not in the airline policy. SV 1821 on line 2 is **not** saved either (all or nothing) |
+| `schedule-bad-time.csv` | line 2: "25:00" is not a baggage cut-off time. Write it as HH:MM (24 h, Riyadh time). |
+| `schedule-past-date.csv` | line 2: SV 1821 on 2025-05-20 is in the past. |
+| `schedule-duplicate.csv` | line 3: SV 1821 on <date> is on two lines. |
+| `schedule-unknown-airport.csv` | line 2: airport XXX is not known. Use JED or MED. |
+| `schedule-missing-column.csv` | The flight schedule needs the columns: flight, flight_date, departure_time, baggage_cutoff_time, airport (airport is optional). Missing: baggage_cutoff_time. |
 
 ## Small clean set (`three-flights/`): 3 flights × 12 travelers
 
 For a quick full run with no data problems. Each flight has 4 travelers in each area (Aziziyah, Al-Awali,
 Shisha): 2 in each of two buildings, so every area has two stops per flight. Import the four files in the same
-order as above. `travelers.csv` lists the sign-in details (Nusuk ID + passport) for each traveler.
+order as above (policy, schedule, the three data files, verify, airline documents). `travelers.csv` lists the sign-in
+details (Nusuk ID + passport) for each traveler.
 
 | Flight | Airline | Aziziyah | Al-Awali | Shisha |
 | --- | --- | --- | --- | --- |
@@ -115,9 +137,10 @@ order as above. `travelers.csv` lists the sign-in details (Nusuk ID + passport) 
 | GA 981 | Garuda (2 bags, 20 kg) | Dar Al Salam · Al Fajr Residence | Al Marwa Inn · Al Marwa Tower | Al Hidaya Residence · Al Hidaya Annex |
 | PK 760 | PIA (2 bags, 23 kg) | Makkah Towers Residence · Zamzam Residency | Al Noor Suites · Awali Heights | Shisha Plaza Hotel · Shisha Palm Inn |
 
-Expected: policy 3 added · Nusuk 36 new, flights SV 1821, GA 981, PK 760 created · airline 36 rows, 0 new ·
-Hajj Mission 36 new, 0 unmatched · **36 matched**. **Verify all 36 matched** gives 72 bags at Tag Assigned:
-8 bags per flight in each area.
+Expected: policy 3 added · schedule 3 new (SV 1821, GA 981, PK 760) · Nusuk 36 new · airline 36 rows, 0 new ·
+Hajj Mission 36 new, 0 unmatched · **36 matched**. **Verify all 36 matched** gives 72 bags at Data Verified; the
+airline documents file (72 lines) then tags all 72 (Tag Assigned): 8 bags per flight in each area, every flight
+**Received**.
 
 Nusuk IDs are `2200000001`–`2200000036` and passports `C1000001`–`C3000012`. Travelers 1–6 of each flight have
 IDs `01`–`18`; the second-building travelers have `19`–`36`. Neither range overlaps the main set, but both sets
@@ -126,8 +149,8 @@ reuse names and buildings, so import one set per run (start from empty each time
 ## Five airlines (`five-flights/`): 5 flights × 10 travelers
 
 A clean set with one flight per airline and exactly 10 travelers on each, 50 in all. Every traveler is in all three
-sources (Nusuk, airline, Hajj Mission) with the same name and passport, so all 50 match. Import the four files in the
-same order as above. `travelers.csv` lists the sign-in details (Nusuk ID + passport) and booking ref for each traveler.
+sources (Nusuk, airline, Hajj Mission) with the same name and passport, so all 50 match. Import the files in the
+same order as above (policy, schedule, the three data files, verify, airline documents). `travelers.csv` lists the sign-in details (Nusuk ID + passport) and booking ref for each traveler.
 
 | Flight | Airline (policy) | Mission group | Aziziyah (2 + 2) | Al-Awali (3) | Shisha (3) |
 | --- | --- | --- | --- | --- | --- |
@@ -139,10 +162,11 @@ same order as above. `travelers.csv` lists the sign-in details (Nusuk ID + passp
 
 Each flight therefore has 4 truck stops: two buildings of 2 people in Aziziyah, one of 3 in Al-Awali, one of 3 in Shisha.
 
-Expected (checked against the services on an empty store): policy **5 added** · Nusuk **50 rows, 50 new**, flights
-SV 1821, GA 981, PK 760, MH 151, BG 3011 created (cut-off provisional, 48 h ahead) · airline **50 rows, 0 new, 50 updated** ·
-Hajj Mission **50 new, 0 unmatched** · **50 matched**. **Verify all 50 matched** gives **100 bags at Tag Assigned**
-(2 per traveler, every airline allows 2), 50 residences, none unmapped.
+Expected (checked against the services on an empty store): policy **5 added** · schedule **5 new** (SV 1821, GA 981,
+PK 760, MH 151, BG 3011) · Nusuk **50 rows, 50 new** · airline **50 rows, 0 new, 50 updated** ·
+Hajj Mission **50 new, 0 unmatched** · **50 matched**. **Verify all 50 matched** gives 100 bags at Data Verified
+(2 per traveler, every airline allows 2), 50 residences, none unmapped; the airline documents file (100 lines) tags
+all **100 (Tag Assigned)**.
 
 Nusuk IDs are `2300000001`–`2300000050` (10 per flight, in the order above), passports `E1000001`–`E1000010` (SV),
 `F2…` (GA), `G3…` (PK), `H4…` (MH), `K5…` (BG), booking refs `SV5001`… and phones `+966500300001`…. None of them overlap
@@ -150,10 +174,11 @@ the other sets, but the buildings and flight codes are shared, so import one set
 
 ## Boarding pass and tag workflow (`airline-docs/`): 2 flights × 11 travelers
 
-For testing the airline's pre-printed documents: Backend records the boarding passes and tags the airline hands over
-(**Tags & boarding pass → From the airline**), Ops and System Admin are told, and at the door the Check-in Staff scan
-the **Nusuk ID card** (or type its number with **Manual entry**), **scan the boarding pass** and give it to the traveler, then
-**tag and weigh each bag**.
+For testing the airline's pre-printed documents: the airline sends the boarding pass and tag numbers in its
+**documents file**, Backend imports and checks it (**Tags & boarding pass → From the airline → Import airline documents
+file**), Ops is told (Ops and Backend when something is still missing, and both are warned when nothing came 48 h before
+the cut-off), and at the door the Check-in Staff scan the **Nusuk ID card** (or type its number with **Manual entry**),
+**scan the boarding pass** and give it to the traveler, then **tag and weigh each bag**.
 Every traveler is in all three sources and matches. `travelers.csv` lists each one's Nusuk ID, passport, boarding
 pass and what they test.
 
@@ -162,38 +187,61 @@ pass and what they test.
 | 1 | Layla Haddad | SV 1821 | `2400000001` | `BP1821601` | normal; type the Nusuk ID with **Manual entry** |
 | 2 | Yusuf Karim | SV 1821 | `2400000002` | `BP1821602` | same building as Layla (Burj Al Noor): one stop, but his own ID and pass |
 | 3 | Rania Fawzi | SV 1821 | `2400000003` | `BP1821603` | type Layla's ID `2400000001` → refused; then Layla's pass `BP1821601` → refused |
-| 4 | Mona Saleh | SV 1821 | `2400000004` | `BP1821604` | type the pass as `BP 1821 604`: spaces are ignored |
+| 4 | Mona Saleh | SV 1821 | `2400000004` | `BP1821604` | her documents come in a second file (part 2): until then her bags wait at Data Verified. At the door type the pass as `BP 1821 604`: spaces are ignored |
 | 5 | Tariq Aziz | SV 1821 | `2400000005` | *(none)* | the airline gave no boarding pass: the card says so and check-in is not held |
 | 6 | Dewi Anggraini | GA 981 | `2400000006` | `BP0981606` | normal |
 | 7 | Budi Hartono | GA 981 | `2400000007` | `BP0981607` | same building as Dewi (Dar Al Salam) |
 | 8 | Siti Nurhaliza | GA 981 | `2400000008` | `BP0981608` | type `2400000099` three times → **High Data Mismatch**; then the right ID still works |
 | 9 | Ahmad Fauzi | GA 981 | `2400000009` | `BP0981609` | normal |
 | 10 | Nabil Qasim | SV 1821 | `2400000010` | `BP1821610` | count **1** bag: the second tag becomes **Unused**, is refused by the scanner, and is on Backend → Tags → **Unused tags to give back** |
-| 11 | Huda Mansour | SV 1821 | `2400000011` | `BP1821611` | count **3** bags: Bag 3 waits until Backend → Tags → **Issue tag(s)** |
+| 11 | Huda Mansour | SV 1821 | `2400000011` | `BP1821611` | the airline sent a spare 3rd tag for her. Count **3** bags: Bag 3 waits until Backend → Tags → **Issue tag(s)**, which gives it that spare |
 
-**Run it** (start from empty):
+**The files.** `05-airline-documents-part1.csv` = everyone but Mona (21 lines: 2 tags each, Huda 3, and the
+boarding pass on every line but Tariq's). `06-airline-documents-part2.csv` = Mona's 2 lines.
+`07-airline-documents-refused.csv` = 11 lines, most of them wrong on purpose (below).
+
+**Run it** (start from empty; run `generate.py` first if the schedule's date has passed):
 
 1. Admin → Airline policy → import `01-airline-policy.csv` → "2 added, 0 updated" (SV 2 + 2 bags, GA 2 + 1).
-2. Backend → Data collection → import `02-nusuk.csv` (11 rows, 11 new; SV 1821 and GA 981 created), `03-airline.csv`
-   (11 rows, 0 new, 11 updated), `04-hajj-mission.csv` (11 new, 0 unmatched) → **11 matched**.
-3. Ops → Flights → **Edit** the cut-offs: SV 1821 = **now + 60 h** (the documents are due in 12 h), GA 981 =
+2. Ops → Flights → **Import flight schedule** → `01b-flight-schedule.csv` → "2 new" (SV 1821, GA 981, cut-off 12:00
+   three days out).
+3. Backend → Data collection → import `02-nusuk.csv` (11 rows, 11 new), `03-airline.csv` (11 rows, 0 new, 11 updated),
+   `04-hajj-mission.csv` (11 new, 0 unmatched) → **11 matched**.
+4. Ops → Flights → **Edit** the cut-offs: SV 1821 = **now + 60 h** (the documents are due in 12 h), GA 981 =
    **now + 30 h** (already past the 48 h mark).
-4. Backend → **Verify all 11 matched** → 22 bags at Tag Assigned (2 each).
-5. Backend → Tags & boarding pass → **From the airline**:
-   * GA 981 reads **Overdue** (4 boarding passes, 8 tags needed); within 15 s Ops and System Admin get
+5. Backend → **Verify all 11 matched** → 22 bags at **Data Verified** (2 each): no tag yet, Check In makes none.
+6. Backend → Tags & boarding pass → **From the airline**:
+   * GA 981 reads **Overdue** (4 boarding passes, 8 tags needed); within 15 s Ops and Backend get
      "No airline documents yet: GA 981 · …", once.
-   * SV 1821 reads **Due in 12 h** (6 boarding passes: Tariq has none, 14 tags). **Record received** → `5` boarding passes and `14` tags
-     → **Some still missing**, and Ops gets "Airline documents short". **Update counts** → `6` and `14` →
-     **Received on time**.
-   * GA 981 → `4` and `8` → **Received late** (the message says "after the 48 h deadline").
-6. Check-in Staff (`CHK-001`) → each traveler → **Start route** → **Arrived** → tick the photo box → Nusuk ID → scan
+   * SV 1821 reads **Due in 12 h** (6 boarding passes: Tariq has none, 14 tags).
+   * **Import airline documents file** → `05-airline-documents-part1.csv` → "21 tag(s) accepted. 20 bag(s) tagged."
+     SV 1821 → **Some still missing** (5 of 6 boarding passes, 13 of 14 tags: Huda's spare counts, Mona's two do not),
+     and Ops and Backend get "Airline documents short". GA 981 → **Received late** ("after the 48 h deadline").
+   * Import `06-airline-documents-part2.csv` → "2 tag(s) accepted. 2 bag(s) tagged." SV 1821 → **Received on time**;
+     all 22 bags at Tag Assigned.
+   * Import `07-airline-documents-refused.csv` → "3 tag(s) accepted, 1 already on file, 7 line(s) refused" and a
+     box listing each refused line with why:
+
+     | Line | Why |
+     | --- | --- |
+     | 3 | No traveler with booking ref SV6099 is on SV 1821 · … |
+     | 4 | SV 1899 is not in the flight schedule. |
+     | 5 | Boarding pass BP1821601 is not Yusuf Karim's (the airline file gave BP1821602). |
+     | 6 | Tag 0654000102 is already on file for another bag. |
+     | 7 | Issuer code 126 is not in SV's allowed list (065). |
+     | 10 | Tariq Aziz may check in 4 bag(s) on SV (2 + 2 extra): this tag is one too many. |
+     | 12 | Tag 0654001003 is on two lines of this file. |
+
+     Line 2 (Layla's first tag again) counts as already on file; lines 8–9 (Tariq's 3rd and 4th tag) and 11
+     (Nabil's 3rd) are accepted as spares.
+7. Check-in Staff (`CHK-001`) → each traveler → **Start route** → **Arrived** → tick the photo box → Nusuk ID → scan
    the boarding pass → count 2 → for each bag scan the tag, type the weight, Enter → **Complete check-in**. Use the
    table above for the failure cases. The Bags card stays closed until the pass is given (except Tariq).
 
 Expected: the results above were checked against the services on an empty store. Nusuk IDs
 `2400000001`–`2400000011`, passports `L1000001`–`L1000005`, `L1000010`, `L1000011` (SV) and `M2000006`–`M2000009` (GA), booking refs `SV6001`…,
-phones `+966500400001`…. They do not overlap the other sets, but the buildings and flight codes are shared, so import
-one set per run.
+tags `0654000101`… (SV) and `1264000601`… (GA), phones `+966500400001`…. They do not overlap the other sets, but the
+buildings and flight codes are shared, so import one set per run.
 
 ## Prohibited items at screening (`prohibited-items/`): 2 flights × 10 travelers
 
@@ -220,12 +268,15 @@ proof that place asks for, the witness, and how the bag ends. Signed in as `WM-0
 **Run it** (start from empty):
 
 1. Admin → Airline policy → import `01-airline-policy.csv` → "2 added" (SV, PK).
-2. Backend → Data collection → import `02-nusuk.csv` (10 new; SV 1821 and PK 760 created), `03-airline.csv` (10 updated),
-   `04-hajj-mission.csv` (10 new, 0 unmatched) → **Verify all 10 matched** → 20 bags at Tag Assigned.
-3. Bring the bags to the warehouse the normal way: Check-in Staff check in all ten (2 bags each, any weight under 23 kg),
+2. Ops → Flights → **Import flight schedule** → `01b-flight-schedule.csv` → "2 new" (SV 1821, PK 760).
+3. Backend → Data collection → import `02-nusuk.csv` (10 new), `03-airline.csv` (10 updated),
+   `04-hajj-mission.csv` (10 new, 0 unmatched) → **Verify all 10 matched** → 20 bags at Data Verified; then
+   **From the airline** → **Import airline documents file** → `05-airline-documents.csv` → "20 tag(s) accepted. 20 bag(s)
+   tagged." → 20 bags at Tag Assigned.
+4. Bring the bags to the warehouse the normal way: Check-in Staff check in all ten (2 bags each, any weight under 23 kg),
    Transport sends a truck to each building and runs it to the warehouse, Warehouse → **Receiving** scans the truck QR and
    receives the load → 20 bags Received at Warehouse.
-4. Warehouse → **Screening**: work through `cases.csv` from top to bottom. The bags not named there are screened as
+5. Warehouse → **Screening**: work through `cases.csv` from top to bottom. The bags not named there are screened as
    usual (select them, **Screen**).
 
 Expected (checked against the services on an empty store): 10 item records (`PRH-000001`…), 2 still in the store (Farid's
@@ -253,14 +304,69 @@ number (it depends on how many collection trips ran before), `-2` for the second
 **Run it** (start from empty):
 
 1. Admin → Airline policy → import `01-airline-policy.csv` → "2 added" (SV, GA).
-2. Backend → Data collection → import `02-nusuk.csv` (10 new; SV 1821 and GA 981 created), `03-airline.csv` (10 updated),
-   `04-hajj-mission.csv` (10 new, 0 unmatched) → **Verify all 10 matched** → 20 bags at Tag Assigned.
-3. Bring the bags to the warehouse and screen them the normal way: Check-in checks in all ten, Transport runs the
+2. Ops → Flights → **Import flight schedule** → `01b-flight-schedule.csv` → "2 new" (SV 1821, GA 981).
+3. Backend → Data collection → import `02-nusuk.csv` (10 new), `03-airline.csv` (10 updated),
+   `04-hajj-mission.csv` (10 new, 0 unmatched) → **Verify all 10 matched** → 20 bags at Data Verified; then
+   **From the airline** → **Import airline documents file** → `05-airline-documents.csv` → "20 tag(s) accepted. 20 bag(s)
+   tagged." → 20 bags at Tag Assigned.
+4. Bring the bags to the warehouse and screen them the normal way: Check-in checks in all ten, Transport runs the
    collection trucks, Warehouse → **Receiving**, then **Screening** → **Mark screened** → 20 bags Screened.
-4. Work through `cases.csv` from step 1 to 37.
+5. Work through `cases.csv` from step 1 to 37.
 
 Expected (checked against the services on an empty store): 6 vouchers, 3 Cancelled and 3 Received (7 of 7, 5 of 5,
 8 of 8); a search for Lina Barakat's bag 2 finds 3 of them; one Medium Count Mismatch and one High Seal Broken are open.
 Nusuk IDs `2600000001`–`2600000010`, passports `T1000001`… (SV) and `U2000007`… (GA), booking refs `SV8001`…, phones
 `+966500600001`…. They do not overlap the other sets, but the buildings and flight codes are shared, so import one set
 per run.
+
+## The airline's flight schedule (`flight-schedule/`): 5 departures × 11 travelers
+
+For testing **Ops → Flights → Import flight schedule**: Ops takes the schedule from the airline and uploads it, and
+only the schedule makes a flight. Dates A and B are 3 and 10 days from the day `generate.py` ran (run it on the day you
+test); PK 760 is on A + 1 and MH 151 on A + 2. Every traveler matches in all three sources; the Nusuk and airline files
+carry a `flight_date`, because SV 1821 flies on two dates. `travelers.csv` lists who is who; **`cases.csv` is the
+script**: 19 steps in order, each with who does it, the file or what to type, and what they should see.
+
+| # | Traveler | Flight | Tests |
+| --- | --- | --- | --- |
+| 1 | Khalid Al-Harbi | SV 1821 · date A | imported before the schedule: waits as **Flight not in the schedule**, then is linked |
+| 2 | Noura Al-Qahtani | SV 1821 · date A | same building as Khalid |
+| 3 | Faisal Al-Otaibi | SV 1821 · date A | — |
+| 4 | Reem Al-Dosari | SV 1821 · date B | the same flight one week later: its own flight card |
+| 5 | Majed Al-Shehri | SV 1821 · date B | Ops cancels date B; the second schedule leaves it cancelled; the airline's tags for it are refused |
+| 6 | Wahyu Setiawan | GA 981 | the second schedule moves its cut-off from 12:00 to 10:00 |
+| 7 | Indah Permatasari | GA 981 | same building as Wahyu |
+| 8 | Bilal Chaudhry | PK 760 | night flight 01:30: the cut-off 20:00 is **the evening before** its date |
+| 9 | Ayesha Siddiqa | PK 760 | night flight |
+| 10 | Hafizah Rahman | MH 151 | not in the first schedule: Match & verify refused |
+| 11 | Amirul Hakim | MH 151 | linked when the second schedule adds MH 151 |
+
+| File | What it is |
+| --- | --- |
+| `02-flight-schedule.csv` | the first schedule: SV 1821 on A and B, GA 981, PK 760 (no MH 151) |
+| `06-flight-schedule-update.csv` | the airline's revised schedule: GA 981 cut-off 10:00, MH 151 added, the cancelled SV 1821 date listed with new times |
+| `07-schedule-refused-unknown-airline.csv` | a good line, then EK 2 (no policy): the whole file is refused |
+| `08-schedule-refused-cutoff-passed.csv` | a new flight today with its cut-off at 00:01: refused |
+| `09-schedule-refused-bad-date.csv` | `31/12/2027`: refused, a date is YYYY-MM-DD |
+| `10-airline-documents.csv` | 2 tags per traveler (22 lines); the 4 for date B are refused once it is cancelled |
+
+**Run it** (start from empty): follow `cases.csv` from step 1 to 19. The order matters: Backend imports the Nusuk
+file **before** Ops' schedule (step 5) so the pilgrims are seen waiting.
+
+Expected (checked against the services on an empty store):
+
+| Step | Result |
+| --- | --- |
+| 2–4 | each refused, nothing saved: no flight exists afterwards |
+| 5 | Nusuk: 11 rows, 11 new; "Not in the flight schedule yet:" names all 5 departures; every row **Flight not in the schedule**; Ops gets 5 "Flight not in the schedule" messages |
+| 7 | "Flight schedule: 4 new, 0 updated. 9 waiting pilgrim(s) linked to their flight." PK 760's cut-off is 20:00 on A (the evening before its date) |
+| 9–11 | 9 **To verify**, 2 still **Flight not in the schedule** (MH 151); Hafizah's Match & verify refused; Verify all → 9 verified, 18 bags at Data Verified |
+| 12 | SV 1821 · B Cancelled, its 2 collections cancelled |
+| 13 | "Flight schedule: 1 new, 1 updated, 2 unchanged, 1 closed or cancelled left alone. 2 waiting pilgrim(s) linked to their flight." |
+| 16–17 | 2 more verified (22 bags); airline documents: 18 accepted, lines 8–11 refused ("SV 1821 · … is cancelled."), 18 bags at Tag Assigned |
+| 18 | Check-in's flight cards: GA 981, SV 1821 · A, PK 760, MH 151 — never the cancelled date |
+| 19 | the first file again: "0 new, 1 updated, 2 unchanged, 1 closed or cancelled left alone." GA 981 back to 12:00 |
+
+Nusuk IDs `2700000001`–`2700000011`, passports `V1…` (SV), `W2…` (GA), `X3…` (PK), `Y4…` (MH), booking refs `SV9001`…,
+tags `0657…`, phones `+966500700001`…. They do not overlap the other sets, but the buildings and flight codes are shared,
+so import one set per run.

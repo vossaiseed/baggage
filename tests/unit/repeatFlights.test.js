@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createStore } from '../../shared/store.js';
 import { importAirlinePolicyFile } from '../../shared/services/adminService.js';
 import * as be from '../../shared/services/backendService.js';
@@ -21,6 +21,10 @@ const on = (name) => flightLabel(s.flights.find((f) => f.id === who(name).flight
 const labels = () => s.flights.map(flightLabel).sort();
 const snapshot = () => JSON.stringify([s.flights, s.travelers, s.residences]);
 
+/** This file is about flights an import makes, which happens only with the schedule switched off (`flightsFromSchedule`). */
+const SCHEDULE_OFF = { flightsFromSchedule: false, demoData: true };
+beforeEach(() => { globalThis.window = /** @type {any} */ ({ CHECKIN_CONFIG: SCHEDULE_OFF }); });
+afterEach(() => { delete globalThis.window; });
 beforeEach(() => {
   s = createStore({ storage: null, baseAccounts: true, demoData: false }).get();
   BE = s.users.find((u) => u.id === 'BE-001');

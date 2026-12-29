@@ -11,6 +11,7 @@ mismatch is just a different value in one source. Edit the list and re-run to ma
 Test data only: names, passports, Nusuk IDs, phones and booking refs are made up.
 """
 import csv
+import datetime
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -122,6 +123,47 @@ def write(path, cols, rows):
         w.writerows(rows)
 
 
+# ─────────────── the airline's flight schedule (Ops) and documents file (Backend) ───────────────
+# Ops uploads the schedule first: it is what makes the flights. The dates are counted from the day this script runs
+# (Riyadh), so re-run it on the day you test: a schedule with a past date is refused. Three days out, the cut-off
+# is 48–72 h away, so the airline documents are not yet due when the run starts.
+SCHEDULE_COLS = ["flight", "flight_date", "departure_time", "baggage_cutoff_time", "airport"]
+DOCS_COLS = ["booking_ref", "passport", "flight", "flight_date", "boarding_pass_no", "tag_no"]
+
+
+def flight_day(days=3):
+    riyadh = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=3)
+    return (riyadh + datetime.timedelta(days=days)).date().isoformat()
+
+
+def schedule(folder, flights, days=3):
+    """One line per flight: departs 18:00, bags cut off at 12:00 (Riyadh), `days` from today, from JED."""
+    write(os.path.join(folder, "01b-flight-schedule.csv"), SCHEDULE_COLS,
+          [[f, flight_day(days), "18:00", "12:00", "JED"] for f in flights])
+
+
+def btic(code):
+    return next(p[2] for p in POLICY if p[0] == code).split()[0]
+
+
+def bags_allowed(code):
+    return next(p[3] for p in POLICY if p[0] == code)
+
+
+def tag_no(flight, set_no, n, bag):
+    """The airline's 10-digit tag: its BTIC code (3) + the set (1) + the traveler (4) + the bag (2)."""
+    return f"{btic(flight[:2])}{set_no}{n:04d}{bag:02d}"
+
+
+def doc_rows(people, set_no, extra=None):
+    """people: (n, booking_ref, passport, flight, boarding_pass). One row per tag, as many as the airline allows."""
+    rows = []
+    for n, ref, passport, flight, bp in people:
+        for bag in range(1, bags_allowed(flight[:2]) + (extra or {}).get(n, 0) + 1):
+            rows.append([ref, passport, flight, "", bp, tag_no(flight, set_no, n, bag)])
+    return rows
+
+
 def main():
     write(os.path.join(MAIN, "01-airline-policy.csv"), POLICY_COLS, POLICY)
 
@@ -139,6 +181,11 @@ def main():
     mis += [[p, n, "G-PK-03"] for _, p, n, _, _ in AIRLINE_ONLY]
     mis += [list(r) for r in MISSION_ONLY]
     write(os.path.join(MAIN, "04-hajj-mission.csv"), ["passport", "name", "group_no"], mis)
+    schedule(MAIN, sorted({t["flight"] for t in TRAVELERS}))
+    # the airline's documents: only for travelers whose data matches (the others are not verified)
+    clean = [(i + 1, booking_ref(t, i), t["passport"], t["flight"], bp_no(t, i))
+             for i, t in enumerate(TRAVELERS) if t["case"].startswith("matched")]
+    write(os.path.join(MAIN, "05-airline-documents.csv"), DOCS_COLS, doc_rows(clean, 1))
 
     # traveler cheat sheet: who is who, and what the run should show
     write(os.path.join(MAIN, "travelers-expected.csv"),
@@ -170,6 +217,12 @@ def main():
     E("airline-missing-column.csv", ["booking_ref", "passport", "name"], [["SVX001", "A1234567", "Siti Rahayu"]])
     E("mission-header-only.csv", ["passport", "name", "group_no"], [])
     E("mission-blank-name.csv", ["passport", "name", "group_no"], [["A1234567", "", "G-ID-12"]])
+    E("schedule-unknown-airline.csv", SCHEDULE_COLS, [["SV 1821", flight_day(), "18:00", "12:00", "JED"], ["EK 2", flight_day(), "18:00", "12:00", "JED"]])
+    E("schedule-bad-time.csv", SCHEDULE_COLS, [["SV 1821", flight_day(), "18:00", "25:00", "JED"]])
+    E("schedule-past-date.csv", SCHEDULE_COLS, [["SV 1821", "2025-05-20", "18:00", "12:00", "JED"]])
+    E("schedule-duplicate.csv", SCHEDULE_COLS, [["SV 1821", flight_day(), "18:00", "12:00", "JED"], ["SV 1821", flight_day(), "19:00", "13:00", "JED"]])
+    E("schedule-unknown-airport.csv", SCHEDULE_COLS, [["SV 1821", flight_day(), "18:00", "12:00", "XXX"]])
+    E("schedule-missing-column.csv", ["flight", "flight_date", "departure_time"], [["SV 1821", flight_day(), "18:00"]])
 
 
 # ─────────────── three-flights/: 3 flights × 6 travelers, 2 per area, all clean ───────────────
@@ -202,7 +255,7 @@ THREE_BUILDINGS = {
 
 
 def three_flights():
-    nusuk, air, mis, cheat = [], [], [], []
+    nusuk, air, mis, cheat, docs = [], [], [], [], []
     first = sum(min(len(p), 6) for *_, p in THREE_FLIGHTS)  # travelers 1–6 of each flight keep IDs 01–18
     for f, (flight, _, group, people) in enumerate(THREE_FLIGHTS):
         for i, (name, passport) in enumerate(people):
@@ -216,6 +269,9 @@ def three_flights():
             air.append([ref, passport, name, flight, f"BP{num}{n:03d}"])
             mis.append([passport, name, group])
             cheat.append([nid, passport, name, flight, district, building, flat, ref])
+            docs.append((n, ref, passport, flight, f"BP{num}{n:03d}"))
+    schedule(THREE, [f[0] for f in THREE_FLIGHTS])
+    write(os.path.join(THREE, "05-airline-documents.csv"), DOCS_COLS, doc_rows(docs, 2))
     write(os.path.join(THREE, "01-airline-policy.csv"), POLICY_COLS, [f[1] for f in THREE_FLIGHTS])
     write(os.path.join(THREE, "02-nusuk.csv"), ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
     write(os.path.join(THREE, "03-airline.csv"), ["booking_ref", "passport", "name", "flight", "boarding_pass_no"], air)
@@ -255,7 +311,7 @@ FIVE_BUILDINGS = {
 
 
 def five_flights():
-    nusuk, air, mis, cheat = [], [], [], []
+    nusuk, air, mis, cheat, docs = [], [], [], [], []
     for f, (flight, _, group, prefix, people) in enumerate(FIVE_FLIGHTS):
         for i, name in enumerate(people):
             n = f * 10 + i + 1
@@ -269,6 +325,9 @@ def five_flights():
             air.append([ref, passport, name, flight, f"BP{num.zfill(4)}5{n:02d}"])
             mis.append([passport, name, group])
             cheat.append([nid, passport, name, flight, district, building, flat, ref])
+            docs.append((n, ref, passport, flight, f"BP{num.zfill(4)}5{n:02d}"))
+    schedule(FIVE, [f[0] for f in FIVE_FLIGHTS])
+    write(os.path.join(FIVE, "05-airline-documents.csv"), DOCS_COLS, doc_rows(docs, 3))
     write(os.path.join(FIVE, "01-airline-policy.csv"), POLICY_COLS, [f[1] for f in FIVE_FLIGHTS])
     write(os.path.join(FIVE, "02-nusuk.csv"), ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
     write(os.path.join(FIVE, "03-airline.csv"), ["booking_ref", "passport", "name", "flight", "boarding_pass_no"], air)
@@ -298,7 +357,7 @@ DOCS_PEOPLE = [
 
 
 def airline_docs():
-    nusuk, air, mis, cheat = [], [], [], []
+    nusuk, air, mis, cheat, docs = [], [], [], [], []
     for n, (flight, name, building, street, district, flat, has_bp, case) in enumerate(DOCS_PEOPLE, start=1):
         f = next(i for i, x in enumerate(DOCS_FLIGHTS) if x[0] == flight)
         _, _, group, prefix = DOCS_FLIGHTS[f]
@@ -311,6 +370,29 @@ def airline_docs():
         air.append([ref, passport, name, flight, bp])
         mis.append([passport, name, group])
         cheat.append([nid, passport, name, flight, district, building, flat, ref, bp or "(none)", case])
+        docs.append((n, ref, passport, flight, bp))
+    schedule(DOCS, [x[0] for x in DOCS_FLIGHTS])
+    # The airline's file comes in two parts: Mona Saleh's (n 4) arrives late. Huda Mansour (n 11) gets a spare third tag
+    # for the extra bag she brings to the door.
+    rows = doc_rows(docs, 4, extra={11: 1})
+    mona = [r for r in rows if r[0] == "SV6004"]
+    write(os.path.join(DOCS, "05-airline-documents-part1.csv"), DOCS_COLS, [r for r in rows if r[0] != "SV6004"])
+    write(os.path.join(DOCS, "06-airline-documents-part2.csv"), DOCS_COLS, mona)
+    by_ref = {d[1]: d for d in docs}
+    lay, yus, rania, tariq = by_ref["SV6001"], by_ref["SV6002"], by_ref["SV6003"], by_ref["SV6005"]
+    write(os.path.join(DOCS, "07-airline-documents-refused.csv"), DOCS_COLS, [
+        ["SV6001", lay[2], "SV 1821", "", lay[4], tag_no("SV 1821", 4, 1, 1)],                 # already on file: counted, not refused
+        ["SV6099", "L9999999", "SV 1821", "", "", tag_no("SV 1821", 4, 99, 1)],                # nobody on the flight
+        ["SV6001", lay[2], "SV 1899", "", lay[4], tag_no("SV 1821", 4, 1, 9)],                 # flight not in the schedule
+        ["SV6002", yus[2], "SV 1821", "", lay[4], tag_no("SV 1821", 4, 2, 9)],                 # someone else's boarding pass
+        ["SV6003", rania[2], "SV 1821", "", rania[4], tag_no("SV 1821", 4, 1, 2)],             # Layla's tag, already on file
+        ["SV6003", rania[2], "SV 1821", "", rania[4], f"126{4}{3:04d}09"],                      # a Garuda tag on a Saudia flight
+        ["SV6005", tariq[2], "SV 1821", "", "", tag_no("SV 1821", 4, 5, 3)],                   # Tariq's 3rd and 4th: allowed (2 + 2)
+        ["SV6005", tariq[2], "SV 1821", "", "", tag_no("SV 1821", 4, 5, 4)],
+        ["SV6005", tariq[2], "SV 1821", "", "", tag_no("SV 1821", 4, 5, 5)],                   # his 5th: one too many
+        ["SV6010", by_ref["SV6010"][2], "SV 1821", "", by_ref["SV6010"][4], tag_no("SV 1821", 4, 10, 3)],  # Nabil's 3rd: allowed
+        ["SV6010", by_ref["SV6010"][2], "SV 1821", "", by_ref["SV6010"][4], tag_no("SV 1821", 4, 10, 3)],  # the same tag again
+    ])
     write(os.path.join(DOCS, "01-airline-policy.csv"), POLICY_COLS, [x[1] for x in DOCS_FLIGHTS])
     write(os.path.join(DOCS, "02-nusuk.csv"), ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
     write(os.path.join(DOCS, "03-airline.csv"), ["booking_ref", "passport", "name", "flight", "boarding_pass_no"], air)
@@ -361,7 +443,7 @@ ITEMS_PEOPLE = [
 
 
 def prohibited_items():
-    nusuk, air, mis, cheat, cases = [], [], [], [], []
+    nusuk, air, mis, cheat, cases, docs = [], [], [], [], [], []
     for n, (flight, name, building, street, district, flat, items, ends, tests) in enumerate(ITEMS_PEOPLE, start=1):
         f = next(i for i, x in enumerate(ITEMS_FLIGHTS) if x[0] == flight)
         _, _, group, prefix = ITEMS_FLIGHTS[f]
@@ -374,9 +456,12 @@ def prohibited_items():
         air.append([ref, passport, name, flight, bp])
         mis.append([passport, name, group])
         cheat.append([nid, passport, name, flight, district, building, flat, bp, tests])
+        docs.append((n, ref, passport, flight, bp))
         rows = items or [(1, "(none)", "", "", "", "", "")]
         for bag, kind, qty, desc, outcome, proof, witness in rows:
             cases.append([n, name, flight, bag, kind, qty, desc, outcome, proof, witness, ends])
+    schedule(ITEMS, [x[0] for x in ITEMS_FLIGHTS])
+    write(os.path.join(ITEMS, "05-airline-documents.csv"), DOCS_COLS, doc_rows(docs, 5))
     write(os.path.join(ITEMS, "01-airline-policy.csv"), POLICY_COLS, [x[1] for x in ITEMS_FLIGHTS])
     write(os.path.join(ITEMS, "02-nusuk.csv"), ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
     write(os.path.join(ITEMS, "03-airline.csv"), ["booking_ref", "passport", "name", "flight", "boarding_pass_no"], air)
@@ -447,7 +532,7 @@ VOUCH_STEPS = [
 
 
 def transport_voucher():
-    nusuk, air, mis, cheat = [], [], [], []
+    nusuk, air, mis, cheat, docs = [], [], [], [], []
     for n, (flight, name, building, street, district, flat, run) in enumerate(VOUCH_PEOPLE, start=1):
         f = next(i for i, x in enumerate(VOUCH_FLIGHTS) if x[0] == flight)
         _, _, group, prefix = VOUCH_FLIGHTS[f]
@@ -460,6 +545,9 @@ def transport_voucher():
         air.append([ref, passport, name, flight, bp])
         mis.append([passport, name, group])
         cheat.append([nid, passport, name, flight, district, building, flat, bp, run])
+        docs.append((n, ref, passport, flight, bp))
+    schedule(VOUCH, [x[0] for x in VOUCH_FLIGHTS])
+    write(os.path.join(VOUCH, "05-airline-documents.csv"), DOCS_COLS, doc_rows(docs, 6))
     write(os.path.join(VOUCH, "01-airline-policy.csv"), POLICY_COLS, [x[1] for x in VOUCH_FLIGHTS])
     write(os.path.join(VOUCH, "02-nusuk.csv"), ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
     write(os.path.join(VOUCH, "03-airline.csv"), ["booking_ref", "passport", "name", "flight", "boarding_pass_no"], air)
@@ -469,6 +557,93 @@ def transport_voucher():
           [[i, *row] for i, row in enumerate(VOUCH_STEPS, start=1)])
 
 
+# ───────────── the airline's flight schedule, uploaded by Ops (`flight-schedule/`): 5 departures × 11 travelers ─────────────
+# Ops takes the schedule from the airline and uploads it; only the schedule makes a flight. The set tests: a schedule
+# refused whole for one bad line, pilgrims imported before their flight is scheduled (they wait, then are linked), the
+# same flight on two dates, a cut-off the evening before a night departure, and a second upload that moves a cut-off,
+# adds a flight and leaves a cancelled one alone. cases.csv is the script.
+FSCHED = os.path.join(HERE, "flight-schedule")
+FS_FLIGHTS = [("SV 1821", POLICY[0], "G-EG-71", "V"), ("GA 981", POLICY[1], "G-ID-72", "W"),
+              ("PK 760", POLICY[2], "G-PK-73", "X"), ("MH 151", POLICY[3], "G-MY-74", "Y")]
+A, B = 3, 10          # SV 1821 flies twice: 3 and 10 days from today
+# flight, date (days from today), name, building, street, district, flat, what this traveler tests
+FS_PEOPLE = [
+    ("SV 1821", A, "Khalid Al-Harbi", "Burj Al Noor", "King Fahd Rd", AZ, "701", "SV 1821 first date; imported before the schedule: waits, then is linked"),
+    ("SV 1821", A, "Noura Al-Qahtani", "Burj Al Noor", "King Fahd Rd", AZ, "702", "same building as Khalid"),
+    ("SV 1821", A, "Faisal Al-Otaibi", "Al Rawda Tower", "Ibrahim Al-Khalil St", AZ, "401", "SV 1821 first date"),
+    ("SV 1821", B, "Reem Al-Dosari", "Awali Pearl Residence", "Al-Awali Main Rd", AW, "41", "SV 1821 second date (one week later): its own flight card"),
+    ("SV 1821", B, "Majed Al-Shehri", "Awali Pearl Residence", "Al-Awali Main Rd", AW, "42", "second date; Ops cancels it, the second schedule leaves it cancelled"),
+    ("GA 981", A, "Wahyu Setiawan", "Dar Al Salam", "Al Hijrah Rd", AZ, "31", "the second schedule moves GA 981's cut-off 2 h earlier"),
+    ("GA 981", A, "Indah Permatasari", "Dar Al Salam", "Al Hijrah Rd", AZ, "32", "same building as Wahyu"),
+    ("PK 760", A + 1, "Bilal Chaudhry", "Shisha Garden Hotel", "Shisha Rd", SH, "21", "night flight 01:30: the cut-off 20:00 is the evening before"),
+    ("PK 760", A + 1, "Ayesha Siddiqa", "Shisha Garden Hotel", "Shisha Rd", SH, "22", "night flight"),
+    ("MH 151", A + 2, "Hafizah Rahman", "Al Hidaya Residence", "Al Hidaya St", SH, "11", "MH 151 is not in the first schedule: 'Flight not in the schedule', verify refused"),
+    ("MH 151", A + 2, "Amirul Hakim", "Al Hidaya Residence", "Al Hidaya St", SH, "12", "linked to MH 151 by the second schedule"),
+]
+FS_STEPS = [
+    ("Admin (ADM-001)", "Airline policy -> Import policy file", "01-airline-policy.csv", "Airline policy: 4 added, 0 updated. (SV, GA, PK, MH)"),
+    ("Ops (OPS-001)", "Flights -> Import flight schedule", "07-schedule-refused-unknown-airline.csv", "Flight schedule, line 3: airline EK is not in the airline policy. Ask System Admin to add it first. Nothing is saved: no flight appears (line 2 was good)"),
+    ("Ops (OPS-001)", "Import flight schedule", "08-schedule-refused-cutoff-passed.csv", "Flight schedule, line 2: the baggage cut-off of SV 1899 on <today> has already passed."),
+    ("Ops (OPS-001)", "Import flight schedule", "09-schedule-refused-bad-date.csv", "Flight schedule, line 2: \"31/12/2027\" is not a flight date. Write it as YYYY-MM-DD."),
+    ("Backend (BE-001)", "Data collection -> Import Nusuk file (BEFORE the schedule)", "03-nusuk.csv", "Nusuk: 11 rows (11 new). Not in the flight schedule yet: SV 1821 · <date A>, GA 981 · <date A>, PK 760 · <date A+1>, MH 151 · <date A+2>, SV 1821 · <date B>. Those pilgrims wait until Ops uploads it (Ops has been told). Every row reads Flight not in the schedule"),
+    ("Ops (OPS-001)", "the bell", "", "Flight not in the schedule: ... once per departure (5 messages)"),
+    ("Ops (OPS-001)", "Flights -> Import flight schedule", "02-flight-schedule.csv", "Flight schedule: 4 new, 0 updated. 9 waiting pilgrim(s) linked to their flight. SV 1821 shows twice (two dates); PK 760's cut-off is 20:00 the evening BEFORE its date"),
+    ("Backend (BE-001)", "the bell", "", "Flight schedule uploaded: 4 new flight(s) ..., 0 updated. 9 pilgrim(s) who were waiting for their flight are now on it: verify them."),
+    ("Backend (BE-001)", "Import airline file, then Import Hajj Mission file", "04-airline.csv / 05-hajj-mission.csv", "11 rows each. 9 matched; Hafizah Rahman and Amirul Hakim (MH 151) still read Flight not in the schedule"),
+    ("Backend (BE-001)", "Hafizah Rahman -> Match & verify", "", "Cannot verify: Hafizah Rahman's flight is not in the flight schedule yet. Ops uploads it (Flights -> Import flight schedule)."),
+    ("Backend (BE-001)", "Verify all 9 matched", "", "9 verified; 18 bags at Data Verified (they wait for the airline's documents file)"),
+    ("Ops (OPS-001)", "Flights -> SV 1821 on <date B> -> Cancel flight", "reason: Airline cancelled the second rotation", "SV 1821 · <date B> is Cancelled; Reem and Majed's collections are cancelled; SV 1821 on <date A> is untouched"),
+    ("Ops (OPS-001)", "Import flight schedule (the airline's revised schedule)", "06-flight-schedule-update.csv", "Flight schedule: 1 new, 1 updated, 2 unchanged, 1 closed or cancelled left alone. 2 waiting pilgrim(s) linked to their flight."),
+    ("Ops (OPS-001)", "Flights -> GA 981", "", "the cut-off is now 10:00 (was 12:00); the collection window moved with it"),
+    ("Ops (OPS-001)", "Flights -> SV 1821 on <date B>", "", "still Cancelled: the upload did not bring it back (its new 19:00 / 13:00 times are ignored)"),
+    ("Backend (BE-001)", "Data collection", "", "Hafizah and Amirul read To verify on MH 151 -> Verify all 2 matched -> 4 more bags at Data Verified"),
+    ("Backend (BE-001)", "From the airline -> Import airline documents file", "10-airline-documents.csv", "Airline documents: 18 tag(s) accepted, 4 line(s) refused. 18 bag(s) tagged. The box lists lines 8-11 (Reem's and Majed's): SV 1821 · <date B> is cancelled."),
+    ("Check-in (CHK-001)", "Assignments", "", "flight cards SV 1821 · <date A>, GA 981, PK 760, MH 151 - never the cancelled SV 1821 · <date B>"),
+    ("Ops (OPS-001)", "Import flight schedule", "02-flight-schedule.csv (the first file again)", "Flight schedule: 0 new, 1 updated, 2 unchanged, 1 closed or cancelled left alone. GA 981's cut-off goes back to 12:00: the latest file wins"),
+]
+
+
+def flight_schedule():
+    day = flight_day
+    nusuk, air, mis, cheat, docs = [], [], [], [], []
+    for n, (flight, d, name, building, street, district, flat, tests) in enumerate(FS_PEOPLE, start=1):
+        f = next(i for i, x in enumerate(FS_FLIGHTS) if x[0] == flight)
+        _, _, group, prefix = FS_FLIGHTS[f]
+        nid = f"27000000{n:02d}"
+        passport = f"{prefix}{f + 1}{n:06d}"
+        code, num = flight.split()
+        ref = f"{code}9{n:03d}"
+        bp = f"BP{num.zfill(4)}9{n:02d}"
+        nusuk.append([nid, name, passport, flight, day(d), building, flat, street, district, f"+9665007{n:05d}", ""])
+        air.append([ref, passport, name, flight, day(d), bp])
+        mis.append([passport, name, group])
+        cheat.append([nid, passport, name, flight, day(d), district, building, flat, ref, bp, tests])
+        docs.append((n, ref, passport, flight, bp, day(d)))
+    write(os.path.join(FSCHED, "01-airline-policy.csv"), POLICY_COLS, [x[1] for x in FS_FLIGHTS])
+    first = [["SV 1821", day(A), "18:00", "12:00", "JED"], ["SV 1821", day(B), "18:00", "12:00", "JED"],
+             ["GA 981", day(A), "16:00", "12:00", "JED"], ["PK 760", day(A + 1), "01:30", "20:00", "JED"]]
+    write(os.path.join(FSCHED, "02-flight-schedule.csv"), SCHEDULE_COLS, first)
+    write(os.path.join(FSCHED, "03-nusuk.csv"), ["nusuk_id", "name", "passport", "flight", "flight_date", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
+    write(os.path.join(FSCHED, "04-airline.csv"), ["booking_ref", "passport", "name", "flight", "flight_date", "boarding_pass_no"], air)
+    write(os.path.join(FSCHED, "05-hajj-mission.csv"), ["passport", "name", "group_no"], mis)
+    # the airline's revised schedule: GA 981 cut off 2 h earlier, MH 151 added, the cancelled SV 1821 date still listed
+    write(os.path.join(FSCHED, "06-flight-schedule-update.csv"), SCHEDULE_COLS,
+          [first[0], ["SV 1821", day(B), "19:00", "13:00", "JED"], ["GA 981", day(A), "16:00", "10:00", "JED"], first[3],
+           ["MH 151", day(A + 2), "09:00", "03:00", "JED"]])
+    write(os.path.join(FSCHED, "07-schedule-refused-unknown-airline.csv"), SCHEDULE_COLS,
+          [first[0], ["EK 2", day(A), "18:00", "12:00", "JED"]])
+    write(os.path.join(FSCHED, "08-schedule-refused-cutoff-passed.csv"), SCHEDULE_COLS, [["SV 1899", day(0), "23:59", "00:01", "JED"]])
+    write(os.path.join(FSCHED, "09-schedule-refused-bad-date.csv"), SCHEDULE_COLS, [["SV 1821", "31/12/2027", "18:00", "12:00", "JED"]])
+    rows = []
+    for n, ref, passport, flight, bp, fdate in docs:
+        for bag in range(1, bags_allowed(flight[:2]) + 1):
+            rows.append([ref, passport, flight, fdate, bp, tag_no(flight, 7, n, bag)])
+    write(os.path.join(FSCHED, "10-airline-documents.csv"), DOCS_COLS, rows)
+    write(os.path.join(FSCHED, "travelers.csv"), ["nusuk_id", "passport", "name", "flight", "flight_date", "area", "building", "flat_no", "booking_ref", "boarding_pass_no", "tests"], cheat)
+    write(os.path.join(FSCHED, "cases.csv"), ["step", "who", "do", "file_or_type", "you_should_see"],
+          [[i, *row] for i, row in enumerate(FS_STEPS, start=1)])
+
+
 if __name__ == "__main__":
     main()
     three_flights()
@@ -476,3 +651,4 @@ if __name__ == "__main__":
     airline_docs()
     prohibited_items()
     transport_voucher()
+    flight_schedule()

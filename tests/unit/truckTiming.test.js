@@ -51,7 +51,7 @@ const plan = (a, time) => {
   const p = tt.sendPlan(s, at(time)).get(tt.buildingKey(s.residences.find((r) => r.id === a.residence_id)));
   return p && { ready: hm(p.readyAt), from: hm(p.from), to: hm(p.to), label: p.label, basis: p.basis };
 };
-const configure = (o) => { globalThis.window = /** @type {any} */ ({ CHECKIN_CONFIG: o }); };
+const configure = (o) => { globalThis.window = /** @type {any} */ ({ CHECKIN_CONFIG: { simulatedAirlineTags: true, ...o } }); }; // the simulated airline still tags
 
 beforeEach(() => {
   configure({ minutesPerVisit: 10 });

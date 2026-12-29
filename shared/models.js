@@ -44,6 +44,8 @@ export function makeFlight(p = {}) {
     rebooked_to_flight_id: p.rebooked_to_flight_id ?? null,
     no_airline_tag: !!p.no_airline_tag,
     cut_off_provisional: !!p.cut_off_provisional, // a guess made by an import; Ops saving a cut-off clears it
+    departure_at: p.departure_at ?? null, airport_id: p.airport_id ?? null, // from the airline's flight schedule (Ops)
+    from_schedule: !!p.from_schedule,
   };
 }
 

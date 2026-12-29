@@ -1,6 +1,6 @@
 /**
  * The airline's pre-printed boarding passes and tags, in a real browser:
- * Backend records what arrived (Ops and System Admin are told) and the Check-in Staff, at the door, scan the Nusuk ID
+ * Backend imports the airline's documents file (Ops is told, Backend too when it is short) and the Check-in Staff, at the door, scan the Nusuk ID
  * card — typing its number when it will not scan — then scan the boarding pass and give it, before the bags.
  */
 import { test, expect } from '@playwright/test';
@@ -15,30 +15,41 @@ async function signIn(page, app, id) {
   await expect(page.locator('.sidebar').first()).toBeVisible();
 }
 
-test('Backend records the airline documents and Ops and System Admin are told', async ({ page }) => {
+test('Backend imports the airline documents file, refused lines are listed, and Ops is told', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await signIn(page, 'backend-team', 'BE-001');
   await page.goto('/backend-team/index.html#/airline-docs');
   await expect(page.locator('.tabs [aria-current="page"]')).toContainText('From the airline');
-  const row = page.locator('tr[data-flight]').first();
-  await expect(row).toBeVisible();
-  const flightId = await row.getAttribute('data-flight');
-  await row.locator('[data-receive]').click();
-  await expect(page.locator('#bp-n')).toHaveValue(''); // typed, never pre-filled
-  await page.locator('.modal button[type="submit"]').click();
-  await expect(page.locator('.modal')).toBeVisible(); // a blank count is refused by the form
-  await page.fill('#bp-n', '1');
-  await page.fill('#tag-n', '1');
-  await page.locator('.modal button[type="submit"]').click();
-  await expect(page.locator('.modal')).toHaveCount(0);
-  await expect(page.locator(`tr[data-flight="${flightId}"]`)).toContainText(/Received|still missing/); // the list re-sorts: find the row again
-  await expect(page.locator(`tr[data-flight="${flightId}"]`)).toContainText('1 of');
-  const roles = await page.evaluate(async () => {
+  await expect(page.locator('[data-receive]')).toHaveCount(0); // nothing is typed in: the airline's file is imported
+  // one traveler of a live flight, and a tag number the airline would print (its BTIC code, never on file yet)
+  const line = await page.evaluate(async () => {
     const { getStore } = await import('/shared/store.js');
-    return getStore().get().notifications.filter((n) => /Airline documents/.test(n.title)).map((n) => n.roles);
+    const s = getStore().get();
+    const t = s.travelers.find((x) => !x.legacy && x.booking_ref && s.flights.some((f) => f.id === x.flight_id && f.status === 'Scheduled' && f.airline_code === 'SV'));
+    const f = s.flights.find((x) => x.id === t.flight_id);
+    return { flightId: f.id, row: [t.booking_ref, t.passport, f.code, f.flight_date, '', '0659999901'].join(',') };
   });
-  expect(roles).toEqual([['ops_manager', 'system_admin']]);
+  await page.click('#docs-import');
+  await page.fill('#t', `booking_ref,passport,flight,flight_date,boarding_pass_no,tag_no\n${line.row}\nNOBODY,X0000000,SV 1821,,,0659999902\nNOBODY,X0000000,XX 9999,,,0659999903`);
+  await page.click('#go');
+  await expect(page.locator('#go')).toHaveCount(0);
+  await expect(page.locator('#docs-refused tbody tr')).toHaveCount(2); // each refused line with why
+  await expect(page.locator('#docs-refused')).toContainText('not in the flight schedule');
+  const after = await page.evaluate(async (flightId) => {
+    const { getStore } = await import('/shared/store.js');
+    const s = getStore().get();
+    return {
+      tag: s.bagTags.find((x) => x.lpn === '0659999901')?.source,
+      docs: s.flights.find((f) => f.id === flightId).airline_docs?.tags,
+      roles: s.notifications.filter((n) => /Airline documents/.test(n.title)).map((n) => n.roles),
+    };
+  }, line.flightId);
+  expect(after.tag).toBe('Airline documents');
+  expect(after.docs).toBeGreaterThan(0);
+  expect(after.roles.length).toBe(1);
+  expect(after.roles[0]).toContain('ops_manager');
+  expect(after.roles[0]).not.toContain('system_admin'); // the alerts go to Ops and Backend now
   expect(errors).toEqual([]);
 });
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createStore as emptyStore } from '../../shared/store.js';
 import { importAirlinePolicyFile } from '../../shared/services/adminService.js';
 import { importAirlineFile, importNusukFile, matchStatus } from '../../shared/services/backendService.js';
@@ -320,7 +320,9 @@ describe('closure', () => {
   });
 });
 
-describe('flights made from imported files', () => {
+describe('flights made from imported files (the schedule switched off)', () => {
+  beforeEach(() => { globalThis.window = /** @type {any} */ ({ CHECKIN_CONFIG: { flightsFromSchedule: false, demoData: true } }); });
+  afterEach(() => { delete globalThis.window; });
   const at = new Date('2026-06-01T06:00:00Z').getTime();
   const fresh = () => emptyStore({ storage: null, baseAccounts: true, demoData: false }).get();
   const as = (state, id) => ({ user: state.users.find((u) => u.id === id), now: at });
@@ -354,5 +356,71 @@ describe('flights made from imported files', () => {
     expect(s.flights).toEqual([]);
     expect(importAirlinePolicyFile(s, policy, as(s, 'ADM-001')).flights_created).toEqual(['SV 1821 · 3 Jun']);
     expect(s.travelers.map((t) => t.flight_id)).toEqual(['FLT-SV-1821-TBC', 'FLT-SV-1821-TBC', null]);
+  });
+});
+
+describe("the airline's flight schedule (Ops)", () => {
+  const at = new Date('2026-06-01T06:00:00Z').getTime(); // 09:00 Riyadh
+  const HEAD = 'flight,flight_date,departure_time,baggage_cutoff_time,airport';
+  let st; let OPSU; let BEU;
+  const as = (u, now = at) => ({ user: u, now });
+  beforeEach(() => {
+    st = emptyStore({ storage: null, baseAccounts: true, demoData: false }).get();
+    OPSU = st.users.find((u) => u.id === 'OPS-001');
+    BEU = st.users.find((u) => u.id === 'BE-001');
+    importAirlinePolicyFile(st, 'code,name,btic_codes\nSV,Saudia,065\nGA,Garuda Indonesia,126', as(st.users.find((u) => u.id === 'ADM-001')));
+  });
+
+  it('makes each departure with its departure, cut-off and airport; a cut-off later than the departure is the day before', () => {
+    const r = fl.importFlightSchedule(st, `${HEAD}\nSV 1821,2026-06-03,14:30,08:30,JED\nga981,2026-06-04,02:00,20:00,`, as(OPSU));
+    expect(r).toMatchObject({ rows: 2, created: ['SV 1821 · 3 Jun', 'GA 981 · 4 Jun'], updated: [], linked: 0 });
+    const sv = st.flights.find((f) => f.code === 'SV 1821');
+    expect(sv).toMatchObject({ flight_date: '2026-06-03', departure_at: '2026-06-03T11:30:00.000Z', cut_off_at: '2026-06-03T05:30:00.000Z', airport_id: 'JED', cut_off_provisional: false, from_schedule: true });
+    expect(st.flights.find((f) => f.code === 'GA 981').cut_off_at).toBe('2026-06-03T17:00:00.000Z'); // 20:00 on the 3rd
+    expect(st.notifications.some((n) => n.title === 'Flight schedule uploaded' && n.roles.includes('backend'))).toBe(true);
+  });
+
+  it('one wrong line refuses the whole file, naming it', () => {
+    const bad = (line, why) => expect(() => fl.importFlightSchedule(st, `${HEAD}\nSV 1821,2026-06-03,14:30,08:30,JED\n${line}`, as(OPSU))).toThrowError(why);
+    bad('XX 1,2026-06-03,10:00,04:00,', /line 3: airline XX is not in the airline policy/);
+    bad('SV 1,2026-05-30,10:00,04:00,', /line 3: SV 1 on 2026-05-30 is in the past/);
+    bad('SV 1,03/06/2026,10:00,04:00,', /line 3: "03\/06\/2026" is not a flight date/);
+    bad('SV 1,2026-06-03,25:00,04:00,', /line 3: "25:00" is not a departure time/);
+    bad('SV 1,2026-06-03,10:00,,', /line 3: "" is not a baggage cut-off time/);
+    bad('SV 1821,2026-06-03,14:30,08:30,', /line 3: SV 1821 on 2026-06-03 is on two lines/);
+    bad('SV 1,2026-06-03,10:00,04:00,RUH', /line 3: airport RUH is not known/);
+    bad('SV 1,2026-06-01,10:00,08:00,', /line 3: the baggage cut-off of SV 1 on 2026-06-01 has already passed/);
+    expect(st.flights).toHaveLength(0);
+    expect(() => fl.importFlightSchedule(st, 'flight,flight_date\nSV 1,2026-06-03', as(OPSU))).toThrowError(/Missing: departure_time, baggage_cutoff_time/);
+  });
+
+  it('is Ops’ alone', () => {
+    expect(() => fl.importFlightSchedule(st, `${HEAD}\nSV 1,2026-06-03,10:00,04:00,`, as(BEU))).toThrow(PermissionError);
+  });
+
+  it('holds pilgrims whose flight is not in it, tells Ops once, and links them when it arrives', () => {
+    importNusukFile(st, 'nusuk_id,name,passport,flight,building,flat_no,street,district,phone,landmark\n2700000101,Rami Aziz,K2000001,SV 1821,Burj Al Noor,1,,Aziziyah,,', as(BEU));
+    importAirlineFile(st, 'booking_ref,passport,name,flight,boarding_pass_no\nSV2001,K2000001,Rami Aziz,SV 1821,BP1', as(BEU));
+    be.importHajjMissionFile(st, 'passport,name,group_no\nK2000001,Rami Aziz,G1', as(BEU));
+    const t = st.travelers[0];
+    expect(st.flights).toHaveLength(0);
+    expect(t.flight_id).toBeNull();
+    expect(st.notifications.filter((n) => n.title === 'Flight not in the schedule: SV 1821')).toHaveLength(1);
+    expect(() => be.matchAndVerify(st, t.id, as(BEU))).toThrowError(/not in the flight schedule yet/);
+    const r = fl.importFlightSchedule(st, `${HEAD}\nSV 1821,2026-06-03,14:30,08:30,JED`, as(OPSU));
+    expect(r.linked).toBe(1);
+    expect(t.flight_id).toBe(st.flights[0].id);
+    be.matchAndVerify(st, t.id, as(BEU));
+    expect(t.data_verified).toBe(true);
+  });
+
+  it('a departure already here is updated, its window follows; a cancelled one is left alone', () => {
+    fl.importFlightSchedule(st, `${HEAD}\nSV 1821,2026-06-03,14:30,08:30,JED\nSV 1822,2026-06-03,16:00,10:00,`, as(OPSU));
+    fl.cancelFlight(st, st.flights.find((f) => f.code === 'SV 1822').id, { reason: 'Airline cancelled' }, as(OPSU));
+    const r = fl.importFlightSchedule(st, `${HEAD}\nSV 1821,2026-06-03,15:30,09:00,JED\nSV 1822,2026-06-03,17:00,11:00,`, as(OPSU, at + 3600e3));
+    expect(r).toMatchObject({ created: [], updated: ['SV 1821 · 3 Jun'], skipped: ['SV 1822 · 3 Jun'] });
+    const sv = st.flights.find((f) => f.code === 'SV 1821');
+    expect(sv).toMatchObject({ cut_off_at: '2026-06-03T06:00:00.000Z', window_start_at: '2026-06-02T18:00:00.000Z', departure_at: '2026-06-03T12:30:00.000Z' });
+    expect(fl.importFlightSchedule(st, `${HEAD}\nSV 1821,2026-06-03,15:30,09:00,JED`, as(OPSU, at + 7200e3)).unchanged).toEqual(['SV 1821 · 3 Jun']);
   });
 });

@@ -9,7 +9,8 @@ What changed, and so what this guide covers:
 | Area | Before | Now |
 | --- | --- | --- |
 | Airlines | typed one at a time | Admin → **Import policy file** (CSV) |
-| Flights | typed by Ops before any upload | **made by the Nusuk / airline upload** that names them; cut-off is provisional (48 h ahead) until Ops corrects it |
+| Flights | made by the Nusuk / airline upload, with a guessed cut-off | **Ops uploads the airline's flight schedule** (Flights → **Import flight schedule**): it is the only thing that makes a flight. A pilgrim whose flight is not in it waits as **Flight not in the schedule** |
+| Boarding passes and tags | Check In made up the tag numbers; Backend typed how many documents arrived | **The airline sends them in its documents file**, one line per tag; Backend imports it and the file is checked line by line. Until it is in, verified bags wait at Data Verified. Late or short: Ops **and Backend** are told |
 | Sample data | seeded travelers, bags, bookings | **none** — the files you upload are the data |
 | Late bags | a bag added after verifying (an extra bag at the door) stayed untagged | **"Tag N bag(s) added since verifying"** tags only those bags |
 | Verify all | ignored the screen's filters | stays inside the flight and airline filter |
@@ -76,7 +77,7 @@ Work in **one tab and change role by changing the URL**, or one tab per role. Si
 (top right). The Traveler signs out from Profile → **Log out**. For a *second traveler at the same time*, use a
 separate window of another browser or a private window, not another tab.
 
-### A5 · The four files
+### A5 · The six files
 
 Paste each into the matching import box (they are tiny, so no file picker is needed).
 
@@ -85,6 +86,13 @@ Paste each into the matching import box (they are tiny, so no file picker is nee
 code,name,btic_codes,bags_allowed,extra_bags_max,max_bag_weight_kg,data_feed_status
 SV,Saudia,065,2,2,23,Connected
 GA,Garuda Indonesia,126,2,1,20,Connected
+```
+**Flight schedule** — Ops → Flights → **Import flight schedule**. Replace `YYYY-MM-DD` with the date **three days
+from today** (a past date is refused)
+```csv
+flight,flight_date,departure_time,baggage_cutoff_time,airport
+SV 1821,YYYY-MM-DD,18:00,12:00,JED
+GA 981,YYYY-MM-DD,18:00,12:00,JED
 ```
 **Nusuk** — Backend → Data collection → **Import Nusuk file**
 ```csv
@@ -104,6 +112,15 @@ passport,name,group_no
 A1234567,Siti Rahayu,G-12
 B2345678,Dewi Lestari,G-12
 ```
+**Airline documents** — Backend → Tags & boarding pass → **From the airline** → **Import airline documents file**.
+One line per tag: each traveler has 2 bags, so 2 lines with the same boarding pass
+```csv
+booking_ref,passport,flight,flight_date,boarding_pass_no,tag_no
+SV7K2M,A1234567,SV 1821,,BP1821001,0651000001
+SV7K2M,A1234567,SV 1821,,BP1821001,0651000002
+GA9P4R,B2345678,GA 981,,BP0981001,1261000001
+GA9P4R,B2345678,GA 981,,BP0981001,1261000002
+```
 
 ---
 
@@ -114,14 +131,15 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | # | Role | Do | You should see |
 | --- | --- | --- | --- |
 | 1 | Admin | Airline policy → **Import policy file** → paste → **Import** | "Airline policy: 2 added, 0 updated." SV and GA listed |
-| 2 | Backend | Data collection → import **Nusuk**, then **airline**, then **Hajj Mission** | "Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 48 h ahead, Ops can change it." · "Airline data: 2 rows (0 new)." · "Hajj Mission: 2 rows, 2 new." Both travelers **matched · To verify** |
+| 1b | Ops | Flights → **Import flight schedule** → paste → **Import** | "Flight schedule: 2 new, 0 updated." SV 1821 and GA 981 appear, cut-off 12:00 on that date. Backend's bell: "Flight schedule uploaded" |
+| 2 | Backend | Data collection → import **Nusuk**, then **airline**, then **Hajj Mission** | "Nusuk: 2 rows (2 new)." · "Airline data: 2 rows (0 new)." · "Hajj Mission: 2 rows, 2 new." Both travelers **matched · To verify**. (Had the schedule not been uploaded, the message would add "Not in the flight schedule yet: SV 1821, GA 981" and the rows would read **Flight not in the schedule**) |
 | 3 | Ops | Flights → card **⋯ → Edit** on SV 1821: set the cut-off (Riyadh time) to **now + 10 h** → Save. GA 981 → **now + 14 h** | "Saved." SV is **P1**, GA **P2**. Do this before verifying: verifying opens the collections, and they close 4 h before the cut-off |
 | 4 | — | *(removed: travelers no longer book)* | Go to step 5 |
-| 5 | Backend | Data collection → **Verify all 2 matched** → confirm | Both **Verified**. Each gets a collection and 2 bags (the airline's allowance), already at Tag Assigned. Nobody books |
+| 5 | Backend | Data collection → **Verify all 2 matched** → confirm | Both **Verified**. Each gets a collection and 2 bags (the airline's allowance), at **Data Verified**: they wait for the airline's tags (Check In makes none). Nobody books |
 | 6 | Traveler (Siti) | `/pilgrim/`: Nusuk ID `2000000001` + passport `A1234567` → OTP | Home shows **Bag tracking** and **Baggage handover receipt**. There is no booking. Tabs: Home · Track · Receipt · Support · Profile |
-| 7 | — | *(removed: verifying already created and tagged every bag)* | — |
-| 8 | Backend | **Tags** | "4 tagged bag(s)". Airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section |
-| 8b | Backend | **Tags & boarding pass** → **From the airline** → **Record received** on each flight → type **1** boarding pass and **2** bag tags (boxes start empty) → **Save and tell Ops** | "Saved. Ops and System Admin have been told." Rows read **Received on time**. Ops' and Admin's bell: "Airline documents received: …" |
+| 7 | — | *(removed: verifying already created every bag)* | — |
+| 8 | Backend | **Tags & boarding pass** → **From the airline** → **Import airline documents file** → paste → **Import and verify** | "Airline documents: 4 tag(s) accepted. 4 bag(s) tagged." All 4 bags at **Tag Assigned**. Both rows read **Received late** (step 3 moved the cut-offs to under 48 h away; with the schedule's own cut-off they read **Received on time**). Ops' bell: "Airline documents received: …" |
+| 8b | Backend | **Tags** | "4 tagged bag(s)". Airline tags SV `0651000001`, `0651000002`, GA `1261000001`, `1261000002` (the file's). A "Damaged tag — void & replace" section |
 | 9 | Transport | Dispatch → tick **both buildings** → **Send truck to selected** | Both stops read **Verified**, "0 of 2 bag(s) handed over" → "Truck on its way to 2 building(s)." (TRIP-000001). The truck can go **before** check-in has finished |
 | 10 | Check-in | Home shows flight cards (**P1 SV 1821**, **P2 GA 981**). Open SV 1821 → Siti → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
 | 11 | Check-in | Tick **Photo / ID matches the traveler** → Nusuk ID card: **Manual entry** → type `2000000001` → Enter (a real card is scanned) → **2 · Give the boarding pass**: **Manual entry** → `BP1821001` → Enter, and give the pass to the traveler | "Identity confirmed." → "✓ BP1821001 given to Siti Rahayu". Until then the Bags card says "Opens when the boarding pass is given." |
@@ -162,9 +180,20 @@ Run these after Part B (or on a fresh empty start with the files below). Each is
 Nothing is saved when a line fails (all-or-nothing).
 
 ### C2 · An airline that has no policy yet
-Skip step 1, import the Nusuk file. → "Nusuk: … No flight made for airline SV, GA: add it in Admin → Airline
-policy." Then import the policy: → "Airline policy: 2 added, 0 updated. Flight SV 1821, GA 981 created for
-pilgrims already uploaded."
+Skip step 1 and import the flight schedule. → refused: "Flight schedule, line 2: airline SV is not in the airline
+policy. Ask System Admin to add it first." Nothing is saved. Import the policy, then the schedule again: it works.
+
+### C2b · A flight that is not in the schedule
+Skip step 1b and import the three data files. → "Nusuk: 2 rows (2 new). Not in the flight schedule yet: SV 1821,
+GA 981. Those pilgrims wait until Ops uploads it (Ops has been told)." The rows read **Flight not in the schedule**
+and **Match & verify** is refused ("Cannot verify: Siti Rahayu's flight is not in the flight schedule yet. Ops uploads it
+(Flights → Import flight schedule)."). Ops' bell: "Flight not in the schedule: SV 1821". Ops imports the schedule →
+"… 2 waiting pilgrim(s) linked to their flight." and the rows read **To verify**.
+
+### C2c · A wrong line in the airline documents file
+Import the A5 documents file with one line changed: `SV7K2M,A1234567,SV 1821,,BP0981001,0651000003` (Dewi's boarding
+pass on Siti's line). → "… 1 line(s) refused" and a box: line 2, "Boarding pass BP0981001 is not Siti Rahayu's (the
+airline file gave BP1821001)." The other lines go in. More refusals: `docs/test-data/airline-docs/07-airline-documents-refused.csv`.
 
 ### C3 · Mismatch, missing, and the filters — Backend → Data collection
 Use these instead of the A5 airline and Hajj Mission files. Add two lines to the end of the A5 Nusuk file:
@@ -225,7 +254,7 @@ C3456789,Ahmad Yusuf,G-12
 
 ### The same flight on two dates
 Files: `docs/test-data/repeat-flight/`, from an empty database.
-1. Import 01 (Admin), then 02, 03, 04 (Backend). **Expect** two flights in Ops: `SV 1821 · 20 May` and `SV 1821 · 27 May`, two pilgrims each.
+1. Import 01 (Admin), 01b (Ops → **Import flight schedule**), then 02, 03, 04 (Backend). **Expect** two flights in Ops: `SV 1821 · 20 May` and `SV 1821 · 27 May`, two pilgrims each. (These files are dated May 2027 and are not regenerated.)
 2. Import 05 as a Nusuk file. **Expect** it is refused: line 2 has no date and SV 1821 flies on two.
 3. Ops → a flight's ⋯ → **Add another date**. **Expect** the form one week later; saving makes a third flight with no pilgrims.
 4. Cancel one date. **Expect** the others unchanged.
@@ -233,14 +262,18 @@ Files: `docs/test-data/repeat-flight/`, from an empty database.
 ### The airline's boarding passes and tags
 Files: `docs/test-data/airline-docs/`, from an empty database (SV 1821 with 7 travelers, GA 981 with 4; the list of
 travelers and what each one tests is in `travelers.csv` and `docs/test-data/README.md`).
-1. Import 01 (Admin), then 02, 03, 04 (Backend). **Expect** 11 matched travelers on SV 1821 and GA 981.
+1. Import 01 (Admin), 01b (Ops → **Import flight schedule**; run `generate.py` first if its date has passed), then
+   02, 03, 04 (Backend). **Expect** 11 matched travelers on SV 1821 and GA 981.
 2. Ops → Flights → **Edit**: SV 1821 cut-off **now + 60 h**, GA 981 **now + 30 h**. Backend → **Verify all 11 matched**.
-   **Expect** 22 bags at Tag Assigned.
+   **Expect** 22 bags at **Data Verified** (no tag yet).
 3. Backend → Tags & boarding pass → **From the airline**. **Expect** GA 981 **Overdue** (4 boarding passes, 8 tags);
-   within 15 s Ops and System Admin get "No airline documents yet: GA 981 · …", once. SV 1821 reads **Due in 12 h**
+   within 15 s Ops and Backend get "No airline documents yet: GA 981 · …", once. SV 1821 reads **Due in 12 h**
    (6 boarding passes — Tariq Aziz has none — and 14 tags).
-4. SV 1821 → **Record received** → `5` and `14`. **Expect** **Some still missing** and "Airline documents short" for Ops
-   and Admin. **Update counts** → `6` and `14` → **Received on time**. GA 981 → `4` and `8` → **Received late**.
+4. **Import airline documents file** → `05-airline-documents-part1.csv`. **Expect** "21 tag(s) accepted. 20 bag(s)
+   tagged."; SV 1821 **Some still missing** (Mona Saleh's are not in it) and "Airline documents short" for Ops and
+   Backend; GA 981 **Received late**. Import `06-airline-documents-part2.csv` → SV 1821 **Received on time**, all 22 bags
+   at Tag Assigned. Import `07-airline-documents-refused.csv` → "7 line(s) refused" and a box with each line and why
+   (the list is in `docs/test-data/README.md`).
 5. Check-in (`CHK-001`) at the door, tick the photo box first each time. The order is ID → boarding pass → bags:
 
 | Traveler | Do | You should see |
@@ -258,8 +291,8 @@ travelers and what each one tests is in `travelers.csv` and `docs/test-data/READ
 ### Prohibited items at screening
 Files: `docs/test-data/prohibited-items/`, from an empty database (SV 1821 and PK 760, 10 travelers with 2 bags each;
 `cases.csv` is the script, one line per item, and `docs/test-data/README.md` explains it).
-1. Import 01 (Admin), then 02, 03, 04 (Backend). **Expect** 10 matched. Backend → **Verify all 10 matched**. **Expect**
-   20 bags at Tag Assigned.
+1. Import 01 (Admin), 01b (Ops), then 02, 03, 04 (Backend). **Expect** 10 matched. Backend → **Verify all 10 matched**,
+   then **From the airline** → import `05-airline-documents.csv`. **Expect** 20 bags at Tag Assigned.
 2. Bring the bags to the warehouse the normal way: Check-in (`CHK-001`) checks in all ten (2 bags each, any weight under
    23 kg), Transport sends a truck to each building and runs it, Warehouse → **Receiving** receives each load.
    **Expect** 20 bags Received at Warehouse.
@@ -289,7 +322,8 @@ Files: `docs/test-data/prohibited-items/`, from an empty database (SV 1821 and P
 Files: `docs/test-data/transport-voucher/`, from an empty database (SV 1821 with 12 bags, GA 981 with 8; the trucks and
 drivers every empty start has). `cases.csv` is the script: 37 steps in order, each with who does it, what to type and
 what they should see. Voucher numbers are `TRV-` + the trip's number, `-2` for the second on the same run.
-1. Import 01 (Admin), then 02, 03, 04 (Backend). **Expect** 10 matched. Backend → **Verify all 10 matched**.
+1. Import 01 (Admin), 01b (Ops), then 02, 03, 04 (Backend). **Expect** 10 matched. Backend → **Verify all 10 matched**,
+   then **From the airline** → import `05-airline-documents.csv` (20 bags at Tag Assigned).
 2. Bring the bags to the warehouse and screen them the normal way. **Expect** 20 bags Screened.
 3. Follow `cases.csv`. The cases worth watching:
 
@@ -308,12 +342,30 @@ what they should see. Voucher numbers are `TRV-` + the trip's number, `-2` for t
 4. **Expect** at the end: 6 vouchers, 3 Cancelled and 3 Received (7 of 7, 5 of 5, 8 of 8), one Medium Count Mismatch
    and one High Seal Broken open.
 
+### The airline's flight schedule (Ops)
+Files: `docs/test-data/flight-schedule/`, from an empty database (run `generate.py` first: the dates are counted from
+that day). SV 1821 on two dates (A and B, a week apart), GA 981, PK 760 (a night flight) and MH 151, 11 travelers.
+`cases.csv` is the script, 19 steps in order; `docs/test-data/README.md` explains each file.
+
+| Step | Do | You should see |
+| --- | --- | --- |
+| 2 | Ops → Flights → **Import flight schedule** → `07-schedule-refused-unknown-airline.csv` | "Flight schedule, line 3: airline EK is not in the airline policy. Ask System Admin to add it first." No flight appears, not even line 2's |
+| 3 | `08-schedule-refused-cutoff-passed.csv` | "Flight schedule, line 2: the baggage cut-off of SV 1899 on <today> has already passed." |
+| 4 | `09-schedule-refused-bad-date.csv` | "Flight schedule, line 2: "31/12/2027" is not a flight date. Write it as YYYY-MM-DD." |
+| 5 | Backend → **Import Nusuk file** → `03-nusuk.csv`, before any schedule | "Nusuk: 11 rows (11 new). Not in the flight schedule yet: …" (all 5 departures); every row reads **Flight not in the schedule**; Ops' bell has 5 "Flight not in the schedule: …" |
+| 7 | Ops → `02-flight-schedule.csv` | "Flight schedule: 4 new, 0 updated. 9 waiting pilgrim(s) linked to their flight." SV 1821 has two cards; PK 760 departs 01:30 and its cut-off is 20:00 the evening before |
+| 9–11 | Backend → airline + Hajj Mission files → Hafizah Rahman → **Match & verify** → **Verify all 9 matched** | "Cannot verify: Hafizah Rahman's flight is not in the flight schedule yet. Ops uploads it (Flights → Import flight schedule)."; then 9 verified, 18 bags at Data Verified |
+| 12–13 | Ops cancels SV 1821 on date B, then imports `06-flight-schedule-update.csv` | "Flight schedule: 1 new, 1 updated, 2 unchanged, 1 closed or cancelled left alone. 2 waiting pilgrim(s) linked to their flight." GA 981's cut-off is now 10:00; date B stays Cancelled |
+| 17 | Backend → **From the airline** → `10-airline-documents.csv` | "Airline documents: 18 tag(s) accepted, 4 line(s) refused. 18 bag(s) tagged."; lines 8–11: "SV 1821 · … is cancelled." |
+| 19 | Ops → `02-flight-schedule.csv` again | "0 new, 1 updated, 2 unchanged, 1 closed or cancelled left alone." GA 981 is back at 12:00: the latest file wins |
+
 ## Part D · Verified, but no bags (2 minutes)
 
 Verifying opens the collection, unless something stops it. Import one more traveler whose district is not a
 collection area (for example `Nowhere`) in all three files, then **Match & verify**:
 1. The row is **Verified** and shows **"No bags yet — The address is not linked to a collection area."**
-2. In the **Unmapped address** card pick an area → **Link area**. The bags are created and tagged at once.
+2. In the **Unmapped address** card pick an area → **Link area**. The bags are created at once; they wait at Data
+   Verified until the airline's documents file brings their tags (if it is already in, they are tagged at once).
 3. A traveler verified before this change who never booked shows **No collection yet**. Use **Arrange collection**
    on the row, or the bulk button **"Arrange N missing collection(s)"** (it stays inside the filters).
 4. An extra bag presented at the door still needs a tag: **"Tag N bag(s) added since verifying"** or Backend → Tags.

@@ -1,5 +1,6 @@
 /** Backend → Check-in: flight order, the groups, every fix, and what Backend must never be able to do. */
 import { beforeEach, describe, expect, it } from 'vitest';
+import { schedule } from './helpers.js';
 import { createStore } from '../../shared/store.js';
 import { seedDeparture } from '../../shared/seed/departure.js';
 import { PermissionError } from '../../shared/rbac.js';
@@ -81,6 +82,8 @@ describe('flight order', () => {
 
 describe('provisional cut-off', () => {
   it('an imported flight is marked; Ops saving a cut-off clears it, editing the route does not', () => {
+    globalThis.window = /** @type {any} */ ({ CHECKIN_CONFIG: { flightsFromSchedule: false, demoData: true } }); // imports make flights
+    try {
     be.importNusukFile(s, 'nusuk_id,name,passport,flight,building,flat_no,street,district,phone,landmark\n2999999999,New One,Z1234567,SV 4444,B,1,S,Aziziyah,+966500000000,', ctx(BE));
     const f = s.flights.find((x) => x.code === 'SV 4444');
     expect(f.cut_off_provisional).toBe(true);
@@ -88,6 +91,16 @@ describe('provisional cut-off', () => {
     expect(f.cut_off_provisional).toBe(true);
     fl.updateFlight(s, f.id, { cut_off_at: NOW + 20 * H }, ctx(OPS));
     expect(f.cut_off_provisional).toBe(false);
+    } finally { delete globalThis.window; }
+  });
+  it('a flight from the schedule is not provisional, and an import never makes one', () => {
+    be.importNusukFile(s, 'nusuk_id,name,passport,flight,building,flat_no,street,district,phone,landmark\n2999999999,New One,Z1234567,SV 4444,B,1,S,Aziziyah,+966500000000,', ctx(BE));
+    expect(s.flights.find((x) => x.code === 'SV 4444')).toBeUndefined();
+    expect(s.notifications.some((n) => n.title.startsWith('Flight not in the schedule: SV 4444'))).toBe(true);
+    schedule(s, [{ code: 'SV 4444' }], NOW);
+    const f = s.flights.find((x) => x.code === 'SV 4444');
+    expect(f.cut_off_provisional).toBe(false);
+    expect(s.travelers.find((t) => t.nusuk_id === '2999999999').flight_id).toBe(f.id);
   });
 });
 

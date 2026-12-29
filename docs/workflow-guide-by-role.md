@@ -26,13 +26,13 @@ role, the step number and the exact message.
 
 | Old idea | The workflow now |
 | --- | --- |
-| Sample travelers, flights and bags were pre-loaded | **No sample data.** The four files you upload *are* the data |
-| Flights were typed in by Ops first | **The imports create the flights** they name; the cut-off is provisional (48 h ahead) until Ops corrects it |
+| Sample travelers, flights and bags were pre-loaded | **No sample data.** The six files you upload *are* the data |
+| The Nusuk / airline imports created the flights, with a guessed cut-off | **Ops takes the flight schedule from the airline and uploads it** (Flights → **Import flight schedule**). It is the only thing that makes a flight; a pilgrim whose flight is not in it waits as **Flight not in the schedule** and cannot be verified. Nusuk and Hajj Mission stay with Backend |
 | Two sources matched a traveler | **Three sources must agree:** Nusuk, the airline file and the Hajj Mission roster |
 | Travelers went to a check-in counter | **No counter.** Check-in Staff go to the traveler's residence, check in and tag the bags there, and hand them to Transport |
 | A truck was sent to a district | A truck is sent to **buildings** (address stops), and can go as soon as Backend has verified the traveler |
-| The bags were tagged by hand | **Match & verify tags the bags on its own** (the airline's 10-digit tag, the only tag on the bag) |
-| Check In printed the boarding passes and tags | **The airline prints both.** They must reach Backend **48 h before the cut-off**; Backend records them under **From the airline**, and Ops and System Admin are told (or warned when they are late) |
+| Check In made up the tag numbers when Backend verified | **The airline sends the tags** (and the boarding passes) in its **documents file**, one line per tag. Backend imports it under **From the airline** and the file is checked line by line; a wrong line is refused with why. The bags reach Tag Assigned as soon as both the file and Match & verify are done, in either order |
+| Check In printed the boarding passes and tags; Backend typed how many arrived | **The airline prints both.** They must reach Backend **48 h before the cut-off**. Ops is told when the file is in; Ops **and Backend** are told when some are missing, and warned once when nothing came |
 | Check-in Staff typed the last 4 passport characters | They **scan the traveler's Nusuk ID card** (or type its 10-digit number with **Manual entry** when it will not scan), then **scan the boarding pass** and give it to the traveler |
 | All bags were weighed, then all were scanned, and the boarding pass came last | **ID → boarding pass → bags.** Each bag is tagged and weighed before the next one. Tags left over from the airline's pack go back to Backend |
 | 13 statuses shown to everyone | The Traveler sees **3 stages** (Preparing · On the way · At the airport); staff see the exact status |
@@ -47,12 +47,13 @@ Do the steps in order. Each role's own steps, with more detail, are in sections 
 | Flow # | Role | Does | Next role learns it by |
 | --- | --- | --- | --- |
 | 1 | Admin | imports the airline policy | SV and GA appear in the airline list |
-| 2 | Backend | imports Nusuk → airline → Hajj Mission | flights SV 1821 / GA 981 now exist |
+| 1b | Ops | imports the airline's flight schedule | flights SV 1821 / GA 981 now exist; Backend is told |
+| 2 | Backend | imports Nusuk → airline → Hajj Mission | the pilgrims are on their flights |
 | 3 | Ops | sets the real cut-offs | flights re-rank P1 / P2; the collection window follows |
 | 4 | — | *(removed: travelers no longer book)* | — |
-| 5 | Backend | **Verify all**: creates each collection and its tagged bags | Transport gets "Pickup verified — building"; Check-in sees the customers |
+| 5 | Backend | **Verify all**: creates each collection and its bags (at Data Verified, waiting for the airline's tags) | Transport gets "Pickup verified — building"; Check-in sees the customers |
 | 6 | Traveler | signs in and follows the bags | — |
-| 7 | — | *(removed: step 5 already tagged every bag)* | — |
+| 7 | Backend | imports the airline's documents file (boarding passes + tags) | bags at Tag Assigned; Ops is told "Airline documents received" |
 | 8 | Backend | checks **Tags** | 4 tagged bags listed |
 | 9 | Transport | dispatches a truck to both buildings | Check-in sees the customers on its flight cards |
 | 10–13 | Check-in | goes to each residence: route, identity, weights, tags, hand-over | Transport's stop reads **Ready — 2 bag(s) handed over** |
@@ -105,13 +106,20 @@ private window of another browser, not another tab.
 | Window Monitor | `/window-monitor/` | `MON-001` (read-only) |
 | Traveler | `/pilgrim/` | Nusuk ID + passport → OTP |
 
-### The four files (paste each into its import box)
+### The six files (paste each into its import box)
 
 **Airline policy** — Admin → Airline policy → **Import policy file**
 ```csv
 code,name,btic_codes,bags_allowed,extra_bags_max,max_bag_weight_kg,data_feed_status
 SV,Saudia,065,2,2,23,Connected
 GA,Garuda Indonesia,126,2,1,20,Connected
+```
+**Flight schedule** — Ops → Flights → **Import flight schedule**. Replace `YYYY-MM-DD` with the date **three days
+from today** (a past date is refused)
+```csv
+flight,flight_date,departure_time,baggage_cutoff_time,airport
+SV 1821,YYYY-MM-DD,18:00,12:00,JED
+GA 981,YYYY-MM-DD,18:00,12:00,JED
 ```
 **Nusuk** — Backend → Data collection → **Import Nusuk file**
 ```csv
@@ -131,6 +139,15 @@ passport,name,group_no
 A1234567,Siti Rahayu,G-12
 B2345678,Dewi Lestari,G-12
 ```
+**Airline documents** — Backend → Tags & boarding pass → **From the airline** → **Import airline documents file**
+(one line per tag)
+```csv
+booking_ref,passport,flight,flight_date,boarding_pass_no,tag_no
+SV7K2M,A1234567,SV 1821,,BP1821001,0651000001
+SV7K2M,A1234567,SV 1821,,BP1821001,0651000002
+GA9P4R,B2345678,GA 981,,BP0981001,1261000001
+GA9P4R,B2345678,GA 981,,BP0981001,1261000002
+```
 
 ---
 
@@ -147,10 +164,9 @@ depends on it, so you go first.
 | AD-3 | **Integrations** → **Test connection** on each adapter | Nusuk / airline feed / Hajj Mission: "OK — No sample records … uploaded as a file." SGS and SMS: "OK — … endpoint answers." |
 | AD-3b | *(once)* **Prohibited items** → check the list against your airlines' rules → **Add type**, mark as dangerous, or hide | the Warehouse Manager sees the new list at once |
 | AD-4 | *(optional)* **Audit** | an entry for the policy import; "PINs are never recorded" |
-| AD-5 | *(after BE-5b)* the bell | "Airline documents received: SV 1821 · …" — and a warning "No airline documents yet: …" for a flight whose documents are 48 h from the cut-off and still missing |
 
-**Hands on:** the airline list. Without it Backend's imports cannot create a flight (the airline code must be in
-the policy).
+**Hands on:** the airline list. Without it Ops' flight schedule is refused (the airline code must be in the policy).
+The airline documents messages go to Ops and Backend, not to you.
 **Not yours:** travelers and bags — no screen shows them to you.
 **Branches:** bad policy file / airline with no policy → `testing-guide.md` C1, C2; Nusuk outage switch → by-role D9.
 
@@ -158,22 +174,23 @@ the policy).
 
 ## 4 · Backend Team (`/backend-team/`, `BE-001`)
 
-**Your part:** turn three files into verified, tagged travelers; later, confirm the bags are on the aircraft. You
+**Your part:** turn three files into verified travelers, import the airline's documents file (the boarding passes
+and the tags) and check it; later, confirm the bags are on the aircraft. You
 work at the start, in the middle (if a row says **No bags yet**) and at the very end.
-**You can start when:** the airline policy is imported (AD-2).
+**You can start when:** the airline policy is imported (AD-2) and Ops has uploaded the flight schedule (OP-0).
 
 | Step | Do | You should see |
 | --- | --- | --- |
-| BE-1 | **Data collection** → **Import Nusuk file** → paste → **Import** *(flow 2)* | "Nusuk: 2 rows (2 new). Flight SV 1821, GA 981 created — cut-off 48 h ahead, Ops can change it." |
+| BE-1 | **Data collection** → **Import Nusuk file** → paste → **Import** *(flow 2)* | "Nusuk: 2 rows (2 new)." (Before Ops' schedule it adds "Not in the flight schedule yet: SV 1821, GA 981" and the rows read **Flight not in the schedule**) |
 | BE-2 | **Import airline file** | "Airline data: 2 rows (0 new)." |
 | BE-3 | **Import Hajj Mission file** | "Hajj Mission: 2 rows, 2 new." Both travelers read **matched · To verify** *(matching needs all three; in between they are not matched yet)* |
 | BE-4 | Wait for **Ops (flow 3)** to set the cut-offs | — |
-| BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**. Each gets a collection and 2 bags (the airline's allowance), already at Tag Assigned. The Transport Manager is told "Pickup verified — <building>", once per building |
-| BE-5b | When the airline hands over the pre-printed boarding passes and bag tags: **Tags & boarding pass** → **From the airline** → **Record received** on SV 1821 → type **1** boarding pass and **2** bag tags (the boxes start empty) → **Save and tell Ops**. Then GA 981 the same | "Saved. Ops and System Admin have been told." The row reads **Received on time** (due 48 h before the cut-off). Fewer than needed reads **Some still missing**; after the 48 h mark it reads **Received late** |
-| BE-6 | *(only if a row says **No bags yet**)* clear the reason it gives, for example **Link area** | the bags are created and tagged at once |
+| BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**. Each gets a collection and 2 bags (the airline's allowance), at **Data Verified**: they wait for the airline's tags. The Transport Manager is told "Pickup verified — <building>", once per building |
+| BE-5b | When the airline sends its documents file: **Tags & boarding pass** → **From the airline** → **Import airline documents file** → paste (or choose the file) → **Import and verify** *(flow 7)* | "Airline documents: 4 tag(s) accepted. 4 bag(s) tagged." All 4 bags at **Tag Assigned**. The rows read **Received late** here, because OP-1 moved the cut-offs to under 48 h away (on the schedule's own cut-off: **Received on time**). Part of a flight only → **Some still missing**, and Ops and you get "Airline documents short". A wrong line is refused and listed with why; the rest go in |
+| BE-6 | *(only if a row says **No bags yet**)* clear the reason it gives, for example **Link area** | the bags are created at once (tagged at once if the airline's file is already in) |
 | BE-6a | *(only when **Tags** shows **Unused tags to give back**)* take the tag from the collector → **Mark returned** | the tag leaves the list; it can never be used on another bag |
 | BE-6b | **Check-in**, while the collectors work | every flight in priority order. Open one to see who needs you; a **Collector waiting** row always comes first. Use **Visit again** for an absent traveler |
-| BE-7 | **Tags** *(flow 8)* | "4 tagged bag(s)". Airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section. There is no Print: the airline prints the tags |
+| BE-7 | **Tags** *(flow 8)* | "4 tagged bag(s)". Airline tags SV `0651000001`, `0651000002`, GA `1261000001`, `1261000002` (from the airline's file). A "Damaged tag — void & replace" section. There is no Print: the airline prints the tags |
 | BE-8 | Much later — after the Airport has accepted the vouchers: **Manifest** → **Confirm loaded** per flight *(flow 26)* | "2 bag(s) → Loaded on Aircraft." (twice) |
 
 **Hands on:** BE-5 → Transport (a building is now dispatchable); BE-8 → Ops (the flight can be closed).
@@ -186,18 +203,20 @@ manual confirmation with a reason, Nusuk down (collect from the airline's data a
 
 ## 5 · Ops Manager (`/operations-manager/`, `OPS-001`)
 
-**Your part:** set the real cut-offs before Backend verifies, keep an eye on exceptions, and close the flight at the
+**Your part:** take the flight schedule from the airline and upload it, set the real cut-offs before Backend verifies, keep an eye on exceptions, and close the flight at the
 end. You are the only role that may work an exception off.
-**You can start when:** Backend has imported the files (the flights exist).
+**You can start when:** the airline policy is imported (AD-2). The schedule comes first: it makes the flights.
 
 | Step | Do | You should see |
 | --- | --- | --- |
+| OP-0 | **Flights** → **Import flight schedule** → paste the schedule (or choose the file) → **Import** *(flow 1b)* | "Flight schedule: 2 new, 0 updated." SV 1821 and GA 981 appear with the cut-off 12:00 on that date. A wrong line refuses the whole file and names the line. Uploading again later updates the cut-offs |
 | OP-1 | **Flights** → SV 1821 card **⋯ → Edit** → set the cut-off (Riyadh time) to **now + 10 h** → Save; GA 981 → **now + 14 h** *(flow 3)* | "Saved." SV is **P1**, GA **P2**. **Do this before Backend verifies** — residence collection closes 4 h before the cut-off |
 | OP-1b | *(once)* **Areas** → ⋯ → **Edit** → *Truck: minutes from the warehouse* and *between two buildings* | Dispatch uses them at once. Empty = the usual 25 and 10 minutes. After 10 trips in 24 hours the app uses the real time by itself. Raise the number when traffic is heavy: it counts at once |
 | OP-1d | *(any time)* **Forecast** | the next 24 hours, flights past their cut-off on top. **At risk** = not late yet, but will be at today's pace: act now. Imported flights are under **Cut-off to confirm** until you enter the real time (**Edit cut-off**) |
 | OP-1c | *(any time)* **Flights**: look at the four tiles | **Delayed** first (*Will miss cut-off* or *Behind*, with why), then **On time**, **Completed** (*Ready to close* has the **Closure** button), **Cancelled**. Tap a tile to see only that group |
 | OP-2 | *(any time)* **Exceptions** | everything the other roles raised; empty on a clean run |
-| OP-2c | *(any time)* the bell | "Airline documents received: …" when Backend records the airline's boarding passes and tags; **"No airline documents yet: …"** once per flight when they are still missing 48 h before a confirmed cut-off. Call the airline |
+| OP-2d | *(any time)* the bell | "Flight not in the schedule: …" when Backend imports a pilgrim whose flight your schedule does not have: ask the airline and upload it |
+| OP-2c | *(any time)* the bell | "Airline documents received: …" when Backend imports the airline's documents file ("Airline documents short" when some are missing, also sent to Backend); **"No airline documents yet: …"** (also to Backend) once per flight when they are still missing 48 h before a confirmed cut-off. Call the airline |
 | OP-2a | *(any time)* **Prohibited items** | read only: which bags the warehouses scanned, what they found, where it went and how each case ended. Nothing waits for you; every item and every refused bag comes as a message |
 | OP-2b | **When Do this next says a bag may miss its flight:** call the warehouse | the bag is still set aside 30 minutes before the last truck. It must be cleared or refused |
 | OP-3 | After the flight is **Loaded on Aircraft**: it moves to **Completed** as *Ready to close* → **Closure** on its card | the checklist: every bag accounted for, no High/Critical exception open |
@@ -212,8 +231,7 @@ lifecycle (O2–O7); staff accounts (O10–O14); reports and CSV (O17).
 ## 6 · Traveler (`/pilgrim/`)
 
 **Your part:** follow your bags and see your baggage handover receipt. There is nothing to book.
-**You can start when:** Backend has imported the Nusuk file **and** Ops has set the cut-off (otherwise there are
-the flight may still carry its provisional cut-off).
+**You can start when:** Backend has imported the Nusuk file and your flight is in Ops' schedule (OP-0).
 
 | Step | Do | You should see |
 | --- | --- | --- |
@@ -349,8 +367,10 @@ What each role should see appear **by itself** (within a few seconds on a shared
 | When this happens | …this role sees it |
 | --- | --- |
 | Backend verifies a traveler | Transport: notification "Pickup verified — <building>"; Dispatch lists the building as **Verified** |
-| Backend records the airline's boarding passes and tags | Ops and System Admin: "Airline documents received: <flight>" (a warning when late or short) |
-| 48 h before a confirmed cut-off, nothing from the airline | Ops and System Admin: "No airline documents yet: <flight>", once |
+| Ops uploads the flight schedule | Backend: "Flight schedule uploaded"; waiting pilgrims are linked to their flights |
+| An import names a flight that is not in the schedule | Ops: "Flight not in the schedule: <flight>", once |
+| Backend imports the airline's documents file | Ops: "Airline documents received: <flight>" (a warning when late); Ops **and Backend**: "Airline documents short" when some are missing |
+| 48 h before a confirmed cut-off, nothing from the airline | Ops and Backend: "No airline documents yet: <flight>", once |
 | Transport dispatches the truck | Check-in: the customer on its flight card; Transport's own trip lists the stop |
 | Check-in hands bags to Transport | Transport: stop reads **Ready — 2 bag(s) handed over** |
 | Transport arrives at the warehouse | Warehouse: the truck under Upcoming → Receiving |
@@ -372,11 +392,12 @@ empty and load `docs/test-data/airline-docs/` instead (SV 1821 with 7 travelers,
 | Role | Steps | You should see |
 | --- | --- | --- |
 | System Admin | AD-2 with `01-airline-policy.csv` | "Airline policy: 2 added, 0 updated." |
+| Ops | OP-0 with `01b-flight-schedule.csv` (run `generate.py` first if its date has passed) | "Flight schedule: 2 new, 0 updated." |
 | Backend | BE-1 to BE-3 with files 02, 03, 04 | 11 rows each; **11 matched** |
 | Ops | OP-1 with SV 1821 = **now + 60 h** and GA 981 = **now + 30 h** | GA 981 is already past its 48 h mark |
-| Backend | BE-5 (**Verify all 11 matched**), then BE-5b on **From the airline**: SV 1821 `5` + `14`, then **Update counts** `6` + `14`; GA 981 `4` + `8` | **Some still missing** → **Received on time**; GA 981 **Received late** |
-| Ops, System Admin | the bell (OP-2c, AD-5) | "No airline documents yet: GA 981 · …" once, then "Airline documents short / received" |
-| Check-in Staff | CI-2 to CI-6 for each traveler, with the Nusuk ID and boarding pass from `travelers.csv` | as CI-3 to CI-4b. The special cases: Rania Fawzi (another traveler's ID and pass refused), Siti Nurhaliza (3 wrong IDs → High Data Mismatch), Tariq Aziz (no boarding pass: not held), Mona Saleh (pass typed with spaces), Nabil Qasim (**1** bag: one tag goes back to Backend, BE-6a), Huda Mansour (**3** bags: the third waits for Backend → Tags → **Issue tag(s)**) |
+| Backend | BE-5 (**Verify all 11 matched**: 22 bags at Data Verified), then BE-5b with `05-airline-documents-part1.csv`, then `06-…-part2.csv`, then `07-…-refused.csv` | part 1: "21 tag(s) accepted. 20 bag(s) tagged.", SV 1821 **Some still missing**, GA 981 **Received late**; part 2: SV 1821 **Received on time**, 22 bags at Tag Assigned; refused file: "7 line(s) refused" and a box with each line and why |
+| Ops, Backend | the bell (OP-2c) | "No airline documents yet: GA 981 · …" once, then "Airline documents short / received" |
+| Check-in Staff | CI-2 to CI-6 for each traveler, with the Nusuk ID and boarding pass from `travelers.csv` | as CI-3 to CI-4b. The special cases: Rania Fawzi (another traveler's ID and pass refused), Siti Nurhaliza (3 wrong IDs → High Data Mismatch), Tariq Aziz (no boarding pass: not held), Mona Saleh (pass typed with spaces), Nabil Qasim (**1** bag: one tag goes back to Backend, BE-6a), Huda Mansour (**3** bags: the third waits for Backend → Tags → **Issue tag(s)**, which gives it the spare tag the airline sent) |
 
 The full list with every expected message is `testing-guide.md` → "The airline's boarding passes and tags".
 
@@ -388,7 +409,8 @@ To rehearse what the Warehouse Manager does when screening finds something, star
 | Role | Steps | You should see |
 | --- | --- | --- |
 | System Admin | AD-2 with `01-airline-policy.csv` | "Airline policy: 2 added, 0 updated." |
-| Backend | BE-1 to BE-3 with files 02, 03, 04, then BE-5 (**Verify all 10 matched**) | **10 matched**; 20 bags at Tag Assigned |
+| Ops | OP-0 with `01b-flight-schedule.csv` | "Flight schedule: 2 new, 0 updated." |
+| Backend | BE-1 to BE-3 with files 02, 03, 04, then BE-5 (**Verify all 10 matched**), then BE-5b with `05-airline-documents.csv` | **10 matched**; "20 tag(s) accepted. 20 bag(s) tagged."; 20 bags at Tag Assigned |
 | Check-in Staff | CI-2 to CI-6 for all ten (2 bags each, under 23 kg) | every traveler Collected and handed to Transport |
 | Transport Manager | TM-1 to TM-4 for each building | the loads reach the warehouse |
 | Warehouse Manager | WH-1 (receive each load), then WH-1c to WH-1e with `cases.csv`, line by line (the witness is **Omar Saleh**), then WH-2 for the rest | 10 item records; 2 kept in the store; Tahir's bag **Refused at Screening** and handed to the authorities; Nadia's bag **Returned to Traveler**; the other 18 bags Screened |
@@ -405,7 +427,8 @@ To rehearse the paper an airport truck travels with, start from empty and load `
 | Role | Steps | You should see |
 | --- | --- | --- |
 | System Admin | AD-2 with `01-airline-policy.csv` | "Airline policy: 2 added, 0 updated." |
-| Backend | BE-1 to BE-3 with files 02, 03, 04, then BE-5 (**Verify all 10 matched**) | **10 matched**; 20 bags at Tag Assigned |
+| Ops | OP-0 with `01b-flight-schedule.csv` | "Flight schedule: 2 new, 0 updated." |
+| Backend | BE-1 to BE-3 with files 02, 03, 04, then BE-5 (**Verify all 10 matched**), then BE-5b with `05-airline-documents.csv` | **10 matched**; "20 tag(s) accepted. 20 bag(s) tagged."; 20 bags at Tag Assigned |
 | Check-in, Transport, Warehouse | the normal path up to WH-2 | 20 bags Screened at WH-MAKKAH |
 | Transport Manager | TM-5 for each run (TRK-002 + Idris, TRK-003 + Tariq, TRK-002 + Idris), TM-6 to depart and arrive, TM-6b for the three reroutes | a driver changed before leaving and a truck changed before leaving both cancel the voucher; a truck changed on the road keeps it, with a note |
 | Warehouse Manager | WH-3, WH-4 and WH-4b as the steps say, WH-4c at the end | 6 vouchers; the old seal is refused whenever the doors were opened; a new truck is scanned and every bag counted again |
@@ -414,7 +437,26 @@ To rehearse the paper an airport truck travels with, start from empty and load `
 
 The full list with every expected message is `testing-guide.md` → "Transport voucher for the airport truck".
 
-## 16 · If a step does not do what it says
+## 16 · Rehearsing the flight schedule (`docs/test-data/flight-schedule/`)
+
+To rehearse Ops' part with the airline's schedule, start from empty and load `docs/test-data/flight-schedule/` (run
+`generate.py` first: the dates count from that day). SV 1821 flies on two dates, PK 760 at night, MH 151 is missing from
+the first schedule. `cases.csv` is the script, 19 steps in order.
+
+| Role | Steps | You should see |
+| --- | --- | --- |
+| System Admin | AD-2 with `01-airline-policy.csv` | "Airline policy: 4 added, 0 updated." |
+| Ops | OP-0 with the three refused files (`07`, `08`, `09`) | each refused with the line and why; no flight appears |
+| Backend | BE-1 with `03-nusuk.csv`, **before** the schedule | every row **Flight not in the schedule**; Ops is told once per departure (OP-2d) |
+| Ops | OP-0 with `02-flight-schedule.csv` | 4 new flights, 9 waiting pilgrims linked; Backend is told |
+| Backend | BE-2, BE-3, then BE-5 | MH 151's two pilgrims still wait and cannot be verified; 9 verified |
+| Ops | cancel SV 1821's second date, then OP-0 with `06-flight-schedule-update.csv` | 1 new (MH 151), 1 updated (GA 981 cut-off 10:00), the cancelled date left alone, 2 pilgrims linked |
+| Backend | BE-5 again, then BE-5b with `10-airline-documents.csv` | 2 more verified; 18 tags accepted, the 4 for the cancelled date refused |
+| Ops | OP-0 with `02-flight-schedule.csv` again | GA 981 back to 12:00: the latest file wins |
+
+The full list with every expected message is `testing-guide.md` → "The airline's flight schedule (Ops)".
+
+## 17 · If a step does not do what it says
 
 Write down: the **role**, the **step number** (for example `TM-3`), the **flow number**, what you clicked, and the
 exact message or screen. Then check `testing-guide.md` Part G ("Known issues — do not report again") before

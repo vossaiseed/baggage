@@ -2,6 +2,7 @@
  * flightService — the ONLY place a Flight row changes (Operations Manager).
  *
  *   listFlights / flightDetail / forecastBoard   read models for the Ops screens
+ *   importFlightSchedule                         Ops uploads the airline's schedule: the only way flights are made from a file
  *   createFlight / updateFlight                  a new flight; a corrected route or cut-off
  *   cancelFlight                                 the status change + the fan-out every role sees
  *   rebookBags                                   held bags -> a new flight (via bagService.markRebooked)
@@ -25,6 +26,8 @@ import { outlookContext, outlookFor } from './forecastService.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
+import { getConfig } from '../config.js';
+import { parseCsv } from '../tags/csv.js';
 import {
   canonicalFlightCode, daysBetween, departureId, departuresOf, findDeparture, flightLabel, parseFlightDate, riyadhDate, riyadhInstant,
   sameDeparture, shortDate,
@@ -335,7 +338,8 @@ export function readFlightCells(state, rows, what, ctx) {
  * first file that has one corrects it). A system step of an import — the caller has checked its own permission — so it
  * does not need Ops' `flight:create`.
  * @param {{ flight_code: string, flight_date?: string|null, pilgrim?: any }[]} refs the flights of the file being imported (pilgrims already held are looked at too)
- * @returns {{ created: string[], unknownAirlines: string[], moved: string[], stuck: string[] }} `moved` = pilgrims put on
+ * @returns {{ created: string[], unknownAirlines: string[], unscheduled: string[], moved: string[], stuck: string[] }} `unscheduled` = departures named but not in
+ *   Ops' schedule (their pilgrims wait); `moved` = pilgrims put on
  *   another departure; `stuck` = pilgrims whose sources now name another one but whose collection has already started
  */
 export function createFlightsNamedByImport(state, refs, ctx) {
@@ -349,6 +353,7 @@ export function createFlightsNamedByImport(state, refs, ctx) {
     .sort((a, b) => String(a.flight_date || '9999').localeCompare(String(b.flight_date || '9999')));
   const created = [];
   const unknownAirlines = new Set();
+  const unscheduled = new Set();
   for (const ref of wanted) {
     const { flight_code: code, flight_date: date } = ref;
     const found = findDeparture(state, ref, now);
@@ -358,6 +363,7 @@ export function createFlightsNamedByImport(state, refs, ctx) {
     if (date && date < riyadhDate(now)) continue;
     const guessed = date ? departuresOf(state, code).find((f) => f.flight_date_provisional && !['Cancelled', 'Completed'].includes(f.status)) : null;
     if (guessed) { confirmDate(state, guessed, date, ctx); continue; }
+    if (scheduleRequired()) { unscheduled.add(flightLabel({ code, flight_date: date })); continue; }
     const { flight } = addFlight(state, {
       id: departureId(state, code, date), code, airline_code: airline, route: null, flight_date: date, flight_date_provisional: !date,
       cut_off_provisional: true, cut_off_at: guessCutOff(date, now),
@@ -387,7 +393,113 @@ export function createFlightsNamedByImport(state, refs, ctx) {
       body: `Their collection had already started, so they stay on their first flight: ${stuck.join(', ')}.`,
     }, ctx);
   }
-  return { created, unknownAirlines: [...unknownAirlines], moved, stuck };
+  for (const label of unscheduled) {
+    const title = `Flight not in the schedule: ${label}`;
+    if ((state.notifications || []).some((n) => n.title === title && !n.read)) continue;
+    const waiting = pilgrims.filter((t) => !t.flight_id && refsOf(t).some((r) => flightLabel({ code: canonicalFlightCode(r.flight_code), flight_date: r.flight_date || null }) === label)).length;
+    notify(state, {
+      role: ROLE.OPS_MANAGER, severity: 'warning', title, link: '#/',
+      body: `${waiting} pilgrim(s) imported by Backend are on ${label}, which is not in the flight schedule. They wait until you upload the airline's schedule with it (Flights → Import flight schedule).`,
+    }, ctx);
+  }
+  return { created, unknownAirlines: [...unknownAirlines], unscheduled: [...unscheduled], moved, stuck };
+}
+
+/** Flights come only from the schedule Ops uploads (`getConfig().flightsFromSchedule`, on by default). */
+export const scheduleRequired = () => /** @type {any} */ (getConfig()).flightsFromSchedule !== false;
+
+const SCHEDULE_COLUMNS = ['flight', 'flight_date', 'departure_time', 'baggage_cutoff_time', 'airport'];
+const HHMM = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+
+/** "HH:MM" on the flight date, or "YYYY-MM-DD HH:MM". A cut-off later than the departure on the same day is the day before. */
+function scheduleTime(raw, date) {
+  const v = String(raw ?? '').trim().replace('T', ' ');
+  const full = v.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}:\d{2})$/);
+  const [day, time] = full ? [parseFlightDate(full[1]), full[2]] : [date, v];
+  if (!day || !HHMM.test(time)) return null;
+  return riyadhInstant(day, time.padStart(5, '0'));
+}
+
+/**
+ * Ops uploads the airline's flight schedule (CSV: flight, flight_date, departure_time, baggage_cutoff_time, airport):
+ * the only way flights are made from a file. Every line is checked before anything is saved; one wrong line refuses
+ * the file, naming it. A departure that exists (code + date) is updated: its cut-off through `updateFlight`, so the
+ * window and its notices follow; a cancelled or closed one is left alone. A departure an older import guessed the date
+ * of is confirmed. Pilgrims Backend imported for a flight that was not in the schedule are linked to it at once.
+ * Times are Riyadh time.
+ * @returns {{ rows: number, created: string[], updated: string[], unchanged: string[], skipped: string[], linked: number }}
+ */
+export function importFlightSchedule(state, csv, ctx) {
+  assertCan(ctx.user, 'flight:create');
+  assertCan(ctx.user, 'flight:update');
+  const { header, rows } = parseCsv(String(csv || ''));
+  if (!rows.length) throw new ServiceError('EMPTY_FILE', 'The file has no rows.');
+  const need = SCHEDULE_COLUMNS.filter((c) => c !== 'airport' && !header.includes(c));
+  if (need.length) throw new ServiceError('BAD_HEADER', `The flight schedule needs the columns: ${SCHEDULE_COLUMNS.join(', ')} (airport is optional). Missing: ${need.join(', ')}.`);
+  const now = nowIso(ctx);
+  const today = riyadhDate(now);
+  const seen = new Set();
+  const plan = rows.map(({ line, cells }) => {
+    const bad = (why) => { throw new ServiceError('BAD_ROW', `Flight schedule, line ${line}: ${why}`); };
+    const code = canonicalFlightCode(cells.flight);
+    if (!code || !/^[A-Z0-9]{2} \d{1,4}$/.test(code)) bad(`"${cells.flight || ''}" is not a flight number like "SV 1821".`);
+    const airline = (state.airlines || []).find((a) => a.code === code.slice(0, 2));
+    if (!airline) bad(`airline ${code.slice(0, 2)} is not in the airline policy. Ask System Admin to add it first.`);
+    const date = parseFlightDate(cells.flight_date);
+    if (!date) bad(`"${cells.flight_date || ''}" is not a flight date. Write it as YYYY-MM-DD.`);
+    if (date < today) bad(`${code} on ${date} is in the past.`);
+    const key = `${code}|${date}`;
+    if (seen.has(key)) bad(`${code} on ${date} is on two lines.`);
+    seen.add(key);
+    const departure = scheduleTime(cells.departure_time, date);
+    if (!departure) bad(`"${cells.departure_time || ''}" is not a departure time. Write it as HH:MM (24 h, Riyadh time).`);
+    let cutOff = scheduleTime(cells.baggage_cutoff_time, date);
+    if (!cutOff) bad(`"${cells.baggage_cutoff_time || ''}" is not a baggage cut-off time. Write it as HH:MM (24 h, Riyadh time).`);
+    if (!/\d{4}-/.test(String(cells.baggage_cutoff_time)) && ms(cutOff) >= ms(departure)) cutOff = new Date(ms(cutOff) - 24 * 3600e3).toISOString();
+    if (ms(cutOff) >= ms(departure)) bad('the baggage cut-off must be before the departure.');
+    const raw = String(cells.airport || '').trim().toUpperCase();
+    const airport = raw ? (state.airports || []).find((a) => a.id === raw || String(a.code).toUpperCase() === raw) : null;
+    if (raw && !airport) bad(`airport ${raw} is not known. Use ${(state.airports || []).map((a) => a.code).join(' or ')}.`);
+    const { flight } = findDeparture(state, { flight_code: code, flight_date: date }, now);
+    const guessed = flight ? null : departuresOf(state, code).find((f) => f.flight_date_provisional && !['Cancelled', 'Completed'].includes(f.status)) || null;
+    const target = flight || guessed;
+    if (!target && ms(cutOff) <= ms(now)) bad(`the baggage cut-off of ${code} on ${date} has already passed.`);
+    return { code, date, airline, departure, cutOff, airport, flight: target };
+  });
+
+  const out = { rows: rows.length, created: [], updated: [], unchanged: [], skipped: [], linked: 0 };
+  for (const p of plan) {
+    if (p.flight && ['Cancelled', 'Completed'].includes(p.flight.status)) { out.skipped.push(flightLabel(p.flight)); continue; }
+    if (p.flight) {
+      const f = p.flight;
+      const patch = {};
+      if (f.flight_date !== p.date) patch.flight_date = p.date;
+      if (f.cut_off_at !== p.cutOff || f.cut_off_provisional) patch.cut_off_at = p.cutOff;
+      const changed = Object.keys(patch).length || f.departure_at !== p.departure || (p.airport && f.airport_id !== p.airport.id);
+      if (Object.keys(patch).length && ms(p.cutOff) > ms(now)) updateFlight(state, f.id, patch, { ...ctx, note: 'Flight schedule upload' });
+      f.departure_at = p.departure;
+      if (p.airport) f.airport_id = p.airport.id;
+      f.from_schedule = true;
+      (changed ? out.updated : out.unchanged).push(flightLabel(f));
+      continue;
+    }
+    const { flight } = addFlight(state, {
+      id: departureId(state, p.code, p.date), code: p.code, airline_code: p.airline.code, route: null, flight_date: p.date, cut_off_at: p.cutOff,
+    }, (f) => `From the airline's flight schedule. Departure ${p.departure}, baggage cut-off ${f.cut_off_at}.`, ctx);
+    Object.assign(flight, { departure_at: p.departure, airport_id: p.airport?.id ?? null, from_schedule: true });
+    out.created.push(flightLabel(flight));
+  }
+  const before = (state.travelers || []).filter((t) => !t.legacy && !t.flight_id).length;
+  createFlightsNamedByImport(state, [], ctx);
+  out.linked = before - (state.travelers || []).filter((t) => !t.legacy && !t.flight_id).length;
+  if (out.created.length || out.updated.length || out.linked) {
+    notify(state, {
+      role: ROLE.BACKEND, title: 'Flight schedule uploaded',
+      body: `${out.created.length} new flight(s)${out.created.length ? ` (${out.created.join(', ')})` : ''}, ${out.updated.length} updated.${out.linked ? ` ${out.linked} pilgrim(s) who were waiting for their flight are now on it: verify them.` : ''}`,
+    }, ctx);
+  }
+  audit(state, ctx, { action: 'flight.schedule_import', entity: 'Flight', entityId: 'schedule', after: { rows: out.rows, created: out.created.length, updated: out.updated.length, skipped: out.skipped.length, linked: out.linked } });
+  return out;
 }
 
 /** An import guessed this departure's date; now a file gives it. The guessed cut-off follows. */

@@ -38,6 +38,7 @@ function watchErrors(page) {
 }
 
 /** The apps start empty; most checks here need the sample pilgrims, flights and bags, so switch them on. */
+const SCHEDULE = (codes) => `flight,flight_date,departure_time,baggage_cutoff_time,airport\n${codes.map((c) => `${c},${new Date(Date.now() + 27 * 3600e3).toISOString().slice(0, 10)},12:00,06:00,JED`).join('\n')}`;
 const withSampleData = (context) => context.addInitScript(() => { window.CHECKIN_CONFIG = { demoData: true, ...window.CHECKIN_CONFIG }; });
 test.beforeEach(async ({ context }) => { await withSampleData(context); });
 
@@ -446,15 +447,18 @@ test.describe('nothing made up', () => {
     const page = await context.newPage();
     const errors = watchErrors(page);
     await signIn(page, 'backend-team', 'BE-001');
-    // the airline, as Admin would add it — the flight is made by the upload itself
-    await page.evaluate(async () => {
+    // the airline, as Admin would add it, and the flight, from the schedule Ops uploads — no upload makes a flight
+    const flightId = await page.evaluate(async (csv) => {
       const { getStore } = await import('/shared/store.js');
       const adm = await import('/shared/services/adminService.js');
+      const fl = await import('/shared/services/flightService.js');
       const store = getStore();
       const s = store.get();
       adm.createAirline(s, { code: 'SV', name: 'Saudia', btic_codes: '065' }, { user: s.users.find((u) => u.id === 'ADM-001'), now: Date.now() });
+      fl.importFlightSchedule(s, csv, { user: s.users.find((u) => u.id === 'OPS-001'), now: Date.now() });
       store.save();
-    });
+      return s.flights[0].id;
+    }, SCHEDULE(['SV 1821']));
     await page.goto('/backend-team/index.html#/data');
     const upload = async (button, csv) => {
       await page.getByRole('button', { name: button }).first().click();
@@ -468,9 +472,17 @@ test.describe('nothing made up', () => {
     await upload('Import Hajj Mission file', 'passport,name,group_no\nZZ1234567,My Pilgrim,G1');
     await page.getByRole('button', { name: 'Match & verify' }).first().click();
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).travelers.map((t) => [t.name, t.data_verified, t.flight_id, t.collection_area_id])))
-      .toEqual([['My Pilgrim', true, 'FLT-SV-1821-TBC', 'AREA-AZIZIYAH']]);
-    // verifying arranged the visit and tagged the bags the airline allows — the traveler books nothing
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).bags.map((b) => b.status))).toEqual(['Tag Assigned', 'Tag Assigned']);
+      .toEqual([['My Pilgrim', true, flightId, 'AREA-AZIZIYAH']]);
+    // verifying arranged the visit: the bags the airline allows wait for the airline's own tags — Check In makes none
+    const statuses = () => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).bags.map((b) => b.status));
+    expect(await statuses()).toEqual(['Data Verified', 'Data Verified']);
+    // the airline's documents file brings the boarding pass and the tags
+    await page.goto('/backend-team/index.html#/airline-docs');
+    await page.click('#docs-import');
+    await page.fill('#t', `booking_ref,passport,flight,flight_date,boarding_pass_no,tag_no\nSVTEST,ZZ1234567,SV 1821,,BP7001,0650000001\nSVTEST,ZZ1234567,SV 1821,,BP7001,0650000002`);
+    await page.click('#go');
+    await expect(page.locator('#go')).toHaveCount(0);
+    await expect.poll(statuses).toEqual(['Tag Assigned', 'Tag Assigned']);
 
     await page.goto('/pilgrim/index.html#/login');
     await page.fill('#idOrRef', '3000000001');
@@ -502,7 +514,7 @@ test.describe('nothing made up', () => {
     const page = await context.newPage();
     const errors = watchErrors(page);
     await signIn(page, 'backend-team', 'BE-001');
-    await page.evaluate(async () => {
+    await page.evaluate(async (csv) => {
       const { getStore } = await import('/shared/store.js');
       const adm = await import('/shared/services/adminService.js');
       const be = await import('/shared/services/backendService.js');
@@ -511,16 +523,17 @@ test.describe('nothing made up', () => {
       const as = (id) => ({ user: s.users.find((u) => u.id === id), now: Date.now() });
       adm.createAirline(s, { code: 'SV', name: 'Saudia', btic_codes: '065' }, as('ADM-001'));
       adm.createAirline(s, { code: 'GA', name: 'Garuda Indonesia', btic_codes: '126' }, as('ADM-001'));
+      (await import('/shared/services/flightService.js')).importFlightSchedule(s, csv, as('OPS-001'));
       be.importNusukFile(s, 'nusuk_id,name,passport,flight,building,district\n3000000011,One Pilgrim,ZZ0000011,SV 1821,Hotel A,Aziziyah\n3000000012,Two Pilgrim,ZZ0000012,GA 981,Hotel B,Shisha', as('BE-001'));
       store.save();
-    });
+    }, SCHEDULE(['SV 1821', 'GA 981']));
     await page.goto('/backend-team/index.html#/data');
-    const sv = page.getByRole('button', { name: 'SV 1821' });
-    const ga = page.getByRole('button', { name: 'GA 981' });
+    const sv = page.getByRole('button', { name: /^SV 1821/ });
+    const ga = page.getByRole('button', { name: /^GA 981/ });
     await expect(sv).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByText('One Pilgrim')).toBeVisible();
     await sv.click();
-    await expect(page.getByRole('button', { name: 'SV 1821' })).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('button', { name: /^SV 1821/ })).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByText('One Pilgrim')).toBeHidden();
     await expect(page.getByText('Two Pilgrim')).toBeVisible(); // only that flight folds
     await expect(page.locator('section.card', { has: sv })).toContainText('1 traveler(s)'); // its counts stay in view
@@ -542,7 +555,7 @@ test.describe('nothing made up', () => {
     const page = await context.newPage();
     const errors = watchErrors(page);
     await signIn(page, 'backend-team', 'BE-001');
-    await page.evaluate(async () => {
+    await page.evaluate(async (csv) => {
       const { getStore } = await import('/shared/store.js');
       const adm = await import('/shared/services/adminService.js');
       const be = await import('/shared/services/backendService.js');
@@ -550,17 +563,18 @@ test.describe('nothing made up', () => {
       const s = store.get();
       const ctx = (id) => ({ user: s.users.find((u) => u.id === id), now: Date.now() });
       adm.importAirlinePolicyFile(s, 'code,name,btic_codes\nSV,Saudia,065', ctx('ADM-001'));
+      (await import('/shared/services/flightService.js')).importFlightSchedule(s, csv, ctx('OPS-001'));
       be.importNusukFile(s, 'nusuk_id,name,passport,flight,building,flat_no,district\n3000000002,Far Away,ZZ7654321,SV 1821,My Hotel,9,Nowhere', ctx('BE-001'));
       be.importAirlineFile(s, 'booking_ref,passport,name,flight\nSVLATE,ZZ7654321,Far Away,SV 1821', ctx('BE-001'));
       be.importHajjMissionFile(s, 'passport,name,group_no\nZZ7654321,Far Away,G2', ctx('BE-001'));
       store.save();
-    });
+    }, SCHEDULE(['SV 1821']));
     await page.goto('/backend-team/index.html#/data');
     await page.locator('[data-verify]').click();
     await expect(page.locator('#app')).toContainText('No bags yet — The address is not linked to a collection area.');
     await page.locator('[data-map]').click();
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).bags.map((b) => b.status)))
-      .toEqual(['Tag Assigned', 'Tag Assigned']);
+      .toEqual(['Data Verified', 'Data Verified']); // they wait for the airline's tags
     await expect(page.locator('#app')).not.toContainText('No bags yet');
     expect(errors).toEqual([]);
     await context.close();
@@ -636,7 +650,8 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
     await expect(page).toHaveURL(/#\/airline-docs$/);
     await expect(tabs.nth(2)).toHaveAttribute('aria-current', 'page');
     await expect(item).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('[data-receive]').first()).toBeVisible();
+    await expect(page.locator('#docs-import')).toBeVisible(); // the airline's file is imported, never typed in
+    await expect(page.locator('[data-receive]')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 

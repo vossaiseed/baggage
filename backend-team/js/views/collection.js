@@ -322,7 +322,7 @@ function verifiedMessage(r) {
 }
 
 /** What an upload did about flights: the ones it created, and any it could not. */
-const flightNote = (r) => `${r.flights_created?.length ? ` Flight ${r.flights_created.join(', ')} created — the cut-off is a guess until Ops sets the real one.` : ''}${r.moved?.length ? ` ${r.moved.length} pilgrim(s) moved to their new flight date: verify them again.` : ''}${r.stuck?.length ? ` ${r.stuck.length} pilgrim(s) stay on their first flight, their collection had started: ${r.stuck.join(', ')}. Ops has been told.` : ''}${r.unknown_airlines?.length ? ` No flight made for airline ${r.unknown_airlines.join(', ')}: add it in Admin → Airline policy.` : ''}`;
+const flightNote = (r) => `${r.flights_created?.length ? ` Flight ${r.flights_created.join(', ')} created — the cut-off is a guess until Ops sets the real one.` : ''}${r.unscheduled?.length ? ` Not in the flight schedule yet: ${r.unscheduled.join(', ')}. Those pilgrims wait until Ops uploads it (Ops has been told).` : ''}${r.moved?.length ? ` ${r.moved.length} pilgrim(s) moved to their new flight date: verify them again.` : ''}${r.stuck?.length ? ` ${r.stuck.length} pilgrim(s) stay on their first flight, their collection had started: ${r.stuck.join(', ')}. Ops has been told.` : ''}${r.unknown_airlines?.length ? ` No flight made for airline ${r.unknown_airlines.join(', ')}: add it in Admin → Airline policy.` : ''}`;
 
 /** The three files a traveler is checked against. */
 const UPLOADS = {
