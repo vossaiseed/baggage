@@ -53,6 +53,7 @@ export const ROLE_PRESETS = Object.freeze({
       'assignment:manage', // send a collector back / tell Ops — never `assignment:update`, which opens every step at the door
       ...adv('Data Verified', 'Tag Assigned', 'Loaded on Aircraft'),
       'bag:rebook_retag', 'security:read',
+      'airline_docs:read', 'airline_docs:receive', // the airline's pre-printed boarding passes and tags reach Backend
     ],
     manages: [],
   },
@@ -63,6 +64,7 @@ export const ROLE_PRESETS = Object.freeze({
       'bag:read', 'bag:update', 'tag:read', 'tag:attach', 'tag:request_replacement', 'scan:record',
       'exception:create', 'exception:read', 'flight:read', 'handover:write',
       'truck_arrival:confirm', // the collector at the building confirms the collection truck by scanning its QR
+      'boarding_pass:hand', // scan the airline's pre-printed boarding pass and give it to the traveler
       ...adv('Checked-in'),
     ],
     manages: [],
@@ -106,7 +108,7 @@ export const ROLE_PRESETS = Object.freeze({
     permissions: [
       'flight:*', 'staff:manage', 'collectionArea:*', 'exception:*', 'report:read', 'demo:reset',
       'bag:read', 'trip:read', 'traveler:read', 'assignment:read', 'tag:read', 'audit:read', 'seal:release', 'handover:write',
-      'notification:send', 'security:read', 'transport_voucher:read',
+      'notification:send', 'security:read', 'transport_voucher:read', 'airline_docs:read',
     ],
     manages: [ROLE.CHECKIN, ROLE.WAREHOUSE_MANAGER, ROLE.BACKEND, ROLE.WINDOW_MONITOR],
   },
@@ -114,7 +116,7 @@ export const ROLE_PRESETS = Object.freeze({
     id: ROLE.SYSTEM_ADMIN, label: 'System Admin', prefix: 'ADM', home: '/admin', folder: 'system-admin', scope: 'all',
     permissions: [
       'staff:manage', 'integration:manage', 'airline_policy:manage', 'audit:read', 'demo:reset', 'bag:read', 'flight:read',
-      'report:read', 'security:manage_types',
+      'report:read', 'security:manage_types', 'airline_docs:read',
     ],
     manages: [ROLE.SYSTEM_ADMIN, ROLE.OPS_MANAGER, ROLE.TRANSPORT_MANAGER],
   },

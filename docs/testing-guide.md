@@ -121,11 +121,12 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | 6 | Traveler (Siti) | `/pilgrim/`: Nusuk ID `2000000001` + passport `A1234567` → OTP | Home shows **Bag tracking** and **Baggage handover receipt**. There is no booking. Tabs: Home · Track · Receipt · Support · Profile |
 | 7 | — | *(removed: verifying already created and tagged every bag)* | — |
 | 8 | Backend | **Tags** | "4 tagged bag(s)". Airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section |
+| 8b | Backend | **Tags & boarding pass** → **From the airline** → **Record received** on each flight → type **1** boarding pass and **2** bag tags (boxes start empty) → **Save and tell Ops** | "Saved. Ops and System Admin have been told." Rows read **Received on time**. Ops' and Admin's bell: "Airline documents received: …" |
 | 9 | Transport | Dispatch → tick **both buildings** → **Send truck to selected** | Both stops read **Verified**, "0 of 2 bag(s) handed over" → "Truck on its way to 2 building(s)." (TRIP-000001). The truck can go **before** check-in has finished |
 | 10 | Check-in | Home shows flight cards (**P1 SV 1821**, **P2 GA 981**). Open SV 1821 → Siti → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
-| 11 | Check-in | Passport last 4 `4567` + tick **Photo / ID matches the traveler** → **Confirm identity** → type **2** in the (empty) bag count → **Check count** → weights `19` each → **Save weights** | "Identity confirmed." → "Weights saved." |
-| 12 | Check-in | For each bag: **Manual entry**, type the **airline tag** (Enter). (**Show codes (demo)** reveals it.) | Each scan is accepted. Then **Complete check-in** (receipt `RCPT-ASG-000002`) → **Hand bags to Transport** → "2 bag(s) handed to Transport." |
-| 13 | Check-in | Repeat 10–12 for Dewi (flight GA 981, passport last 4 `5678`) | Same results |
+| 11 | Check-in | Tick **Photo / ID matches the traveler** → Nusuk ID card: **Manual entry** → type `2000000001` → Enter (a real card is scanned) → type **2** in the (empty) bag count → **Check count** → weights `19` each → **Save weights** | "Identity confirmed." → "Weights saved." |
+| 12 | Check-in | For each bag: **Manual entry**, type the **airline tag** (Enter). (**Show codes (demo)** reveals it.) Then **Scan boarding pass** → **Manual entry** → `BP1821001` → Enter | Each scan is accepted; "Boarding pass BP1821001 handed to Siti Rahayu." Then **Complete check-in** (receipt `RCPT-ASG-000002`) → **Hand bags to Transport** → "2 bag(s) handed to Transport." |
+| 13 | Check-in | Repeat 10–12 for Dewi (flight GA 981, Nusuk ID `2000000002`, boarding pass `BP0981001`) | Same results |
 | 14 | Transport | Collection trips → open the trip card → per building count the bags, type the number in the (empty) box, **Confirm count & load** | "2 bag(s) loaded." twice. Leaving the box empty is refused |
 | 15 | Transport | **Depart for warehouse** → **Arrived at warehouse** | "Trip complete — 4 bag(s) from 2 building(s)" |
 | 16 | Warehouse | Receiving → **Start receiving** → Manual entry `TRK-001` → **Receive the bags** | "4 bag(s) received." The 2-hour warehouse clock starts. No per-bag scan here |
@@ -196,7 +197,8 @@ C3456789,Ahmad Yusuf,G-12
 ### C4 · At the door — Check-in
 | Do | You should see |
 | --- | --- |
-| passport last 4 `0000` | "The last 4 characters of the passport do not match." |
+| Nusuk ID `2000000099` | "This Nusuk ID does not match the traveler. Check the card and scan again." |
+| boarding pass `BP0981001` for Siti | "This is not Siti Rahayu's boarding pass. Check the name on it and scan the right one." **Complete check-in** stays off |
 | a weight over the limit (30 kg on SV) | "Meets airline criteria ✗ (max 23 kg) — Repack required" and "2 bag(s) over the limit — repack required." |
 | scan `12345` as the airline tag | "Not accepted — "12345" is not a 10-digit tag number." An **Invalid Tag Format** exception appears in Ops → Exceptions and a Problem scan in Backend → Tags |
 | scan bag 1’s tag again for bag 2 | refused as a duplicate; a **Duplicate Tag** exception |

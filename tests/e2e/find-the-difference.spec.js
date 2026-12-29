@@ -36,7 +36,7 @@ async function buildLine(page, stage) {
     be.matchAndVerify(s, t.id, c('BE-001'));
     ck.startRoute(s, a.id, {}, c('CHK-001'));
     ck.markArrived(s, a.id, { gps: { lat: 21.4, lng: 39.8 } }, c('CHK-001'));
-    ck.confirmIdentity(s, a.id, { last4: t.passport.slice(-4), photoOk: true }, c('CHK-001'));
+    ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, last4: t.passport.slice(-4), photoOk: true }, c('CHK-001')); if (ck.boardingPassOf(t)) ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(t), method: 'MANUAL' }, c('CHK-001'));
     const bags = ck.activeBags(s, a);
     ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, 20])), c('CHK-001'));
     for (const b of bags) ck.scanTag(s, a.id, b.id, { value: b.airline_tag_no, method: 'HANDHELD', symbology: 'ITF' }, c('CHK-001'));

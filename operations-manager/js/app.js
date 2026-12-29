@@ -5,7 +5,8 @@
  * unreachable; their code stays on disk as `legacy-*.js` and their data is read-only.
  */
 import { isAuthed, getSession } from './session.js';
-import { logout, user, S, myNotifications, markNotificationsRead } from './data.js';
+import { logout, user, S, save, myNotifications, markNotificationsRead } from './data.js';
+import { warnMissingAirlineDocs } from '../../shared/services/airlineDocsService.js';
 import { exceptionSummary } from '../../shared/services/exceptionService.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
@@ -181,6 +182,9 @@ setGuard((p) => {
 });
 
 startRouter();
+/** The airline's boarding passes and tags overdue → Ops and System Admin are warned once per flight (Backend's app may send it too). */
+const warnDocs = () => { try { if (user() && warnMissingAirlineDocs(S(), { user: user(), now: Date.now() })) save(); } catch (err) { if (window.CHECKIN_DEBUG) console.warn(err); } };
+warnDocs(); setInterval(warnDocs, 15000);
 
 /** Poll, but never while the user is typing or a dialog is open. */
 setInterval(() => {

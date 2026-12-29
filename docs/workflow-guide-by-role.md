@@ -32,6 +32,8 @@ role, the step number and the exact message.
 | Travelers went to a check-in counter | **No counter.** Check-in Staff go to the traveler's residence, check in and tag the bags there, and hand them to Transport |
 | A truck was sent to a district | A truck is sent to **buildings** (address stops), and can go as soon as Backend has verified the traveler |
 | The bags were tagged by hand | **Match & verify tags the bags on its own** (the airline's 10-digit tag, the only tag on the bag) |
+| Check In printed the boarding passes and tags | **The airline prints both.** They must reach Backend **48 h before the cut-off**; Backend records them under **From the airline**, and Ops and System Admin are told (or warned when they are late) |
+| Check-in Staff typed the last 4 passport characters | They **scan the traveler's Nusuk ID card** (or type its 10-digit number with **Manual entry** when it will not scan), and **scan the boarding pass** before giving it to the traveler |
 | 13 statuses shown to everyone | The Traveler sees **3 stages** (Preparing · On the way · At the airport); staff see the exact status |
 | Times were device time in some places | **Riyadh time** everywhere |
 
@@ -144,6 +146,7 @@ depends on it, so you go first.
 | AD-3 | **Integrations** → **Test connection** on each adapter | Nusuk / airline feed / Hajj Mission: "OK — No sample records … uploaded as a file." SGS and SMS: "OK — … endpoint answers." |
 | AD-3b | *(once)* **Prohibited items** → check the list against your airlines' rules → **Add type**, mark as dangerous, or hide | the Warehouse Manager sees the new list at once |
 | AD-4 | *(optional)* **Audit** | an entry for the policy import; "PINs are never recorded" |
+| AD-5 | *(after BE-5b)* the bell | "Airline documents received: SV 1821 · …" — and a warning "No airline documents yet: …" for a flight whose documents are 48 h from the cut-off and still missing |
 
 **Hands on:** the airline list. Without it Backend's imports cannot create a flight (the airline code must be in
 the policy).
@@ -165,9 +168,10 @@ work at the start, in the middle (if a row says **No bags yet**) and at the very
 | BE-3 | **Import Hajj Mission file** | "Hajj Mission: 2 rows, 2 new." Both travelers read **matched · To verify** *(matching needs all three; in between they are not matched yet)* |
 | BE-4 | Wait for **Ops (flow 3)** to set the cut-offs | — |
 | BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**. Each gets a collection and 2 bags (the airline's allowance), already at Tag Assigned. The Transport Manager is told "Pickup verified — <building>", once per building |
+| BE-5b | When the airline hands over the pre-printed boarding passes and bag tags: **Tags & boarding pass** → **From the airline** → **Record received** on SV 1821 → type **1** boarding pass and **2** bag tags (the boxes start empty) → **Save and tell Ops**. Then GA 981 the same | "Saved. Ops and System Admin have been told." The row reads **Received on time** (due 48 h before the cut-off). Fewer than needed reads **Some still missing**; after the 48 h mark it reads **Received late** |
 | BE-6 | *(only if a row says **No bags yet**)* clear the reason it gives, for example **Link area** | the bags are created and tagged at once |
 | BE-6b | **Check-in**, while the collectors work | every flight in priority order. Open one to see who needs you; a **Collector waiting** row always comes first. Use **Visit again** for an absent traveler |
-| BE-7 | **Tags** *(flow 8)* | "4 tagged bag(s)". Airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section. **Print** is on each row (the tag number with its barcode) |
+| BE-7 | **Tags** *(flow 8)* | "4 tagged bag(s)". Airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section. There is no Print: the airline prints the tags |
 | BE-8 | Much later — after the Airport has accepted the vouchers: **Manifest** → **Confirm loaded** per flight *(flow 26)* | "2 bag(s) → Loaded on Aircraft." (twice) |
 
 **Hands on:** BE-5 → Transport (a building is now dispatchable); BE-8 → Ops (the flight can be closed).
@@ -191,6 +195,7 @@ end. You are the only role that may work an exception off.
 | OP-1d | *(any time)* **Forecast** | the next 24 hours, flights past their cut-off on top. **At risk** = not late yet, but will be at today's pace: act now. Imported flights are under **Cut-off to confirm** until you enter the real time (**Edit cut-off**) |
 | OP-1c | *(any time)* **Flights**: look at the four tiles | **Delayed** first (*Will miss cut-off* or *Behind*, with why), then **On time**, **Completed** (*Ready to close* has the **Closure** button), **Cancelled**. Tap a tile to see only that group |
 | OP-2 | *(any time)* **Exceptions** | everything the other roles raised; empty on a clean run |
+| OP-2c | *(any time)* the bell | "Airline documents received: …" when Backend records the airline's boarding passes and tags; **"No airline documents yet: …"** once per flight when they are still missing 48 h before a confirmed cut-off. Call the airline |
 | OP-2a | *(any time)* **Prohibited items** | read only: which bags the warehouses scanned, what they found, where it went and how each case ended. Nothing waits for you; every item and every refused bag comes as a message |
 | OP-2b | **When Do this next says a bag may miss its flight:** call the warehouse | the bag is still set aside 30 minutes before the last truck. It must be cleared or refused |
 | OP-3 | After the flight is **Loaded on Aircraft**: it moves to **Completed** as *Ready to close* → **Closure** on its card | the checklist: every bag accounted for, no High/Critical exception open |
@@ -260,16 +265,17 @@ check-in counter.
 | --- | --- | --- |
 | CI-1 | **Assignments** home: flight cards in priority order *(flow 10)* | **P1 SV 1821**, **P2 GA 981**, each with customers, bags to collect |
 | CI-2 | Open **SV 1821** → **Siti** → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
-| CI-3 | Passport last 4 `4567` + tick **Photo / ID matches the traveler** → **Confirm identity** → type **2** in the (empty) bag count → **Check count** → weights `19` each → **Save weights** *(flow 11)* | "Identity confirmed." → "Weights saved." (each row says "Meets airline criteria ✓") |
+| CI-3 | Tick **Photo / ID matches the traveler** → scan Siti's **Nusuk ID card**. It will not scan (no card in a demo): **Manual entry** → type `2000000001` → Enter → type **2** in the (empty) bag count → **Check count** → weights `19` each → **Save weights** *(flow 11)* | "Nusuk ID matches." → "Identity confirmed." → "Weights saved." (each row says "Meets airline criteria ✓"). **Show code (demo)** reveals the number |
 | CI-4 | For each bag: **Manual entry**, type the **airline tag** (Enter). **Show codes (demo)** reveals it *(flow 12)* | each scan is accepted |
+| CI-4b | **Boarding pass** card → **Scan boarding pass** → scan the airline's pass, or **Manual entry** → type `BP1821001` → Enter. Give it to the traveler | "Boarding pass BP1821001 handed to Siti Rahayu." **Complete check-in** stays off until it is done |
 | CI-5 | **Complete check-in** | receipt `RCPT-ASG-000001`; bags `Checked-in`; the traveler is told |
 | CI-6 | **Hand bags to Transport** | "2 bag(s) handed to Transport." |
-| CI-6b | *(only when several travelers share a building)* use the stop's own button: **Start route for N**, **Arrived: confirm N**, later **Hand N bags to Transport** | one confirmation for the address. Each passport and bag is still checked one person at a time |
+| CI-6b | *(only when several travelers share a building)* use the stop's own button: **Start route for N**, **Arrived: confirm N**, later **Hand N bags to Transport** | one confirmation for the address. Each Nusuk ID, boarding pass and bag is still checked one person at a time |
 | CI-6c | When the truck reaches the building: **Truck arrived: scan TRK-001** under the address → scan the truck's QR label (or **Manual entry** and type `TRK-001` or its plate) | "TRK-001 confirmed at Al-Safwa Hotel. Transport has been told." No button = no truck sent yet |
-| CI-7 | Repeat CI-2 to CI-6 for **Dewi** (flight GA 981, passport last 4 `5678`) *(flow 13)* | same results |
+| CI-7 | Repeat CI-2 to CI-6 for **Dewi** (flight GA 981, Nusuk ID `2000000002`, boarding pass `BP0981001`) *(flow 13)* | same results |
 
 **Hands on:** CI-6 → Transport (the stop reads **Ready**).
-**Branches:** unverified traveler ("call supervisor" and STOP), wrong passport digits, fewer / extra / over-limit
+**Branches:** unverified traveler ("call supervisor" and STOP), wrong Nusuk ID, wrong boarding pass, fewer / extra / over-limit
 bags, overweight and repack, wrong or duplicate tag, traveler absent and rescheduled → by-role section 3
 (C1–C15), `testing-guide.md` C4.
 
@@ -340,6 +346,8 @@ What each role should see appear **by itself** (within a few seconds on a shared
 | When this happens | …this role sees it |
 | --- | --- |
 | Backend verifies a traveler | Transport: notification "Pickup verified — <building>"; Dispatch lists the building as **Verified** |
+| Backend records the airline's boarding passes and tags | Ops and System Admin: "Airline documents received: <flight>" (a warning when late or short) |
+| 48 h before a confirmed cut-off, nothing from the airline | Ops and System Admin: "No airline documents yet: <flight>", once |
 | Transport dispatches the truck | Check-in: the customer on its flight card; Transport's own trip lists the stop |
 | Check-in hands bags to Transport | Transport: stop reads **Ready — 2 bag(s) handed over** |
 | Transport arrives at the warehouse | Warehouse: the truck under Upcoming → Receiving |

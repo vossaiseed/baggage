@@ -38,10 +38,11 @@ test('an extra bag at the door: the desk issues the tag and the collector carrie
   await door.locator('.cust', { hasText: 'Siti' }).click();
   await door.click('[data-act="start"]');
   await door.click('[data-act="arrived"]');
-  const last4 = await door.evaluate(async () => { const { getStore } = await import('/shared/store.js'); return getStore().get().travelers.find((t) => /Siti/.test(t.name)).passport.slice(-4); });
-  await door.fill('#last4', last4);
+  const nusukId = await door.evaluate(async () => { const { getStore } = await import('/shared/store.js'); return getStore().get().travelers.find((t) => /Siti/.test(t.name)).nusuk_id; });
   await door.check('#photo-ok');
-  await door.click('[data-act="identity"]');
+  await door.click('#id-scan [data-rs-manual]');
+  await door.locator('#id-scan .rs-input').fill(nusukId);
+  await door.locator('#id-scan .rs-input').press('Enter');
   await door.fill('#presented', '3');
   await door.click('[data-act="count"]');
 

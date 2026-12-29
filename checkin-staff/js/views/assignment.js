@@ -1,9 +1,10 @@
 /**
  * One residence collection, start to finish (mobile-first, one-hand use):
- * Start route → Arrived (GPS) → identity → bag count → weigh → attach & scan tags → count match →
- * Complete check-in → hand bags to Transport → Next assignment.
+ * Start route → Arrived (GPS) → identity (scan the Nusuk ID card) → bag count → weigh → attach & scan tags →
+ * hand over the boarding pass (scan it) → count match → Complete check-in → hand bags to Transport → Next assignment.
+ * The boarding pass and the tags are the airline's, pre-printed: Check In never prints either.
  */
-import { S, run, me } from '../v7.js';
+import { S, run, me, save } from '../v7.js';
 import { truckText } from './flight.js';
 import { truckConfirmHtml, wireTruckConfirm } from './truckArrival.js';
 import * as ck from '../../../shared/services/checkinService.js';
@@ -21,9 +22,10 @@ let id = null;
 let scanner = null;
 let weightDraft = {};
 let absent = null; // result of markAbsent, shown until the staff leaves
+let idPeek = false; // demo only: show the Nusuk ID the card carries
 
 export function render(params, app) {
-  el = app; id = params.id; weightDraft = {}; absent = null; peeked.clear();
+  el = app; id = params.id; weightDraft = {}; absent = null; idPeek = false; peeked.clear();
   draw();
   return { destroy, refresh: draw };
 }
@@ -49,12 +51,13 @@ const alsoHere = (a, step) => {
  * screen — the same action on a satisfied card drops to secondary.
  * @param {object} a assignment
  * @param {{declared: number, weighed: number, tagged: number, repack: number}} cm countMatch
- * @returns {'count'|'weigh'|'tags'|'match'}
+ * @returns {'count'|'weigh'|'tags'|'boarding'|'match'}
  */
 function currentStep(a, cm) {
   if (!a.count_check) return 'count';
   if (cm.weighed < cm.declared || cm.repack) return 'weigh';
   if (cm.tagged < cm.declared) return 'tags';
+  if (cm.boardingPass === 'to_hand') return 'boarding';
   return 'match';
 }
 
@@ -95,13 +98,15 @@ function draw() {
     ${inProgress && verified ? countSection(a, bags, step === 'count') : ''}
     ${inProgress && verified ? `<div class="step-card" id="weigh-card"></div>` : ''}
     ${inProgress && verified ? `<div class="step-card ${step === 'tags' ? 'is-current' : ''}" id="tags-card">${step === 'tags' ? `<span class="step-hint">${icon('scan-line', 14)} Do this now</span>` : ''}<h2>${icon('scan-line', 18)} Attach &amp; scan tags</h2><div id="scanner-host"></div><div id="bag-rows" style="margin-block-start:var(--s3)"></div></div>` : ''}
+    ${inProgress && verified ? `<div class="step-card" id="bp-card"></div>` : ''}
     ${inProgress && verified ? `<div class="step-card ${cm.ok ? 'done' : ''}" id="match-card"></div>` : ''}
     ${a.status === 'Collected' ? receiptSection(a) : ''}
     ${a.status === 'Handed to Transport' ? doneSection(a) : ''}
   </div>`;
   wire(a);
   wireTruckConfirm(el, draw); // not offered while the tag scanner is on the page: one scanner at a time
-  if (inProgress && verified) { drawWeigh(); drawBags(true); drawMatch(); }
+  if (inProgress && verified) { drawWeigh(); drawBags(true); drawBoarding(); drawMatch(); }
+  if (inProgress && !verified && t.data_verified) mountIdentityScanner(a, t);
   mountOverflows(el);
 }
 
@@ -132,14 +137,18 @@ function routeSection(a, t) {
         <div class="action-bar"><button type="button" class="btn btn-danger big-btn" data-act="identity-stop">${a.supervisor_called ? 'Notify Operations again' : 'Call supervisor'}</button>
           <span class="action-alt"><button type="button" class="btn is-danger" data-act="absent">${icon('user-x', 16)} Traveler not at residence</button></span></div></div>`;
     }
+    const byNusuk = !!t.nusuk_id;
     return `<div class="step-card is-current"><span class="step-hint">${icon('user-check', 14)} Do this now</span><h2>${icon('user-check', 18)} Confirm identity <span class="chip chip-green">Verified by Backend ✓</span></h2>
-      <div class="form-grid">
+      <label class="checkbox-row"><input type="checkbox" id="photo-ok" /> Photo / ID matches the traveler</label>
+      <div class="field" style="margin-block-start:var(--s2)"><label for="photo">Photo (optional, not stored)</label><input id="photo" type="file" accept="image/*" capture="environment" /></div>
+      ${byNusuk ? `<p class="fs-sm" style="margin-block-start:var(--s3)">${icon('contact', 14)} Scan the traveler’s <strong>Nusuk ID card</strong>. If it will not scan, tap <strong>Manual entry</strong> and type the 10-digit Nusuk ID printed on the card.</p>
+        <div id="id-scan"></div>
+        <button type="button" class="btn btn-ghost demo-peek" data-id-peek aria-pressed="${idPeek}">${icon('flask-conical', 14)} ${idPeek ? 'Hide' : 'Show'} code <span class="chip chip-grey">demo</span></button>${idPeek ? ` <span class="mono demo-code">${esc(t.nusuk_id)}</span>` : ''}
+        <div class="action-bar"><span class="action-alt"><button type="button" class="btn is-danger" data-act="absent">${icon('user-x', 16)} Traveler not at residence</button></span></div>`
+      : `<p class="fs-sm muted" style="margin-block-start:var(--s3)">This traveler has no Nusuk ID (verified from the airline’s flight data), so check the passport instead.</p>
         <div class="field"><label for="last4">Passport — last 4 characters</label><input id="last4" maxlength="4" autocomplete="off" style="text-transform:uppercase" /></div>
-        <div class="field"><label for="photo">Photo (optional, not stored)</label><input id="photo" type="file" accept="image/*" capture="environment" /></div>
-      </div>
-      <label class="checkbox-row" style="margin-block-start:var(--s3)"><input type="checkbox" id="photo-ok" /> Photo / ID matches the traveler</label>
-      <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="identity">Confirm identity</button>
-        <span class="action-alt"><button type="button" class="btn is-danger" data-act="absent">${icon('user-x', 16)} Traveler not at residence</button></span></div></div>`;
+        <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="identity">Confirm identity</button>
+          <span class="action-alt"><button type="button" class="btn is-danger" data-act="absent">${icon('user-x', 16)} Traveler not at residence</button></span></div>`}</div>`;
   }
   if (a.status === 'Traveler Absent') {
     return `<div class="step-card"><h2>${icon('user-x', 18)} Not at home</h2>
@@ -156,6 +165,79 @@ function absentSection(a) {
       <div class="action-bar"><button type="button" class="btn btn-secondary" data-act="revisit">Visit again</button></div>`
       : '<p class="fs-sm"><strong>The flight window is closing.</strong> Residence collection has closed, so Operations has been notified.</p>'}
     <div class="action-bar">${nextButton(a) || '<a class="btn btn-primary big-btn" href="#/">Next assignment</a>'}</div></div>`;
+}
+
+/** The Nusuk ID card scanner on the identity card. Manual entry is where the number is typed when the card will not scan. */
+function mountIdentityScanner(a, t) {
+  const host = el?.querySelector('#id-scan');
+  if (!host || !t.nusuk_id) return;
+  scanner = createScanner(host, {
+    hint: 'Scan the Nusuk ID card',
+    autofocus: false,
+    onScan: (scan) => {
+      const photoOk = el?.querySelector('#photo-ok')?.checked;
+      if (!photoOk) return { ok: false, message: 'Tick “Photo / ID matches the traveler” first, then scan again.' };
+      try {
+        ck.confirmIdentity(S(), a.id, { nusukId: scan.value, method: scan.method, symbology: scan.symbology, device_id: scan.device_id, photoOk }, { user: me(), now: Date.now() });
+        save();
+      } catch (err) {
+        if (err?.persist) save(); // the wrong ID was recorded (scan, attempt count)
+        return { ok: false, message: err.message };
+      }
+      setTimeout(() => { toast('Identity confirmed.', 'success'); draw(); }, 400);
+      return { ok: true, message: 'Nusuk ID matches.' };
+    },
+  });
+}
+
+/* ───────── boarding pass (pre-printed by the airline) ───────── */
+function drawBoarding() {
+  const host = el?.querySelector('#bp-card');
+  if (!host) return;
+  const a = asg();
+  const state = S();
+  const t = state.travelers.find((x) => x.id === a.traveler_id);
+  const cm = ck.countMatch(state, a.id);
+  const isCurrent = currentStep(a, cm) === 'boarding';
+  const no = ck.boardingPassOf(t);
+  host.className = `step-card ${cm.boardingPass === 'handed' ? 'done' : ''} ${isCurrent ? 'is-current' : ''}`;
+  const body = cm.boardingPass === 'handed'
+    ? `<p class="crit-ok">✓ ${esc(a.boarding_pass.no)} handed to ${esc(t.name)} at ${esc(fmtTime(a.boarding_pass.at))}</p>`
+    : cm.boardingPass === 'none'
+      ? '<p class="fs-sm muted">The airline gave no boarding pass for this traveler. Tell Backend; check-in can go on.</p>'
+      : `<p class="fs-sm">Take ${esc(t.name)}’s boarding pass from the airline’s pre-printed pack, scan it, then give it to the traveler.</p>
+        <div class="action-bar"><button type="button" class="${stepBtn(isCurrent)}" data-act="bp-scan">${icon('scan-line', 16)} Scan boarding pass</button></div>`;
+  host.innerHTML = `${isCurrent ? `<span class="step-hint">${icon('ticket', 14)} Do this now</span>` : ''}<h2>${icon('ticket', 18)} Boarding pass</h2>${body}`;
+  host.querySelector('[data-act="bp-scan"]')?.addEventListener('click', () => openBoardingScan(a, t, no));
+}
+
+/** The boarding pass is scanned in its own dialog, so the page keeps one scanner (the tags'). */
+function openBoardingScan(a, t, no) {
+  let bpScanner = null;
+  let peek = false;
+  const close = openModal({
+    title: `Boarding pass for ${t.name}`,
+    bodyHtml: `<p class="fs-sm muted">Scan the barcode on the airline’s boarding pass. If it will not scan, tap Manual entry and type the number printed on it.</p>
+      <div id="bp-scan"></div>
+      <p><button type="button" class="btn btn-ghost demo-peek" data-bp-peek aria-pressed="false">${icon('flask-conical', 14)} Show code <span class="chip chip-grey">demo</span></button> <span class="mono demo-code" data-bp-code hidden>${esc(no)}</span></p>`,
+    onMount: (overlay) => {
+      overlay.querySelector('[data-bp-peek]').addEventListener('click', (e) => {
+        peek = !peek;
+        overlay.querySelector('[data-bp-code]').hidden = !peek;
+        e.currentTarget.setAttribute('aria-pressed', String(peek));
+      });
+      bpScanner = createScanner(overlay.querySelector('#bp-scan'), {
+        hint: 'Scan the boarding pass',
+        onScan: (scan) => {
+          let r;
+          try { r = ck.handBoardingPass(S(), a.id, scan, { user: me(), now: Date.now() }); save(); } catch (err) { return { ok: false, message: err.message }; }
+          if (r.ok) setTimeout(() => { bpScanner?.destroy(); bpScanner = null; close(); toast(r.message, 'success'); drawBoarding(); drawMatch(); }, 500);
+          return { ok: r.ok, message: r.message };
+        },
+      });
+    },
+    onDismiss: () => { bpScanner?.destroy(); bpScanner = null; scanner?.focus(); },
+  });
 }
 
 /* ───────── bag count ───────── */
@@ -203,7 +285,7 @@ function drawWeigh() {
   }));
   host.querySelector('[data-act="weigh"]').addEventListener('click', () => {
     const rows = run((s, c) => ck.recordWeights(s, a.id, weightDraft, c), (r) => (r.some((x) => x.repack) ? `${r.filter((x) => x.repack).length} bag(s) over the limit — repack required.` : 'Weights saved.'));
-    if (rows) { weightDraft = {}; drawWeigh(); drawBags(false); drawMatch(); }
+    if (rows) { weightDraft = {}; drawWeigh(); drawBags(false); drawBoarding(); drawMatch(); }
   });
 }
 
@@ -233,7 +315,7 @@ function drawBags(mountScanner) {
         const r = run((s, c) => ck.scanTag(s, a.id, tg.bag.id, scan, c));
         if (!r) return { ok: false, message: 'Scan could not be processed.' };
         if (r.ok) forced = null;
-        drawBags(false); drawMatch();
+        drawBags(false); drawBoarding(); drawMatch();
         scanner?.setHint(hintFor(forced ? { bag: tg.bag, n: 0 } : nextTarget()));
         return { ok: r.ok, message: r.message };
       },
@@ -316,7 +398,8 @@ function drawMatch() {
 function receiptSection(a) {
   return `<div class="step-card done"><h2>${icon('receipt', 18)} Digital receipt ${esc(a.receipt.no)}</h2>
     <p class="fs-sm muted">Sent to the traveler (SMS + app).</p>
-    <ul class="fs-sm">${a.receipt.bags.map((b, i) => `<li>Bag ${i + 1}: ${esc(b.airline_tag_no || 'no airline tag')} · ${esc(b.tag_no)} · ${esc(String(b.weight_kg))} kg</li>`).join('')}</ul>
+    <ul class="fs-sm">${a.receipt.bags.map((b, i) => `<li>Bag ${i + 1}: ${esc(b.airline_tag_no || 'no airline tag')} · ${esc(String(b.weight_kg))} kg</li>`).join('')}
+      ${a.receipt.boarding_pass_no ? `<li>Boarding pass ${esc(a.receipt.boarding_pass_no)} given to the traveler</li>` : ''}</ul>
     ${nextButton(a)
     ? `<div class="action-bar">${nextButton(a)}<span class="action-alt"><button type="button" class="btn" data-act="handoff">${icon('truck', 16)} Hand bags to Transport</button></span></div>
       <p class="fs-xs muted">Finish everyone here first and you can hand over all the bags at once.</p>`
@@ -335,13 +418,14 @@ function wire(a) {
   const together = (step) => { if (!othersFor(a, step).length) return false; openAddressSheet({ assignmentId: a.id, step, after: draw }); return true; };
   on('[data-act="start"]', () => { if (together('start')) return; run((s, c) => ck.startRoute(s, a.id, {}, c), 'On the way — the traveler has your ETA.'); draw(); });
   on('[data-act="arrived"]', async () => { if (together('arrive')) return; const g = await gps(a); run((s, c) => ck.markArrived(s, a.id, { gps: g }, c), 'Arrived — location captured.'); draw(); });
+  on('[data-id-peek]', () => { idPeek = !idPeek; draw(); });
   on('[data-act="identity"]', () => {
     const last4 = el.querySelector('#last4').value;
     const photoOk = el.querySelector('#photo-ok').checked;
     const r = run((s, c) => ck.confirmIdentity(s, a.id, { last4, photoOk }, c), 'Identity confirmed.');
     if (r) draw(); else draw(); // redraw also shows the supervisor stop banner when Backend has not verified the traveler
   });
-  on('[data-act="identity-stop"]', () => { run((s, c) => ck.confirmIdentity(s, a.id, { last4: '', photoOk: true }, c)); draw(); });
+  on('[data-act="identity-stop"]', () => { run((s, c) => ck.confirmIdentity(s, a.id, { photoOk: true }, c)); draw(); });
   on('[data-act="count"]', () => { run((s, c) => ck.checkBagCount(s, a.id, { presented: el.querySelector('#presented').value }, c)); draw(); });
   on('[data-act="absent"]', async () => {
     const ok = await confirmDialog({ title: 'Traveler not at residence?', body: 'This is recorded as an exception and the traveler is asked to request another visit.', confirmLabel: 'Mark absent', danger: true });

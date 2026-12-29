@@ -34,11 +34,13 @@ function bookAhmad(bags = 2) {
   const t = trav('2000000004');
   return tv.openCollection(s, t.id, { bags }, { system: true, now: NOW }).assignment;
 }
-/** Walk an assignment to "Arrived + identity verified". */
-function arrive(a, user, last4) {
+/** Walk an assignment to "Arrived + identity verified" (Nusuk ID scanned) + the boarding pass handed over. */
+function arrive(a, user) {
   ck.startRoute(s, a.id, {}, ctx(user));
   ck.markArrived(s, a.id, { gps: { lat: 21.4, lng: 39.8 } }, ctx(user));
-  ck.confirmIdentity(s, a.id, { last4: last4 ?? s.travelers.find((t) => t.id === a.traveler_id).passport.slice(-4), photoOk: true }, ctx(user));
+  const t = s.travelers.find((x) => x.id === a.traveler_id);
+  ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, method: 'CAMERA', symbology: 'QR', photoOk: true }, ctx(user));
+  if (ck.boardingPassOf(t)) ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(t), method: 'HANDHELD' }, ctx(user));
 }
 /** Weigh all + scan the airline tag of every bag. */
 function weighAndTag(a, user, kg = 20) {
@@ -127,25 +129,73 @@ describe('route → arrived → identity', () => {
     expect(a).toMatchObject({ status: 'Arrived', gps: { lat: 21.4231, lng: 39.8742 } });
     expect(a.arrived_at).toBeTruthy();
   });
-  it('identity: verified-by-Backend → ok; wrong last 4 / no photo refused; 3 wrong attempts raise Data Mismatch', () => {
+  it('identity: the Nusuk ID card is scanned; a wrong ID / no photo is refused; 3 wrong IDs raise Data Mismatch', () => {
     be.matchAndVerify(s, trav('2000000001').id, ctx(BE));
     const a = asg('2000000001');
     ck.startRoute(s, a.id, {}, ctx(CHK1)); ck.markArrived(s, a.id, {}, ctx(CHK1));
-    expect(() => ck.confirmIdentity(s, a.id, { last4: '4567', photoOk: false }, ctx(CHK1))).toThrowError(/photo/);
-    for (let i = 0; i < 2; i++) expect(() => ck.confirmIdentity(s, a.id, { last4: '0000', photoOk: true }, ctx(CHK1))).toThrowError(expect.objectContaining({ persist: true, message: expect.stringMatching(/do not match/) }));
+    expect(() => ck.confirmIdentity(s, a.id, { nusukId: '2000000001', method: 'CAMERA', photoOk: false }, ctx(CHK1))).toThrowError(/photo/);
+    expect(() => ck.confirmIdentity(s, a.id, { nusukId: '', method: 'CAMERA', photoOk: true }, ctx(CHK1))).toThrowError(/Nusuk ID card/);
+    // the passport no longer opens the door for a traveler Nusuk named
+    expect(() => ck.confirmIdentity(s, a.id, { last4: '4567', photoOk: true }, ctx(CHK1))).toThrowError(/Nusuk ID card/);
+    for (let i = 0; i < 2; i++) expect(() => ck.confirmIdentity(s, a.id, { nusukId: '2000000002', method: 'CAMERA', photoOk: true }, ctx(CHK1))).toThrowError(expect.objectContaining({ persist: true, message: expect.stringMatching(/does not match/) }));
     expect(s.exceptions.some((e) => e.type === 'Data Mismatch')).toBe(false);
-    expect(() => ck.confirmIdentity(s, a.id, { last4: '0000', photoOk: true }, ctx(CHK1))).toThrowError(/do not match/);
-    expect(s.exceptions.some((e) => e.type === 'Data Mismatch' && e.assignment_id === a.id)).toBe(true);
+    expect(() => ck.confirmIdentity(s, a.id, { nusukId: '2000000002', method: 'MANUAL', photoOk: true }, ctx(CHK1))).toThrowError(/does not match/);
+    expect(s.exceptions.some((e) => e.type === 'Data Mismatch' && e.assignment_id === a.id && /Nusuk ID/.test(e.notes))).toBe(true);
+    // typed by hand when the card will not scan: spaces and dashes do not matter, it is logged MANUAL
+    ck.confirmIdentity(s, a.id, { nusukId: '2000-000 001', method: 'MANUAL', photoOk: true }, ctx(CHK1));
+    expect(a.identity).toMatchObject({ verified: true, by_document: 'nusuk_id', method: 'MANUAL' });
+    const reads = s.scanEvents.filter((e) => e.step === 'RESIDENCE_NUSUK_ID' && e.assignment_id === a.id);
+    expect(reads.map((e) => e.result)).toEqual(['UNKNOWN', 'UNKNOWN', 'UNKNOWN', 'OK']);
+    expect(reads.at(-1)).toMatchObject({ method: 'MANUAL', bag_id: null });
+  });
+  it('identity: a traveler with no Nusuk ID (verified from flight data) is checked by passport instead', () => {
+    const t = trav('2000000001');
+    be.matchAndVerify(s, t.id, ctx(BE));
+    const a = asg('2000000001');
+    t.nusuk_id = null;
+    ck.startRoute(s, a.id, {}, ctx(CHK1)); ck.markArrived(s, a.id, {}, ctx(CHK1));
+    expect(() => ck.confirmIdentity(s, a.id, { last4: '0000', photoOk: true }, ctx(CHK1))).toThrowError(/passport do not match/);
     ck.confirmIdentity(s, a.id, { last4: '4567', photoOk: true }, ctx(CHK1));
-    expect(a.identity.verified).toBe(true);
+    expect(a.identity).toMatchObject({ verified: true, by_document: 'passport_last4' });
+  });
+  it('boarding pass: the airline\'s pre-printed pass is scanned and handed over; check-in waits for it', () => {
+    prepare('SV 1821', 'sv');
+    const a = asg('2000000001'); const t = trav('2000000001');
+    ck.startRoute(s, a.id, {}, ctx(CHK1)); ck.markArrived(s, a.id, {}, ctx(CHK1));
+    expect(() => ck.handBoardingPass(s, a.id, { value: 'BP-SV1821-001', method: 'HANDHELD' }, ctx(CHK1))).toThrowError(/identity/);
+    ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, method: 'CAMERA', photoOk: true }, ctx(CHK1));
+    weighAndTag(a, CHK1);
+    expect(ck.countMatch(s, a.id)).toMatchObject({ ok: false, boardingPass: 'to_hand' });
+    expect(() => ck.completeCheckin(s, a.id, ctx(CHK1))).toThrowError(/Boarding pass not handed/);
+    // another traveler's pass is refused and recorded
+    const wrong = ck.handBoardingPass(s, a.id, { value: 'BP-SV1821-002', method: 'HANDHELD' }, ctx(CHK1));
+    expect(wrong).toMatchObject({ ok: false });
+    expect(wrong.message).toMatch(/not Siti/);
+    const right = ck.handBoardingPass(s, a.id, { value: 'bp sv1821 001', method: 'MANUAL' }, ctx(CHK1));
+    expect(right.ok).toBe(true);
+    expect(a.boarding_pass).toMatchObject({ handed: true, no: ck.boardingPassOf(t), method: 'MANUAL' });
+    expect(ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(t), method: 'HANDHELD' }, ctx(CHK1)).message).toMatch(/already/);
+    expect(s.scanEvents.filter((e) => e.step === 'RESIDENCE_BOARDING_PASS').map((e) => e.result)).toEqual(['UNKNOWN', 'OK', 'DUPLICATE']);
+    ck.completeCheckin(s, a.id, ctx(CHK1));
+    expect(a.receipt.boarding_pass_no).toBe(ck.boardingPassOf(t));
+  });
+  it('boarding pass: a traveler the airline gave none has nothing to hand over and is not held', () => {
+    prepare('SV 1821', 'sv');
+    const a = asg('2000000001'); const t = trav('2000000001');
+    t.boarding_pass_no = null; if (t.airline) t.airline.boarding_pass_no = null;
+    ck.startRoute(s, a.id, {}, ctx(CHK1)); ck.markArrived(s, a.id, {}, ctx(CHK1));
+    ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, method: 'CAMERA', photoOk: true }, ctx(CHK1));
+    expect(() => ck.handBoardingPass(s, a.id, { value: 'X', method: 'MANUAL' }, ctx(CHK1))).toThrowError(/no boarding pass/);
+    weighAndTag(a, CHK1);
+    expect(ck.countMatch(s, a.id)).toMatchObject({ ok: true, boardingPass: 'none' });
   });
   it('not verified by Backend → "call supervisor" and STOP; Ops is notified; nothing else works', () => {
     const a = asg('2000000001');
     ck.startRoute(s, a.id, {}, ctx(CHK1)); ck.markArrived(s, a.id, {}, ctx(CHK1));
-    expect(() => ck.confirmIdentity(s, a.id, { last4: '4567', photoOk: true }, ctx(CHK1))).toThrowError(/call your supervisor/i);
+    expect(() => ck.confirmIdentity(s, a.id, { nusukId: '2000000001', photoOk: true }, ctx(CHK1))).toThrowError(/call your supervisor/i);
     expect(a.supervisor_called).toBe(true);
     // the screen saves a refusal flagged `persist`, so the alert and the attempt count are not lost with the tab
-    try { ck.confirmIdentity(s, a.id, { last4: '4567', photoOk: true }, ctx(CHK1)); } catch (e) { expect(e.persist).toBe(true); }
+    try { ck.confirmIdentity(s, a.id, { nusukId: '2000000001', photoOk: true }, ctx(CHK1)); } catch (e) { expect(e.persist).toBe(true); }
     expect(s.notifications.some((n) => n.roles.includes('ops_manager') && /Supervisor needed/.test(n.title))).toBe(true);
     expect(() => ck.recordWeights(s, a.id, {}, ctx(CHK1))).toThrowError(/identity/);
   });

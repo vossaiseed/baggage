@@ -48,14 +48,14 @@ test('one start, one arrival and one hand-over for everyone at the address', asy
   await shot(page, 'stop-arrived');
 
   await stop.getByRole('link', { name: 'Next traveler: Guest A' }).click();
-  await expect(page.locator('#last4')).toBeVisible(); // the passport is still checked, one person at a time
+  await expect(page.locator('#id-scan .rs-input')).toBeAttached(); // the Nusuk ID is still checked, one person at a time
   // Finish A and B behind the screen (their own steps are covered elsewhere), then come back to B's receipt.
   const b = await page.evaluate(async () => {
     const { getStore } = await import('/shared/store.js'); const ck = await import('/shared/services/checkinService.js');
     const st = getStore(); const s = st.get(); const c = { user: s.users.find((u) => u.id === 'CHK-001'), now: Date.now() }; let last;
     for (const name of ['Guest A', 'Guest B']) {
       const t = s.travelers.find((x) => x.name === name); const a = s.collectionAssignments.find((x) => x.traveler_id === t.id); const bags = ck.activeBags(s, a);
-      ck.confirmIdentity(s, a.id, { last4: t.passport.slice(-4), photoOk: true }, c); ck.checkBagCount(s, a.id, { presented: bags.length }, c);
+      ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, last4: t.passport.slice(-4), photoOk: true }, c); if (ck.boardingPassOf(t)) ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(t), method: 'MANUAL' }, c); ck.checkBagCount(s, a.id, { presented: bags.length }, c);
       ck.recordWeights(s, a.id, Object.fromEntries(bags.map((x) => [x.id, 12])), c);
       for (const x of bags) ck.scanTag(s, a.id, x.id, { value: x.airline_tag_no, method: 'HANDHELD' }, c);
       ck.completeCheckin(s, a.id, c); last = a.id;

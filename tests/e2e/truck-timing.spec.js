@@ -75,7 +75,7 @@ test('the collection truck and the airport truck are sent on time', async ({ pag
     const st = getStore(); const s = st.get(); const c = (u) => ({ user: s.users.find((x) => x.id === u), now: Date.now() });
     const a = s.collectionAssignments.find((x) => x.id === id); const bags = ck.activeBags(s, a); const chk = c('CHK-001');
     s.bags.filter((b) => b.legacy && ['Received at Warehouse', 'Screened'].includes(b.status)).forEach((b) => { b.warehouse_id = null; });
-    ck.markArrived(s, id, {}, chk); ck.confirmIdentity(s, id, { last4: s.travelers.find((t) => t.id === a.traveler_id).passport.slice(-4), photoOk: true }, chk);
+    ck.markArrived(s, id, {}, chk); ck.confirmIdentity(s, id, { nusukId: s.travelers.find((t) => t.id === a.traveler_id).nusuk_id, last4: s.travelers.find((t) => t.id === a.traveler_id).passport.slice(-4), photoOk: true }, chk); if (ck.boardingPassOf(s.travelers.find((t) => t.id === a.traveler_id))) ck.handBoardingPass(s, id, { value: ck.boardingPassOf(s.travelers.find((t) => t.id === a.traveler_id)), method: 'MANUAL' }, chk);
     ck.checkBagCount(s, id, { presented: bags.length }, chk); ck.recordWeights(s, id, Object.fromEntries(bags.map((b) => [b.id, 12])), chk);
     for (const b of bags) ck.scanTag(s, id, b.id, { value: b.airline_tag_no, method: 'HANDHELD' }, chk);
     ck.completeCheckin(s, id, chk); ck.handToTransport(s, id, chk);

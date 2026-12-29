@@ -11,6 +11,9 @@ const DEFAULTS = Object.freeze({
   singleAccountPerRole: true,
   // How long one residence visit takes, until a day has enough finished visits to measure it (checkinService.visitMinutes).
   minutesPerVisit: 30,
+  // The airline's pre-printed boarding passes and bag tags must reach Backend this many hours before the cut-off
+  // (shared/services/airlineDocsService.js). Ops and System Admin are told when they arrive, and warned when they have not.
+  airlineDocsLeadHours: 48,
   // Minutes used to send trucks on time (shared/time/truckTiming.js). Drive times can be set per area in Ops → Areas.
   truckTiming: {
     earlyMin: 10, earlyMax: 15,      // arrive this long before loading / screening starts
