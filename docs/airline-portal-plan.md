@@ -1,0 +1,204 @@
+# Airline portal: plan
+
+> **Status: plan only, nothing built yet.** Decided by the owner: **Backend stays the receiver** of the airline's
+> boarding passes and tags; Ops follows up when they are late. Open questions are in §11.
+
+**In one line:** each airline gets its own login and one screen, **My flights**, where it uploads its schedule, its
+passenger list and its boarding passes + tags, sees at once what was refused and why, and is reminded before the
+48 h deadline. Check In's checks stay exactly as they are; only who presses "Import" changes.
+
+## 1 · Why
+
+Today the airline sends its files by some outside channel (e-mail, WhatsApp, a USB stick), and a Check In user imports
+them: Ops the schedule, Backend the passenger list and the documents file. That has three problems:
+
+| Problem | Effect |
+| --- | --- |
+| The airline never sees the result | A refused line ("Tag 0654000102 is already on file") reaches the airline only if someone calls them |
+| Nobody reminds the airline before the deadline | The first signal is the 48 h alert, when it is already late |
+| Follow-up happens on the phone | Nothing is recorded: who asked, who promised what, when |
+
+## 2 · What stays the same
+
+* The files and their checks: `flightService.importFlightSchedule`, `backendService.importAirlineFile`,
+  `airlineDocsService.importAirlineDocsFile`. The portal calls the **same** functions, so a line refused in the portal
+  is refused for the same reason as on Backend's screen.
+* **Backend receives** the documents: the board on Backend → Tags & boarding pass → **From the airline** stays the
+  place where Backend sees every flight. Backend can still import a file itself (for an airline that does not use
+  the portal).
+* **Ops owns the schedule**: a schedule uploaded by an airline waits for Ops to accept it (§5.1).
+* The 48 h deadline (`getConfig().airlineDocsLeadHours`) and the alert to Ops + Backend (`warnMissingAirlineDocs`).
+* Nusuk and Hajj Mission stay with Backend. The airline never sees Nusuk or Hajj Mission data.
+* The old `airline-ground-handler/` app (outside the departure flow, its own store) is **not touched**.
+
+## 3 · The workflow
+
+```
+Airline (portal)                  Check In                                   Who is told
+────────────────                  ────────                                   ───────────
+1 uploads its schedule ─────────▶ waits for Ops: Accept / Refuse            Ops
+                                  accepted → flights made (as today)        airline, Backend
+2 uploads its passenger list ───▶ checked, imported (as Backend's import)   Backend
+3 uploads boarding passes + tags ▶ checked line by line, imported           Backend; Ops when short
+  sees refused lines, fixes, uploads again
+                                  T−72 h  reminder                          airline
+                                  T−48 h  deadline: alert                   Ops + Backend + airline
+                                  T−36 h  escalation: Ops must call         Ops (warning) + airline
+4 sends the printed pack ───────▶ Backend ticks "Printed pack received"     Ops, airline
+```
+
+T = the flight's baggage cut-off. A **provisional** cut-off never starts the clock (as today).
+
+## 4 · The airline account
+
+* **New login role `airline`**, prefix `AIR-` (for example `AIR-SV-001`). The account carries `airline_code: 'SV'`.
+  One active account per airline, like the other roles while `singleAccountPerRole` is on (a second SV account is
+  refused; another airline's is fine).
+* **New scope `airline`** in `shared/rbac.js` `SCOPE_RULES`: `flights` and `travelers` match on `airline_code`,
+  `bagTags` on `airline_code`. The airline sees **only its own** flights, passengers and tags. It never sees: Nusuk
+  IDs, Hajj Mission data, residences and addresses, phones, bags' places in the line, exceptions, other airlines.
+  `flights` leaves `GLOBAL_READ` for this scope (an airline must not read other airlines' flights).
+* Created by System Admin (Admin → Accounts → **New account**, role Airline, pick the airline). Admin already owns the
+  airline list, so the account is made next to its policy. Today that list offers only Transport Manager, Ops Manager
+  and System Admin (`staffService`); Airline is added to it, and only to Admin's (not Ops').
+* Permissions (a new preset `ROLE.AIRLINE`):
+  `airline_portal:read` · `airline_schedule:submit` · `airline_file:submit` · `airline_docs:submit` ·
+  `airline_thread:write`. **Not** `flight:create`, `tag:import`, `airline_docs:receive`: the portal service checks
+  the airline's own permission and then runs the import in Check In's name (§6), so the airline can never call an
+  import directly on another airline's data.
+
+## 5 · The portal app (`airline-portal/`)
+
+A new slim app on the shared store, like `transport/` and `backend-team/`: `js/session.js`, `js/data.js`, login via
+`authenticate` (accepts `AIR-` only), the shared shell (`nav.js`, `appbar.js`, `bell.js`), theme, Riyadh time.
+URL `/airline`. Menu: **My flights** `/` · **Uploads** · **Messages**. English only for now (see §11).
+
+### 5.1 My flights (home)
+
+One row per live departure of this airline, earliest cut-off first. "Do this next" names the most urgent gap.
+
+| Column | From |
+| --- | --- |
+| Flight | `flightLabel(flight)` |
+| Cut-off · documents due | `cut_off_at`, `docsDueAt(flight)` (cut-off − 48 h) |
+| Passengers | travelers on the flight (count only) |
+| Boarding passes | received / expected (`docsRow`) |
+| Tags | on file / expected |
+| Printed pack | not sent · sent · received (§7) |
+| Status | *Due in …* · **Overdue** · **Some still missing** · **Received** · **Received late** (the same words as Backend's board) |
+| Action | **Upload documents** · **Message Check In** |
+
+Opening a flight shows **what is missing, by passenger**: "Huda Mansour (SV6011): 1 of 2 tags; no boarding pass".
+Name and booking ref only: the airline already has them. This list is what makes follow-up cheap.
+
+### 5.2 Uploads
+
+Three upload cards, each with a blank file to download, file or paste, and the same column note as Check In's screens:
+
+1. **Flight schedule** — `flight, flight_date, departure_time, baggage_cutoff_time, airport`. **Does not make flights
+   by itself:** it is saved as a *submission* and Ops gets "SV sent a flight schedule (5 lines)". Ops → Flights →
+   **Schedules from airlines** → **Accept** runs `importFlightSchedule` (all-or-nothing, as today) or **Refuse** with
+   a reason the airline sees. Lines for another airline's code are refused at upload.
+2. **Passenger list** — the airline file (`booking_ref, passport, name, flight, flight_date, boarding_pass_no`).
+   Imported at once (`importAirlineFile`); Backend is told. Matching still needs Nusuk and the Hajj Mission.
+3. **Boarding passes + tags** — the documents file. Imported at once (`importAirlineDocsFile`); the result is shown to
+   the airline as it is to Backend today: accepted, already on file, and the **refused lines with why**.
+
+Every upload is kept as a record (`airlineSubmissions`): who, when, file name, kind, rows, result, refused lines.
+The airline sees its own history; Backend and Ops see all of them. A file is never deleted; uploading again is how
+a mistake is fixed (lines already on file count as "already", as today).
+
+### 5.3 Messages
+
+One thread per flight between the airline and Check In (Backend and Ops on the Check In side). Plain text, no
+attachments in phase 1. Each message has who, role, when. New messages show on the bell of the other side. The
+system's own reminders and alerts are written into the thread too, so the thread is the whole story of that flight's
+documents.
+
+## 6 · Services
+
+* **`shared/services/airlinePortalService.js`** — the only place portal data changes:
+  * `myFlights(state, user, now)` — the §5.1 rows, scoped by `airline_code`; reuses `docsRow` / `docsBoard`.
+  * `missingByPassenger(state, user, flightId)` — the per-passenger gaps.
+  * `submitSchedule(state, csv, ctx)` → a pending submission (no flight changes). `acceptSchedule` /
+    `refuseSchedule(state, submissionId, reason, ctx)` for Ops (`flight:create` + `flight:update`).
+  * `submitAirlineFile(state, csv, ctx)` and `submitDocuments(state, csv, ctx)` — check the airline's permission and
+    that **every line names a flight of its own airline** (else the line is refused), then call the existing import
+    with a Check In system actor (`ctx.user` = the airline account, `ctx.onBehalfOf = 'backend'`), so the audit says
+    "AIR-SV-001 via the airline portal". Return the import's own result.
+  * `postMessage(state, flightId, text, ctx)` / `threadFor(state, user, flightId)`.
+  * `markPackSent` (airline) / `receivePack(state, flightId, ctx)` (Backend, `airline_docs:receive`).
+* **`airlineDocsService`** gains the timeline (§8): `remindAirlineDocs(state, ctx)` (T−72 h) and
+  `escalateAirlineDocs(state, ctx)` (T−36 h), both once per flight and cut-off, like `warnMissingAirlineDocs`
+  (`flight.airline_docs_reminded_for`, `airline_docs_escalated_for`). They are still the only writers of
+  `flight.airline_docs*`.
+* **Notifications to one airline:** `notify` gains `airline_code`; `notificationsFor` shows an `airline` user only
+  rows with its own code. (A message to role `airline` with no code reaches nobody.)
+
+## 7 · Data and paper
+
+The upload brings the **numbers**. The airline still delivers the **printed** boarding passes and tags to Backend.
+
+| Tick | Set by | Means |
+| --- | --- | --- |
+| Data received | the documents upload (automatic) | every boarding pass and tag number is on file |
+| Printed pack sent | the airline, **Mark pack sent** (optional) | it is on its way |
+| Printed pack received | Backend, **Printed pack received** on its board | the box is in Backend's hands |
+
+A flight's documents are **complete** only when the data is received **and** the printed pack is received. The
+48 h deadline applies to both. Nothing is blocked by the pack tick: a bag still moves once its tag is on file, and the
+collector cannot scan a tag that is not physically there anyway.
+
+## 8 · Follow-up timeline
+
+| When (before cut-off) | Condition | Message | To |
+| --- | --- | --- | --- |
+| Flight added to the schedule | — | "SV 1821 · 1 Jan: documents due 30 Dec 12:00" | airline |
+| **72 h** | data or pack not complete | "Documents due in 24 h: N boarding pass(es), N tag(s) missing" | airline |
+| **48 h** (built) | nothing received | "No airline documents yet: <flight>" | Ops + Backend; now also the airline |
+| **48 h** | something received, still short | "Airline documents short: <flight>" | Ops + Backend + airline |
+| **36 h** | still not complete | "Call the airline: <flight> documents 12 h overdue" (warning) | Ops + airline |
+| **24 h** | still not complete | the flight shows **At risk** on Ops → Forecast, reason "airline documents missing" | Ops, Backend |
+
+Each message once per flight and cut-off (moving the cut-off can send them again; a provisional one never does).
+The hours are settings: `getConfig().airlineDocs = { leadHours: 48, remindHours: 72, escalateHours: 36 }`
+(`airlineDocsLeadHours` stays as an alias). The Backend, Ops and portal apps call the timeline every 15 s, as today.
+
+## 9 · Security: read before real use
+
+Today the website's key lets anyone who opens the site read and change everything (CLAUDE.md, "Demo security only").
+That is acceptable for internal testers, **not for outside airline accounts**: a curious airline user could read other
+airlines' passengers from the browser. Before any airline logs in for real:
+
+1. Real sign-in (Supabase Auth or similar) instead of the demo PIN check in the browser.
+2. Row-level security in the database: an airline account reads only rows with its `airline_code`, writes only
+   submissions and messages. The portal's uploads go through a server function that runs the import, not through
+   the browser.
+
+Phases 1–3 below can be built and tested in the demo as it is; this step is what turns it into something an airline
+may use.
+
+## 10 · Phases
+
+Each phase ends with `npm run check` and the browser tests green, CLAUDE.md and the guides updated.
+
+| Phase | What | Tests |
+| --- | --- | --- |
+| **1 · Portal and uploads** | role, scope, preset, account in Admin; the app with My flights + Uploads; `airlinePortalService` submit functions; schedule submissions and Ops' **Schedules from airlines** (Accept / Refuse); upload history | unit: scope (an SV account never sees GA rows; never Nusuk/Hajj Mission fields), a line for another airline refused, the same refusals as Backend's import, Ops accept/refuse; browser: sign in, upload a documents file, see refused lines; `apps.spec.js` boots the new app with no console errors |
+| **2 · Reminders and escalation** | T−72 h and T−36 h, airline-scoped notifications, the airline on the 48 h alert, **At risk** on Forecast | unit: each message once per cut-off, never on a provisional cut-off, never to another airline |
+| **3 · Messages** | one thread per flight, bell on both sides, system messages in the thread | unit: scope, who may post; browser: airline posts, Backend answers |
+| **4 · Printed pack** | the two ticks, "complete" = data + pack, Backend's board column | unit: complete only with both |
+| **5 · Real security** (§9) | real sign-in, row-level security, server-side import | to be planned with the database work |
+| Later | the airline's API pushing the same data (the `airlineFeed` adapter), Arabic | — |
+
+Test data: a `docs/test-data/airline-portal/` set (two airlines, so the scope can be seen), made by `generate.py`.
+
+## 11 · Open questions for the owner
+
+1. **Schedule from the airline: does Ops accept it (as planned) or does it apply at once?** Accepting keeps Ops in
+   charge, as you asked; applying at once is faster.
+2. **May the airline see bag progress** (for example "18 of 22 bags at the airport")? Planned: no, only its documents.
+3. **Reminder hours:** 72 h / 48 h / 36 h as above, or other numbers?
+4. **E-mail too?** The plan sends messages inside the portal only. E-mail or SMS to the airline's contact would need
+   an address per airline and the e-mail adapter.
+5. **Arabic** for the portal now, or later?
