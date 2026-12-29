@@ -1,0 +1,11 @@
+nusuk_id,passport,name,flight,area,building,flat_no,boarding_pass_no,tests
+2500000001,R1000001,Karim Nasser,SV 1821,Aziziyah,Burj Al Noor,501,BP1821701,a bag set aside where nothing is found: a note is required to clear it
+2500000002,R1000002,Salma Idris,SV 1821,Aziziyah,Burj Al Noor,502,BP1821702,"stored item, then given back to its owner; the traveler is told at Clear"
+2500000003,R1000003,Hamza Rauf,SV 1821,Aziziyah,Al Rawda Tower,201,BP1821703,the witness must be someone else
+2500000004,R1000004,Amina Yusuf,SV 1821,Aziziyah,Al Rawda Tower,202,BP1821704,item given to a relative; only one of her two bags is set aside
+2500000005,R1000005,Farid Haddad,SV 1821,Al-Awali,Awali Pearl Residence,21,BP1821705,"two items in one bag; add 3 photos, a 4th is refused"
+2500000006,Q2000006,Imran Qureshi,PK 760,Shisha,Shisha Garden Hotel,8,BP0760706,dangerous item: only 'Handed to the authorities' is accepted (try 'Destroyed' first)
+2500000007,Q2000007,Tahir Mahmood,PK 760,Shisha,Shisha Garden Hotel,9,BP0760707,refused bag with a dangerous item: it cannot go back to the traveler; the flight can still close
+2500000008,Q2000008,Nadia Aslam,PK 760,Shisha,Al Hidaya Residence,3,BP0760708,refused bag returned to the traveler; 'Other' needs a description
+2500000009,Q2000009,Zubair Khan,PK 760,Shisha,Al Hidaya Residence,4,BP0760709,"a wrong record is kept, marked, never deleted"
+2500000010,Q2000010,Saima Riaz,PK 760,Al-Awali,Awali Pearl Residence,22,BP0760710,unreadable tag: the bag is found by name

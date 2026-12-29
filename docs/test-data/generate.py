@@ -318,8 +318,76 @@ def airline_docs():
     write(os.path.join(DOCS, "travelers.csv"), ["nusuk_id", "passport", "name", "flight", "area", "building", "flat_no", "booking_ref", "boarding_pass_no", "tests"], cheat)
 
 
+# ───────────── prohibited items at screening (`prohibited-items/`): 2 flights × 10 travelers ─────────────
+# Each traveler is one case for the Warehouse Manager at screening. The four import files bring them in as usual;
+# cases.csv says, per traveler and bag, what to record, where the item goes, and how the bag ends.
+# The witness is always a second member of staff, never the person signed in (WM-001, Faisal).
+ITEMS = os.path.join(HERE, "prohibited-items")
+ITEMS_FLIGHTS = [("SV 1821", POLICY[0], "G-EG-51", "R"), ("PK 760", POLICY[2], "G-PK-52", "Q")]
+W = "Omar Saleh"
+# flight, name, building, street, district, flat, [ (bag, item type, qty, description, outcome, proof, witness) ], bag ends, what it tests
+ITEMS_PEOPLE = [
+    ("SV 1821", "Karim Nasser", "Burj Al Noor", "King Fahd Rd", AZ, "501", [],
+     "Clear bag 1 with the note 'Alarm at the X-ray, nothing inside' (Nothing found)", "a bag set aside where nothing is found: a note is required to clear it"),
+    ("SV 1821", "Salma Idris", "Burj Al Noor", "King Fahd Rd", AZ, "502",
+     [(1, "Power bank or loose battery", 2, "black 20000 mAh", "Kept in store", "shelf B-3", W)],
+     "Clear bag 1; later Warehouse -> Prohibited items -> Give back to 'Salma Idris' (ID checked)", "stored item, then given back to its owner; the traveler is told at Clear"),
+    ("SV 1821", "Hamza Rauf", "Al Rawda Tower", "Ibrahim Al-Khalil St", AZ, "201",
+     [(1, "Lighter or matches", 1, "", "Destroyed", "note: emptied and put in the fire bin", "Faisal")],
+     "First try the witness 'Faisal' (refused: that is you), then 'Omar Saleh'; clear bag 1", "the witness must be someone else"),
+    ("SV 1821", "Amina Yusuf", "Al Rawda Tower", "Ibrahim Al-Khalil St", AZ, "202",
+     [(2, "Liquid (for example Zamzam water)", 1, "5 litre can", "Given to the traveler", "given to: Bilal Yusuf (son), ID checked", W)],
+     "Clear bag 2; bag 1 goes on untouched", "item given to a relative; only one of her two bags is set aside"),
+    ("SV 1821", "Farid Haddad", "Awali Pearl Residence", "Al-Awali Main Rd", AW, "21",
+     [(1, "Aerosol or gas can", 3, "insect spray", "Kept in store", "shelf B-4", W),
+      (1, "Sharp object", 1, "kitchen knife", "Destroyed", "note: cut and put in the sharps box", W)],
+     "Clear bag 1 only after BOTH items are removed (Clear is refused while one is still Found)", "two items in one bag; add 3 photos, a 4th is refused"),
+    ("PK 760", "Imran Qureshi", "Shisha Garden Hotel", "Shisha Rd", SH, "8",
+     [(1, "Fuel or flammable liquid", 1, "1 litre petrol bottle", "Handed to the authorities", "officer: Lt. Saad Harbi · ref: MKK-2027-0415", W)],
+     "Clear bag 1. The traveler is never told; Ops gets a warning", "dangerous item: only 'Handed to the authorities' is accepted (try 'Destroyed' first)"),
+    ("PK 760", "Tahir Mahmood", "Shisha Garden Hotel", "Shisha Rd", SH, "9",
+     [(1, "Weapon", 1, "folding knife, 20 cm blade", "(stays in the bag)", "", "")],
+     "Refuse bag 1 (reason 'Weapon found', kept at 'Cage 1'), then Hand to authorities (Lt. Saad Harbi, MKK-2027-0416). Bag 2 flies", "refused bag with a dangerous item: it cannot go back to the traveler; the flight can still close"),
+    ("PK 760", "Nadia Aslam", "Al Hidaya Residence", "Shisha Rd", SH, "3",
+     [(1, "Other", 1, "large gas cylinder for cooking", "(stays in the bag)", "", "")],
+     "Refuse bag 1 (reason 'Cylinder too big to remove', kept at 'Cage 2'), then Return to traveler (ID checked, signature 'Nadia Aslam')", "refused bag returned to the traveler; 'Other' needs a description"),
+    ("PK 760", "Zubair Khan", "Al Hidaya Residence", "Shisha Rd", SH, "4",
+     [(2, "Sharp object", 1, "scissors", "(mark as mistake)", "reason: 'It was a plastic comb'", "")],
+     "Record it, then Mark as a mistake ('It was a plastic comb'); the record stays. Clear bag 2 with Nothing found and a note", "a wrong record is kept, marked, never deleted"),
+    ("PK 760", "Saima Riaz", "Awali Pearl Residence", "Al-Awali Main Rd", AW, "22",
+     [(1, "Power bank or loose battery", 1, "white", "Kept in store", "shelf C-1", W)],
+     "In the scan dialog, type 'Saima' in the box 'Tag number, its last 4 digits, or the traveler's name' and tap Use this bag (logged MANUAL); then record, remove, clear bag 1", "unreadable tag: the bag is found by name"),
+]
+
+
+def prohibited_items():
+    nusuk, air, mis, cheat, cases = [], [], [], [], []
+    for n, (flight, name, building, street, district, flat, items, ends, tests) in enumerate(ITEMS_PEOPLE, start=1):
+        f = next(i for i, x in enumerate(ITEMS_FLIGHTS) if x[0] == flight)
+        _, _, group, prefix = ITEMS_FLIGHTS[f]
+        nid = f"25000000{n:02d}"
+        passport = f"{prefix}{f + 1}{n:06d}"
+        code, num = flight.split()
+        ref = f"{code}7{n:03d}"
+        bp = f"BP{num.zfill(4)}7{n:02d}"
+        nusuk.append([nid, name, passport, flight, building, flat, street, district, f"+9665005{n:05d}", ""])
+        air.append([ref, passport, name, flight, bp])
+        mis.append([passport, name, group])
+        cheat.append([nid, passport, name, flight, district, building, flat, bp, tests])
+        rows = items or [(1, "(none)", "", "", "", "", "")]
+        for bag, kind, qty, desc, outcome, proof, witness in rows:
+            cases.append([n, name, flight, bag, kind, qty, desc, outcome, proof, witness, ends])
+    write(os.path.join(ITEMS, "01-airline-policy.csv"), POLICY_COLS, [x[1] for x in ITEMS_FLIGHTS])
+    write(os.path.join(ITEMS, "02-nusuk.csv"), ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
+    write(os.path.join(ITEMS, "03-airline.csv"), ["booking_ref", "passport", "name", "flight", "boarding_pass_no"], air)
+    write(os.path.join(ITEMS, "04-hajj-mission.csv"), ["passport", "name", "group_no"], mis)
+    write(os.path.join(ITEMS, "travelers.csv"), ["nusuk_id", "passport", "name", "flight", "area", "building", "flat_no", "boarding_pass_no", "tests"], cheat)
+    write(os.path.join(ITEMS, "cases.csv"), ["case", "traveler", "flight", "bag", "item_type", "quantity", "description", "where_it_goes", "proof", "witness", "then"], cases)
+
+
 if __name__ == "__main__":
     main()
     three_flights()
     five_flights()
     airline_docs()
+    prohibited_items()
