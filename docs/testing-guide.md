@@ -255,6 +255,36 @@ travelers and what each one tests is in `travelers.csv` and `docs/test-data/READ
 | Nabil Qasim | `2400000010`, `BP1821610`, count **1** | "Give this tag back to Backend: 065…". That tag is refused at the scanner. After **Complete check-in**, Backend → Tags → **Unused tags to give back** → **Mark returned** takes it off the list |
 | Huda Mansour | `2400000011`, `BP1821611`, count **3** | "1 extra bag(s) accepted — tag request sent to Backend." Bag 3 reads **Waiting for a tag from Backend**; Backend → Tags → **Issue tag(s)**, then it can be scanned |
 
+### Prohibited items at screening
+Files: `docs/test-data/prohibited-items/`, from an empty database (SV 1821 and PK 760, 10 travelers with 2 bags each;
+`cases.csv` is the script, one line per item, and `docs/test-data/README.md` explains it).
+1. Import 01 (Admin), then 02, 03, 04 (Backend). **Expect** 10 matched. Backend → **Verify all 10 matched**. **Expect**
+   20 bags at Tag Assigned.
+2. Bring the bags to the warehouse the normal way: Check-in (`CHK-001`) checks in all ten (2 bags each, any weight under
+   23 kg), Transport sends a truck to each building and runs it, Warehouse → **Receiving** receives each load.
+   **Expect** 20 bags Received at Warehouse.
+3. Warehouse (`WM-001`, Faisal) → **Screening**. "Bag 1" and "Bag 2" are the traveler's bags in the order the screen
+   lists them. Each item is found with **Problem found** on the bag's row (or **Record prohibited item**), the bag's tag
+   is scanned when asked, and the witness is **Omar Saleh**:
+
+| Traveler | Do | You should see |
+| --- | --- | --- |
+| Karim Nasser | bag 1 → **Problem found** → **Nothing found** with no note, then with "Alarm at the X-ray, nothing inside" | "Nothing was recorded. Write a short note on what was checked."; then the bag is Screened |
+| Salma Idris | bag 1: Power bank × 2 → **Kept in store**, shelf `B-3` → **Clear bag**; then **Prohibited items** → **Give back** to `Salma Idris`, ID ticked | the record says given back to Salma Idris; she gets "Items removed from your bag" at Clear |
+| Hamza Rauf | bag 1: Lighter × 1 → **Destroyed**, witness `Faisal`, then `Omar Saleh` | "The witness must be someone else, not you."; then removed, and **Clear bag** works |
+| Amina Yusuf | bag **2**: Zamzam water × 1 → **Given to the traveler**, `Bilal Yusuf (son)`, ID ticked → **Clear bag** | only bag 2 was set aside; bag 1 is screened with the others |
+| Farid Haddad | bag 1: Aerosol × 3 (store, `B-4`) **and** Sharp object × 1 (Destroyed); 3 photos on the aerosol, then a 4th; **Clear bag** after the aerosol only | "… already has 3 photos."; **Clear bag** is refused ("Not removed yet: Sharp object."); after the knife is removed it works |
+| Imran Qureshi | bag 1: Fuel or flammable liquid × 1 → officer `Lt. Saad Harbi`, ref `MKK-2027-0415` → **Clear bag** | "Dangerous item. Do not handle it yourself."; only **Handed to the authorities** is offered; Ops gets a warning; the traveler gets **no** message about it |
+| Tahir Mahmood | bag 1: Weapon × 1 → ⋯ → **Refuse bag** (`Weapon found`, `Cage 1`) → **Return to traveler**, then **Handed to the authorities** (`Lt. Saad Harbi`, `MKK-2027-0416`) | the return is refused ("A dangerous item is still in the bag. Only the authorities may take it."); then the bag is **Refused at Screening** and handed over; bag 2 flies |
+| Nadia Aslam | bag 1: **Other** × 1 with no description, then `large gas cylinder for cooking` → **Refuse bag** (`Cylinder too big to remove`, `Cage 2`) → **Return to traveler** (ID ticked, signature `Nadia Aslam`) | "Describe the item."; then the bag is **Returned to Traveler** |
+| Zubair Khan | bag **2**: Sharp object × 1 (`scissors`) → **Mark as a mistake** (`It was a plastic comb`) → **Nothing found** with a note | the record stays, marked **Recorded by mistake**; the bag is Screened |
+| Saima Riaz | **Record prohibited item** → **The tag cannot be scanned** → type `Saima` → **Use this bag** → Power bank × 1 (store, `C-1`) → **Clear bag** | the bag is found by her name; its scan is logged as typed (MANUAL) |
+
+4. **Expect** at the end: 10 item records (`PRH-000001`…), 2 still in the store (Farid's aerosol, Saima's power bank),
+   18 bags Screened (screen the rest as usual), Tahir's bag 1 Refused at Screening, Nadia's bag 1 Returned to Traveler.
+   Ops → **Prohibited items** shows them all; Ops got a message per item and **no exception** was opened; both flights
+   can still close.
+
 ## Part D · Verified, but no bags (2 minutes)
 
 Verifying opens the collection, unless something stops it. Import one more traveler whose district is not a

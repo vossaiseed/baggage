@@ -356,7 +356,7 @@ ITEMS_PEOPLE = [
      "Record it, then Mark as a mistake ('It was a plastic comb'); the record stays. Clear bag 2 with Nothing found and a note", "a wrong record is kept, marked, never deleted"),
     ("PK 760", "Saima Riaz", "Awali Pearl Residence", "Al-Awali Main Rd", AW, "22",
      [(1, "Power bank or loose battery", 1, "white", "Kept in store", "shelf C-1", W)],
-     "In the scan dialog, type 'Saima' in the box 'Tag number, its last 4 digits, or the traveler's name' and tap Use this bag (logged MANUAL); then record, remove, clear bag 1", "unreadable tag: the bag is found by name"),
+     "In the scan dialog, open 'The tag cannot be scanned', type 'Saima' in the box 'Tag number, its last 4 digits, or the traveler's name' and tap Use this bag (logged MANUAL); then record, remove, clear bag 1", "unreadable tag: the bag is found by name"),
 ]
 
 
