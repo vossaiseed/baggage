@@ -82,6 +82,7 @@
   text-transform: uppercase;
   letter-spacing: .04em;
 }
+.step-hint[hidden] { display: none }
 
 /* ── 3 · The ⋯ overflow ─────────────────────────────────────────────────────
    Where rare, destructive and advanced actions live so they are reachable but

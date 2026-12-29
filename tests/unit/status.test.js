@@ -49,6 +49,7 @@ export const ANCHOR_TONES = Object.freeze([
   ['assignment', 'Collected', 'done'],
   ['assignment', 'Traveler Absent', 'warn'],
   ['tag', 'Imported', 'neutral'],
+  ['tag', 'Unused', 'neutral'],
   ['tag', 'Void', 'stop'],
   ['trip', 'Dispatched', 'working'],
   ['severity', 'Low', 'neutral'],
@@ -79,9 +80,9 @@ describe('the vocabulary fixture matches the real constants', () => {
     const total = Object.values(VOCABULARIES).reduce((n, l) => n + l.length, 0);
     // 68 at the time of the plan; +1 for 'Pickup Skipped' (a truck leaving a building behind,
     // added with address stops); +4 for prohibited items at screening (the exception type and the three states of
-    // a record); +1 for 'Refused at Screening'. Bumping this number is the point of the guard — a new word has
+    // a record); +1 for 'Refused at Screening'; +1 for the tag state 'Unused'. Bumping this number is the point of the guard — a new word has
     // to be noticed, and it still owes a stage and a tone when Phase 2 lands.
-    expect(total).toBe(74);
+    expect(total).toBe(75);
   });
 
   it('only anchors values that really exist in their vocabulary', () => {

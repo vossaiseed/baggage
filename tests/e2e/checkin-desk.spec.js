@@ -38,11 +38,18 @@ test('an extra bag at the door: the desk issues the tag and the collector carrie
   await door.locator('.cust', { hasText: 'Siti' }).click();
   await door.click('[data-act="start"]');
   await door.click('[data-act="arrived"]');
-  const nusukId = await door.evaluate(async () => { const { getStore } = await import('/shared/store.js'); return getStore().get().travelers.find((t) => /Siti/.test(t.name)).nusuk_id; });
+  const { nusukId, bp } = await door.evaluate(async () => {
+    const { getStore } = await import('/shared/store.js'); const { boardingPassOf } = await import('/shared/services/checkinService.js');
+    const t = getStore().get().travelers.find((x) => /Siti/.test(x.name));
+    return { nusukId: t.nusuk_id, bp: boardingPassOf(t) };
+  });
   await door.check('#photo-ok');
   await door.click('#id-scan [data-rs-manual]');
   await door.locator('#id-scan .rs-input').fill(nusukId);
   await door.locator('#id-scan .rs-input').press('Enter');
+  await door.click('#bp-scan [data-rs-manual]');
+  await door.locator('#bp-scan .rs-input').fill(bp);
+  await door.locator('#bp-scan .rs-input').press('Enter');
   await door.fill('#presented', '3');
   await door.click('[data-act="count"]');
 

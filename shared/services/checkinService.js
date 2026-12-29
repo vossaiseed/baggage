@@ -1,7 +1,7 @@
 /**
  * checkinService — everything Check-in Staff do AT THE TRAVELER'S RESIDENCE (there is no counter):
- * assignment list → start route → arrived → identity → bag count → weigh → attach & scan tags →
- * count match → complete check-in (bags → Checked-in) → hand bags to Transport.
+ * assignment list → start route → arrived → 1 identity → 2 boarding pass handed over → 3 bags (count, then a tag and a
+ * weight per bag; the order is enforced, `assertBagsOpen`) → count match → complete check-in (bags → Checked-in) → hand bags to Transport.
  *
  * All bag status changes go through bagService.advanceBag; permissions through rbac; scans through
  * scanService.recordScan.
@@ -313,6 +313,16 @@ export function confirmIdentity(state, id, { nusukId, method, symbology, device_
 export function boardingPassOf(t) {
   return t?.airline?.boarding_pass_no || t?.boarding_pass_no || null;
 }
+/** 'handed' · 'to_hand' (the airline printed one and it is still in the pack) · 'none' (the airline gave no number). */
+function boardingPassState(state, a) {
+  if (!boardingPassOf(travelerOf(state, a))) return 'none';
+  return a.boarding_pass?.handed ? 'handed' : 'to_hand';
+}
+/** Step 3 (count, tags, weights) opens after the identity and after the boarding pass is given, when there is one. */
+function assertBagsOpen(state, a, identityMessage) {
+  if (a.status !== 'Arrived' || !a.identity?.verified) throw new ServiceError('INVALID_STATE', identityMessage);
+  if (boardingPassState(state, a) === 'to_hand') throw new ServiceError('BOARDING_PASS_FIRST', 'Give the traveler their boarding pass first, then do the bags.');
+}
 const bpNorm = (v) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /**
@@ -382,17 +392,40 @@ export function revisitAssignment(state, id, ctx) {
   return a;
 }
 
+/* ───────────────────────── unused tags ───────────────────────── */
+
+/** A bag that is not coming: its pre-printed tag is left over, so it can never be scanned onto another bag. */
+function leaveTagUnused(state, a, bag, ctx) {
+  bag.airline_scanned = false;
+  bag.tag_verified = false;
+  const tag = state.bagTags.find((x) => x.tag_type === 'IATA_LPN' && x.bag_id === bag.id && ['Released', 'Attached'].includes(x.status));
+  if (tag) Object.assign(tag, { status: 'Unused', unused_at: nowIso(ctx), unused_by: ctx.user.id, unused_assignment_id: a?.id ?? null, returned_at: null, returned_by: null });
+}
+/** The bag came after all: its tag is usable again. One already given back has to come from Backend again. */
+function reuseTag(state, a, bag, ctx) {
+  const tag = state.bagTags.find((x) => x.tag_type === 'IATA_LPN' && x.bag_id === bag.id && x.status === 'Unused');
+  if (!tag) return;
+  if (tag.returned_at) notify(state, { role: 'backend', title: `Tag ${tag.lpn} is needed again`, body: `${travelerOf(state, a).name} brings the bag after all (${a.id}). Hand the tag back to ${ctx.user.name}.`, severity: 'warning' }, ctx);
+  Object.assign(tag, { status: 'Released', unused_at: null, unused_by: null, unused_assignment_id: null, returned_at: null, returned_by: null });
+}
+/** The left-over tags of this visit that the collector still has to give back to Backend. */
+export function unusedTags(state, a) {
+  return state.bagTags.filter((x) => x.status === 'Unused' && !x.returned_at && x.traveler_id === a.traveler_id && x.flight_id === a.flight_id)
+    .sort((x, y) => x.lpn.localeCompare(y.lpn));
+}
+
 /* ───────────────────────── bag count vs allowance ───────────────────────── */
 
 /**
  * Bags presented vs the declared/allowed amount.
- *  fewer  → the missing bags are left out (withdrawn); a Count Mismatch only when the traveler's number was known
+ *  fewer  → the missing bags are left out (withdrawn), those without a scanned tag first, and their tags become
+ *           Unused; a Count Mismatch only when the traveler's number was known. A re-count undoes both
  *  extra within the airline's extra_bags_max → extra bag(s) declared + tag request to Backend
  *  extra beyond the limit → the extra bag(s) stay with the traveler + "Over Airline Limit" exception
  */
 export function checkBagCount(state, id, { presented }, ctx) {
   const a = getAssignment(state, id, ctx.user);
-  if (a.status !== 'Arrived' || !a.identity?.verified) throw new ServiceError('INVALID_STATE', 'Verify the traveler’s identity first.');
+  assertBagsOpen(state, a, 'Verify the traveler’s identity first.');
   const n = Number(presented);
   if (String(presented ?? '').trim() === '' || !Number.isInteger(n) || n < 0 || n > 10) throw new ServiceError('INVALID', 'Enter how many bags the traveler presented.');
   const t = travelerOf(state, a);
@@ -400,13 +433,15 @@ export function checkBagCount(state, id, { presented }, ctx) {
   const allowed = pol.bags_allowed + pol.extra_bags_max;
   // A corrected count: bags left out by the previous count come back before any new "extra" bag is made.
   const leftOut = state.bags.filter((b) => b.traveler_id === a.traveler_id && b.flight_id === a.flight_id && b.withdrawn_reason === NOT_PRESENTED);
-  for (const b of leftOut.slice(0, Math.max(0, n - activeBags(state, a).length))) { b.withdrawn = false; b.withdrawn_reason = null; }
+  for (const b of leftOut.slice(0, Math.max(0, n - activeBags(state, a).length))) { b.withdrawn = false; b.withdrawn_reason = null; reuseTag(state, a, b, ctx); }
   const bags = activeBags(state, a);
   const declared = bags.length;
   const out = { presented: n, declared, allowed, outcome: 'ok', extraRequested: 0, leftWithTraveler: 0, withdrawn: 0 };
 
   if (n < declared) {
-    for (const b of bags.slice(n)) { b.withdrawn = true; b.withdrawn_reason = NOT_PRESENTED; out.withdrawn++; }
+    // The bags already tagged are standing at the door, so the ones without a scanned tag are the ones that did not come.
+    const missing = [...bags].sort((x, y) => Number(!!x.airline_scanned) - Number(!!y.airline_scanned) || y.id.localeCompare(x.id)).slice(0, declared - n);
+    for (const b of missing) { b.withdrawn = true; b.withdrawn_reason = NOT_PRESENTED; leaveTagUnused(state, a, b, ctx); out.withdrawn++; }
     out.outcome = 'fewer';
     // The count was assumed from the airline's allowance: bringing fewer is normal, not a discrepancy.
     if (!a.count_assumed) raiseException(state, { type: 'Count Mismatch', severity: 'Medium', assignment_id: a.id, traveler_id: t.id, flight_id: a.flight_id, area_id: a.collection_area_id, notes: `${declared} bag(s) declared, ${n} presented.` }, ctx);
@@ -448,6 +483,7 @@ export function withdrawBag(state, bagId, reason, ctx) {
   bag.withdrawn = true;
   bag.withdrawn_reason = reason.trim();
   const a = state.collectionAssignments.find((x) => x.traveler_id === bag.traveler_id && x.flight_id === bag.flight_id && OPEN_STATUSES.includes(x.status));
+  leaveTagUnused(state, a, bag, ctx);
   if (a) a.bags_declared = activeBags(state, a).length;
   audit(state, ctx, { action: 'bag.withdraw', entity: 'Bag', entityId: bag.id, note: reason.trim() });
   return bag;
@@ -456,14 +492,14 @@ export function withdrawBag(state, bagId, reason, ctx) {
 /* ───────────────────────── weigh ───────────────────────── */
 
 /**
- * Weigh all bags on one screen. Each row: weight, "Meets airline criteria ✓/✗ (max X kg)", and
+ * Weigh one bag or several. Each row: weight, "Meets airline criteria ✓/✗ (max X kg)", and
  * "Repack required" on ✗ rows only. Can be re-run after a repack.
  * @param {Record<string, number|string>} weights bagId → kg
  * @returns {{ bag_id: string, weight_kg: number, meets: boolean, max: number, repack: boolean }[]}
  */
 export function recordWeights(state, id, weights, ctx) {
   const a = getAssignment(state, id, ctx.user);
-  if (a.status !== 'Arrived' || !a.identity?.verified) throw new ServiceError('INVALID_STATE', 'Verify the traveler’s identity before weighing.');
+  assertBagsOpen(state, a, 'Verify the traveler’s identity before weighing.');
   const max = airlinePolicyFor(state, travelerOf(state, a)).max_bag_weight_kg;
   const bags = activeBags(state, a);
   const rows = [];
@@ -495,7 +531,7 @@ const swap = (x, y, key) => { const t = x[key]; x[key] = y[key]; y[key] = t; };
 export function scanTag(state, assignmentId, bagId, scan, ctx) {
   const a = getAssignment(state, assignmentId, ctx.user);
   assertCan(ctx.user, 'tag:attach', state.bags.find((b) => b.id === bagId) || a);
-  if (a.status !== 'Arrived' || !a.identity?.verified) throw new ServiceError('INVALID_STATE', 'Verify the traveler’s identity before attaching tags.');
+  assertBagsOpen(state, a, 'Verify the traveler’s identity before attaching tags.');
   const bags = activeBags(state, a);
   const bag = bags.find((b) => b.id === bagId);
   if (!bag) throw new ServiceError('NOT_FOUND', 'Bag not found on this assignment.');
@@ -512,7 +548,7 @@ export function scanTag(state, assignmentId, bagId, scan, ctx) {
   }
 
   const airline = state.airlines.find((x) => x.code === state.flights.find((f) => f.id === a.flight_id)?.airline_code);
-  const v = validateLpn(scan.value, { mode: 'scan', airline, tags: state.bagTags, flightId: a.flight_id, travelerId: t.id });
+  const v = validateLpn(scan.value, { mode: 'scan', airline, tags: state.bagTags, flightId: a.flight_id, travelerId: t.id, travelers: state.travelers });
   if (!v.ok) return fail(v.result, v.message, v.exception_type, v.code);
   const tag = v.tag;
   // the tag must be one of THIS traveler's bags' tags; swap with whichever bag currently holds it
@@ -562,13 +598,14 @@ export function countMatch(state, id) {
   const repack = bags.filter((b) => b.weight_kg > 0 && b.meets_airline_criteria === false).length;
   const blockers = [];
   if (!declared) blockers.push('No bags to check in.');
-  if (declared !== weighed) blockers.push(`${declared - weighed} bag(s) not weighed`);
-  if (declared !== tagged) blockers.push(`${declared - tagged} bag(s) without tags scanned`);
-  if (repack) blockers.push(`${repack} bag(s) need repacking`);
   if (!a.identity?.verified) blockers.push('Identity not verified');
-  const t = state.travelers.find((x) => x.id === a.traveler_id);
-  const boardingPass = boardingPassOf(t) ? (a.boarding_pass?.handed ? 'handed' : 'to_hand') : 'none';
-  if (boardingPass === 'to_hand') blockers.push('Boarding pass not handed to the traveler');
+  const boardingPass = boardingPassState(state, a);
+  if (boardingPass === 'to_hand') blockers.push('Boarding pass not given to the traveler');
+  bags.forEach((b, i) => {
+    if (!b.tag_verified) blockers.push(b.status === 'Tag Assigned' ? `Bag ${i + 1} has no tag scanned` : `Bag ${i + 1} waits for a tag from Backend`);
+    if (!(b.weight_kg > 0)) blockers.push(`Bag ${i + 1} has no weight`);
+    else if (b.meets_airline_criteria === false) blockers.push(`Bag ${i + 1} is over the weight limit: repack it`);
+  });
   return { declared, weighed, tagged, repack, boardingPass, ok: blockers.length === 0, blockers };
 }
 

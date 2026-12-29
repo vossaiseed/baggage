@@ -109,6 +109,11 @@ describe('every workflow lands in its group', () => {
     expect(groupIn(SITI)).toBe('done');
     expect(item(SITI).waitingForTruck).toBe(true);
     expect(item(SITI).timeline.every((x) => x.at)).toBe(true);
+    // the order things happen at the door
+    const labels = item(SITI).timeline.map((x) => x.label);
+    const at = (l) => labels.findIndex((x) => x.startsWith(l));
+    expect([at('Identity confirmed'), at('Boarding pass given'), at('Bags counted'), at('Bags tagged and weighed')]).toEqual([0, 1, 2, 3].map((n) => at('Identity confirmed') + n));
+    expect(at('Identity confirmed')).toBeGreaterThan(-1);
   });
   it('a visit opened before its traveler was verified needs the desk; verifying clears it', () => {
     trv(SITI).data_verified = false;

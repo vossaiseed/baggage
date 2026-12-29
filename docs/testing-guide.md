@@ -124,8 +124,8 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | 8b | Backend | **Tags & boarding pass** → **From the airline** → **Record received** on each flight → type **1** boarding pass and **2** bag tags (boxes start empty) → **Save and tell Ops** | "Saved. Ops and System Admin have been told." Rows read **Received on time**. Ops' and Admin's bell: "Airline documents received: …" |
 | 9 | Transport | Dispatch → tick **both buildings** → **Send truck to selected** | Both stops read **Verified**, "0 of 2 bag(s) handed over" → "Truck on its way to 2 building(s)." (TRIP-000001). The truck can go **before** check-in has finished |
 | 10 | Check-in | Home shows flight cards (**P1 SV 1821**, **P2 GA 981**). Open SV 1821 → Siti → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
-| 11 | Check-in | Tick **Photo / ID matches the traveler** → Nusuk ID card: **Manual entry** → type `2000000001` → Enter (a real card is scanned) → type **2** in the (empty) bag count → **Check count** → weights `19` each → **Save weights** | "Identity confirmed." → "Weights saved." |
-| 12 | Check-in | For each bag: **Manual entry**, type the **airline tag** (Enter). (**Show codes (demo)** reveals it.) Then **Scan boarding pass** → **Manual entry** → `BP1821001` → Enter | Each scan is accepted; "Boarding pass BP1821001 handed to Siti Rahayu." Then **Complete check-in** (receipt `RCPT-ASG-000002`) → **Hand bags to Transport** → "2 bag(s) handed to Transport." |
+| 11 | Check-in | Tick **Photo / ID matches the traveler** → Nusuk ID card: **Manual entry** → type `2000000001` → Enter (a real card is scanned) → **2 · Give the boarding pass**: **Manual entry** → `BP1821001` → Enter, and give the pass to the traveler | "Identity confirmed." → "✓ BP1821001 given to Siti Rahayu". Until then the Bags card says "Opens when the boarding pass is given." |
+| 12 | Check-in | **3 · Bags**: type **2** in the (empty) count → **Check count**. For each bag: **Manual entry**, type the **airline tag**, Enter (**Show code (demo)** reveals it), then type its weight `19`, Enter | Each scan is accepted and the cursor moves to that bag's weight; after Enter the scanner is ready for the next bag. "All counts match ✓". Then **Complete check-in** (receipt `RCPT-ASG-000002`) → **Hand bags to Transport** → "2 bag(s) handed to Transport." |
 | 13 | Check-in | Repeat 10–12 for Dewi (flight GA 981, Nusuk ID `2000000002`, boarding pass `BP0981001`) | Same results |
 | 14 | Transport | Collection trips → open the trip card → per building count the bags, type the number in the (empty) box, **Confirm count & load** | "2 bag(s) loaded." twice. Leaving the box empty is refused |
 | 15 | Transport | **Depart for warehouse** → **Arrived at warehouse** | "Trip complete — 4 bag(s) from 2 building(s)" |
@@ -198,10 +198,11 @@ C3456789,Ahmad Yusuf,G-12
 | Do | You should see |
 | --- | --- |
 | Nusuk ID `2000000099` | "This Nusuk ID does not match the traveler. Check the card and scan again." |
-| boarding pass `BP0981001` for Siti | "This is not Siti Rahayu's boarding pass. Check the name on it and scan the right one." **Complete check-in** stays off |
-| a weight over the limit (30 kg on SV) | "Meets airline criteria ✗ (max 23 kg) — Repack required" and "2 bag(s) over the limit — repack required." |
+| boarding pass `BP0981001` for Siti | "This is not Siti Rahayu's boarding pass. Check the name on it and scan the right one." The Bags card stays closed |
+| a weight over the limit (30 kg on SV) | the row turns red: "✗ Over the airline’s limit (max 23 kg) — Repack required"; the cursor stays in that box and Finish says "Bag 1 is over the weight limit: repack it" |
 | scan `12345` as the airline tag | "Not accepted — "12345" is not a 10-digit tag number." An **Invalid Tag Format** exception appears in Ops → Exceptions and a Problem scan in Backend → Tags |
 | scan bag 1’s tag again for bag 2 | refused as a duplicate; a **Duplicate Tag** exception |
+| re-check the count as **1** bag, then scan the left-over tag | the card says "Give this tag back to Backend: …"; the scan is refused, "left unused … Give it back to Backend". A re-count of 2 brings the tag back |
 
 ### C5 · At the truck — Transport → Collection trips → open the trip
 | Do | You should see |
@@ -230,27 +231,29 @@ Files: `docs/test-data/repeat-flight/`, from an empty database.
 4. Cancel one date. **Expect** the others unchanged.
 
 ### The airline's boarding passes and tags
-Files: `docs/test-data/airline-docs/`, from an empty database (SV 1821 with 5 travelers, GA 981 with 4; the list of
+Files: `docs/test-data/airline-docs/`, from an empty database (SV 1821 with 7 travelers, GA 981 with 4; the list of
 travelers and what each one tests is in `travelers.csv` and `docs/test-data/README.md`).
-1. Import 01 (Admin), then 02, 03, 04 (Backend). **Expect** 9 matched travelers on SV 1821 and GA 981.
-2. Ops → Flights → **Edit**: SV 1821 cut-off **now + 60 h**, GA 981 **now + 30 h**. Backend → **Verify all 9 matched**.
-   **Expect** 18 bags at Tag Assigned.
+1. Import 01 (Admin), then 02, 03, 04 (Backend). **Expect** 11 matched travelers on SV 1821 and GA 981.
+2. Ops → Flights → **Edit**: SV 1821 cut-off **now + 60 h**, GA 981 **now + 30 h**. Backend → **Verify all 11 matched**.
+   **Expect** 22 bags at Tag Assigned.
 3. Backend → Tags & boarding pass → **From the airline**. **Expect** GA 981 **Overdue** (4 boarding passes, 8 tags);
    within 15 s Ops and System Admin get "No airline documents yet: GA 981 · …", once. SV 1821 reads **Due in 12 h**
-   (4 boarding passes — Tariq Aziz has none — and 10 tags).
-4. SV 1821 → **Record received** → `3` and `10`. **Expect** **Some still missing** and "Airline documents short" for Ops
-   and Admin. **Update counts** → `4` and `10` → **Received on time**. GA 981 → `4` and `8` → **Received late**.
-5. Check-in (`CHK-001`) at the door, tick the photo box first each time:
+   (6 boarding passes — Tariq Aziz has none — and 14 tags).
+4. SV 1821 → **Record received** → `5` and `14`. **Expect** **Some still missing** and "Airline documents short" for Ops
+   and Admin. **Update counts** → `6` and `14` → **Received on time**. GA 981 → `4` and `8` → **Received late**.
+5. Check-in (`CHK-001`) at the door, tick the photo box first each time. The order is ID → boarding pass → bags:
 
 | Traveler | Do | You should see |
 | --- | --- | --- |
-| Layla Haddad | **Manual entry** → `2400000001` → Enter; later **Scan boarding pass** → `BP1821601` | "Nusuk ID matches." · "Boarding pass BP1821601 handed to Layla Haddad." |
+| Layla Haddad | **Manual entry** → `2400000001` → Enter; then on **2 · Give the boarding pass** → `BP1821601` | "Nusuk ID matches." · "✓ BP1821601 given to Layla Haddad"; the Bags card opens |
 | Rania Fawzi | Nusuk ID `2400000001` (Layla's) | "This Nusuk ID does not match the traveler. Check the card and scan again." Then `2400000003` works |
-| Rania Fawzi | boarding pass `BP1821601` (Layla's) | "This is not Rania Fawzi's boarding pass. Check the name on it and scan the right one." **Complete check-in** stays off. Then `BP1821603` works |
+| Rania Fawzi | boarding pass `BP1821601` (Layla's) | "This is not Rania Fawzi's boarding pass. Check the name on it and scan the right one." The Bags card stays closed. Then `BP1821603` works |
 | Mona Saleh | boarding pass typed `BP 1821 604` | accepted: spaces are ignored |
-| Tariq Aziz | the **Boarding pass** card | "The airline gave no boarding pass for this traveler. Tell Backend; check-in can go on." **Complete check-in** works without it |
+| Tariq Aziz | the **Boarding pass** card | "The airline gave no boarding pass for this traveler. Tell Backend; check-in can go on." The Bags card is open at once |
 | Siti Nurhaliza | Nusuk ID `2400000099`, three times | the third try raises a **High Data Mismatch** (Ops → Exceptions); `2400000008` still works after |
 | Yusuf Karim | open him after Layla | same building (Burj Al Noor), one stop, but his own Nusuk ID `2400000002` and pass `BP1821602` |
+| Nabil Qasim | `2400000010`, `BP1821610`, count **1** | "Give this tag back to Backend: 065…". That tag is refused at the scanner. After **Complete check-in**, Backend → Tags → **Unused tags to give back** → **Mark returned** takes it off the list |
+| Huda Mansour | `2400000011`, `BP1821611`, count **3** | "1 extra bag(s) accepted — tag request sent to Backend." Bag 3 reads **Waiting for a tag from Backend**; Backend → Tags → **Issue tag(s)**, then it can be scanned |
 
 ## Part D · Verified, but no bags (2 minutes)
 

@@ -32,6 +32,7 @@ function fail(code, result, exception_type, message, parts = {}) {
  *   flightIds?: string[],      // import: known flight ids
  *   flightId?: string|null,    // import: flight of the row / scan: expected flight
  *   travelerId?: string|null,  // scan: expected traveler
+ *   travelers?: object[],      // scan: names the visit an Unused tag was left over from
  * }} [ctx]
  * @returns {LpnResult}
  */
@@ -69,6 +70,10 @@ export function validateLpn(raw, ctx = {}) {
   // scan mode
   if (!existing) return fail('UNKNOWN', 'UNKNOWN', 'Invalid Tag Format', `Tag ${lpn} is not in the imported airline tag list.`, parts);
   if (existing.status === 'Void') return fail('VOID', 'WRONG_STEP', 'Damaged Tag', `Tag ${lpn} was voided (${existing.void_reason || 'damaged'}).`, parts);
+  if (existing.status === 'Unused') {
+    const who = (ctx.travelers || []).find((t) => t.id === existing.traveler_id)?.name;
+    return fail('UNUSED', 'WRONG_STEP', 'Tag Not Released', `Tag ${lpn} was left unused at ${who ? `${who}’s` : 'another'} visit. Give it back to Backend.`, parts);
+  }
   if (ctx.flightId && existing.flight_id !== ctx.flightId) {
     return fail('WRONG_FLIGHT', 'WRONG_FLIGHT', 'Wrong Flight Tag', `Tag ${lpn} belongs to a different flight.`, parts);
   }

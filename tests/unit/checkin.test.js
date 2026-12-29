@@ -158,15 +158,20 @@ describe('route → arrived → identity', () => {
     ck.confirmIdentity(s, a.id, { last4: '4567', photoOk: true }, ctx(CHK1));
     expect(a.identity).toMatchObject({ verified: true, by_document: 'passport_last4' });
   });
-  it('boarding pass: the airline\'s pre-printed pass is scanned and handed over; check-in waits for it', () => {
+  it('boarding pass: the airline\'s pre-printed pass is scanned and handed over; the bags wait for it', () => {
     prepare('SV 1821', 'sv');
     const a = asg('2000000001'); const t = trav('2000000001');
     ck.startRoute(s, a.id, {}, ctx(CHK1)); ck.markArrived(s, a.id, {}, ctx(CHK1));
     expect(() => ck.handBoardingPass(s, a.id, { value: 'BP-SV1821-001', method: 'HANDHELD' }, ctx(CHK1))).toThrowError(/identity/);
     ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, method: 'CAMERA', photoOk: true }, ctx(CHK1));
-    weighAndTag(a, CHK1);
+    const [first] = ck.activeBags(s, a);
+    const early = expect.objectContaining({ code: 'BOARDING_PASS_FIRST' });
+    expect(() => ck.checkBagCount(s, a.id, { presented: 2 }, ctx(CHK1))).toThrowError(early);
+    expect(() => ck.recordWeights(s, a.id, { [first.id]: 20 }, ctx(CHK1))).toThrowError(early);
+    expect(() => ck.scanTag(s, a.id, first.id, hand(first.airline_tag_no), ctx(CHK1))).toThrowError(early);
+    expect(first.weight_kg ?? null).toBeNull();
     expect(ck.countMatch(s, a.id)).toMatchObject({ ok: false, boardingPass: 'to_hand' });
-    expect(() => ck.completeCheckin(s, a.id, ctx(CHK1))).toThrowError(/Boarding pass not handed/);
+    expect(() => ck.completeCheckin(s, a.id, ctx(CHK1))).toThrowError(/Boarding pass not given/);
     // another traveler's pass is refused and recorded
     const wrong = ck.handBoardingPass(s, a.id, { value: 'BP-SV1821-002', method: 'HANDHELD' }, ctx(CHK1));
     expect(wrong).toMatchObject({ ok: false });
@@ -176,6 +181,7 @@ describe('route → arrived → identity', () => {
     expect(a.boarding_pass).toMatchObject({ handed: true, no: ck.boardingPassOf(t), method: 'MANUAL' });
     expect(ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(t), method: 'HANDHELD' }, ctx(CHK1)).message).toMatch(/already/);
     expect(s.scanEvents.filter((e) => e.step === 'RESIDENCE_BOARDING_PASS').map((e) => e.result)).toEqual(['UNKNOWN', 'OK', 'DUPLICATE']);
+    weighAndTag(a, CHK1);
     ck.completeCheckin(s, a.id, ctx(CHK1));
     expect(a.receipt.boarding_pass_no).toBe(ck.boardingPassOf(t));
   });
@@ -251,7 +257,7 @@ describe('weigh — airline criteria per row', () => {
     prepare('GA 981', 'ga'); arrive(a, CHK1);
     const [b] = ck.activeBags(s, a);
     ck.recordWeights(s, a.id, { [b.id]: 22 }, ctx(CHK1));
-    expect(ck.countMatch(s, a.id).blockers.join()).toMatch(/repacking/);
+    expect(ck.countMatch(s, a.id).blockers.join()).toMatch(/Bag 1 is over the weight limit: repack it/);
     ck.recordWeights(s, a.id, { [b.id]: 18 }, ctx(CHK1));
     expect(b.meets_airline_criteria).toBe(true);
   });
@@ -356,12 +362,12 @@ describe('count match → complete → receipt → hand to transport', () => {
     prepare('SV 1821', 'sv');
     const a = asg('2000000001'); arrive(a, CHK1);
     expect(ck.countMatch(s, a.id)).toMatchObject({ declared: 2, weighed: 0, tagged: 0, ok: false });
-    expect(() => ck.completeCheckin(s, a.id, ctx(CHK1))).toThrowError(/not weighed/);
+    expect(() => ck.completeCheckin(s, a.id, ctx(CHK1))).toThrowError(/Bag 1 has no tag scanned/);
     const [b1, b2] = ck.activeBags(s, a);
     ck.recordWeights(s, a.id, { [b1.id]: 20, [b2.id]: 20 }, ctx(CHK1));
     ck.scanTag(s, a.id, b1.id, hand(b1.airline_tag_no), ctx(CHK1));
     expect(ck.countMatch(s, a.id)).toMatchObject({ weighed: 2, tagged: 1, ok: false });
-    expect(() => ck.completeCheckin(s, a.id, ctx(CHK1))).toThrowError(/without tags scanned/);
+    expect(() => ck.completeCheckin(s, a.id, ctx(CHK1))).toThrowError(/Bag 2 has no tag scanned/);
     ck.scanTag(s, a.id, b2.id, hand(b2.airline_tag_no), ctx(CHK1));
     expect(ck.countMatch(s, a.id)).toMatchObject({ declared: 2, weighed: 2, tagged: 2, ok: true, blockers: [] });
   });
@@ -401,7 +407,7 @@ describe('count match → complete → receipt → hand to transport', () => {
     const bags = ck.activeBags(s, a);
     ck.recordWeights(s, a.id, { [bags[0].id]: 21, [bags[1].id]: 19 }, ctx(CHK1));
     for (const b of bags) { ck.scanTag(s, a.id, b.id, hand(b.airline_tag_no), ctx(CHK1)); }
-    expect(() => ck.completeCheckin(s, a.id, ctx(CHK1))).toThrowError(/repacking/);
+    expect(() => ck.completeCheckin(s, a.id, ctx(CHK1))).toThrowError(/repack it/);
     ck.recordWeights(s, a.id, { [bags[0].id]: 19.9 }, ctx(CHK1));
     ck.completeCheckin(s, a.id, ctx(CHK1));
     expect(bags.every((b) => b.status === 'Checked-in')).toBe(true);
@@ -467,6 +473,19 @@ describe('bag count vs allowance', () => {
     expect(ck.checkBagCount(s, pk.id, { presented: 3 }, ctx(CHK1))).toMatchObject({ outcome: 'over_limit', extraRequested: 0, leftWithTraveler: 1 });
     expect(ck.activeBags(s, pk)).toHaveLength(2);
   });
+  it('one row saves one weight, and tags and weights can come in any order', () => {
+    prepare('SV 1821', 'sv');
+    const a = asg('2000000001'); arrive(a, CHK1);
+    const [b1, b2] = ck.activeBags(s, a);
+    ck.recordWeights(s, a.id, { [b1.id]: 20 }, ctx(CHK1));
+    expect(b1.weight_kg).toBe(20);
+    expect(b2.weight_kg ?? null).toBeNull();
+    ck.scanTag(s, a.id, b1.id, hand(b1.airline_tag_no), ctx(CHK1));
+    ck.scanTag(s, a.id, b2.id, hand(b2.airline_tag_no), ctx(CHK1));
+    expect(ck.countMatch(s, a.id).blockers).toEqual(['Bag 2 has no weight']);
+    ck.recordWeights(s, a.id, { [b2.id]: 21 }, ctx(CHK1));
+    expect(ck.countMatch(s, a.id).ok).toBe(true);
+  });
   it('a bag without a tag can be left with the traveler (reason required)', () => {
     prepare('SV 1821', 'sv');
     const a = asg('2000000001'); arrive(a, CHK1);
@@ -516,5 +535,63 @@ describe('scanService + scan filter', () => {
     expect(symbologyFromFormat('ITF')).toBe('ITF');
     expect(symbologyFromFormat('CODE_128')).toBe('CODE128');
     expect(symbologyFromFormat('QR_CODE')).toBe('QR');
+  });
+});
+
+describe('unused tags: the traveler brings fewer bags than the airline sent tags for', () => {
+  const tagOn = (lpn) => s.bagTags.find((t) => t.lpn === lpn);
+  /** Siti at the door with her pass, bringing one bag of two. */
+  function oneOfTwo() {
+    prepare('SV 1821', 'sv');
+    const a = asg('2000000001'); arrive(a, CHK1);
+    const lpns = ck.activeBags(s, a).map((b) => b.airline_tag_no);
+    ck.checkBagCount(s, a.id, { presented: 1 }, ctx(CHK1));
+    const kept = ck.activeBags(s, a)[0].airline_tag_no;
+    return { a, kept, left: lpns.find((l) => l !== kept) };
+  }
+  it('the left-over tag is Unused (not Void), listed for the collector, and refused at the scanner', () => {
+    const { a, kept, left } = oneOfTwo();
+    expect(tagOn(left)).toMatchObject({ status: 'Unused', unused_assignment_id: a.id, unused_by: CHK1.id });
+    expect(tagOn(kept).status).not.toBe('Unused');
+    expect(ck.unusedTags(s, a).map((t) => t.lpn)).toEqual([left]);
+    const [bag] = ck.activeBags(s, a);
+    const r = ck.scanTag(s, a.id, bag.id, hand(left), ctx(CHK1));
+    expect(r).toMatchObject({ ok: false, code: 'UNUSED' });
+    expect(r.message).toMatch(/left unused at Siti.*Give it back to Backend/);
+    expect(bag.airline_tag_no).toBe(kept);
+  });
+  it('a re-count that finds the bag again brings its tag back into use', () => {
+    const { a, left } = oneOfTwo();
+    ck.checkBagCount(s, a.id, { presented: 2 }, ctx(CHK1));
+    expect(ck.unusedTags(s, a)).toEqual([]);
+    const bag = ck.activeBags(s, a).find((b) => b.airline_tag_no === left);
+    expect(ck.scanTag(s, a.id, bag.id, hand(left), ctx(CHK1)).ok).toBe(true);
+  });
+  it('a bag whose tag is already scanned stays when the count drops', () => {
+    prepare('SV 1821', 'sv');
+    const a = asg('2000000001'); arrive(a, CHK1);
+    const last = ck.activeBags(s, a).at(-1);
+    ck.scanTag(s, a.id, last.id, hand(last.airline_tag_no), ctx(CHK1));
+    ck.checkBagCount(s, a.id, { presented: 1 }, ctx(CHK1));
+    expect(ck.activeBags(s, a).map((b) => b.id)).toEqual([last.id]);
+  });
+  it('Backend marks it returned once; only Backend may; it is never voided or replaced', () => {
+    const { a, left } = oneOfTwo();
+    const tag = tagOn(left);
+    expect(tags.unusedTagsToReturn(s)).toEqual([expect.objectContaining({ inProgress: true })]);
+    weighAndTag(a, CHK1); ck.completeCheckin(s, a.id, ctx(CHK1));
+    expect(tags.unusedTagsToReturn(s)).toEqual([expect.objectContaining({ inProgress: false })]);
+    expect(() => tags.voidAndReplace(s, tag.id, 'x', ctx(BE))).toThrowError(expect.objectContaining({ code: 'TAG_UNUSED' }));
+    expect(() => tags.returnUnusedTag(s, tag.id, ctx(CHK1))).toThrowError(PermissionError);
+    tags.returnUnusedTag(s, tag.id, ctx(BE));
+    expect(tag).toMatchObject({ status: 'Unused', returned_by: BE.id });
+    expect(tags.unusedTagsToReturn(s)).toEqual([]);
+  });
+  it('a tag already given back and then needed again tells Backend', () => {
+    const { a, left } = oneOfTwo();
+    tags.returnUnusedTag(s, tagOn(left).id, ctx(BE));
+    ck.checkBagCount(s, a.id, { presented: 2 }, ctx(CHK1));
+    expect(tagOn(left).status).not.toBe('Unused');
+    expect(s.notifications.some((n) => n.roles.includes('backend') && `${n.title} ${n.body}`.includes(left) && /needed again/.test(`${n.title} ${n.body}`))).toBe(true);
   });
 });

@@ -80,7 +80,7 @@ export const ASSIGNMENT_STATUSES = Object.freeze([
 /** A collection that has not happened yet — these are the ones a flight cancellation calls off. */
 export const PRE_COLLECTION_ASSIGNMENT_STATUSES = Object.freeze(['Assigned', 'En Route', 'Arrived', 'Rescheduled']);
 
-export const BAG_TAG_STATUSES = Object.freeze(['Imported', 'Assigned', 'Released', 'Attached', 'Scanned', 'Void']);
+export const BAG_TAG_STATUSES = Object.freeze(['Imported', 'Assigned', 'Released', 'Attached', 'Scanned', 'Unused', 'Void']);
 export const DRIVER_STATUSES = Object.freeze(['Available', 'Busy', 'Off duty']);
 export const TRUCK_STATUSES = Object.freeze(['Available', 'Busy', 'Rerouting', 'Off duty']);
 export const TRIP_TYPES = Object.freeze(['Collection', 'Airport', 'Return']);

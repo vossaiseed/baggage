@@ -144,7 +144,19 @@
 .count-grid div{background:var(--surface-2);border-radius:var(--r);padding:var(--s3)}
 .count-grid b{display:block;font-size:var(--fs-xl)}
 .stopper{background:var(--danger-soft);border:2px solid var(--danger);border-radius:var(--r-lg);padding:var(--s4);margin-block-end:var(--s4)}
-@media (min-width:720px){.bag-row{grid-template-columns:140px 1fr 1fr}}
+/* One row per bag: its tag and its weight side by side; on a phone, under each other with the ⋯ beside the name. */
+.bag-row[data-row]{grid-template-columns:1fr auto;grid-template-areas:"name more" "tag tag" "weight weight";align-items:center}
+.bag-name{grid-area:name}.bag-more{grid-area:more}.bag-weight{grid-area:weight}
+.bag-tag{grid-area:tag;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.weigh-line{display:flex;align-items:center;gap:var(--s2)}
+.count-row{display:flex;align-items:flex-end;gap:var(--s3);margin-block:var(--s3)}
+.count-row .field{flex:0 1 160px;margin:0}
+.count-row .btn{flex:1 1 auto;width:auto;min-height:52px}
+#scanner-host{margin-block:var(--s3)}
+.unused-tags{background:var(--warning-soft);border:1px solid var(--warning);border-radius:var(--r);padding:var(--s3);margin-block-start:var(--s3);overflow-wrap:anywhere}
+@media (min-width:720px){.bag-row{grid-template-columns:140px 1fr 1fr}
+.bag-row[data-row]{grid-template-columns:90px 1fr 1fr auto;grid-template-areas:"name tag weight more"}
+.count-row .btn{flex:0 0 auto}}
 .page-wrap{max-width:760px;margin-inline:auto}
 
 /* One address, several travelers: a stop with one button (views/flight.js) and its tick list (views/addressSheet.js) */
