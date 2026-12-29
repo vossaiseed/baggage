@@ -38,6 +38,20 @@ If you see something else, stop and write down the role, the case number and the
   | C10c (no pass from the airline) | Tariq Aziz | — |
   | C7c (one bag, one left-over tag; also B15f) | Nabil Qasim | count `1` |
   | C8 (three bags, one waits for a tag) | Huda Mansour | count `3` |
+* **Prohibited item cases** (W5c–W5g): load `docs/test-data/prohibited-items/` instead, bring the bags to the warehouse,
+  and follow `testing-guide.md` → "Prohibited items at screening" (`cases.csv` is the script). It has a traveler for each case:
+
+  | Case | Use | Type |
+  | --- | --- | --- |
+  | W5c (an item, a second item, Clear only when all are removed; witness; photos) | Farid Haddad, Hamza Rauf | witness `Faisal` (refused), then `Omar Saleh` |
+  | W5c (nothing found: a note is required) | Karim Nasser | `Alarm at the X-ray, nothing inside` |
+  | W5d (tag cannot be scanned, found by name) | Saima Riaz | `Saima` |
+  | W5d (dangerous item: authorities only) | Imran Qureshi | `Lt. Saad Harbi`, `MKK-2027-0415` |
+  | W5e (give back a stored item) | Salma Idris | `Salma Idris`, ID ticked |
+  | W5f / W5g (refuse, then hand to the authorities) | Tahir Mahmood | `Weapon found`, `Cage 1`, `MKK-2027-0416` |
+  | W5f / W5g (refuse, then return to the traveler) | Nadia Aslam | `Cage 2`, signature `Nadia Aslam` |
+  | a record made by mistake | Zubair Khan | `It was a plastic comb` |
+  | an item given to a relative; only one bag set aside | Amina Yusuf | `Bilal Yusuf (son)` |
   | C5c (no Nusuk ID) | not in the files: needs a traveler verified from flight data (B13) | passport last 4 |
 
 * A role's console only works with its own ID prefix. The sign-in boundary check below is the same for every

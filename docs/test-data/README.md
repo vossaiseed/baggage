@@ -215,7 +215,7 @@ proof that place asks for, the witness, and how the bag ends. Signed in as `WM-0
 | 7 | Tahir Mahmood | PK 760 | 1 | Weapon × 1 (**dangerous**) | stays in the bag | **Refuse bag** (Weapon found, Cage 1); Return to traveler refused; **Hand to authorities** (MKK-2027-0416). Bag 2 flies |
 | 8 | Nadia Aslam | PK 760 | 1 | Other × 1 | stays in the bag | "Other" with no description refused; **Refuse bag** (Cage 2), then **Return to traveler** (ID, signature) |
 | 9 | Zubair Khan | PK 760 | **2** | Sharp object × 1 | — | **Mark as a mistake** ("It was a plastic comb"): the record stays; Nothing found + note |
-| 10 | Saima Riaz | PK 760 | 1 | Power bank × 1 | Kept in store, shelf C-1 | the tag "cannot be read": type `Saima` in the scan dialog, **Use this bag** (logged MANUAL) |
+| 10 | Saima Riaz | PK 760 | 1 | Power bank × 1 | Kept in store, shelf C-1 | in the scan dialog open **The tag cannot be scanned**, type `Saima`, **Use this bag** (logged MANUAL) |
 
 **Run it** (start from empty):
 

@@ -380,7 +380,24 @@ empty and load `docs/test-data/airline-docs/` instead (SV 1821 with 7 travelers,
 
 The full list with every expected message is `testing-guide.md` → "The airline's boarding passes and tags".
 
-## 14 · If a step does not do what it says
+## 14 · Rehearsing prohibited items at screening (`docs/test-data/prohibited-items/`)
+
+To rehearse what the Warehouse Manager does when screening finds something, start from empty and load
+`docs/test-data/prohibited-items/` (SV 1821 and PK 760, 10 travelers with 2 bags each). `cases.csv` is the script.
+
+| Role | Steps | You should see |
+| --- | --- | --- |
+| System Admin | AD-2 with `01-airline-policy.csv` | "Airline policy: 2 added, 0 updated." |
+| Backend | BE-1 to BE-3 with files 02, 03, 04, then BE-5 (**Verify all 10 matched**) | **10 matched**; 20 bags at Tag Assigned |
+| Check-in Staff | CI-2 to CI-6 for all ten (2 bags each, under 23 kg) | every traveler Collected and handed to Transport |
+| Transport Manager | TM-1 to TM-4 for each building | the loads reach the warehouse |
+| Warehouse Manager | WH-1 (receive each load), then WH-1c to WH-1e with `cases.csv`, line by line (the witness is **Omar Saleh**), then WH-2 for the rest | 10 item records; 2 kept in the store; Tahir's bag **Refused at Screening** and handed to the authorities; Nadia's bag **Returned to Traveler**; the other 18 bags Screened |
+| Ops | the bell and **Prohibited items** | a message per item (a warning for the petrol and the weapon), every record and bag scan listed, **no exception**; both flights can still close |
+| Traveler | Salma Idris, Amina Yusuf → Track | "Items removed from your bag". Imran Qureshi and Tahir Mahmood are told nothing about a dangerous item |
+
+The full list with every expected message is `testing-guide.md` → "Prohibited items at screening".
+
+## 15 · If a step does not do what it says
 
 Write down: the **role**, the **step number** (for example `TM-3`), the **flow number**, what you clicked, and the
 exact message or screen. Then check `testing-guide.md` Part G ("Known issues — do not report again") before
