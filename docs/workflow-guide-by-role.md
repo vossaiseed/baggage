@@ -225,6 +225,8 @@ end. You are the only role that may work an exception off.
 **Hands on:** OP-1 → Backend (verify); OP-4 → everyone.
 **Branches:** cancel a flight → rebook → re-tag from Backend → release in Warehouse (by-role O15–O16d); exceptions
 lifecycle (O2–O7); staff accounts (O10–O14); reports and CSV (O17).
+**Flight schedule cases** (a refused file, pilgrims waiting for their flight, the same flight on two dates, a night
+flight, a revised schedule): section 16 and `docs/test-data/flight-schedule/`.
 
 ---
 
