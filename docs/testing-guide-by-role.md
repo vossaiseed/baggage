@@ -99,6 +99,7 @@ If you see something else, stop and write down the role, the case number and the
 | Window Monitor | `/window-monitor/` | `MON-001` | everything, **read-only** |
 | Ops Manager | `/operations-manager/` | `OPS-001` | everything |
 | System Admin | `/system-admin/` | `ADM-001` (+ 2FA) | accounts, airline policy, integrations, audit — **no traveler data** |
+| Airline | `/airline-portal/` | `AIR-001`, `AIR-002`… — **made by System Admin** (D13), one per airline | **its own airline's flights and uploads**; passengers by name and booking ref only, no bag places |
 
 There is **one active account per role**. `CHK-002`, `CHK-003`, `WM-002` and `APC-002` existed before and are now Disabled (Ops → Staff → **Show disabled**); a second active account in a role is refused. Area, warehouse and airport scoping still exist in the code and are covered by unit tests, but a manual tester cannot see them without a second account.
 
@@ -371,6 +372,7 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | O0b | **Forecast** | tiles *Will miss cut-off · Behind · At risk · On time* (tap = only those); **Past cut-off, not finished** (red, ranked first) · **Next 24 hours** · **Cut-off to confirm** (imported flights with a provisional cut-off more than 24 h away, each with **Edit cut-off**) · "N more flight(s) after the next 24 hours". An at-risk flight says why ("3 visit(s) left need about 1 h 30 min; residence collection closes in 30 min"); the window bar marks *now*. No airport-run amber while a truck drives | 🤖 auto (`forecast.spec.js`, `forecastBoard.test.js`) |
 | O0c | **Areas** and **Reports** | the same words as the Forecast: each area card says *On time / At risk / Behind / Will miss cut-off* for the worst of its open flights, and why ("SV 1821: 2 bag(s) not at the airport by cut-off − 30 min"); the Reports flight table's *State* column says the same per flight. No Red / Amber / On schedule | 🤖 auto (`forecast.spec.js`, `forecastBoard.test.js`) |
 | O0d | Flights → **Import flight schedule** → the airline's schedule (`flight, flight_date, departure_time, baggage_cutoff_time, airport`) | "Flight schedule: N new, N updated." The flights appear with their cut-off; pilgrims already uploaded are linked ("N waiting pilgrim(s) linked"); Backend is told. A bad line (airline with no policy, past date, time not HH:MM, a line twice, unknown airport) refuses the **whole** file and names the line. Uploading again updates the cut-offs; cancelled and completed flights are left alone | 🤖 auto (`flightService.test.js`, `repeat-flights.spec.js`); by hand: `docs/test-data/flight-schedule/` (§0) |
+| O0f | Flights, after an airline sent its schedule through the portal (AL3) | **Do this next**: "SV sent a flight schedule: accept or refuse it" and a card **Schedules from airlines** (airline, sent, lines, "1 new, 0 changed"). **Review** shows the lines; **Accept and import** → "Schedule from SV accepted: 1 new, 0 updated." and the flight appears; **Refuse** with an empty reason → "Say why the schedule is refused: the airline sees it." | ✅ run (`airline-portal.spec.js`); Refuse 🤖 auto (`airlinePortal.test.js`) |
 | O0e | The bell, when an import names a flight that is not in the schedule | "Flight not in the schedule: <flight>", once | 🤖 auto; by hand: `docs/test-data/flight-schedule/` (§0) |
 | O1 | Flights → ⋯ → **Edit** → set the cut-off (Riyadh time) | "Saved."; the flight's priority re-ranks; collections left outside the new window are reported | ✅ run (flow step 3) |
 | O1b | Areas → ⋯ → **Edit** → truck minutes (whole numbers, 0–300) | saved; Dispatch uses them at once. Empty = the usual time | 🤖 auto (`truck-timing.spec.js`, `truckTiming.test.js`) |
@@ -411,7 +413,7 @@ traveler or bag permission by design. **Menu:** Accounts · Roles · Integration
 | --- | --- | --- | --- |
 | D1 | `ADM-001` + `1234` → 2FA `000000` | "That verification code is not right." | ✅ run |
 | D2 | 2FA `123456` | signed in | ✅ run |
-| D3 | Accounts → **New account** — role list | **Transport Manager (TM-), Operations Manager (OPS-), System Admin (ADM-)** only — the mirror of Ops's list | ✅ run |
+| D3 | Accounts → **New account** — role list | **Transport Manager (TM-), Operations Manager (OPS-), System Admin (ADM-), Airline (AIR-)** only — the mirror of Ops's list | ✅ run |
 | D4 | Roles | generated from the role presets, so it cannot drift from what the apps enforce | 🤖 auto |
 | D5 | Airline policy → **Import policy file** (flow step 1; failure cases in guide C1) | "Airline policy: 2 added, 0 updated." Bad file → nothing imported (all-or-nothing) | ✅ run |
 | D6 | A BTIC code added here | accepted by tag validation from then on | 🤖 auto |
@@ -422,6 +424,26 @@ traveler or bag permission by design. **Menu:** Accounts · Roles · Integration
 | D10b | **Prohibited items** → **Add type**; a row ⋯ → **Mark as dangerous**, **Hide from the list** | the warehouse's **Add item** list changes at once; saved records stay as they were. The four dangerous starting types and *Other* have no ⋯ | 🤖 auto (`refused-bags.spec.js`, `refusedBags.test.js`) |
 | D11 | Admin looks for travelers or bags anywhere | no screen shows them | 🤖 auto (preset has no `traveler:read`) |
 | D12 | The bell, about the airline's documents | nothing: these messages go to Ops and Backend only (O2b) | 🤖 auto (`airline-docs.spec.js`) |
+| D13 | Accounts → **New account** → role **Airline** → pick the airline (SV) → name | "Saudia baggage desk created as AIR-001 (PIN 1234)." Scope column: **Airline SV**. The Airline box appears only for that role; an airline not in the policy cannot be picked | ✅ run (`airline-portal.spec.js`) |
+| D13b | A second **active** account for the same airline | "Airline SV already has an active account (AIR-001). …" Another airline's (GA → AIR-002) is fine | 🤖 auto (`airlinePortal.test.js`) |
+
+## 9b · Airline (`/airline-portal/`, `AIR-001` once System Admin has made it)
+
+**Owns:** sending its own flight schedule, passenger list and boarding passes + tags. It sees **only its own** flights
+and uploads, passengers by name and booking ref, counts of what has arrived — never Nusuk or Hajj Mission data,
+addresses, phones, or where the bags are. **Menu:** My flights · Uploads. Test data: `docs/test-data/airline-portal/`.
+
+| # | Do | You should see | |
+| --- | --- | --- | --- |
+| AL1 | Sign in with `BE-001` | "This portal is for airline accounts (AIR-xxx)." | 📖 code |
+| AL2 | Sign in `AIR-001` → **My flights** | only SV flights (never GA 981): passengers, boarding passes and bag tags as *received of expected*, a status chip (*Due in …* · **Overdue** · **Some still missing** · **Received on time** · **Received late**) and **Do this next** | ✅ run (`airline-portal.spec.js`) |
+| AL3 | Uploads → **Upload flight schedule** → `02-sv-schedule.csv` | "Flight schedule sent (1 line(s)). Check In will accept or refuse it." History: **Waiting for Check In**. No flight changes until Ops accepts (O0f); then **Accepted** and the bell says "Flight schedule accepted" (or **Refused** with Ops' reason) | ✅ run (`airline-portal.spec.js`) |
+| AL4 | A schedule with another airline's line (`03-…-other-airline.csv`) or a bad line | refused whole: "Flight schedule, line 3: GA 981 is not a SV flight: send only your own flights." History: **Not accepted** with that reason | 🤖 auto (`airlinePortal.test.js`) |
+| AL5 | **Upload passenger list** → `07-sv-passengers.csv` | "Passenger list imported: 0 new, 3 updated, 1 line(s) refused." (Rizky's GA line). Backend's bell: "SV sent a passenger list (3 passengers)" | 🤖 auto (`airlinePortal.test.js`) |
+| AL6 | **Upload boarding passes + tags** → `10-sv-documents-part1.csv` | "Documents: 4 tag(s) accepted, 2 line(s) refused." and the box of refused lines with why (line 6 another airline, line 7 not a 10-digit tag). The same checks as Backend's import (B-airline docs) | ✅ run (`airline-portal.spec.js`) |
+| AL7 | My flights → the flight | **Some still missing**; the list by passenger: "Huda Mansour · SV8002 · 0 of 2 · Missing · 0 of 2 tag(s); no boarding pass" | 🤖 auto (`airlinePortal.test.js`) |
+| AL8 | The same file again | "0 tag(s) accepted, 4 already on file": nothing counted twice | 🤖 auto (`airlinePortal.test.js`) |
+| AL9 | Signed in as GA (`AIR-002`) | none of SV's flights, uploads or bell messages | 🤖 auto (`airlinePortal.test.js`) |
 
 ---
 

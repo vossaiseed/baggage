@@ -7,7 +7,7 @@
  *
  * Permissions are strings `resource:verb[:detail]`. A preset may hold
  * wildcards: `*`, `trip:*`, `bag:advance:*`.
- * Scope decides WHICH rows: own | area | warehouse | airport | all.
+ * Scope decides WHICH rows: own | area | warehouse | airport | airline | all.
  * Anything not mapped for a scoped role is denied by default.
  */
 import { ROLE, BAG_STATUSES, SIDE_STATUSES } from './constants.js';
@@ -28,7 +28,7 @@ const adv = (...statuses) => statuses.map((s) => `bag:advance:${s}`);
 /**
  * @typedef {{
  *  id: string, label: string, prefix: string, home: string, folder: string,
- *  scope: 'own'|'area'|'warehouse'|'airport'|'all', readOnly?: boolean,
+ *  scope: 'own'|'area'|'warehouse'|'airport'|'airline'|'all', readOnly?: boolean,
  *  permissions: string[], manages: string[]
  * }} RolePreset
  */
@@ -54,6 +54,7 @@ export const ROLE_PRESETS = Object.freeze({
       ...adv('Data Verified', 'Tag Assigned', 'Loaded on Aircraft'),
       'bag:rebook_retag', 'security:read',
       'airline_docs:read', 'airline_docs:receive', // the airline's pre-printed boarding passes and tags reach Backend
+      'airline_upload:read',
     ],
     manages: [],
   },
@@ -109,6 +110,7 @@ export const ROLE_PRESETS = Object.freeze({
       'flight:*', 'staff:manage', 'collectionArea:*', 'exception:*', 'report:read', 'demo:reset',
       'bag:read', 'trip:read', 'traveler:read', 'assignment:read', 'tag:read', 'audit:read', 'seal:release', 'handover:write',
       'notification:send', 'security:read', 'transport_voucher:read', 'airline_docs:read',
+      'airline_upload:read', 'airline_schedule:review', // the schedules airlines send through their portal wait for Ops
     ],
     manages: [ROLE.CHECKIN, ROLE.WAREHOUSE_MANAGER, ROLE.BACKEND, ROLE.WINDOW_MONITOR],
   },
@@ -116,9 +118,19 @@ export const ROLE_PRESETS = Object.freeze({
     id: ROLE.SYSTEM_ADMIN, label: 'System Admin', prefix: 'ADM', home: '/admin', folder: 'system-admin', scope: 'all',
     permissions: [
       'staff:manage', 'integration:manage', 'airline_policy:manage', 'audit:read', 'demo:reset', 'bag:read', 'flight:read',
-      'report:read', 'security:manage_types', 'airline_docs:read',
+      'report:read', 'security:manage_types', 'airline_docs:read', 'airline_upload:read',
     ],
-    manages: [ROLE.SYSTEM_ADMIN, ROLE.OPS_MANAGER, ROLE.TRANSPORT_MANAGER],
+    manages: [ROLE.SYSTEM_ADMIN, ROLE.OPS_MANAGER, ROLE.TRANSPORT_MANAGER, ROLE.AIRLINE],
+  },
+  // An airline company's own login (docs/airline-portal-plan.md). It sees only its own flights and its own uploads, and
+  // holds no import permission: airlinePortalService checks these, refuses another airline's lines, and runs the
+  // import in Check In's name. Never give it flight:create, tag:import, airline_docs:receive or traveler:read.
+  [ROLE.AIRLINE]: {
+    id: ROLE.AIRLINE, label: 'Airline', prefix: 'AIR', home: '/airline', folder: 'airline-portal', scope: 'airline',
+    permissions: [
+      'airline_portal:read', 'airline_schedule:submit', 'airline_file:submit', 'airline_docs:submit', 'flight:read', 'notification:read',
+    ],
+    manages: [],
   },
 });
 
@@ -139,7 +151,7 @@ export function roleFromEmployeeId(employeeId) {
 const PERM_COLLECTION = Object.freeze({
   bag: 'bags', assignment: 'collectionAssignments', trip: 'trips', transport_voucher: 'trips', traveler: 'travelers', tag: 'bagTags',
   residence: 'residences', collectionSlot: 'collectionSlots', collectionArea: 'collectionAreas', flight: 'flights',
-  voucher: 'sgsVouchers', security: 'bags',
+  voucher: 'sgsVouchers', security: 'bags', airline_portal: 'flights',
 });
 
 /** Collections every non-"own" role may read in full (lookup data). */
@@ -182,6 +194,12 @@ const SCOPE_RULES = Object.freeze({
     trips: { fields: ['airport_id'], userKey: 'airport_id' },
     bags: { fields: ['airport_id'], userKey: 'airport_id' },
     sgsVouchers: { fields: ['airport_id'], userKey: 'airport_id' },
+  },
+  // An airline account sees its own flights and uploads only. Flights leave GLOBAL_READ for it (the rule below wins).
+  // Travelers, bags and tags are not listed: the portal reads them itself and gives back names and booking refs only.
+  airline: {
+    flights: { fields: ['airline_code'], userKey: 'airline_code' },
+    airlineSubmissions: { fields: ['airline_code'], userKey: 'airline_code' },
   },
 });
 

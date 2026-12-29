@@ -33,7 +33,7 @@ export function validateState(state) {
   }
   if (getConfig().singleAccountPerRole) {
     const active = new Map();
-    for (const u of state.users) if (ROLE_PRESETS[u.role]?.prefix && u.status !== 'Disabled') active.set(u.role, [...(active.get(u.role) || []), u.employee_id]);
+    for (const u of state.users) if (ROLE_PRESETS[u.role]?.prefix && u.status !== 'Disabled') { const k = u.role === 'airline' ? `airline ${u.airline_code}` : u.role; active.set(k, [...(active.get(k) || []), u.employee_id]); }
     for (const [role, list] of active) if (list.length > 1) p.push(`role ${role} has ${list.length} active accounts (${list.join(', ')}); only one is allowed`);
   }
   const ids = state.users.map((u) => u.employee_id);

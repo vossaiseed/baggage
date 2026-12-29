@@ -63,6 +63,7 @@ export const ROLE = Object.freeze({
   WINDOW_MONITOR: 'window_monitor',
   OPS_MANAGER: 'ops_manager',
   SYSTEM_ADMIN: 'system_admin',
+  AIRLINE: 'airline',
 });
 
 export const FLIGHT_STATUSES = Object.freeze(['Scheduled', 'New', 'Cancelled', 'Rebooked', 'Completed']);

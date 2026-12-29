@@ -644,6 +644,96 @@ def flight_schedule():
           [[i, *row] for i, row in enumerate(FS_STEPS, start=1)])
 
 
+# ───────────── the airline portal (`airline-portal/`): two airlines send their own files ─────────────
+# Admin makes one portal account per airline (AIR-001 Saudia, AIR-002 Garuda). Each airline sends its flight schedule
+# (it waits for Ops: accept or refuse), its passenger list and its documents file (both checked and imported at once).
+# A line for another airline's flight is refused. Backend still imports Nusuk and the Hajj Mission and verifies.
+PORTAL = os.path.join(HERE, "airline-portal")
+AP_FLIGHTS = [("SV 1821", POLICY[0], "G-EG-81", "S"), ("GA 981", POLICY[1], "G-ID-82", "G")]
+AP_PEOPLE = [
+    ("SV 1821", "Omar Al-Zahrani", "Burj Al Noor", "King Fahd Rd", AZ, "801", "SV: documents come in two parts"),
+    ("SV 1821", "Huda Mansour", "Burj Al Noor", "King Fahd Rd", AZ, "802", "SV: missing from the first documents file -> 'Some still missing'"),
+    ("SV 1821", "Saad Al-Ghamdi", "Al Rawda Tower", "Ibrahim Al-Khalil St", AZ, "501", "SV"),
+    ("GA 981", "Dewi Lestari", "Dar Al Salam", "Al Hijrah Rd", AZ, "41", "GA"),
+    ("GA 981", "Rizky Pratama", "Dar Al Salam", "Al Hijrah Rd", AZ, "42", "GA; his line in SV's passenger list is refused (another airline)"),
+    ("GA 981", "Putri Ayu", "Shisha Garden Hotel", "Shisha Rd", SH, "23", "GA"),
+]
+AP_STEPS = [
+    ("Admin (ADM-001)", "Airline policy -> Import policy file", "01-airline-policy.csv", "Airline policy: 2 added (SV, GA)"),
+    ("Admin (ADM-001)", "Accounts -> New account -> role Airline, airline SV, name Saudia baggage desk", "", "Saudia baggage desk created as AIR-001 (PIN 1234). Scope: Airline SV"),
+    ("Admin (ADM-001)", "New account -> role Airline, airline GA, name Garuda baggage desk", "", "created as AIR-002"),
+    ("Admin (ADM-001)", "New account -> role Airline, airline SV again", "", "Refused: Airline SV already has an active account (AIR-001)"),
+    ("Airline SV (AIR-001)", "airline-portal -> Uploads -> Upload flight schedule", "03-sv-schedule-refused-other-airline.csv", "Refused: Flight schedule, line 3: GA 981 is not a SV flight: send only your own flights. History: Not accepted"),
+    ("Airline SV (AIR-001)", "Upload flight schedule", "02-sv-schedule.csv", "Flight schedule sent (1 line(s)). History: Waiting for Check In. No flight exists yet"),
+    ("Ops (OPS-001)", "Flights", "", "Do this next: SV sent a flight schedule: accept or refuse it. Card Schedules from airlines: SV, 1 line, 1 new"),
+    ("Ops (OPS-001)", "Review -> Accept and import", "", "Schedule from SV accepted: 1 new, 0 updated. SV 1821 appears; the SV portal's bell: Flight schedule accepted"),
+    ("Airline GA (AIR-002)", "Upload flight schedule", "04-ga-schedule.csv", "Waiting for Check In"),
+    ("Ops (OPS-001)", "Review -> type a reason -> Refuse", "reason: The cut-off must be 6 h before departure: send 10:00", "Refused. GA's history shows Refused with that reason; GA's bell tells them. No GA flight"),
+    ("Airline GA (AIR-002)", "Upload flight schedule", "05-ga-schedule-fixed.csv", "Waiting for Check In"),
+    ("Ops (OPS-001)", "Review -> Accept and import", "", "GA 981 appears, cut-off 10:00"),
+    ("Backend (BE-001)", "Data collection -> Import Nusuk file", "06-nusuk.csv", "Nusuk: 6 rows (6 new)"),
+    ("Airline SV (AIR-001)", "Upload passenger list", "07-sv-passengers.csv", "Passenger list imported: 0 new, 3 updated, 1 line(s) refused (line 5: GA 981 is not a SV flight). Backend's bell: SV sent a passenger list (3 passengers)"),
+    ("Airline GA (AIR-002)", "Upload passenger list", "08-ga-passengers.csv", "Passenger list imported: 0 new, 3 updated"),
+    ("Backend (BE-001)", "Import Hajj Mission file, then Verify all 6 matched", "09-hajj-mission.csv", "6 verified; 12 bags wait at Data Verified for the airline's tags"),
+    ("Airline SV (AIR-001)", "My flights", "", "only SV 1821 (never GA 981): 3 passengers, boarding passes 0 of 3, bag tags 0 of 6, Due in ..."),
+    ("Airline SV (AIR-001)", "Upload boarding passes + tags", "10-sv-documents-part1.csv", "Documents: 4 tag(s) accepted, 2 line(s) refused: line 6 (GA 981 is not a SV flight), line 7 (not a 10-digit tag number)"),
+    ("Airline SV (AIR-001)", "My flights -> SV 1821", "", "Some still missing. Huda Mansour (SV8002): 0 of 2 tag(s); no boarding pass. Names and booking refs only: no Nusuk ID, address or phone"),
+    ("Backend (BE-001)", "Tags & boarding pass -> From the airline", "", "SV 1821: 2 of 3 boarding passes, 4 of 6 tags, Some still missing"),
+    ("Airline SV (AIR-001)", "Upload boarding passes + tags", "11-sv-documents-part2.csv", "Documents: 2 tag(s) accepted. My flights: Received on time"),
+    ("Airline SV (AIR-001)", "Upload boarding passes + tags (the first file again)", "10-sv-documents-part1.csv", "0 tag(s) accepted, 4 already on file, 2 line(s) refused: nothing is counted twice"),
+    ("Airline GA (AIR-002)", "Upload boarding passes + tags", "12-ga-documents.csv", "Documents: 6 tag(s) accepted. My flights: Received on time"),
+    ("Backend (BE-001)", "Tags & boarding pass -> Tags", "", "12 bags at Tag Assigned, each with its airline's tag (065... for SV, 126... for GA)"),
+]
+
+
+def airline_portal():
+    day = flight_day
+    nusuk, air, mis, cheat, docs = [], [], [], [], []
+    for n, (flight, name, building, street, district, flat, tests) in enumerate(AP_PEOPLE, start=1):
+        f = next(i for i, x in enumerate(AP_FLIGHTS) if x[0] == flight)
+        _, _, group, prefix = AP_FLIGHTS[f]
+        nid = f"28000000{n:02d}"
+        passport = f"{prefix}{f + 1}{n:06d}"
+        code, num = flight.split()
+        ref = f"{code}8{n:03d}"
+        bp = f"BP{num.zfill(4)}8{n:02d}"
+        nusuk.append([nid, name, passport, flight, day(), building, flat, street, district, f"+9665008{n:05d}", ""])
+        air.append([ref, passport, name, flight, day(), bp])
+        mis.append([passport, name, group])
+        cheat.append([nid, passport, name, flight, day(), district, building, flat, ref, bp, tests])
+        docs.append((n, ref, passport, flight, bp))
+    write(os.path.join(PORTAL, "01-airline-policy.csv"), POLICY_COLS, [x[1] for x in AP_FLIGHTS])
+    sv_line = ["SV 1821", day(), "18:00", "12:00", "JED"]
+    write(os.path.join(PORTAL, "02-sv-schedule.csv"), SCHEDULE_COLS, [sv_line])
+    write(os.path.join(PORTAL, "03-sv-schedule-refused-other-airline.csv"), SCHEDULE_COLS, [sv_line, ["GA 981", day(), "16:00", "10:00", "JED"]])
+    write(os.path.join(PORTAL, "04-ga-schedule.csv"), SCHEDULE_COLS, [["GA 981", day(), "16:00", "15:00", "JED"]])
+    write(os.path.join(PORTAL, "05-ga-schedule-fixed.csv"), SCHEDULE_COLS, [["GA 981", day(), "16:00", "10:00", "JED"]])
+    write(os.path.join(PORTAL, "06-nusuk.csv"), ["nusuk_id", "name", "passport", "flight", "flight_date", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
+    pax_cols = ["booking_ref", "passport", "name", "flight", "flight_date", "boarding_pass_no"]
+    write(os.path.join(PORTAL, "07-sv-passengers.csv"), pax_cols, [a for a in air if a[3].startswith("SV")] + [air[4]])
+    write(os.path.join(PORTAL, "08-ga-passengers.csv"), pax_cols, [a for a in air if a[3].startswith("GA")])
+    write(os.path.join(PORTAL, "09-hajj-mission.csv"), ["passport", "name", "group_no"], mis)
+
+    def rows_for(people):
+        out = []
+        for n, ref, passport, flight, bp in people:
+            for bag in range(1, bags_allowed(flight[:2]) + 1):
+                out.append([ref, passport, flight, day(), bp, tag_no(flight, 8, n, bag)])
+        return out
+    sv = [d for d in docs if d[3].startswith("SV")]
+    ga = [d for d in docs if d[3].startswith("GA")]
+    part1 = rows_for([d for d in sv if d[0] != 2])
+    rizky = docs[4]
+    part1.append([rizky[1], rizky[2], rizky[3], day(), rizky[4], tag_no(rizky[3], 8, rizky[0], 9)])  # another airline's line
+    part1.append([sv[0][1], sv[0][2], sv[0][3], day(), sv[0][4], "06581234"])                         # 8 digits
+    write(os.path.join(PORTAL, "10-sv-documents-part1.csv"), DOCS_COLS, part1)
+    write(os.path.join(PORTAL, "11-sv-documents-part2.csv"), DOCS_COLS, rows_for([d for d in sv if d[0] == 2]))
+    write(os.path.join(PORTAL, "12-ga-documents.csv"), DOCS_COLS, rows_for(ga))
+    write(os.path.join(PORTAL, "travelers.csv"), ["nusuk_id", "passport", "name", "flight", "flight_date", "area", "building", "flat_no", "booking_ref", "boarding_pass_no", "tests"], cheat)
+    write(os.path.join(PORTAL, "cases.csv"), ["step", "who", "do", "file_or_type", "you_should_see"],
+          [[i, *row] for i, row in enumerate(AP_STEPS, start=1)])
+
+
 if __name__ == "__main__":
     main()
     three_flights()
@@ -652,3 +742,4 @@ if __name__ == "__main__":
     prohibited_items()
     transport_voucher()
     flight_schedule()
+    airline_portal()

@@ -565,6 +565,29 @@ create trigger app_forget after delete on public.prohibited_items for each row e
 drop trigger if exists app_emptied on public.prohibited_items;
 create trigger app_emptied after truncate on public.prohibited_items for each statement execute function public.app_emptied();
 
+create table if not exists public.airline_submissions (
+  id text primary key,
+  airline_code text generated always as (data->>'airline_code') stored,
+  kind text generated always as (data->>'kind') stored,
+  status text generated always as (data->>'status') stored,
+  flight_id text generated always as (data->>'flight_id') stored,
+  submitted_by text generated always as (data->>'submitted_by') stored,
+  submitted_at text generated always as (data->>'submitted_at') stored,
+  data jsonb not null,                                        -- the whole record
+  seq bigint not null default nextval('public.app_version'),   -- order of creation
+  version bigint not null default 0,                           -- number of the last change
+  updated_at timestamptz not null default now()
+);
+create index if not exists airline_submissions_version on public.airline_submissions (version);
+alter table public.airline_submissions enable row level security;
+revoke all on public.airline_submissions from anon, authenticated;
+drop trigger if exists app_touch on public.airline_submissions;
+create trigger app_touch before insert or update on public.airline_submissions for each row execute function public.app_touch();
+drop trigger if exists app_forget on public.airline_submissions;
+create trigger app_forget after delete on public.airline_submissions for each row execute function public.app_forget();
+drop trigger if exists app_emptied on public.airline_submissions;
+create trigger app_emptied after truncate on public.airline_submissions for each statement execute function public.app_emptied();
+
 create table if not exists public.app_meta (
   id text primary key,
   data jsonb not null,                                        -- the whole record
@@ -592,7 +615,7 @@ declare
 begin
   -- wait for a save in progress, so no change number is skipped
   perform pg_advisory_xact_lock_shared(7301);
-  foreach t in array array['staff_users', 'airlines', 'flights', 'travelers', 'residences', 'collection_areas', 'collection_slots', 'collection_assignments', 'bags', 'bag_tags', 'tag_import_batches', 'scan_events', 'drivers', 'trucks', 'trips', 'sgs_vouchers', 'reroute_logs', 'exceptions', 'notifications', 'audit_log', 'warehouses', 'airports', 'integrations', 'handovers', 'prohibited_items', 'app_meta'] loop
+  foreach t in array array['staff_users', 'airlines', 'flights', 'travelers', 'residences', 'collection_areas', 'collection_slots', 'collection_assignments', 'bags', 'bag_tags', 'tag_import_batches', 'scan_events', 'drivers', 'trucks', 'trips', 'sgs_vouchers', 'reroute_logs', 'exceptions', 'notifications', 'audit_log', 'warehouses', 'airports', 'integrations', 'handovers', 'prohibited_items', 'airline_submissions', 'app_meta'] loop
     execute format(
       'select coalesce(jsonb_agg(jsonb_build_object(''t'', %L, ''id'', id, ''v'', version, ''s'', seq, ''data'', data)), ''[]''::jsonb) from public.%I where version > $1',
       t, t) into part using since;
@@ -621,7 +644,7 @@ begin
 
   for c in select value from jsonb_array_elements(changes) with ordinality order by ordinality loop
     t := c->>'t';
-    if not (t = any (array['staff_users', 'airlines', 'flights', 'travelers', 'residences', 'collection_areas', 'collection_slots', 'collection_assignments', 'bags', 'bag_tags', 'tag_import_batches', 'scan_events', 'drivers', 'trucks', 'trips', 'sgs_vouchers', 'reroute_logs', 'exceptions', 'notifications', 'audit_log', 'warehouses', 'airports', 'integrations', 'handovers', 'prohibited_items', 'app_meta'])) then
+    if not (t = any (array['staff_users', 'airlines', 'flights', 'travelers', 'residences', 'collection_areas', 'collection_slots', 'collection_assignments', 'bags', 'bag_tags', 'tag_import_batches', 'scan_events', 'drivers', 'trucks', 'trips', 'sgs_vouchers', 'reroute_logs', 'exceptions', 'notifications', 'audit_log', 'warehouses', 'airports', 'integrations', 'handovers', 'prohibited_items', 'airline_submissions', 'app_meta'])) then
       raise exception 'unknown table %', t;
     end if;
     current_version := null;

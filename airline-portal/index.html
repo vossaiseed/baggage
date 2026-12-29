@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Check In — Airline portal</title>
+<meta name="description" content="Airline portal for Check In Hajj Baggage: your flights, what is still missing, and uploads of the flight schedule, passenger list, boarding passes and tags." />
+<meta name="theme-color" content="#BE123C" />
+<link rel="icon" type="image/svg+xml" href="../shared/brand/logo.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/tokens.css" />
+<link rel="stylesheet" href="../shared/ui/base.css" />
+<link rel="stylesheet" href="../shared/ui/components.css" />
+<link rel="stylesheet" href="css/airline-portal.css" />
+<link rel="stylesheet" href="../shared/ui/actions.css" />
+<!-- Theme before first paint: no flash of the wrong theme on load. Owned by shared/ui/theme.js from here on. -->
+<script>try{var m=localStorage.getItem('rabel_theme')||'system';var d=m==='dark'||(m==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}</script>
+<link rel="stylesheet" href="../shared/ui/appbar.css" />
+<link rel="stylesheet" href="../shared/brand/brand.css" />
+<link rel="stylesheet" href="../shared/ui/sidebar.css" />
+<link rel="stylesheet" href="../shared/ui/theme.css" />
+</head>
+<body>
+<div id="app-shell">
+  <main id="app" tabindex="-1"></main>
+</div>
+<div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+<!-- Vendored so the static demo keeps its icons with no network. Pinned lucide 0.344.0. -->
+<script src="../shared/vendor/lucide.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+nusuk_id,passport,name,flight,flight_date,area,building,flat_no,booking_ref,boarding_pass_no,tests
+2800000001,S1000001,Omar Al-Zahrani,SV 1821,2027-01-01,Aziziyah,Burj Al Noor,801,SV8001,BP1821801,SV: documents come in two parts
+2800000002,S1000002,Huda Mansour,SV 1821,2027-01-01,Aziziyah,Burj Al Noor,802,SV8002,BP1821802,SV: missing from the first documents file -> 'Some still missing'
+2800000003,S1000003,Saad Al-Ghamdi,SV 1821,2027-01-01,Aziziyah,Al Rawda Tower,501,SV8003,BP1821803,SV
+2800000004,G2000004,Dewi Lestari,GA 981,2027-01-01,Aziziyah,Dar Al Salam,41,GA8004,BP0981804,GA
+2800000005,G2000005,Rizky Pratama,GA 981,2027-01-01,Aziziyah,Dar Al Salam,42,GA8005,BP0981805,GA; his line in SV's passenger list is refused (another airline)
+2800000006,G2000006,Putri Ayu,GA 981,2027-01-01,Shisha,Shisha Garden Hotel,23,GA8006,BP0981806,GA

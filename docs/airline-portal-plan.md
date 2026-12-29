@@ -51,11 +51,12 @@ T = the flight's baggage cut-off. A **provisional** cut-off never starts the clo
 
 ## 4 · The airline account
 
-* **New login role `airline`**, prefix `AIR-` (for example `AIR-SV-001`). The account carries `airline_code: 'SV'`.
+* **New login role `airline`**, prefix `AIR-` (`AIR-001`, `AIR-002`…: employee ids are `PREFIX-number`, so the airline is not in the id). The account carries `airline_code: 'SV'`.
   One active account per airline, like the other roles while `singleAccountPerRole` is on (a second SV account is
   refused; another airline's is fine).
-* **New scope `airline`** in `shared/rbac.js` `SCOPE_RULES`: `flights` and `travelers` match on `airline_code`,
-  `bagTags` on `airline_code`. The airline sees **only its own** flights, passengers and tags. It never sees: Nusuk
+* **New scope `airline`** in `shared/rbac.js` `SCOPE_RULES`: `flights` and `airlineSubmissions` match on `airline_code`.
+  *Built differently from the first draft:* travelers, bags and tags are **not** in the scope at all (`scopeFilter` gives the
+  airline none of them); `airlinePortalService` reads them itself and hands back names, booking refs and counts only. The airline sees **only its own** flights, passengers and tags. It never sees: Nusuk
   IDs, Hajj Mission data, residences and addresses, phones, bags' places in the line, exceptions, other airlines.
   `flights` leaves `GLOBAL_READ` for this scope (an airline must not read other airlines' flights).
 * Created by System Admin (Admin → Accounts → **New account**, role Airline, pick the airline). Admin already owns the
@@ -180,11 +181,16 @@ may use.
 
 ## 10 · Phases
 
+**Phase 1 is built** (see CLAUDE.md "The airline portal"): role `airline` + scope, Admin → Accounts makes one account
+per airline, the app `airline-portal/` (My flights · a flight's gaps by passenger · Uploads with history), the three
+submit functions, Ops → Flights → **Schedules from airlines** (Review → Accept and import / Refuse with a reason), and
+`notify({ airline_code })` so a message reaches one airline only. Test data: `docs/test-data/airline-portal/`.
+
 Each phase ends with `npm run check` and the browser tests green, CLAUDE.md and the guides updated.
 
 | Phase | What | Tests |
 | --- | --- | --- |
-| **1 · Portal and uploads** | role, scope, preset, account in Admin; the app with My flights + Uploads; `airlinePortalService` submit functions; schedule submissions and Ops' **Schedules from airlines** (Accept / Refuse); upload history | unit: scope (an SV account never sees GA rows; never Nusuk/Hajj Mission fields), a line for another airline refused, the same refusals as Backend's import, Ops accept/refuse; browser: sign in, upload a documents file, see refused lines; `apps.spec.js` boots the new app with no console errors |
+| **1 · Portal and uploads** — **built** | role, scope, preset, account in Admin; the app with My flights + Uploads; `airlinePortalService` submit functions; schedule submissions and Ops' **Schedules from airlines** (Accept / Refuse); upload history | unit: scope (an SV account never sees GA rows; never Nusuk/Hajj Mission fields), a line for another airline refused, the same refusals as Backend's import, Ops accept/refuse; browser: sign in, upload a documents file, see refused lines; `apps.spec.js` boots the new app with no console errors |
 | **2 · Reminders and escalation** | T−72 h and T−36 h, airline-scoped notifications, the airline on the 48 h alert, **At risk** on Forecast | unit: each message once per cut-off, never on a provisional cut-off, never to another airline |
 | **3 · Messages** | one thread per flight, bell on both sides, system messages in the thread | unit: scope, who may post; browser: airline posts, Backend answers |
 | **4 · Printed pack** | the two ticks, "complete" = data + pack, Backend's board column | unit: complete only with both |
@@ -195,9 +201,8 @@ Test data: a `docs/test-data/airline-portal/` set (two airlines, so the scope ca
 
 ## 11 · Open questions for the owner
 
-1. **Schedule from the airline: does Ops accept it (as planned) or does it apply at once?** Accepting keeps Ops in
-   charge, as you asked; applying at once is faster.
-2. **May the airline see bag progress** (for example "18 of 22 bags at the airport")? Planned: no, only its documents.
+1. ~~Schedule from the airline: does Ops accept it or does it apply at once?~~ **Answered: Ops accepts it** (built in Phase 1).
+2. ~~May the airline see bag progress?~~ **Answered: no**, only its documents (built in Phase 1).
 3. **Reminder hours:** 72 h / 48 h / 36 h as above, or other numbers?
 4. **E-mail too?** The plan sends messages inside the portal only. E-mail or SMS to the airline's contact would need
    an address per airline and the e-mail adapter.

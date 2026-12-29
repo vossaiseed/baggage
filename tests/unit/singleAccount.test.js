@@ -26,7 +26,8 @@ beforeEach(() => {
 describe('the seeded accounts', () => {
   it('has exactly one ACTIVE account for each login role', () => {
     const active = s.users.filter((u) => u.status !== 'Disabled');
-    const roles = Object.keys(ROLE_PRESETS).filter((r) => ROLE_PRESETS[r].prefix);
+    // Airline accounts are made by Admin for an airline in the policy, so a fresh start has none.
+    const roles = Object.keys(ROLE_PRESETS).filter((r) => ROLE_PRESETS[r].prefix && r !== 'airline');
     expect(active.map((u) => u.role).sort()).toEqual([...roles].sort());
     expect(active.map((u) => u.id).sort()).toEqual(['ADM-001', 'APC-001', 'BE-001', 'CHK-001', 'MON-001', 'OPS-001', 'TM-001', 'WM-001']);
     expect(validateState(s)).toEqual([]);
