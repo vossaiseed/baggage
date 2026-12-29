@@ -187,6 +187,7 @@ export function voidAndReplace(state, tagId, reason, ctx) {
   const tag = state.bagTags.find((t) => t.id === tagId && t.tag_type === 'IATA_LPN');
   if (!tag) throw new ServiceError('NOT_FOUND', 'Tag not found.');
   if (tag.status === 'Void') throw new ServiceError('ALREADY_VOID', 'Tag is already void.');
+  if (tag.status === 'Unused') throw new ServiceError('TAG_UNUSED', 'This tag was left unused, so no bag needs a replacement. Mark it returned instead.');
   const bag = state.bags.find((b) => b.id === tag.bag_id) || null;
   let spare = state.bagTags.find((t) => t.tag_type === 'IATA_LPN' && t.batch_id === tag.batch_id && t.flight_id === tag.flight_id && t.status === 'Imported' && !t.bag_id);
   tag.status = 'Void';
@@ -230,6 +231,35 @@ export function taggedBags(state, { flightId = null } = {}) {
     rows.push({ bag, traveler, flight, bag_no: mine.findIndex((b) => b.id === bag.id) + 1, airline_tag_no: bag.airline_tag_no });
   }
   return rows.sort((a, b) => (a.flight?.code || '').localeCompare(b.flight?.code || '') || (a.traveler?.name || '').localeCompare(b.traveler?.name || '') || a.bag.id.localeCompare(b.bag.id));
+}
+
+/**
+ * Tags left over at the door (the traveler brought fewer bags) that Backend has not got back yet, oldest first.
+ * `inProgress` = the collector is still at the door, so a re-count may bring the bag, and its tag, back.
+ */
+export function unusedTagsToReturn(state) {
+  return state.bagTags.filter((x) => x.status === 'Unused' && !x.returned_at)
+    .sort((a, b) => String(a.unused_at || '').localeCompare(String(b.unused_at || '')) || a.lpn.localeCompare(b.lpn))
+    .map((tag) => ({
+      tag,
+      traveler: state.travelers.find((t) => t.id === tag.traveler_id) || null,
+      flight: state.flights.find((f) => f.id === tag.flight_id) || null,
+      collector: state.users.find((u) => u.id === tag.unused_by) || null,
+      inProgress: state.collectionAssignments.find((a) => a.id === tag.unused_assignment_id)?.status === 'Arrived',
+    }));
+}
+
+/** Backend has the left-over tag in hand. It stays Unused, so it can never be scanned onto a bag. */
+export function returnUnusedTag(state, tagId, ctx) {
+  assertCan(ctx.user, 'tag:void');
+  const tag = state.bagTags.find((x) => x.id === tagId);
+  if (!tag) throw new ServiceError('NOT_FOUND', 'Tag not found.');
+  if (tag.status !== 'Unused') throw new ServiceError('INVALID_STATE', 'Only an unused tag can be marked returned.');
+  if (tag.returned_at) throw new ServiceError('ALREADY_RETURNED', 'This tag is already marked returned.');
+  tag.returned_at = nowIso(ctx);
+  tag.returned_by = ctx.user.id;
+  audit(state, ctx, { action: 'tag.returned', entity: 'BagTag', entityId: tag.id, after: { lpn: tag.lpn } });
+  return tag;
 }
 
 /** Verified travelers with bags the airline could not tag yet. Backend issues them once it can. */

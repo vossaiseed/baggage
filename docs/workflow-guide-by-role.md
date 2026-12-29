@@ -33,7 +33,8 @@ role, the step number and the exact message.
 | A truck was sent to a district | A truck is sent to **buildings** (address stops), and can go as soon as Backend has verified the traveler |
 | The bags were tagged by hand | **Match & verify tags the bags on its own** (the airline's 10-digit tag, the only tag on the bag) |
 | Check In printed the boarding passes and tags | **The airline prints both.** They must reach Backend **48 h before the cut-off**; Backend records them under **From the airline**, and Ops and System Admin are told (or warned when they are late) |
-| Check-in Staff typed the last 4 passport characters | They **scan the traveler's Nusuk ID card** (or type its 10-digit number with **Manual entry** when it will not scan), and **scan the boarding pass** before giving it to the traveler |
+| Check-in Staff typed the last 4 passport characters | They **scan the traveler's Nusuk ID card** (or type its 10-digit number with **Manual entry** when it will not scan), then **scan the boarding pass** and give it to the traveler |
+| All bags were weighed, then all were scanned, and the boarding pass came last | **ID → boarding pass → bags.** Each bag is tagged and weighed before the next one. Tags left over from the airline's pack go back to Backend |
 | 13 statuses shown to everyone | The Traveler sees **3 stages** (Preparing · On the way · At the airport); staff see the exact status |
 | Times were device time in some places | **Riyadh time** everywhere |
 
@@ -170,6 +171,7 @@ work at the start, in the middle (if a row says **No bags yet**) and at the very
 | BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**. Each gets a collection and 2 bags (the airline's allowance), already at Tag Assigned. The Transport Manager is told "Pickup verified — <building>", once per building |
 | BE-5b | When the airline hands over the pre-printed boarding passes and bag tags: **Tags & boarding pass** → **From the airline** → **Record received** on SV 1821 → type **1** boarding pass and **2** bag tags (the boxes start empty) → **Save and tell Ops**. Then GA 981 the same | "Saved. Ops and System Admin have been told." The row reads **Received on time** (due 48 h before the cut-off). Fewer than needed reads **Some still missing**; after the 48 h mark it reads **Received late** |
 | BE-6 | *(only if a row says **No bags yet**)* clear the reason it gives, for example **Link area** | the bags are created and tagged at once |
+| BE-6a | *(only when **Tags** shows **Unused tags to give back**)* take the tag from the collector → **Mark returned** | the tag leaves the list; it can never be used on another bag |
 | BE-6b | **Check-in**, while the collectors work | every flight in priority order. Open one to see who needs you; a **Collector waiting** row always comes first. Use **Visit again** for an absent traveler |
 | BE-7 | **Tags** *(flow 8)* | "4 tagged bag(s)". Airline tags SV `0651000013`, `0651000024`, GA `1261000011`, `1261000022`. A "Damaged tag — void & replace" section. There is no Print: the airline prints the tags |
 | BE-8 | Much later — after the Airport has accepted the vouchers: **Manifest** → **Confirm loaded** per flight *(flow 26)* | "2 bag(s) → Loaded on Aircraft." (twice) |
@@ -256,8 +258,8 @@ traveler is absent; retired Transport Staff login → by-role section 4 (X1–X1
 
 ## 8 · Check-in Staff (`/checkin-staff/`, `CHK-001`)
 
-**Your part:** go to the traveler's residence and do the whole check-in there: confirm who they are, count and
-weigh the bags, scan the airline tag on each bag, hand the bags to the truck. There is no
+**Your part:** go to the traveler's residence and do the whole check-in there: confirm who they are, give
+them their boarding pass, count the bags, tag and weigh each one, hand the bags to the truck. There is no
 check-in counter.
 **You can start when:** Backend has verified the traveler (that creates the collection and the tagged bags). `CHK-001` is the one Check-in account and works every collection area, so you see the whole list.
 
@@ -265,9 +267,10 @@ check-in counter.
 | --- | --- | --- |
 | CI-1 | **Assignments** home: flight cards in priority order *(flow 10)* | **P1 SV 1821**, **P2 GA 981**, each with customers, bags to collect |
 | CI-2 | Open **SV 1821** → **Siti** → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
-| CI-3 | Tick **Photo / ID matches the traveler** → scan Siti's **Nusuk ID card**. It will not scan (no card in a demo): **Manual entry** → type `2000000001` → Enter → type **2** in the (empty) bag count → **Check count** → weights `19` each → **Save weights** *(flow 11)* | "Nusuk ID matches." → "Identity confirmed." → "Weights saved." (each row says "Meets airline criteria ✓"). **Show code (demo)** reveals the number |
-| CI-4 | For each bag: **Manual entry**, type the **airline tag** (Enter). **Show codes (demo)** reveals it *(flow 12)* | each scan is accepted |
-| CI-4b | **Boarding pass** card → **Scan boarding pass** → scan the airline's pass, or **Manual entry** → type `BP1821001` → Enter. Give it to the traveler | "Boarding pass BP1821001 handed to Siti Rahayu." **Complete check-in** stays off until it is done |
+| CI-3 | Tick **Photo / ID matches the traveler** → scan Siti's **Nusuk ID card**. It will not scan (no card in a demo): **Manual entry** → type `2000000001` → Enter *(flow 11)* | "Nusuk ID matches." → "Identity confirmed." **Show code (demo)** reveals the number |
+| CI-4 | **2 · Give the boarding pass**: scan the airline's pass, or **Manual entry** → type `BP1821001` → Enter. Give it to the traveler *(flow 11)* | "✓ BP1821001 given to Siti Rahayu". The Bags card opens only now |
+| CI-4b | **3 · Bags**: type **2** in the (empty) count → **Check count**. Then bag by bag: **Manual entry** → the **airline tag** → Enter (**Show code (demo)** reveals it), then its weight `19` → Enter *(flow 12)* | after a scan the cursor is in that bag's weight; after Enter the scanner waits for the next bag. Each row says "Meets the airline’s limit ✓"; Finish says "All counts match ✓" |
+| CI-4c | *(only when the traveler brings fewer bags than there are tags)* put aside the tag the card names and give it to Backend | "Give this tag back to Backend: …". That tag is refused on any other bag |
 | CI-5 | **Complete check-in** | receipt `RCPT-ASG-000001`; bags `Checked-in`; the traveler is told |
 | CI-6 | **Hand bags to Transport** | "2 bag(s) handed to Transport." |
 | CI-6b | *(only when several travelers share a building)* use the stop's own button: **Start route for N**, **Arrived: confirm N**, later **Hand N bags to Transport** | one confirmation for the address. Each Nusuk ID, boarding pass and bag is still checked one person at a time |
@@ -275,7 +278,7 @@ check-in counter.
 | CI-7 | Repeat CI-2 to CI-6 for **Dewi** (flight GA 981, Nusuk ID `2000000002`, boarding pass `BP0981001`) *(flow 13)* | same results |
 
 **Hands on:** CI-6 → Transport (the stop reads **Ready**).
-**Branches:** unverified traveler ("call supervisor" and STOP), wrong Nusuk ID, wrong boarding pass, fewer / extra / over-limit
+**Branches:** unverified traveler ("call supervisor" and STOP), wrong Nusuk ID, wrong boarding pass, unused tags, fewer / extra / over-limit
 bags, overweight and repack, wrong or duplicate tag, traveler absent and rescheduled → by-role section 3
 (C1–C15), `testing-guide.md` C4.
 
@@ -364,16 +367,16 @@ What each role should see appear **by itself** (within a few seconds on a shared
 ## 13 · Rehearsing the boarding pass and tag steps (`docs/test-data/airline-docs/`)
 
 The main run above uses two travelers. To rehearse the airline's documents with their failure cases, start from
-empty and load `docs/test-data/airline-docs/` instead (SV 1821 with 5 travelers, GA 981 with 4). Each role does:
+empty and load `docs/test-data/airline-docs/` instead (SV 1821 with 7 travelers, GA 981 with 4). Each role does:
 
 | Role | Steps | You should see |
 | --- | --- | --- |
 | System Admin | AD-2 with `01-airline-policy.csv` | "Airline policy: 2 added, 0 updated." |
-| Backend | BE-1 to BE-3 with files 02, 03, 04 | 9 rows each; **9 matched** |
+| Backend | BE-1 to BE-3 with files 02, 03, 04 | 11 rows each; **11 matched** |
 | Ops | OP-1 with SV 1821 = **now + 60 h** and GA 981 = **now + 30 h** | GA 981 is already past its 48 h mark |
-| Backend | BE-5 (**Verify all 9 matched**), then BE-5b on **From the airline**: SV 1821 `3` + `10`, then **Update counts** `4` + `10`; GA 981 `4` + `8` | **Some still missing** → **Received on time**; GA 981 **Received late** |
+| Backend | BE-5 (**Verify all 11 matched**), then BE-5b on **From the airline**: SV 1821 `5` + `14`, then **Update counts** `6` + `14`; GA 981 `4` + `8` | **Some still missing** → **Received on time**; GA 981 **Received late** |
 | Ops, System Admin | the bell (OP-2c, AD-5) | "No airline documents yet: GA 981 · …" once, then "Airline documents short / received" |
-| Check-in Staff | CI-2 to CI-6 for each traveler, with the Nusuk ID and boarding pass from `travelers.csv` | as CI-3 and CI-4b. The failure cases: Rania Fawzi (another traveler's ID and pass refused), Siti Nurhaliza (3 wrong IDs → High Data Mismatch), Tariq Aziz (no boarding pass: not held), Mona Saleh (pass typed with spaces) |
+| Check-in Staff | CI-2 to CI-6 for each traveler, with the Nusuk ID and boarding pass from `travelers.csv` | as CI-3 to CI-4b. The special cases: Rania Fawzi (another traveler's ID and pass refused), Siti Nurhaliza (3 wrong IDs → High Data Mismatch), Tariq Aziz (no boarding pass: not held), Mona Saleh (pass typed with spaces), Nabil Qasim (**1** bag: one tag goes back to Backend, BE-6a), Huda Mansour (**3** bags: the third waits for Backend → Tags → **Issue tag(s)**) |
 
 The full list with every expected message is `testing-guide.md` → "The airline's boarding passes and tags".
 

@@ -1,4 +1,4 @@
-/** Tags: every bag's airline tag (made by Match & verify — nothing to import), flight-wise with a search and a flight filter, bags waiting for a tag, extra-bag requests, damaged tag void/replace, problem scans.
+/** Tags: every bag's airline tag (made by Match & verify — nothing to import), flight-wise with a search and a flight filter, bags waiting for a tag, unused tags to give back, extra-bag requests, damaged tag void/replace, problem scans.
  * Nothing is printed here: the airline prints the tags (and the boarding passes) and hands them to Backend — see the
  * From the airline tab. The Print buttons were removed at the owner's request. */
 import { S, run, chip, flightOptions } from '../data.js';
@@ -25,7 +25,8 @@ function draw() {
   const extra = tags.extraBagRequests(S());
   const rebooked = tags.rebookedAwaitingTag(S());
   const waiting = tags.waitingForTag(S());
-  const damaged = S().exceptions.filter((e) => e.type === 'Damaged Tag' && e.status === 'Open');
+  const unused = tags.unusedTagsToReturn(S());
+  const damaged = S().exceptions.filter((e) => e.type === 'Damaged Tag' && e.status === 'Open' && S().bagTags.find((t) => t.id === e.tag_id)?.status !== 'Unused');
   const bad = tags.problemScans(S());
   const typed = { lpn: el.querySelector('#void-lpn')?.value || '', why: el.querySelector('#void-why')?.value || '' }; // the page refreshes itself: keep a half-typed void form
   el.innerHTML = `
@@ -50,6 +51,10 @@ function draw() {
     ${waiting.length ? `<h2 class="section-title">Waiting for an airline tag <span class="chip chip-amber">${waiting.length}</span></h2>
     <div class="card stack gap-2" style="margin-block-end:var(--s5)"><p class="fs-sm muted">Verified, but the airline gave no tag — check its tag code under Admin → Airline policy. These bags cannot be checked in until they have one.</p>
       ${waiting.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong>${esc(x.traveler.name)}</strong> · ${esc(flightLabel(x.flight) || '')} · ${x.bags.length} bag(s)</span><button type="button" class="btn btn-secondary" data-waiting="${esc(x.traveler.id)}">Issue tag(s)</button></div>`).join('')}</div>` : ''}
+
+    ${unused.length ? `<h2 class="section-title">Unused tags to give back <span class="chip chip-amber">${unused.length}</span></h2>
+    <div class="card stack gap-2" id="unused-tags" style="margin-block-end:var(--s5)"><p class="fs-sm muted">These travelers brought fewer bags than the airline packed tags for. The collector gives the left-over tags back to you. They can never be scanned onto another bag.</p>
+      ${unused.map((x) => `<div class="row gap-2 wrap" style="justify-content:space-between"><span><strong class="mono">${esc(x.tag.lpn)}</strong> · ${esc(x.traveler?.name || '—')} · ${esc(flightLabel(x.flight) || '—')} · with ${esc(x.collector?.name || 'the collector')}</span>${x.inProgress ? '<span class="chip chip-grey">Collector still at the door</span>' : `<button type="button" class="btn btn-secondary" data-returned="${esc(x.tag.id)}">Mark returned</button>`}</div>`).join('')}</div>` : ''}
 
     ${groups.map((g) => flightCard(g)).join('') || (query
     ? `<p class="muted">No tagged bag matches “${esc(query)}”.</p>`
@@ -77,6 +82,7 @@ function draw() {
   window.lucide?.createIcons?.();
   el.querySelectorAll('[data-rebook-tag]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.issueRebookTags(s, b.dataset.rebookTag, c), (r) => `${r.issued} rebooked bag(s) re-tagged${r.waiting ? `, ${r.waiting} waiting for an airline tag` : ''}.`, draw)));
   el.querySelectorAll('[data-waiting]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.tagVerifiedTraveler(s, b.dataset.waiting, c), (r) => `${r.tagged} bag(s) tagged${r.waiting ? `, ${r.waiting} still waiting for an airline tag` : ''}.`, draw)));
+  el.querySelectorAll('[data-returned]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.returnUnusedTag(s, b.dataset.returned, c), (t) => `Tag ${t.lpn} is back.`, draw)));
   el.querySelectorAll('[data-extra]').forEach((b) => b.addEventListener('click', () => run((s, c) => tags.issueExtraBagTags(s, b.dataset.extra, c), (r) => `${r.issued} extra bag(s) tagged${r.waiting ? `, ${r.waiting} waiting for an airline tag` : ''}.`, draw)));
   el.querySelectorAll('[data-void-exc]').forEach((b) => b.addEventListener('click', () => {
     const e = S().exceptions.find((x) => x.id === b.dataset.voidExc);

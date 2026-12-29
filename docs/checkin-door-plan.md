@@ -1,6 +1,7 @@
 # Check-in at the door: ID → boarding pass → tags with weights
 
-> **Status: plan only, nothing built.** The owner's three steps for the Check-in Staff at the residence.
+> **Status: built, all three phases**, with the recommended answers to the questions in section 7. The owner's three
+> steps for the Check-in Staff at the residence.
 
 **In one line:** the door becomes three steps in a fixed order — **scan the traveler's ID**, **give the boarding pass**,
 **tag and weigh each bag** — and the number of tags follows the number of bags the traveler really brings.

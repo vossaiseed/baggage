@@ -730,7 +730,8 @@ test('Check-in: weights can be typed beside the scanner, and the scanner still g
       try {
         backend.matchAndVerify(state, a.traveler_id, { user, now: Date.now() });
         store.save();
-        return { id: a.id, nusukId: state.travelers.find((t) => t.id === a.traveler_id).nusuk_id };
+        const t = state.travelers.find((x) => x.id === a.traveler_id);
+        return { id: a.id, nusukId: t.nusuk_id, bp: (await import('/shared/services/checkinService.js')).boardingPassOf(t) };
       } catch { /* this demo traveler does not match on all three lists: try the next */ }
     }
     return null;
@@ -744,7 +745,11 @@ test('Check-in: weights can be typed beside the scanner, and the scanner still g
   await page.locator('#id-scan [data-rs-manual]').click(); // the Nusuk card will not scan: type its number
   await page.locator('#id-scan .rs-input').fill(stop.nusukId);
   await page.locator('#id-scan .rs-input').press('Enter');
-  await expect(page.locator('#weigh-card')).toBeVisible();
+  await page.locator('#bp-scan [data-rs-manual]').click(); // the boarding pass opens the bags
+  await page.locator('#bp-scan .rs-input').fill(stop.bp);
+  await page.locator('#bp-scan .rs-input').press('Enter');
+  await page.fill('#presented', '2');
+  await page.click('[data-act="count"]');
 
   const weight = page.locator('[data-w]').first();
   await weight.click();
@@ -756,7 +761,7 @@ test('Check-in: weights can be typed beside the scanner, and the scanner still g
   await page.keyboard.type('21');
   await expect(weight).toHaveValue('21');
 
-  await page.locator('#weigh-card h2').click(); // done with the box
+  await page.locator('#bags-card h2').click(); // done with the box
   await expect(page.locator('.rs-input')).toBeFocused(); // the handheld scanner types here again
   expect(errors).toEqual([]);
 });
@@ -1292,6 +1297,7 @@ test.describe('check-in: attach & scan tags', () => {
       ck.startRoute(s, a.id, {}, CHK);
       ck.markArrived(s, a.id, { gps: { lat: 21.4, lng: 39.8 } }, CHK);
       ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, last4: t.passport.slice(-4), photoOk: true }, CHK); if (ck.boardingPassOf(t)) ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(t), method: 'MANUAL' }, CHK);
+      ck.checkBagCount(s, a.id, { presented: 2 }, CHK);
       ck.recordWeights(s, a.id, Object.fromEntries(ck.activeBags(s, a).map((b) => [b.id, 20])), CHK);
       store.save();
       return a.id;
@@ -1299,7 +1305,7 @@ test.describe('check-in: attach & scan tags', () => {
 
     await page.goto(`/checkin-staff/index.html#/a/${asgId}`);
     const row = page.locator('#bag-rows .bag-row').first();
-    await expect(row.getByText('to scan').first()).toBeVisible();
+    await expect(row.getByText('scan now')).toBeVisible();
 
     await row.locator('[data-peek]').click();
     await expect(row.locator('.demo-code')).toHaveCount(1); // the airline tag, the only tag there is
@@ -1313,7 +1319,7 @@ test.describe('check-in: attach & scan tags', () => {
     await page.locator('[data-rs-manual]').click();
     await page.locator('#scanner-host input').fill(lpn);
     await page.keyboard.press('Enter');
-    await expect(row.locator('.crit-ok')).toContainText(lpn);
+    await expect(row.locator('.bag-tag .crit-ok')).toContainText(lpn);
     expect(errors).toEqual([]);
   });
 });

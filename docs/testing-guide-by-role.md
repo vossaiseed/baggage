@@ -30,12 +30,14 @@ If you see something else, stop and write down the role, the case number and the
   | Case | Use | Type |
   | --- | --- | --- |
   | B15b, O2b, D12 (overdue warning) | GA 981 with its cut-off at now + 30 h | — |
-  | B15c / B15d (short, then on time) | SV 1821 with its cut-off at now + 60 h | `3` + `10`, then `4` + `10` |
+  | B15c / B15d (short, then on time) | SV 1821 with its cut-off at now + 60 h | `5` + `14`, then `6` + `14` |
   | C5 (Nusuk ID typed) | Layla Haddad | `2400000001` |
   | C7b (wrong Nusuk ID, 3 tries) | Siti Nurhaliza | `2400000099` ×3, then `2400000008` |
   | C10b (wrong boarding pass) | Rania Fawzi | `BP1821601`, then `BP1821603` |
   | C10c (right pass, typed with spaces) | Mona Saleh | `BP 1821 604` |
   | C10c (no pass from the airline) | Tariq Aziz | — |
+  | C7c (one bag, one left-over tag; also B15f) | Nabil Qasim | count `1` |
+  | C8 (three bags, one waits for a tag) | Huda Mansour | count `3` |
   | C5c (no Nusuk ID) | not in the files: needs a traveler verified from flight data (B13) | passport last 4 |
 
 * A role's console only works with its own ID prefix. The sign-in boundary check below is the same for every
@@ -144,6 +146,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · **Tags
 | B17d | Traveler absent | **Visit again** puts them back on the collector's list. After collection has closed it is **Tell Ops** instead, once | 🤖 auto (unit) |
 | B17e | Leave a flight past its collection time with visits left | it is **Overdue** and stays at the top, even after the cut-off, until Ops closes or cancels it | 🤖 auto (unit) |
 | B17f | A flight made by an import | **Provisional cut-off** chip here, on the Check-in Staff home and on Ops → Flights, until Ops changes the time or ticks "The time shown is already the real cut-off". Changing only the route keeps it | 🤖 auto (`checkin-desk.spec.js`) |
+| B15f | A traveler brought fewer bags than the airline packed tags for → **Tags** | **Unused tags to give back**: tag, traveler, flight, collector. "Collector still at the door" until the check-in is complete, then **Mark returned** takes it off the list | 🤖 auto (`door.spec.js`, `checkin.test.js`) |
 | B16 | Try to open **Dispatch** or any Transport/Warehouse screen | not possible: those are other consoles; Backend cannot advance bags to Checked-in, Screened, Received at Airport… | 🤖 auto (`rbac`, `departure-line.test.js`) |
 
 **Notified:** new flight (SV/GA) · "Voucher SGS-… accepted" · "<flight> handed to the Authority" · flight closed.
@@ -169,16 +172,18 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · **Tags
 | C5 | Identity: tick photo match → scan the **Nusuk ID card** (or **Manual entry** and type the 10-digit Nusuk ID; spaces and dashes are ignored) | "Nusuk ID matches." → "Identity confirmed." There is no passport box | 🤖 auto (`airline-docs.spec.js`, `checkin.test.js`) |
 | C5b | Scan the Nusuk ID before ticking the photo box | "Tick “Photo / ID matches the traveler” first, then scan again." | 📖 code |
 | C5c | A traveler with **no Nusuk ID** (verified from the airline's flight data alone) | the passport box comes back: last 4 characters → **Confirm identity** | 🤖 auto (unit) |
-| C6 | Open the assignment of a traveler Backend has **not verified** (after **Arrived**) | The screen already says **"Call supervisor — stop. This traveler has not been verified by Backend. Do not continue check-in."** There is no passport box and none of Bag count / Weigh / Scan. **Call supervisor** → "This traveler has not been verified by Backend. Call your supervisor — check-in is stopped." Ops receives a **critical** "Supervisor needed: <name>" — saved at once, even though the step was refused (was Finding F1, fixed) | ✅ run |
+| C6 | Open the assignment of a traveler Backend has **not verified** (after **Arrived**) | The screen already says **"Call supervisor — stop. This traveler has not been verified by Backend. Do not continue check-in."** There is no passport box and none of the boarding pass and bags cards. **Call supervisor** → "This traveler has not been verified by Backend. Call your supervisor — check-in is stopped." Ops receives a **critical** "Supervisor needed: <name>" — saved at once, even though the step was refused (was Finding F1, fixed) | ✅ run |
 | C7 | Count box starts **empty**. Fewer bags than the airline allows (2 expected, 1 presented) | "1 bag(s) not presented — left out." **No** exception: the 2 was the allowance, not the traveler's number. Re-check with 2 brings the bag back | 🤖 auto (unit) |
 | C7b | Another traveler's Nusuk ID | "This Nusuk ID does not match the traveler. Check the card and scan again." Third wrong try also raises a **High Data Mismatch**; the right ID still works afterwards. Every read is a scan event (`RESIDENCE_NUSUK_ID`) | 🤖 auto (saved at once) |
-| C8 | Count: extra bag within the airline's limit (SV allows 4; presented 3) | "1 extra bag(s) accepted — tag request sent to Backend." The bag appears as "Bag 3 · Extra · no tag yet"; Backend gets "Extra tag request: <name>" | ✅ run |
+| C8 | Count: extra bag within the airline's limit (SV allows 4; presented 3) | "1 extra bag(s) accepted — tag request sent to Backend." The bag appears as Bag 3 · **Extra** with "Waiting for a tag from Backend"; Backend gets "Extra tag request: <name>" | ✅ run |
 | C8b | Count beyond the limit (GA allows 3; presented 5) | "1 extra bag(s) accepted — tag request sent to Backend. 2 stay with the traveler (over the limit)." and **Over Airline Limit · Medium** "5 bags presented; GA allows 3. 2 stay with the traveler." | ✅ run |
 | C8c | Backend → Tags → **Extra-bag tag requests** → **Issue tag(s)** | "1 extra bag(s) tagged." per traveler; the extra bag gets an airline tag, status Tag Assigned | ✅ run |
-| C9 | Weights: a bag over the airline's kg | row shows "Meets airline criteria ✗ (max X kg)"; repack only on ✗ rows | ✅ run (guide C4) |
+| C7c | …the tag of the bag that was not brought | the card says "Give this tag back to Backend: <tag>". The scanner refuses it ("left unused at <name>’s visit"). A re-count that finds the bag brings the tag back. The receipt repeats which tag to give back | 🤖 auto (`door.spec.js`, `checkin.test.js`) |
+| C9 | One bag at a time: scan its tag, then type its weight and press Enter | after the scan the cursor is in that bag's weight; after Enter the scanner is ready for the next bag. There is no Save button: leaving the box also saves. A tag read while the cursor is in a weight box is taken as a tag, never as a weight | 🤖 auto (`door.spec.js`, desktop and phone) |
+| C9b | A bag over the airline's kg | the row turns red, "✗ Over the airline’s limit (max X kg) — Repack required"; the cursor stays in that box; Finish names the bag | 🤖 auto (`door.spec.js`) |
 | C10 | Scan: a wrong or duplicate tag | the exact reason (Invalid format / Duplicate / Wrong flight …) and a Problem scan on Backend → Tags | ✅ run (guide C4) |
-| C10b | **Boarding pass** card → **Scan boarding pass** → another traveler's pass | "This is not <name>'s boarding pass. Check the name on it and scan the right one." Until the right one is scanned, **Complete check-in** stays off ("Boarding pass not handed to the traveler") | 🤖 auto (`airline-docs.spec.js`) |
-| C10c | …the right pass (scan, or **Manual entry** and type its number) | "Boarding pass <no> handed to <name>." The receipt lists it. A traveler the airline gave no pass: the card says so and check-in goes on | 🤖 auto |
+| C10b | **2 · Give the boarding pass** (right after the ID) → scan another traveler's pass | "This is not <name>'s boarding pass. Check the name on it and scan the right one." Until the right one is scanned the Bags card says "Opens when the boarding pass is given." | 🤖 auto (`airline-docs.spec.js`) |
+| C10c | …the right pass (scan, or **Manual entry** and type its number) | "✓ <no> given to <name> at …" and the Bags card opens. The receipt lists it. A traveler the airline gave no pass: the card says so and the bags are open at once | 🤖 auto |
 | C11 | **Complete check-in** → **Hand bags to Transport** | receipt `RCPT-ASG-…` → "2 bag(s) handed to Transport." | ✅ run |
 | C12 | **Traveler not at residence** (after **Arrived**) | Screen shows **"Traveler absent — The traveler was asked to tell us when they are back. You can also visit again yourself."** with **Visit again**; exception **Traveler Absent · Medium** is raised ("<name> was not at the residence.") | ✅ run |
 | C13 | Exceptions tab | lists the Traveler Absent exception for your area, with raised-by and time | ✅ run |

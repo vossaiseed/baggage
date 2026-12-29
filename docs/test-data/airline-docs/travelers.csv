@@ -8,3 +8,5 @@ nusuk_id,passport,name,flight,area,building,flat_no,booking_ref,boarding_pass_no
 2400000007,M2000007,Budi Hartono,GA 981,Aziziyah,Dar Al Salam,12,GA6007,BP0981607,same building as Dewi
 2400000008,M2000008,Siti Nurhaliza,GA 981,Al-Awali,Al Marwa Inn,4,GA6008,BP0981608,three wrong Nusuk IDs raise a High Data Mismatch
 2400000009,M2000009,Ahmad Fauzi,GA 981,Shisha,Al Hidaya Residence,9,GA6009,BP0981609,normal
+2400000010,L1000010,Nabil Qasim,SV 1821,Aziziyah,Al Rawda Tower,106,SV6010,BP1821610,brings 1 bag of the 2 allowed: the left-over tag is Unused and goes back to Backend
+2400000011,L1000011,Huda Mansour,SV 1821,Al-Awali,Awali Pearl Residence,14,SV6011,BP1821611,brings 3 bags: the extra bag waits for a tag from Backend

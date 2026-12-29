@@ -67,7 +67,7 @@ function needsOf(state, row, a, bags, exceptions, now) {
   }
   for (const e of exceptions.filter((x) => x.type === 'Damaged Tag' && x.tag_id)) {
     const tag = state.bagTags.find((x) => x.id === e.tag_id);
-    if (tag && tag.status !== 'Void') add('damaged_tag', `Damaged tag ${tag.lpn}`, { tagId: tag.id });
+    if (tag && !['Void', 'Unused'].includes(tag.status)) add('damaged_tag', `Damaged tag ${tag.lpn}`, { tagId: tag.id });
   }
   if (!a && t.data_verified && row.bags === 0) {
     if (row.canOpenCollection) add('arrange', 'Verified, but no visit yet');
@@ -265,7 +265,7 @@ export function deskTraveler(state, user, travelerId, { now = Date.now() } = {})
   const a = item.assignment;
   const log = (state.auditLog || []).filter((e) => (a && e.entity_id === a.id) || e.entity_id === travelerId);
   const last = (...actions) => log.filter((e) => actions.includes(e.action)).at(-1) || null;
-  const scan = a ? (state.scanEvents || []).filter((e) => e.assignment_id === a.id && e.result === 'OK').at(-1) : null;
+  const scan = a ? (state.scanEvents || []).filter((e) => e.assignment_id === a.id && e.step === 'RESIDENCE_AIRLINE_TAG' && e.result === 'OK').at(-1) : null;
   const who = (id) => (id === 'SYSTEM' ? 'Check In' : state.users.find((u) => u.id === id)?.name || (id === travelerId ? row.traveler.name : null));
   const step = (label, when, by) => ({ label, at: when || null, by: when ? who(by) : null });
   // A second visit starts the story again: steps of the first one are older than the route it is on now.
@@ -276,7 +276,9 @@ export function deskTraveler(state, user, travelerId, { now = Date.now() } = {})
   const absentNow = a?.status === 'Traveler Absent';
   const absent = a?.absent_at ? [step('Traveler was absent', a.absent_at, a.check_in_staff_id)] : [];
   const count = thisRun(last('checkin.bag_count'));
-  const weigh = thisRun(last('checkin.weigh'));
+  // Each bag is tagged and weighed in one go, so it is one step: done when the last bag has both.
+  const lastBag = [thisRun(last('checkin.weigh')), thisRun(scan)].filter(Boolean).sort((x, y) => ms(x.at) - ms(y.at)).at(-1);
+  const bagsDone = !!a && (!!a.collected_at || (item.bags.length > 0 && item.bags.every((b) => b.tag_verified && b.weight_kg > 0)));
   const verify = last('traveler.verify', 'traveler.verify_flight_data_only');
   const revisit = last('assignment.revisit', 'assignment.reschedule');
   const timeline = [
@@ -288,10 +290,9 @@ export function deskTraveler(state, user, travelerId, { now = Date.now() } = {})
     step('Arrived', since(a?.arrived_at), a?.check_in_staff_id),
     ...(absentNow ? absent : []),
     step('Identity confirmed', a?.identity?.verified ? since(a.identity.at) : null, a?.identity?.by),
+    step('Boarding pass given', a?.boarding_pass?.handed ? since(a.boarding_pass.at) : null, a?.boarding_pass?.by),
     step('Bags counted', count?.at, count?.user_id),
-    step('Bags weighed', weigh?.at, weigh?.user_id),
-    step('Tags scanned', scan?.at, scan?.user_id),
-    step('Boarding pass handed over', a?.boarding_pass?.handed ? since(a.boarding_pass.at) : null, a?.boarding_pass?.by),
+    step('Bags tagged and weighed', bagsDone ? lastBag?.at : null, lastBag?.user_id),
     step('Checked in, receipt sent', a?.collected_at, a?.check_in_staff_id),
     step('Handed to Transport', a?.handed_at, a?.check_in_staff_id),
   ];

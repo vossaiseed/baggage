@@ -276,9 +276,9 @@ def five_flights():
     write(os.path.join(FIVE, "travelers.csv"), ["nusuk_id", "passport", "name", "flight", "area", "building", "flat_no", "booking_ref"], cheat)
 
 
-# ───────────── airline documents + door checks (`airline-docs/`): 2 flights × 9 travelers ─────────────
+# ───────────── airline documents + door checks (`airline-docs/`): 2 flights × 11 travelers ─────────────
 # Tests the boarding pass and tag workflow: Backend records the airline's pre-printed boarding passes and tags
-# (From the airline), Check-in scans the Nusuk ID card (or types it) and the boarding pass at the door.
+# (From the airline), Check-in scans the Nusuk ID card (or types it), then the boarding pass, then tags and weighs each bag.
 DOCS = os.path.join(HERE, "airline-docs")
 DOCS_FLIGHTS = [("SV 1821", POLICY[0], "G-EG-41", "L"), ("GA 981", POLICY[1], "G-ID-42", "M")]
 # flight, name, building, street, district, flat, has boarding pass, what this traveler tests
@@ -292,6 +292,8 @@ DOCS_PEOPLE = [
     ("GA 981", "Budi Hartono", "Dar Al Salam", "Al Hijrah Rd", AZ, "12", True, "same building as Dewi"),
     ("GA 981", "Siti Nurhaliza", "Al Marwa Inn", "Al-Awali Main Rd", AW, "4", True, "three wrong Nusuk IDs raise a High Data Mismatch"),
     ("GA 981", "Ahmad Fauzi", "Al Hidaya Residence", "Shisha Rd", SH, "9", True, "normal"),
+    ("SV 1821", "Nabil Qasim", "Al Rawda Tower", "Ibrahim Al-Khalil St", AZ, "106", True, "brings 1 bag of the 2 allowed: the left-over tag is Unused and goes back to Backend"),
+    ("SV 1821", "Huda Mansour", "Awali Pearl Residence", "Al-Awali Main Rd", AW, "14", True, "brings 3 bags: the extra bag waits for a tag from Backend"),
 ]
 
 
