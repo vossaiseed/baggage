@@ -276,7 +276,48 @@ def five_flights():
     write(os.path.join(FIVE, "travelers.csv"), ["nusuk_id", "passport", "name", "flight", "area", "building", "flat_no", "booking_ref"], cheat)
 
 
+# ───────────── airline documents + door checks (`airline-docs/`): 2 flights × 9 travelers ─────────────
+# Tests the boarding pass and tag workflow: Backend records the airline's pre-printed boarding passes and tags
+# (From the airline), Check-in scans the Nusuk ID card (or types it) and the boarding pass at the door.
+DOCS = os.path.join(HERE, "airline-docs")
+DOCS_FLIGHTS = [("SV 1821", POLICY[0], "G-EG-41", "L"), ("GA 981", POLICY[1], "G-ID-42", "M")]
+# flight, name, building, street, district, flat, has boarding pass, what this traveler tests
+DOCS_PEOPLE = [
+    ("SV 1821", "Layla Haddad", "Burj Al Noor", "King Fahd Rd", AZ, "301", True, "normal; the Nusuk ID is typed with Manual entry"),
+    ("SV 1821", "Yusuf Karim", "Burj Al Noor", "King Fahd Rd", AZ, "302", True, "same building as Layla: one stop, but his own ID and pass"),
+    ("SV 1821", "Rania Fawzi", "Al Rawda Tower", "Ibrahim Al-Khalil St", AZ, "105", True, "wrong ID then wrong pass are refused (use Layla's)"),
+    ("SV 1821", "Mona Saleh", "Awali Pearl Residence", "Al-Awali Main Rd", AW, "12", True, "the boarding pass typed with spaces"),
+    ("SV 1821", "Tariq Aziz", "Shisha Garden Hotel", "Shisha Rd", SH, "7", False, "the airline gave NO boarding pass: check-in is not held"),
+    ("GA 981", "Dewi Anggraini", "Dar Al Salam", "Al Hijrah Rd", AZ, "11", True, "normal"),
+    ("GA 981", "Budi Hartono", "Dar Al Salam", "Al Hijrah Rd", AZ, "12", True, "same building as Dewi"),
+    ("GA 981", "Siti Nurhaliza", "Al Marwa Inn", "Al-Awali Main Rd", AW, "4", True, "three wrong Nusuk IDs raise a High Data Mismatch"),
+    ("GA 981", "Ahmad Fauzi", "Al Hidaya Residence", "Shisha Rd", SH, "9", True, "normal"),
+]
+
+
+def airline_docs():
+    nusuk, air, mis, cheat = [], [], [], []
+    for n, (flight, name, building, street, district, flat, has_bp, case) in enumerate(DOCS_PEOPLE, start=1):
+        f = next(i for i, x in enumerate(DOCS_FLIGHTS) if x[0] == flight)
+        _, _, group, prefix = DOCS_FLIGHTS[f]
+        nid = f"24000000{n:02d}"
+        passport = f"{prefix}{f + 1}{n:06d}"
+        code, num = flight.split()
+        ref = f"{code}6{n:03d}"
+        bp = f"BP{num.zfill(4)}6{n:02d}" if has_bp else ""
+        nusuk.append([nid, name, passport, flight, building, flat, street, district, f"+9665004{n:05d}", ""])
+        air.append([ref, passport, name, flight, bp])
+        mis.append([passport, name, group])
+        cheat.append([nid, passport, name, flight, district, building, flat, ref, bp or "(none)", case])
+    write(os.path.join(DOCS, "01-airline-policy.csv"), POLICY_COLS, [x[1] for x in DOCS_FLIGHTS])
+    write(os.path.join(DOCS, "02-nusuk.csv"), ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
+    write(os.path.join(DOCS, "03-airline.csv"), ["booking_ref", "passport", "name", "flight", "boarding_pass_no"], air)
+    write(os.path.join(DOCS, "04-hajj-mission.csv"), ["passport", "name", "group_no"], mis)
+    write(os.path.join(DOCS, "travelers.csv"), ["nusuk_id", "passport", "name", "flight", "area", "building", "flat_no", "booking_ref", "boarding_pass_no", "tests"], cheat)
+
+
 if __name__ == "__main__":
     main()
     three_flights()
     five_flights()
+    airline_docs()
