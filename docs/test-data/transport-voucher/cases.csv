@@ -1,0 +1,38 @@
+step,run,who,do,type,you_should_see
+1,1,Transport (TM-001),Dispatch -> Airport runs -> send an airport truck to WH-MAKKAH,"truck TRK-002, driver Idris Mwangi (DRV-002)",the run is open at the warehouse
+2,1,Warehouse (WM-001),Loading -> scan the airport truck QR (Manual entry),TRK-002,the truck is accepted
+3,1,Warehouse (WM-001),"tick the 8 SV 1821 bags of Adel, Rasha, Hisham and Lina -> type the count -> Load the picked bags",8,8 bags Loaded to Airport Truck
+4,1,Warehouse (WM-001),Issue transport voucher with the seal box empty,,Type the seal number fitted to the truck door.
+5,1,Warehouse (WM-001),"type the seal, leave 'Driver's ID checked' unticked",SEAL-1001,Check the driver's ID.
+6,1,Warehouse (WM-001),tick the ID -> Issue,SEAL-1001,"voucher TRV-<trip no.> issued; Transport and Airport are told 8 bag(s), SV 1821"
+7,1,Warehouse (WM-001),"the voucher's menu -> Cancel voucher with a short reason, then a real one",no / Wrong bag loaded,Write why the voucher is cancelled.; then the load is open again
+8,1,Warehouse (WM-001),Lina Barakat's bag 2 -> menu -> Take off the truck,,the bag is Screened again; 7 on the truck
+9,1,Warehouse (WM-001),Issue transport voucher with the old seal,SEAL-1001,The doors were opened after seal SEAL-1001. Fit a new seal and type its number.
+10,1,Warehouse (WM-001),"Issue with a new seal, ID ticked",SEAL-1002,"voucher TRV-<trip no.>-2, 7 bags"
+11,1,Transport (TM-001),Airport trips -> the run -> Depart -> Arrived,,"the bags are In Transit to Airport, then the truck is at the gate"
+12,1,Airport (APC-001),Transport voucher of the truck before the seal check,,no seal number and no Print button
+13,1,Airport (APC-001),Seal check -> type the seal on the door,SEAL-1002,Seal SEAL-1002 matches - start the offload.
+14,1,Airport (APC-001),Offload -> scan the truck -> type the count,TRK-002 / 7,7 bags Received at Airport; the voucher reads Received 7 of 7
+15,2,Transport (TM-001),send the next airport truck,"truck TRK-003, driver Tariq Siddiqui (DRV-003)",the run is open
+16,2,Warehouse (WM-001),"scan TRK-003, tick the 5 bags left (Omar, Dalia, and Lina's bag 2), count, load",TRK-003 / 5,5 bags Loaded to Airport Truck
+17,2,Warehouse (WM-001),Issue transport voucher,SEAL-2001,voucher TRV-<trip no.>
+18,2,Transport (TM-001),"before it leaves: Reroute -> another driver, with a reason",Hamza Qureshi (DRV-001) / Driver unwell,a message 'Transport voucher TRV-<trip no.> cancelled': Driver changed: Driver unwell. TRK-003 cannot leave until the warehouse issues a new one.
+19,2,Transport (TM-001),Depart,,The warehouse must issue the transport voucher first.
+20,2,Warehouse (WM-001),Issue again with the SAME seal (the doors were not opened),SEAL-2001,accepted: voucher TRV-<trip no.>-2 names Hamza Qureshi
+21,2,Transport (TM-001),"Depart -> on the road: Reroute -> another truck, with the new truck's seal",TRK-001 / Truck broke down / SEAL-2002,the voucher is NOT cancelled; it carries 'Changed on the road to truck TRK-001: Truck broke down.' TRK-003 goes Off duty
+22,2,Airport (APC-001),Seal check,SEAL-2002,Seal SEAL-2002 matches - start the offload.
+23,2,Airport (APC-001),Offload TRK-001 -> count,TRK-001 / 5,5 bags Received at Airport
+24,2,Transport (TM-001),Trucks -> TRK-003 -> set Available again (it was repaired),,TRK-003 Available
+25,3,Transport (TM-001),send the airport truck for GA 981,"truck TRK-002, driver Idris Mwangi (DRV-002)",the run is open
+26,3,Warehouse (WM-001),"scan TRK-002, tick the 8 GA 981 bags, count, load, Issue transport voucher",TRK-002 / 8 / SEAL-3001,voucher TRV-<trip no.>
+27,3,Transport (TM-001),before it leaves: Reroute -> another truck,TRK-003 / Flat tyre,the voucher is cancelled and the load opens again; the bags now belong to TRK-003
+28,3,Warehouse (WM-001),Issue transport voucher before scanning the new truck,,Scan the airport truck's QR code first.
+29,3,Warehouse (WM-001),"scan TRK-003, then Issue transport voucher counting every bag again, wrongly",TRK-003 / 7,8 bag(s) are on the list but you counted 7. ...; a Medium Count Mismatch
+30,3,Warehouse (WM-001),"count 8, with the old seal",8 / SEAL-3001,The doors were opened after seal SEAL-3001. Fit a new seal and type its number.
+31,3,Warehouse (WM-001),"count 8, new seal, ID ticked",8 / SEAL-3002,voucher TRV-<trip no.>-2 names TRK-003
+32,3,Transport (TM-001),Depart -> Arrived,,the truck is at the gate
+33,3,Airport (APC-001),Seal check -> type a seal that is not on the voucher,SEAL-3009,Seal problem recorded. Ops has been told; offload the truck and keep the bags together.; a High Seal Broken exception
+34,3,Airport (APC-001),Offload TRK-003 -> count,TRK-003 / 8,"8 bags Received at Airport: the offload is flagged, not blocked"
+35,3,Ops (OPS-001),"Closure for GA 981 while the Seal Broken exception is open, then resolve it in Exceptions",,the checklist says '1 High/Critical exception(s) are still open.' (and the bags are not on the aircraft yet); Resolve it with a note and that line goes
+36,all,Warehouse (WM-001),Loading -> All transport vouchers -> search Lina Barakat's bag 2 tag,,"3 vouchers carried it: run 1's first (Cancelled), run 2's first (Cancelled) and run 2's second (Received 5 of 5). Run 1's second does not: it was taken off"
+37,all,Reports (OPS-001),Reports -> Transport vouchers -> Download CSV,,"6 vouchers: 3 Cancelled, 3 Received"
