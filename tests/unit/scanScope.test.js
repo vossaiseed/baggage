@@ -25,6 +25,8 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 /** The only step of the bag's journey that scans a BAG. */
 const BAG_TAG_STEP = 'RESIDENCE_AIRLINE_TAG';
+/** At the door the Check-in Staff also scan the TRAVELER's documents: the Nusuk ID card and the airline's boarding pass. Neither is a bag. */
+const PERSON_STEPS = ['RESIDENCE_NUSUK_ID', 'RESIDENCE_BOARDING_PASS'];
 /** The one exception: which bag was a prohibited item found in? */
 const CHECK_STEP = 'WAREHOUSE_SECURITY_TAG';
 const CHECK_SCREEN = 'warehouse-staff/js/views/scanBag.js';
@@ -60,7 +62,7 @@ function scanStepsByService() {
 describe('the airline tag is scanned in one place only: Check-in', () => {
   it('only checkinService (and the prohibited-item check) records a bag-tag scan; every other service records truck QR scans only', () => {
     const byService = scanStepsByService();
-    expect(byService['checkinService.js']).toEqual([BAG_TAG_STEP]);
+    expect([...byService['checkinService.js']].sort()).toEqual([BAG_TAG_STEP, ...PERSON_STEPS].sort());
     expect(byService['securityCheckService.js']).toEqual([CHECK_STEP]);
     for (const [file, steps] of Object.entries(byService)) {
       if (file === 'checkinService.js' || file === 'securityCheckService.js') continue;

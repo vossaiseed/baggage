@@ -17,12 +17,14 @@ import * as checkinFlightView from './views/checkinFlight.js';
 import * as tagsView from './views/tags.js';
 import * as boardingView from './views/boarding.js';
 import * as manifestView from './views/manifest.js';
+import * as airlineDocsView from './views/airlineDocs.js';
+import { warnMissingAirlineDocs } from '../../shared/services/airlineDocsService.js';
 
 const NAV = [
   { hash: '#/', match: '/', label: 'Dashboard', iconName: 'layout-dashboard' },
   { hash: '#/data', match: '/data', label: 'Data collection', iconName: 'database' },
   { hash: '#/checkin', match: '/checkin', label: 'Check-in', iconName: 'clipboard-check' },
-  { hash: '#/tags', match: ['/tags', '/boarding'], label: 'Tags & boarding pass', iconName: 'tag' }, // one section, two tabs (tagsSection.js)
+  { hash: '#/tags', match: ['/tags', '/boarding', '/airline-docs'], label: 'Tags & boarding pass', iconName: 'tag' }, // one section, three tabs (tagsSection.js)
   { hash: '#/manifest', match: '/manifest', label: 'Manifest', iconName: 'plane' },
 ];
 let shell = false;
@@ -72,6 +74,7 @@ route('/checkin', wrap(checkinView));
 route('/checkin/f/:id', wrap(checkinFlightView));
 route('/tags', wrap(tagsView));
 route('/boarding', wrap(boardingView));
+route('/airline-docs', wrap(airlineDocsView));
 route('/manifest', wrap(manifestView));
 setNotFound((app) => { mountShell(); app.innerHTML = '<div class="state-block"><h1 class="fs-xl">404</h1><a class="btn btn-primary" href="#/">Back to dashboard</a></div>'; });
 setGuard((p) => {
@@ -81,4 +84,7 @@ setGuard((p) => {
   return true;
 });
 startRouter();
+/** Ops and System Admin are warned once per flight when the airline's documents are overdue (any of the three apps may send it). */
+const warnDocs = () => { try { if (user() && warnMissingAirlineDocs(S(), { user: user(), now: Date.now() })) save(); } catch (err) { if (window.CHECKIN_DEBUG) console.warn(err); } };
+warnDocs(); setInterval(warnDocs, 15000);
 setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.overlay, .drawer-overlay') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) getCurrent()?.poll?.(); }, 15000);

@@ -265,10 +265,14 @@ export function markArrived(state, id, { gps = null } = {}, ctx) {
 }
 
 /**
- * Identity: passport last 4 digits + photo. Already verified by Backend → green tick. Not verified →
- * "Call supervisor" and STOP (Ops is notified).
+ * Identity: the traveler's Nusuk ID card is scanned (QR / barcode), or its 10-digit number typed when it will not scan
+ * (the scanner's Manual entry, logged MANUAL), + the photo check. A traveler Nusuk never named (verified from the
+ * airline's flight data alone) has no Nusuk ID: for them the last 4 passport characters are typed instead.
+ * Not verified by Backend → "Call supervisor" and STOP (Ops is notified). Three wrong IDs → High Data Mismatch.
+ * Every Nusuk ID read is a ScanEvent (`RESIDENCE_NUSUK_ID`): it identifies the traveler and moves no bag.
+ * Input: `{ nusukId, method, symbology, device_id }` from the scanner, `last4` (no Nusuk ID only), `photoOk`.
  */
-export function confirmIdentity(state, id, { last4, photoOk }, ctx) {
+export function confirmIdentity(state, id, { nusukId, method, symbology, device_id, last4, photoOk }, ctx) {
   const a = getAssignment(state, id, ctx.user);
   if (a.status !== 'Arrived') throw new ServiceError('INVALID_STATE', 'Mark arrival before checking identity.');
   const t = travelerOf(state, a);
@@ -280,16 +284,64 @@ export function confirmIdentity(state, id, { last4, photoOk }, ctx) {
     throw new ServiceError('NOT_VERIFIED', 'This traveler has not been verified by Backend. Call your supervisor — check-in is stopped.', { persist: true });
   }
   if (!photoOk) throw new ServiceError('PHOTO_MISMATCH', 'Confirm the traveler matches the photo.');
-  if (!/^[A-Z0-9]{4}$/.test(norm(last4)) || norm(last4) !== norm(t.passport).slice(-4)) {
+  const byNusuk = !!t.nusuk_id;
+  const digits = (v) => String(v ?? '').replace(/\D/g, '');
+  let ok;
+  if (byNusuk) {
+    if (!String(nusukId ?? '').trim()) throw new ServiceError('NUSUK_ID_REQUIRED', 'Scan the traveler’s Nusuk ID card, or type its number.');
+    ok = digits(nusukId) === digits(t.nusuk_id);
+    recordScan(state, {
+      step: 'RESIDENCE_NUSUK_ID', method: method || 'MANUAL', symbology, device_id, raw_value: String(nusukId), result: ok ? 'OK' : 'UNKNOWN',
+      flight_id: a.flight_id, traveler_id: t.id, assignment_id: a.id, note: ok ? null : 'Not this traveler’s Nusuk ID',
+    }, ctx);
+  } else {
+    ok = /^[A-Z0-9]{4}$/.test(norm(last4)) && norm(last4) === norm(t.passport).slice(-4);
+  }
+  if (!ok) {
     a.identity_attempts = (a.identity_attempts || 0) + 1;
     if (a.identity_attempts >= 3) {
-      raiseException(state, { type: 'Data Mismatch', severity: 'High', assignment_id: a.id, traveler_id: t.id, flight_id: a.flight_id, area_id: a.collection_area_id, notes: 'Passport last 4 digits do not match after 3 attempts.' }, ctx);
+      raiseException(state, { type: 'Data Mismatch', severity: 'High', assignment_id: a.id, traveler_id: t.id, flight_id: a.flight_id, area_id: a.collection_area_id, notes: `${byNusuk ? 'Nusuk ID' : 'Passport last 4 characters'} did not match after 3 attempts.` }, ctx);
     }
-    throw new ServiceError('PASSPORT_MISMATCH', 'The last 4 characters of the passport do not match.', { persist: true });
+    throw new ServiceError(byNusuk ? 'NUSUK_ID_MISMATCH' : 'PASSPORT_MISMATCH', byNusuk ? 'This Nusuk ID does not match the traveler. Check the card and scan again.' : 'The last 4 characters of the passport do not match.', { persist: true });
   }
-  a.identity = { verified: true, at: nowIso(ctx), by: ctx.user.id };
-  audit(state, ctx, { action: 'checkin.identity', entity: 'CollectionAssignment', entityId: a.id });
+  a.identity = { verified: true, at: nowIso(ctx), by: ctx.user.id, by_document: byNusuk ? 'nusuk_id' : 'passport_last4', method: byNusuk ? (method || 'MANUAL') : 'MANUAL' };
+  audit(state, ctx, { action: 'checkin.identity', entity: 'CollectionAssignment', entityId: a.id, after: { by_document: a.identity.by_document } });
   return a;
+}
+
+/** The boarding pass number the airline printed for this traveler (the airline's own data first), or null. */
+export function boardingPassOf(t) {
+  return t?.airline?.boarding_pass_no || t?.boarding_pass_no || null;
+}
+const bpNorm = (v) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/**
+ * Hand over the airline's pre-printed boarding pass: the Check-in Staff scan it (or type its number, MANUAL) and give
+ * it to the traveler. It must be THIS traveler's pass: the number the airline gave for them. Check In never prints one.
+ * Recorded as a ScanEvent `RESIDENCE_BOARDING_PASS` (moves no bag). A traveler the airline gave no number has nothing
+ * to hand over, and check-in is not held for it.
+ * @param {{ value: string, method: string, symbology?: string, device_id?: string }} scan
+ * @returns {{ ok: boolean, message: string, assignment: any }}
+ */
+export function handBoardingPass(state, id, scan, ctx) {
+  const a = getAssignment(state, id, ctx.user);
+  assertCan(ctx.user, 'boarding_pass:hand', a);
+  if (a.status !== 'Arrived' || !a.identity?.verified) throw new ServiceError('INVALID_STATE', 'Confirm the traveler’s identity before handing over the boarding pass.');
+  const t = travelerOf(state, a);
+  const expected = boardingPassOf(t);
+  if (!expected) throw new ServiceError('NO_BOARDING_PASS', 'The airline gave no boarding pass for this traveler. Tell Backend.');
+  const ok = !!bpNorm(scan?.value) && bpNorm(scan.value) === bpNorm(expected);
+  const duplicate = ok && !!a.boarding_pass?.handed;
+  recordScan(state, {
+    step: 'RESIDENCE_BOARDING_PASS', method: scan?.method || 'MANUAL', symbology: scan?.symbology, device_id: scan?.device_id, raw_value: String(scan?.value ?? ''),
+    result: duplicate ? 'DUPLICATE' : ok ? 'OK' : 'UNKNOWN', flight_id: a.flight_id, traveler_id: t.id, assignment_id: a.id,
+    note: ok ? null : 'Not this traveler’s boarding pass',
+  }, ctx);
+  if (!ok) return { ok: false, message: `This is not ${t.name}’s boarding pass. Check the name on it and scan the right one.`, assignment: a };
+  if (duplicate) return { ok: true, message: 'Boarding pass already handed over.', assignment: a };
+  a.boarding_pass = { handed: true, no: expected, at: nowIso(ctx), by: ctx.user.id, method: scan.method || 'MANUAL' };
+  audit(state, ctx, { action: 'checkin.boarding_pass_handed', entity: 'CollectionAssignment', entityId: a.id, after: { no: expected } });
+  return { ok: true, message: `Boarding pass ${expected} handed to ${t.name}.`, assignment: a };
 }
 
 /**
@@ -514,7 +566,10 @@ export function countMatch(state, id) {
   if (declared !== tagged) blockers.push(`${declared - tagged} bag(s) without tags scanned`);
   if (repack) blockers.push(`${repack} bag(s) need repacking`);
   if (!a.identity?.verified) blockers.push('Identity not verified');
-  return { declared, weighed, tagged, repack, ok: blockers.length === 0, blockers };
+  const t = state.travelers.find((x) => x.id === a.traveler_id);
+  const boardingPass = boardingPassOf(t) ? (a.boarding_pass?.handed ? 'handed' : 'to_hand') : 'none';
+  if (boardingPass === 'to_hand') blockers.push('Boarding pass not handed to the traveler');
+  return { declared, weighed, tagged, repack, boardingPass, ok: blockers.length === 0, blockers };
 }
 
 /** Complete check-in: every bag Tag Assigned → Checked-in (advanceBag), digital receipt, assignment Collected. */
@@ -534,6 +589,7 @@ export function completeCheckin(state, id, ctx) {
   a.receipt = {
     no: `RCPT-${a.id}`, at: a.collected_at,
     bags: bags.map((b) => ({ bag_id: b.id, airline_tag_no: b.airline_tag_no, weight_kg: b.weight_kg })),
+    boarding_pass_no: a.boarding_pass?.handed ? a.boarding_pass.no : null,
   };
   const t = travelerOf(state, a);
   const res = state.residences.find((r) => r.id === a.residence_id);

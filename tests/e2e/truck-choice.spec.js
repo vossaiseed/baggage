@@ -28,7 +28,7 @@ test('the right truck is suggested, and a hotel bigger than the truck is loaded 
       be.matchAndVerify(s, t.id, c('BE-001'));
       const a = s.collectionAssignments.find((x) => x.traveler_id === t.id); const bags = ck.activeBags(s, a);
       ck.startRoute(s, a.id, {}, chk); ck.markArrived(s, a.id, {}, chk);
-      ck.confirmIdentity(s, a.id, { last4: t.passport.slice(-4), photoOk: true }, chk); ck.checkBagCount(s, a.id, { presented: bags.length }, chk);
+      ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, last4: t.passport.slice(-4), photoOk: true }, chk); if (ck.boardingPassOf(t)) ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(t), method: 'MANUAL' }, chk); ck.checkBagCount(s, a.id, { presented: bags.length }, chk);
       ck.recordWeights(s, a.id, Object.fromEntries(bags.map((x) => [x.id, 12])), chk);
       for (const x of bags) ck.scanTag(s, a.id, x.id, { value: x.airline_tag_no, method: 'HANDHELD' }, chk);
       ck.completeCheckin(s, a.id, chk); ck.handToTransport(s, a.id, chk);

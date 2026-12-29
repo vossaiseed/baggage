@@ -58,7 +58,7 @@ function runTheLine() {
   // 3 · Check-in Staff at the residence → Checked-in
   ck.startRoute(s, a.id, {}, ctx(U['CHK-001']));
   ck.markArrived(s, a.id, { gps: { lat: 21.4, lng: 39.8 } }, ctx(U['CHK-001']));
-  ck.confirmIdentity(s, a.id, { last4: t.passport.slice(-4), photoOk: true }, ctx(U['CHK-001']));
+  ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, last4: t.passport.slice(-4), photoOk: true }, ctx(U['CHK-001'])); if (ck.boardingPassOf(t)) ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(t), method: 'MANUAL' }, ctx(U['CHK-001']));
   const bags = ck.activeBags(s, a);
   ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, 20])), ctx(U['CHK-001']));
   for (const b of bags) {
@@ -143,14 +143,17 @@ describe('one bag, all 13 statuses', () => {
 
   it('a bag\'s airline tag is scanned exactly once, by Check-in, and by nobody else', () => {
     const { bagIds } = runTheLine();
-    const bagScans = s.scanEvents.filter((e) => e.bag_id || e.symbology === 'ITF');
+    // At the door the traveler's own documents are scanned too (Nusuk ID card, boarding pass): never a bag.
+    const personScans = s.scanEvents.filter((e) => ['RESIDENCE_NUSUK_ID', 'RESIDENCE_BOARDING_PASS'].includes(e.step));
+    for (const e of personScans) expect(e, e.id).toMatchObject({ bag_id: null, user_id: 'CHK-001' });
+    const bagScans = s.scanEvents.filter((e) => !personScans.includes(e) && (e.bag_id || e.symbology === 'ITF'));
     // every scan that names a bag, or reads a barcode, is the residence scan …
     expect(new Set(bagScans.map((e) => e.step))).toEqual(new Set(['RESIDENCE_AIRLINE_TAG']));
     expect(new Set(bagScans.map((e) => e.user_id))).toEqual(new Set(['CHK-001']));
     // … and each bag has exactly one good one
     for (const id of bagIds) expect(bagScans.filter((e) => e.bag_id === id && e.result === 'OK'), id).toHaveLength(1);
     // every other scan is a truck QR
-    const rest = s.scanEvents.filter((e) => !bagScans.includes(e));
+    const rest = s.scanEvents.filter((e) => !bagScans.includes(e) && !personScans.includes(e));
     expect(rest.length).toBeGreaterThan(0);
     for (const e of rest) expect(e.step, e.id).toMatch(/TRUCK_QR$/);
   });

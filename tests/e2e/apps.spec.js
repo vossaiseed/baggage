@@ -570,9 +570,8 @@ test.describe('nothing made up', () => {
 // The owner asked for these two screens by name. A merge once swapped them for other versions without anyone
 // noticing, so they are pinned here: change them only when the owner asks.
 test.describe('the Tags page and the flight-first Check-in home', () => {
-  test('Backend → Tags: every tagged bag with its Print button and a flight filter; no import list, no label sheet', async ({ page }) => {
+  test('Backend → Tags: every tagged bag with a flight filter; no import list, no label sheet, no Print (the airline prints the tags)', async ({ page }) => {
     const errors = watchErrors(page);
-    await page.addInitScript(() => { window.print = () => { window.__printed = document.querySelectorAll('#label-print .label').length; }; });
     await page.goto('/backend-team/index.html?seed=departure#/login');
     await page.waitForLoadState('networkidle');
     await signIn(page, 'backend-team', 'BE-001');
@@ -581,8 +580,9 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
     await page.getByRole('button', { name: /^Verify all \d+$/ }).click();
     await page.goto('/backend-team/index.html#/tags');
 
-    const rows = page.locator('tbody tr:has([data-print])');
+    const rows = page.locator('tbody tr:has(td[data-label="Airline tag"])');
     await expect(rows.first()).toBeVisible();
+    await expect(page.locator('#app').getByRole('button', { name: /Print/ })).toHaveCount(0); // removed at the owner's request
     await expect(page.getByRole('button', { name: /Import tag list|Release to check-in|Generate sheet/ })).toHaveCount(0);
     await expect(page.locator('#app')).not.toContainText('Internal label sheet');
 
@@ -591,12 +591,9 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
     await expect.poll(() => rows.count()).toBeLessThan(all);
     for (const text of await rows.allInnerTexts()) expect(text).toContain('SV 1821');
 
-    await rows.first().getByRole('button', { name: /Print/ }).click(); // one bag → one label
-    await expect.poll(() => page.evaluate(() => window.__printed)).toBe(1);
-
-    // flight-wise: one card per flight, each with its own Print; a search finds a bag by its tag
+    // flight-wise: one card per flight; a search finds a bag by its tag
     await page.selectOption('#flt', '');
-    const cards = page.locator('section.card:has([data-print])');
+    const cards = page.locator('section.card:has(td[data-label="Airline tag"])');
     expect(await cards.count()).toBeGreaterThan(1);
     const tag = (await rows.nth(2).locator('td').nth(3).innerText()).trim();
     await page.locator('#q').pressSequentially(tag.slice(0, 6) + ' ' + tag.slice(6)); // a space typed in the middle is ignored
@@ -607,13 +604,11 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
     await page.locator('#q').dispatchEvent('input');
     await page.getByRole('button', { name: 'Collapse all' }).click();
     await expect(rows.first()).toBeHidden();
-    await expect(page.locator('[data-print-flight]').first()).toBeVisible(); // a folded flight can still be printed
-    await page.locator('[data-print-flight]').first().click();
-    await expect.poll(() => page.evaluate(() => window.__printed)).toBeGreaterThan(1);
+    await expect(cards.first()).toBeVisible(); // a folded flight keeps its card and counts
     expect(errors).toEqual([]);
   });
 
-  test('Backend → Tags and Boarding pass are one menu section with two tabs', async ({ page }) => {
+  test('Backend → Tags, Boarding pass and From the airline are one menu section with three tabs', async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto('/backend-team/index.html?seed=departure#/login');
     await page.waitForLoadState('networkidle');
@@ -625,9 +620,9 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
     await expect(item).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('h1')).toHaveText('Tags & boarding pass');
     const tabs = page.getByRole('navigation', { name: 'Tags & boarding pass' }).locator('a');
-    await expect(tabs).toHaveCount(2);
+    await expect(tabs).toHaveCount(3);
     await expect(tabs.first()).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('#print-all')).toBeVisible();
+    await expect(page.locator('#print-all')).toHaveCount(0); // no Print: the airline prints the tags
 
     await tabs.nth(1).click();
     await expect(page).toHaveURL(/#\/boarding$/);
@@ -636,6 +631,12 @@ test.describe('the Tags page and the flight-first Check-in home', () => {
     await expect(item).toHaveAttribute('aria-current', 'page'); // the menu still marks the section
     await expect(page.locator('tbody tr:has([data-verify])').first()).toBeVisible();
     await expect(page.locator('#flt')).toHaveCount(1); // one tab drawn at a time: no clashing boxes
+
+    await tabs.nth(2).click(); // the airline's pre-printed boarding passes and tags
+    await expect(page).toHaveURL(/#\/airline-docs$/);
+    await expect(tabs.nth(2)).toHaveAttribute('aria-current', 'page');
+    await expect(item).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('[data-receive]').first()).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -729,7 +730,7 @@ test('Check-in: weights can be typed beside the scanner, and the scanner still g
       try {
         backend.matchAndVerify(state, a.traveler_id, { user, now: Date.now() });
         store.save();
-        return { id: a.id, last4: state.travelers.find((t) => t.id === a.traveler_id).passport.slice(-4) };
+        return { id: a.id, nusukId: state.travelers.find((t) => t.id === a.traveler_id).nusuk_id };
       } catch { /* this demo traveler does not match on all three lists: try the next */ }
     }
     return null;
@@ -739,9 +740,11 @@ test('Check-in: weights can be typed beside the scanner, and the scanner still g
   await page.goto(`/checkin-staff/index.html#/a/${stop.id}`);
   await page.locator('[data-act="start"]').click();
   await page.locator('[data-act="arrived"]').click();
-  await page.fill('#last4', stop.last4);
   await page.check('#photo-ok');
-  await page.locator('[data-act="identity"]').click();
+  await page.locator('#id-scan [data-rs-manual]').click(); // the Nusuk card will not scan: type its number
+  await page.locator('#id-scan .rs-input').fill(stop.nusukId);
+  await page.locator('#id-scan .rs-input').press('Enter');
+  await expect(page.locator('#weigh-card')).toBeVisible();
 
   const weight = page.locator('[data-w]').first();
   await weight.click();
@@ -1088,7 +1091,7 @@ test.describe('transport: one console does the whole leg', () => {
       const a = s.collectionAssignments.find((x) => x.traveler_id === t.id);
       ck.startRoute(s, a.id, {}, CHK);
       ck.markArrived(s, a.id, { gps: { lat: 21.4, lng: 39.8 } }, CHK);
-      ck.confirmIdentity(s, a.id, { last4: t.passport.slice(-4), photoOk: true }, CHK);
+      ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, last4: t.passport.slice(-4), photoOk: true }, CHK); if (ck.boardingPassOf(t)) ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(t), method: 'MANUAL' }, CHK);
       const bags = ck.activeBags(s, a);
       ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, 20])), CHK);
       for (const b of bags) {
@@ -1288,7 +1291,7 @@ test.describe('check-in: attach & scan tags', () => {
       tags.releaseTags(s, 'SV 1821', BE);
       ck.startRoute(s, a.id, {}, CHK);
       ck.markArrived(s, a.id, { gps: { lat: 21.4, lng: 39.8 } }, CHK);
-      ck.confirmIdentity(s, a.id, { last4: t.passport.slice(-4), photoOk: true }, CHK);
+      ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, last4: t.passport.slice(-4), photoOk: true }, CHK); if (ck.boardingPassOf(t)) ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(t), method: 'MANUAL' }, CHK);
       ck.recordWeights(s, a.id, Object.fromEntries(ck.activeBags(s, a).map((b) => [b.id, 20])), CHK);
       store.save();
       return a.id;

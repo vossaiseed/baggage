@@ -39,7 +39,7 @@ const arrive = (as, time) => av.arriveAtAddress(s, ids(as), {}, ctx(CHK, time));
 function checkIn(a, time) {
   const c = ctx(CHK, time);
   const bags = ck.activeBags(s, a);
-  ck.confirmIdentity(s, a.id, { last4: s.travelers.find((x) => x.id === a.traveler_id).passport.slice(-4), photoOk: true }, c);
+  ck.confirmIdentity(s, a.id, { nusukId: s.travelers.find((x) => x.id === a.traveler_id).nusuk_id, last4: s.travelers.find((x) => x.id === a.traveler_id).passport.slice(-4), photoOk: true }, c); if (ck.boardingPassOf(s.travelers.find((x) => x.id === a.traveler_id))) ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(s.travelers.find((x) => x.id === a.traveler_id)), method: 'MANUAL' }, c);
   ck.checkBagCount(s, a.id, { presented: bags.length }, c);
   ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, 15])), c);
   for (const b of bags) ck.scanTag(s, a.id, b.id, { value: b.airline_tag_no, method: 'HANDHELD' }, c);

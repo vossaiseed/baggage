@@ -11,7 +11,7 @@ const handOver = (page, names) => page.evaluate(async (who) => {
   for (const name of who) {
     const t = s.travelers.find((x) => x.name === name); const a = s.collectionAssignments.find((x) => x.traveler_id === t.id); const bags = ck.activeBags(s, a);
     ck.startRoute(s, a.id, {}, c); ck.markArrived(s, a.id, {}, c);
-    ck.confirmIdentity(s, a.id, { last4: t.passport.slice(-4), photoOk: true }, c); ck.checkBagCount(s, a.id, { presented: bags.length }, c);
+    ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, last4: t.passport.slice(-4), photoOk: true }, c); if (ck.boardingPassOf(t)) ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(t), method: 'MANUAL' }, c); ck.checkBagCount(s, a.id, { presented: bags.length }, c);
     ck.recordWeights(s, a.id, Object.fromEntries(bags.map((x) => [x.id, 12])), c);
     for (const x of bags) ck.scanTag(s, a.id, x.id, { value: x.airline_tag_no, method: 'HANDHELD' }, c);
     ck.completeCheckin(s, a.id, c); ck.handToTransport(s, a.id, c);

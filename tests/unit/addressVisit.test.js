@@ -40,7 +40,7 @@ const statuses = (as) => as.map((a) => a.status);
 function checkIn(a, min = 0) {
   const c = ctx(CHK, min);
   const t = s.travelers.find((x) => x.id === a.traveler_id);
-  ck.confirmIdentity(s, a.id, { last4: t.passport.slice(-4), photoOk: true }, c);
+  ck.confirmIdentity(s, a.id, { nusukId: t.nusuk_id, last4: t.passport.slice(-4), photoOk: true }, c); if (ck.boardingPassOf(t)) ck.handBoardingPass(s, a.id, { value: ck.boardingPassOf(t), method: 'MANUAL' }, c);
   const bags = ck.activeBags(s, a);
   ck.checkBagCount(s, a.id, { presented: bags.length }, c);
   ck.recordWeights(s, a.id, Object.fromEntries(bags.map((b) => [b.id, 15])), c);
@@ -193,7 +193,7 @@ describe('the Backend desk is not misled', () => {
     av.arriveAtAddress(s, ids(as), {}, ctx(CHK));
     for (const a of as) s.travelers.find((t) => t.id === a.traveler_id).boarding_pass_verified = true;
     const last = as[2];
-    ck.confirmIdentity(s, last.id, { last4: s.travelers.find((t) => t.id === last.traveler_id).passport.slice(-4), photoOk: true }, ctx(CHK));
+    ck.confirmIdentity(s, last.id, { nusukId: s.travelers.find((t) => t.id === last.traveler_id).nusuk_id, last4: s.travelers.find((t) => t.id === last.traveler_id).passport.slice(-4), photoOk: true }, ctx(CHK)); if (ck.boardingPassOf(s.travelers.find((t) => t.id === last.traveler_id))) ck.handBoardingPass(s, last.id, { value: ck.boardingPassOf(s.travelers.find((t) => t.id === last.traveler_id)), method: 'MANUAL' }, ctx(CHK));
     ck.checkBagCount(s, last.id, { presented: 3 }, ctx(CHK));
     ck.requestDamagedTag(s, ck.activeBags(s, as[0])[0].id, 'torn', ctx(CHK));
     expect(desk.deskSummary(s, BE, { now: NOW }).collectorWaiting).toBe(1);

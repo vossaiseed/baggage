@@ -5,6 +5,7 @@
  */
 import { isAuthed, getSession } from './session.js';
 import { logout, user, S, save } from './data.js';
+import { warnMissingAirlineDocs } from '../../shared/services/airlineDocsService.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
@@ -128,6 +129,9 @@ setGuard((p) => {
 });
 
 startRouter();
+/** The airline's boarding passes and tags overdue → Ops and System Admin are warned once per flight (Backend's app may send it too). */
+const warnDocs = () => { try { if (user() && warnMissingAirlineDocs(S(), { user: user(), now: Date.now() })) save(); } catch (err) { if (window.CHECKIN_DEBUG) console.warn(err); } };
+warnDocs(); setInterval(warnDocs, 15000);
 
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;

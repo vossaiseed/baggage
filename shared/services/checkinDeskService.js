@@ -291,6 +291,7 @@ export function deskTraveler(state, user, travelerId, { now = Date.now() } = {})
     step('Bags counted', count?.at, count?.user_id),
     step('Bags weighed', weigh?.at, weigh?.user_id),
     step('Tags scanned', scan?.at, scan?.user_id),
+    step('Boarding pass handed over', a?.boarding_pass?.handed ? since(a.boarding_pass.at) : null, a?.boarding_pass?.by),
     step('Checked in, receipt sent', a?.collected_at, a?.check_in_staff_id),
     step('Handed to Transport', a?.handed_at, a?.check_in_staff_id),
   ];

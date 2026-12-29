@@ -30,7 +30,7 @@ function atDoor(n = SITI) {
   ready(n);
   ck.startRoute(s, asg(n).id, {}, ctx(CHK));
   ck.markArrived(s, asg(n).id, {}, ctx(CHK));
-  ck.confirmIdentity(s, asg(n).id, { last4: trv(n).passport.slice(-4), photoOk: true }, ctx(CHK));
+  ck.confirmIdentity(s, asg(n).id, { nusukId: trv(n).nusuk_id, last4: trv(n).passport.slice(-4), photoOk: true }, ctx(CHK)); if (ck.boardingPassOf(trv(n))) ck.handBoardingPass(s, asg(n).id, { value: ck.boardingPassOf(trv(n)), method: 'MANUAL' }, ctx(CHK));
 }
 const lpn = (b) => ({ value: b.airline_tag_no, method: 'HANDHELD' });
 function checkIn(n = SITI) {
@@ -210,7 +210,7 @@ describe('every workflow lands in its group', () => {
     ready();
     ck.startRoute(s, asg(SITI).id, {}, ctx(CHK));
     ck.markArrived(s, asg(SITI).id, {}, ctx(CHK));
-    for (let i = 0; i < 3; i++) expect(() => ck.confirmIdentity(s, asg(SITI).id, { last4: '0000', photoOk: true }, ctx(CHK))).toThrow();
+    for (let i = 0; i < 3; i++) expect(() => ck.confirmIdentity(s, asg(SITI).id, { nusukId: '0000000000', method: 'MANUAL', photoOk: true }, ctx(CHK))).toThrow();
     expect(item(SITI).identityFailed).toBe(true);
     expect(groupIn(SITI)).toBe('progress');
   });
@@ -231,7 +231,7 @@ describe('who may do what', () => {
     const a = asg(SITI); const c = ctx(BE); const b = bagsOf(SITI)[0];
     const steps = {
       startRoute: () => ck.startRoute(s, a.id, {}, c), markArrived: () => ck.markArrived(s, a.id, {}, c), markAbsent: () => ck.markAbsent(s, a.id, c),
-      confirmIdentity: () => ck.confirmIdentity(s, a.id, { last4: '0000', photoOk: true }, c), checkBagCount: () => ck.checkBagCount(s, a.id, { presented: 1 }, c),
+      confirmIdentity: () => ck.confirmIdentity(s, a.id, { nusukId: '0000000000', photoOk: true }, c), handBoardingPass: () => ck.handBoardingPass(s, a.id, { value: 'X', method: 'MANUAL' }, c), checkBagCount: () => ck.checkBagCount(s, a.id, { presented: 1 }, c),
       recordWeights: () => ck.recordWeights(s, a.id, { [b.id]: 10 }, c), scanTag: () => ck.scanTag(s, a.id, b.id, lpn(b), c),
       requestDamagedTag: () => ck.requestDamagedTag(s, b.id, 'x', c), completeCheckin: () => ck.completeCheckin(s, a.id, c), handToTransport: () => ck.handToTransport(s, a.id, c),
     };
