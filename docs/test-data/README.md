@@ -194,3 +194,43 @@ Expected: the results above were checked against the services on an empty store.
 `2400000001`–`2400000011`, passports `L1000001`–`L1000005`, `L1000010`, `L1000011` (SV) and `M2000006`–`M2000009` (GA), booking refs `SV6001`…,
 phones `+966500400001`…. They do not overlap the other sets, but the buildings and flight codes are shared, so import
 one set per run.
+
+## Prohibited items at screening (`prohibited-items/`): 2 flights × 10 travelers
+
+For testing **Warehouse → Screening → Problem found / Record prohibited item**, the item page (`#/screening/:id`),
+**Refuse bag**, and the records on Warehouse → Prohibited items and Ops → Prohibited items. Every traveler matches in all
+three sources and has 2 bags (SV allows 2 + 2, PK 2 + 1). `travelers.csv` lists who is who; **`cases.csv` is the script**:
+one line per item, with the bag (1 or 2, in the order of the bags on the screen), what to record, where it goes, the
+proof that place asks for, the witness, and how the bag ends. Signed in as `WM-001` (Faisal); the witness is
+**Omar Saleh**, another member of staff.
+
+| # | Traveler | Flight | Bag | Item | Where it goes | Tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Karim Nasser | SV 1821 | 1 | *(none)* | — | **Nothing found**: refused without a note; with one the bag is Screened |
+| 2 | Salma Idris | SV 1821 | 1 | Power bank × 2 | Kept in store, shelf B-3 | Clear, then Prohibited items → **Give back** to Salma (ID checked) |
+| 3 | Hamza Rauf | SV 1821 | 1 | Lighter × 1 | Destroyed | witness `Faisal` → refused ("someone else, not you"), then Omar Saleh |
+| 4 | Amina Yusuf | SV 1821 | **2** | Zamzam water × 1 | Given to the traveler: Bilal Yusuf (son), ID checked | only bag 2 is set aside; bag 1 goes on |
+| 5 | Farid Haddad | SV 1821 | 1 | Aerosol × 3 **and** Sharp object × 1 | store B-4 / Destroyed | Clear refused while the knife is still Found; 3 photos, a 4th refused |
+| 6 | Imran Qureshi | PK 760 | 1 | Fuel × 1 (**dangerous**) | Handed to the authorities: Lt. Saad Harbi, MKK-2027-0415 | "Destroyed" refused; Ops gets a warning; the traveler is never told |
+| 7 | Tahir Mahmood | PK 760 | 1 | Weapon × 1 (**dangerous**) | stays in the bag | **Refuse bag** (Weapon found, Cage 1); Return to traveler refused; **Hand to authorities** (MKK-2027-0416). Bag 2 flies |
+| 8 | Nadia Aslam | PK 760 | 1 | Other × 1 | stays in the bag | "Other" with no description refused; **Refuse bag** (Cage 2), then **Return to traveler** (ID, signature) |
+| 9 | Zubair Khan | PK 760 | **2** | Sharp object × 1 | — | **Mark as a mistake** ("It was a plastic comb"): the record stays; Nothing found + note |
+| 10 | Saima Riaz | PK 760 | 1 | Power bank × 1 | Kept in store, shelf C-1 | the tag "cannot be read": type `Saima` in the scan dialog, **Use this bag** (logged MANUAL) |
+
+**Run it** (start from empty):
+
+1. Admin → Airline policy → import `01-airline-policy.csv` → "2 added" (SV, PK).
+2. Backend → Data collection → import `02-nusuk.csv` (10 new; SV 1821 and PK 760 created), `03-airline.csv` (10 updated),
+   `04-hajj-mission.csv` (10 new, 0 unmatched) → **Verify all 10 matched** → 20 bags at Tag Assigned.
+3. Bring the bags to the warehouse the normal way: Check-in Staff check in all ten (2 bags each, any weight under 23 kg),
+   Transport sends a truck to each building and runs it to the warehouse, Warehouse → **Receiving** scans the truck QR and
+   receives the load → 20 bags Received at Warehouse.
+4. Warehouse → **Screening**: work through `cases.csv` from top to bottom. The bags not named there are screened as
+   usual (select them, **Screen**).
+
+Expected (checked against the services on an empty store): 10 item records (`PRH-000001`…), 2 still in the store (Farid's
+aerosol, Saima's power bank; Salma's was given back), 18 bags Screened, Tahir's bag 1 **Refused at Screening** (handed to the
+authorities), Nadia's bag 1 **Returned to Traveler**. Ops gets a message per item and **no exception** is opened. Both
+flights can still close. Nusuk IDs `2500000001`–`2500000010`, passports `R1000001`… (SV) and `Q2000006`… (PK), booking refs
+`SV7001`…, phones `+966500500001`…. They do not overlap the other sets, but the buildings and flight codes are shared,
+so import one set per run.
