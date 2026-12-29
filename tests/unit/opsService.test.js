@@ -7,7 +7,7 @@ import * as rep from '../../shared/services/reportService.js';
 import * as mon from '../../shared/services/monitorService.js';
 import * as fl from '../../shared/services/flightService.js';
 import { PermissionError } from '../../shared/rbac.js';
-import { areaStaff } from './helpers.js';
+import { areaStaff, docsReceived } from './helpers.js';
 
 const NOW = new Date('2026-06-01T06:00:00Z').getTime();
 const H = 3600e3;
@@ -20,6 +20,7 @@ const ctx = (user, now = NOW) => ({ user, now });
 beforeEach(() => {
   s = createStore({ storage: null, baseAccounts: false }).get();
   seedDeparture(s, { now: NOW });
+  docsReceived(s, NOW); // the documents rule has its own tests (airlineDocsTimeline.test.js)
   CHK1 = s.users.find((u) => u.id === 'CHK-001');
   WM = s.users.find((u) => u.id === 'WM-001');
   OPS = s.users.find((u) => u.id === 'OPS-001');

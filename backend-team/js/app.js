@@ -18,7 +18,7 @@ import * as tagsView from './views/tags.js';
 import * as boardingView from './views/boarding.js';
 import * as manifestView from './views/manifest.js';
 import * as airlineDocsView from './views/airlineDocs.js';
-import { warnMissingAirlineDocs } from '../../shared/services/airlineDocsService.js';
+import { airlineDocsTimeline } from '../../shared/services/airlineDocsService.js';
 
 const NAV = [
   { hash: '#/', match: '/', label: 'Dashboard', iconName: 'layout-dashboard' },
@@ -84,7 +84,7 @@ setGuard((p) => {
   return true;
 });
 startRouter();
-/** Ops and System Admin are warned once per flight when the airline's documents are overdue (any of the three apps may send it). */
-const warnDocs = () => { try { if (user() && warnMissingAirlineDocs(S(), { user: user(), now: Date.now() })) save(); } catch (err) { if (window.CHECKIN_DEBUG) console.warn(err); } };
+/** The airline documents follow-up (reminder, deadline, escalation), once per flight and cut-off; Backend, Ops and the airline portal may each send it. */
+const warnDocs = () => { try { if (user() && airlineDocsTimeline(S(), { user: user(), now: Date.now() })) save(); } catch (err) { if (window.CHECKIN_DEBUG) console.warn(err); } };
 warnDocs(); setInterval(warnDocs, 15000);
 setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.overlay, .drawer-overlay') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) getCurrent()?.poll?.(); }, 15000);

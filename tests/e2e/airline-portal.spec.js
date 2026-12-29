@@ -84,3 +84,23 @@ test('Admin makes the airline account; the airline uploads its documents and a s
   await expect(page.locator('#history')).toContainText('Accepted');
   expect(errors).toEqual([]);
 });
+
+test('the follow-up reaches the airline: signing in to the portal sends its own overdue message to its bell', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('/airline-portal/index.html#/login');
+  // an SV account, made as System Admin would (the sample SV 1821 is hours from its cut-off with no documents)
+  await page.evaluate(async () => {
+    const { getStore } = await import('/shared/store.js');
+    const { createStaff } = await import('/shared/services/staffService.js');
+    const s = getStore().get();
+    createStaff(s, { role: 'airline', name: 'Saudia desk', airline_code: 'SV' }, { user: s.users.find((u) => u.id === 'ADM-001'), now: Date.now() });
+    getStore().save();
+  });
+  await signIn(page, 'airline-portal', 'AIR-001');
+  await expect(page.locator('#bell-badge-count')).not.toHaveText('');
+  await page.click('#bell-btn');
+  await expect(page.locator('.bell-item').first()).toContainText(/Call the airline: SV 1821/);
+  await expect(page.locator('.bell-item', { hasText: 'GA 981' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

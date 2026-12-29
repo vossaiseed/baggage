@@ -1,4 +1,5 @@
 /** The forecast board and the outlook (docs/forecast-plan.md): the right flights, one P number, At risk before late. */
+import { docsReceived } from './helpers.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createStore } from '../../shared/store.js';
 import { seedDeparture } from '../../shared/seed/departure.js';
@@ -20,6 +21,7 @@ let s; let OPS; let MON; let SV;
 beforeEach(() => {
   s = createStore({ storage: null, baseAccounts: false }).get();
   seedDeparture(s, { now: NOW });
+  docsReceived(s, NOW); // the documents rule has its own tests (airlineDocsTimeline.test.js)
   OPS = s.users.find((u) => u.id === 'OPS-001');
   MON = s.users.find((u) => u.id === 'MON-001');
   SV = s.flights.find((f) => f.code === 'SV 1821');

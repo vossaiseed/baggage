@@ -14,6 +14,10 @@ const DEFAULTS = Object.freeze({
   // The airline's pre-printed boarding passes and bag tags must reach Backend this many hours before the cut-off
   // (shared/services/airlineDocsService.js). Ops is told when they arrive; Ops and Backend are warned when they have not.
   airlineDocsLeadHours: 48,
+  // The follow-up timeline before that deadline (docs/airline-portal-plan.md §8): the airline is reminded `remindHours`
+  // before the cut-off while something is missing, and Ops is asked to call it `escalateHours` before. `leadHours` here,
+  // when set, wins over airlineDocsLeadHours (kept as the old name).
+  airlineDocs: { remindHours: 72, escalateHours: 36 },
   // Flights come only from the airline's schedule that Ops uploads (flightService.importFlightSchedule). A Nusuk or
   // airline file naming a flight that is not in it holds those pilgrims and tells Ops. Off: the imports make the flight.
   flightsFromSchedule: true,
@@ -49,6 +53,7 @@ export function getConfig() {
     ...override,
     integrations: { ...DEFAULTS.integrations, ...(override.integrations || {}) },
     truckTiming: { ...DEFAULTS.truckTiming, ...(override.truckTiming || {}) },
+    airlineDocs: { ...DEFAULTS.airlineDocs, ...(override.airlineDocs || {}) },
     supabase: { ...DEFAULTS.supabase, ...(override.supabase || {}) },
   };
 }

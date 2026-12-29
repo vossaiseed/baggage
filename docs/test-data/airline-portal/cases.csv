@@ -7,19 +7,23 @@ step,who,do,file_or_type,you_should_see
 6,Airline SV (AIR-001),Upload flight schedule,02-sv-schedule.csv,Flight schedule sent (1 line(s)). History: Waiting for Check In. No flight exists yet
 7,Ops (OPS-001),Flights,,"Do this next: SV sent a flight schedule: accept or refuse it. Card Schedules from airlines: SV, 1 line, 1 new"
 8,Ops (OPS-001),Review -> Accept and import,,"Schedule from SV accepted: 1 new, 0 updated. SV 1821 appears; the SV portal's bell: Flight schedule accepted"
-9,Airline GA (AIR-002),Upload flight schedule,04-ga-schedule.csv,Waiting for Check In
-10,Ops (OPS-001),Review -> type a reason -> Refuse,reason: The cut-off must be 6 h before departure: send 10:00,Refused. GA's history shows Refused with that reason; GA's bell tells them. No GA flight
-11,Airline GA (AIR-002),Upload flight schedule,05-ga-schedule-fixed.csv,Waiting for Check In
-12,Ops (OPS-001),Review -> Accept and import,,"GA 981 appears, cut-off 10:00"
-13,Backend (BE-001),Data collection -> Import Nusuk file,06-nusuk.csv,Nusuk: 6 rows (6 new)
-14,Airline SV (AIR-001),Upload passenger list,07-sv-passengers.csv,"Passenger list imported: 0 new, 3 updated, 1 line(s) refused (line 5: GA 981 is not a SV flight). Backend's bell: SV sent a passenger list (3 passengers)"
-15,Airline GA (AIR-002),Upload passenger list,08-ga-passengers.csv,"Passenger list imported: 0 new, 3 updated"
-16,Backend (BE-001),"Import Hajj Mission file, then Verify all 6 matched",09-hajj-mission.csv,6 verified; 12 bags wait at Data Verified for the airline's tags
-17,Airline SV (AIR-001),My flights,,"only SV 1821 (never GA 981): 3 passengers, boarding passes 0 of 3, bag tags 0 of 6, Due in ..."
-18,Airline SV (AIR-001),Upload boarding passes + tags,10-sv-documents-part1.csv,"Documents: 4 tag(s) accepted, 2 line(s) refused: line 6 (GA 981 is not a SV flight), line 7 (not a 10-digit tag number)"
-19,Airline SV (AIR-001),My flights -> SV 1821,,"Some still missing. Huda Mansour (SV8002): 0 of 2 tag(s); no boarding pass. Names and booking refs only: no Nusuk ID, address or phone"
-20,Backend (BE-001),Tags & boarding pass -> From the airline,,"SV 1821: 2 of 3 boarding passes, 4 of 6 tags, Some still missing"
-21,Airline SV (AIR-001),Upload boarding passes + tags,11-sv-documents-part2.csv,Documents: 2 tag(s) accepted. My flights: Received on time
-22,Airline SV (AIR-001),Upload boarding passes + tags (the first file again),10-sv-documents-part1.csv,"0 tag(s) accepted, 4 already on file, 2 line(s) refused: nothing is counted twice"
-23,Airline GA (AIR-002),Upload boarding passes + tags,12-ga-documents.csv,Documents: 6 tag(s) accepted. My flights: Received on time
-24,Backend (BE-001),Tags & boarding pass -> Tags,,"12 bags at Tag Assigned, each with its airline's tag (065... for SV, 126... for GA)"
+9,Airline SV (AIR-001),the bell,,"SV 1821 · <date>: documents due <date - 2 days> 12:00 (the schedule notice, sent once)"
+10,Airline GA (AIR-002),Upload flight schedule,04-ga-schedule.csv,Waiting for Check In
+11,Ops (OPS-001),Review -> type a reason -> Refuse,reason: The cut-off must be 6 h before departure: send 10:00,Refused. GA's history shows Refused with that reason; GA's bell tells them. No GA flight
+12,Airline GA (AIR-002),Upload flight schedule,05-ga-schedule-fixed.csv,Waiting for Check In
+13,Ops (OPS-001),Review -> Accept and import,,"GA 981 appears, cut-off 10:00"
+14,Backend (BE-001),Data collection -> Import Nusuk file,06-nusuk.csv,Nusuk: 6 rows (6 new)
+15,Airline SV (AIR-001),Upload passenger list,07-sv-passengers.csv,"Passenger list imported: 0 new, 3 updated, 1 line(s) refused (line 5: GA 981 is not a SV flight). Backend's bell: SV sent a passenger list (3 passengers)"
+16,Airline GA (AIR-002),Upload passenger list,08-ga-passengers.csv,"Passenger list imported: 0 new, 3 updated"
+17,Backend (BE-001),"Import Hajj Mission file, then Verify all 6 matched",09-hajj-mission.csv,6 verified; 12 bags wait at Data Verified for the airline's tags
+18,Airline SV (AIR-001),"the bell, within a minute",,"Documents due in N h: SV 1821 · <date>. Still missing: 3 boarding pass(es), 6 tag(s). Sent once the cut-off is less than 72 h away (3 days out at 12:00 is 60-84 h from now: re-run generate.py on the day)"
+19,Airline SV (AIR-001),My flights,,"only SV 1821 (never GA 981): 3 passengers, boarding passes 0 of 3, bag tags 0 of 6, Due in ..."
+20,Airline SV (AIR-001),Upload boarding passes + tags,10-sv-documents-part1.csv,"Documents: 4 tag(s) accepted, 2 line(s) refused: line 6 (GA 981 is not a SV flight), line 7 (not a 10-digit tag number)"
+21,Airline SV (AIR-001),My flights -> SV 1821,,"Some still missing. Huda Mansour (SV8002): 0 of 2 tag(s); no boarding pass. Names and booking refs only: no Nusuk ID, address or phone"
+22,Backend (BE-001),Tags & boarding pass -> From the airline,,"SV 1821: 2 of 3 boarding passes, 4 of 6 tags, Some still missing"
+23,Ops (OPS-001),Flights -> SV 1821 -> Edit -> cut-off 20 h from now,,"within a minute, Ops's bell and SV's bell: Call the airline: SV 1821 · <date> documents 28 h overdue. Forecast: SV 1821 At risk - airline documents missing: 1 boarding pass(es), 2 tag(s)"
+24,Airline SV (AIR-001),Upload boarding passes + tags,11-sv-documents-part2.csv,Documents: 2 tag(s) accepted. My flights: Received on time
+25,Ops (OPS-001),Forecast,,SV 1821 is no longer At risk for the documents
+26,Airline SV (AIR-001),Upload boarding passes + tags (the first file again),10-sv-documents-part1.csv,"0 tag(s) accepted, 4 already on file, 2 line(s) refused: nothing is counted twice"
+27,Airline GA (AIR-002),Upload boarding passes + tags,12-ga-documents.csv,Documents: 6 tag(s) accepted. My flights: Received on time
+28,Backend (BE-001),Tags & boarding pass -> Tags,,"12 bags at Tag Assigned, each with its airline's tag (065... for SV, 126... for GA)"

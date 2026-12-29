@@ -7,6 +7,7 @@ import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountT
 import { mountNav } from '../../shared/ui/nav.js';
 import { bellHtml, mountBell } from '../../shared/ui/bell.js';
 import { mySummary } from '../../shared/services/airlinePortalService.js';
+import { airlineDocsTimeline } from '../../shared/services/airlineDocsService.js';
 import * as loginView from './views/login.js';
 import * as flightsView from './views/flights.js';
 import * as flightView from './views/flight.js';
@@ -25,9 +26,13 @@ function navHtml() {
   const p = path();
   return NAV.map((n) => `<a class="nav-item" href="${n.hash}" title="${esc(n.label)}" ${[n.match].flat().some((m) => isOn(m, p)) ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`).join('');
 }
+/** The documents follow-up for this airline's own flights: its reminders arrive even when nobody at Check In is signed in. */
+function followUp() { try { if (user() && airlineDocsTimeline(S(), { user: user(), now: Date.now() })) save(); } catch (err) { if (window.CHECKIN_DEBUG) console.warn(err); } }
+
 function mountShell() {
   if (shell) { document.getElementById('nav-list').innerHTML = navHtml(); renderIcons(); return; }
   shell = true;
+  followUp(); // at once after sign-in, before the bell is drawn
   const s = getSession();
   const u = user();
   const airline = S().airlines.find((a) => a.code === u?.airline_code);
@@ -70,4 +75,5 @@ setGuard((p) => {
   return true;
 });
 startRouter();
+setInterval(followUp, 15000);
 setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('.overlay, .drawer-overlay') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) getCurrent()?.poll?.(); }, 15000);

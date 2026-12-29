@@ -1,3 +1,4 @@
+import { expectedDocs } from '../../shared/services/airlineDocsService.js';
 import { importFlightSchedule } from '../../shared/services/flightService.js';
 import { makeBag, makeUser } from '../../shared/models.js';
 import { createEmptyState } from '../../shared/store.js';
@@ -63,4 +64,17 @@ export function schedule(state, flights, now = Date.now()) {
   const csv = ['flight,flight_date,departure_time,baggage_cutoff_time,airport',
     ...flights.map((f) => [f.code, f.date || tomorrow, f.departure || '12:00', f.cutOff || '06:00', f.airport || 'JED'].join(','))].join('\n');
   return importFlightSchedule(state, csv, { user: ops, now });
+}
+
+/**
+ * The sample flights carry no airline documents, so from cut-off − 24 h they read **At risk** ("airline documents
+ * missing", forecastService). Tests about the other outlook rules call this after seeding: every live flight's
+ * boarding passes and tags count as received in full.
+ */
+export function docsReceived(state, now = Date.now()) {
+  for (const f of state.flights.filter((x) => !x.legacy && !['Cancelled', 'Completed'].includes(x.status))) {
+    const e = expectedDocs(state, f.id);
+    f.airline_docs = { first_received_at: new Date(now).toISOString(), received_at: new Date(now).toISOString(), received_by: 'TEST', boarding_passes: e.boardingPasses, tags: e.tags, due_at: null, late: false, note: null };
+  }
+  return state;
 }

@@ -372,7 +372,12 @@ What each role should see appear **by itself** (within a few seconds on a shared
 | Ops uploads the flight schedule | Backend: "Flight schedule uploaded"; waiting pilgrims are linked to their flights |
 | An import names a flight that is not in the schedule | Ops: "Flight not in the schedule: <flight>", once |
 | Backend imports the airline's documents file | Ops: "Airline documents received: <flight>" (a warning when late); Ops **and Backend**: "Airline documents short" when some are missing |
-| 48 h before a confirmed cut-off, nothing from the airline | Ops and Backend: "No airline documents yet: <flight>", once |
+| A flight added to the schedule | the airline (portal bell): "<flight>: documents due <when>", once |
+| 72 h before the cut-off, something still missing | the airline: "Documents due in N h: <flight>" and what is missing, once |
+| 48 h before a confirmed cut-off, nothing from the airline | Ops, Backend and the airline: "No airline documents yet: <flight>", once |
+| 48 h, something received but short | Ops, Backend and the airline: "Airline documents short at the deadline: <flight>", once |
+| 36 h, still not complete | Ops and the airline: "Call the airline: <flight> documents N h overdue" (a warning), once |
+| 24 h, still not complete | Ops → Forecast: the flight is **At risk**, "airline documents missing: …" |
 | Transport dispatches the truck | Check-in: the customer on its flight card; Transport's own trip lists the stop |
 | Check-in hands bags to Transport | Transport: stop reads **Ready — 2 bag(s) handed over** |
 | Transport arrives at the warehouse | Warehouse: the truck under Upcoming → Receiving |
@@ -398,7 +403,7 @@ empty and load `docs/test-data/airline-docs/` instead (SV 1821 with 7 travelers,
 | Backend | BE-1 to BE-3 with files 02, 03, 04 | 11 rows each; **11 matched** |
 | Ops | OP-1 with SV 1821 = **now + 60 h** and GA 981 = **now + 30 h** | GA 981 is already past its 48 h mark |
 | Backend | BE-5 (**Verify all 11 matched**: 22 bags at Data Verified), then BE-5b with `05-airline-documents-part1.csv`, then `06-…-part2.csv`, then `07-…-refused.csv` | part 1: "21 tag(s) accepted. 20 bag(s) tagged.", SV 1821 **Some still missing**, GA 981 **Received late**; part 2: SV 1821 **Received on time**, 22 bags at Tag Assigned; refused file: "7 line(s) refused" and a box with each line and why |
-| Ops, Backend | the bell (OP-2c) | "No airline documents yet: GA 981 · …" once, then "Airline documents short / received" |
+| Ops, Backend | the bell (OP-2c) | "No airline documents yet: GA 981 · …" once (Ops also "Call the airline: GA 981 · … documents 18 h overdue"), then "Airline documents short / received" |
 | Check-in Staff | CI-2 to CI-6 for each traveler, with the Nusuk ID and boarding pass from `travelers.csv` | as CI-3 to CI-4b. The special cases: Rania Fawzi (another traveler's ID and pass refused), Siti Nurhaliza (3 wrong IDs → High Data Mismatch), Tariq Aziz (no boarding pass: not held), Mona Saleh (pass typed with spaces), Nabil Qasim (**1** bag: one tag goes back to Backend, BE-6a), Huda Mansour (**3** bags: the third waits for Backend → Tags → **Issue tag(s)**, which gives it the spare tag the airline sent) |
 
 The full list with every expected message is `testing-guide.md` → "The airline's boarding passes and tags".
@@ -462,7 +467,7 @@ The full list with every expected message is `testing-guide.md` → "The airline
 
 The airline can send its own files through the **airline portal** (`/airline-portal/`). Backend stays the receiver:
 the passenger list and the documents go through Backend's own checks; the schedule waits for Ops. Start from empty and
-follow `cases.csv` (24 steps; run `generate.py` first, the dates count from that day). Two airlines, so you can see
+follow `cases.csv` (28 steps; run `generate.py` first, the dates count from that day). Two airlines, so you can see
 that each one sees only its own.
 
 | Role | Steps | You should see |
@@ -475,7 +480,11 @@ that each one sees only its own.
 | Airline SV / GA | passenger lists `07-…`, `08-…` | 3 updated each; SV's GA line refused; Backend is told |
 | Backend | `09-hajj-mission.csv`, **Verify all** | 6 verified, 12 bags wait for the airline's tags |
 | Airline SV | documents `10-sv-documents-part1.csv` → My flights → SV 1821 | 4 accepted, 2 refused with why; **Some still missing**: Huda Mansour 0 of 2 tags, no boarding pass |
-| Airline SV / GA | `11-sv-documents-part2.csv`, `12-ga-documents.csv` | both flights **Received on time**; 12 bags at Tag Assigned |
+| Ops | Flights → SV 1821 → **Edit** → cut-off 20 h from now | both bells: "Call the airline: SV 1821 · … documents 28 h overdue"; Forecast: SV 1821 **At risk**, "airline documents missing: 1 boarding pass(es), 2 tag(s)" |
+| Airline SV / GA | `11-sv-documents-part2.csv`, `12-ga-documents.csv` | both flights complete; SV 1821 no longer At risk; 12 bags at Tag Assigned |
+
+The airline's bell also gets "<flight>: documents due <when>" when Ops accepts its schedule, and "Documents due in N h"
+once the cut-off is less than 72 h away and something is missing.
 
 ## 18 · If a step does not do what it says
 
