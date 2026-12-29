@@ -397,7 +397,24 @@ To rehearse what the Warehouse Manager does when screening finds something, star
 
 The full list with every expected message is `testing-guide.md` → "Prohibited items at screening".
 
-## 15 · If a step does not do what it says
+## 15 · Rehearsing the transport voucher (`docs/test-data/transport-voucher/`)
+
+To rehearse the paper an airport truck travels with, start from empty and load `docs/test-data/transport-voucher/`
+(SV 1821 with 12 bags, GA 981 with 8, three airport runs). `cases.csv` is the script, 37 steps in order.
+
+| Role | Steps | You should see |
+| --- | --- | --- |
+| System Admin | AD-2 with `01-airline-policy.csv` | "Airline policy: 2 added, 0 updated." |
+| Backend | BE-1 to BE-3 with files 02, 03, 04, then BE-5 (**Verify all 10 matched**) | **10 matched**; 20 bags at Tag Assigned |
+| Check-in, Transport, Warehouse | the normal path up to WH-2 | 20 bags Screened at WH-MAKKAH |
+| Transport Manager | TM-5 for each run (TRK-002 + Idris, TRK-003 + Tariq, TRK-002 + Idris), TM-6 to depart and arrive, TM-6b for the three reroutes | a driver changed before leaving and a truck changed before leaving both cancel the voucher; a truck changed on the road keeps it, with a note |
+| Warehouse Manager | WH-3, WH-4 and WH-4b as the steps say, WH-4c at the end | 6 vouchers; the old seal is refused whenever the doors were opened; a new truck is scanned and every bag counted again |
+| Airport Coordinator | AP-1 and AP-2 for each truck | no seal shown before the seal check; `SEAL-1002` and `SEAL-2002` match; `SEAL-3009` raises a High **Seal Broken** and the offload still works |
+| Ops | Exceptions and Closure for GA 981 | the Seal Broken blocks closing until it is resolved |
+
+The full list with every expected message is `testing-guide.md` → "Transport voucher for the airport truck".
+
+## 16 · If a step does not do what it says
 
 Write down: the **role**, the **step number** (for example `TM-3`), the **flow number**, what you clicked, and the
 exact message or screen. Then check `testing-guide.md` Part G ("Known issues — do not report again") before

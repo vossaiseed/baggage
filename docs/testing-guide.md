@@ -285,6 +285,29 @@ Files: `docs/test-data/prohibited-items/`, from an empty database (SV 1821 and P
    Ops → **Prohibited items** shows them all; Ops got a message per item and **no exception** was opened; both flights
    can still close.
 
+### Transport voucher for the airport truck
+Files: `docs/test-data/transport-voucher/`, from an empty database (SV 1821 with 12 bags, GA 981 with 8; the trucks and
+drivers every empty start has). `cases.csv` is the script: 37 steps in order, each with who does it, what to type and
+what they should see. Voucher numbers are `TRV-` + the trip's number, `-2` for the second on the same run.
+1. Import 01 (Admin), then 02, 03, 04 (Backend). **Expect** 10 matched. Backend → **Verify all 10 matched**.
+2. Bring the bags to the warehouse and screen them the normal way. **Expect** 20 bags Screened.
+3. Follow `cases.csv`. The cases worth watching:
+
+| Run · step | Do | You should see |
+| --- | --- | --- |
+| 1 · 4–5 | **Issue transport voucher** with the seal box empty, then with `SEAL-1001` and the driver's ID not ticked | "Type the seal number fitted to the truck door."; "Check the driver's ID." |
+| 1 · 7–10 | ⋯ → **Cancel voucher** (`no`, then `Wrong bag loaded`) → Lina Barakat's bag 2 → **Take off the truck** → issue with `SEAL-1001`, then `SEAL-1002` | "Write why the voucher is cancelled."; the bag is Screened again; "The doors were opened after seal SEAL-1001. Fit a new seal and type its number."; then voucher `-2` with 7 bags |
+| 1 · 12 | Airport → the truck's Transport voucher before the seal check | no seal number and no **Print** |
+| 1 · 13 | Seal check `SEAL-1002` | "Seal SEAL-1002 matches — start the offload." |
+| 2 · 18–20 | Transport → **Reroute** to driver Hamza Qureshi (`Driver unwell`) → **Depart** → Warehouse issues again with `SEAL-2001` | "Transport voucher TRV-… cancelled" (Driver changed: Driver unwell); "The warehouse must issue the transport voucher first."; the same seal is accepted |
+| 2 · 21 | After **Depart**: **Reroute** to `TRK-001` (`Truck broke down`, seal `SEAL-2002`) | the voucher is **not** cancelled; it reads "Changed on the road to truck TRK-001: Truck broke down."; TRK-003 is Off duty; the airport's seal check with `SEAL-2002` matches |
+| 3 · 27–31 | **Reroute** to `TRK-003` before it leaves (`Flat tyre`) → issue before scanning it → scan → count `7` → count `8` with `SEAL-3001` → `SEAL-3002` | "Scan the airport truck's QR code first."; "8 bag(s) are on the list but you counted 7. …" (a Medium Count Mismatch); the old seal refused; then voucher `-2` on TRK-003 |
+| 3 · 33–35 | Seal check `SEAL-3009` → offload 8 → Ops → Closure for GA 981 | "Seal problem recorded. Ops has been told; offload the truck and keep the bags together."; the offload still works; the checklist says "1 High/Critical exception(s) are still open." until Ops resolves it |
+| 36 | Warehouse → Loading → **All transport vouchers** → search Lina Barakat's bag 2 tag | 3 vouchers: run 1's first and run 2's first (Cancelled), run 2's second (Received 5 of 5) |
+
+4. **Expect** at the end: 6 vouchers, 3 Cancelled and 3 Received (7 of 7, 5 of 5, 8 of 8), one Medium Count Mismatch
+   and one High Seal Broken open.
+
 ## Part D · Verified, but no bags (2 minutes)
 
 Verifying opens the collection, unless something stops it. Import one more traveler whose district is not a

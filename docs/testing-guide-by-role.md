@@ -38,6 +38,7 @@ If you see something else, stop and write down the role, the case number and the
   | C10c (no pass from the airline) | Tariq Aziz | — |
   | C7c (one bag, one left-over tag; also B15f) | Nabil Qasim | count `1` |
   | C8 (three bags, one waits for a tag) | Huda Mansour | count `3` |
+  | C5c (no Nusuk ID) | not in the files: needs a traveler verified from flight data (B13) | passport last 4 |
 * **Prohibited item cases** (W5c–W5g): load `docs/test-data/prohibited-items/` instead, bring the bags to the warehouse,
   and follow `testing-guide.md` → "Prohibited items at screening" (`cases.csv` is the script). It has a traveler for each case:
 
@@ -52,7 +53,22 @@ If you see something else, stop and write down the role, the case number and the
   | W5f / W5g (refuse, then return to the traveler) | Nadia Aslam | `Cage 2`, signature `Nadia Aslam` |
   | a record made by mistake | Zubair Khan | `It was a plastic comb` |
   | an item given to a relative; only one bag set aside | Amina Yusuf | `Bilal Yusuf (son)` |
-  | C5c (no Nusuk ID) | not in the files: needs a traveler verified from flight data (B13) | passport last 4 |
+* **Transport voucher cases** (W9–W9d, X15, X15b, A3–A3d, A4): load `docs/test-data/transport-voucher/` instead, bring
+  the 20 bags to the warehouse and screen them, then follow `cases.csv` (37 steps, three airport runs; `testing-guide.md`
+  → "Transport voucher for the airport truck"). Where each case is:
+
+  | Case | Run · step | Type |
+  | --- | --- | --- |
+  | W9 (no seal, no ID tick, then issued) | run 1 · steps 4–6 | `SEAL-1001` |
+  | W9b (cancel, take a bag off, the old seal refused) | run 1 · steps 7–10 | `Wrong bag loaded`; Lina Barakat's bag 2; `SEAL-1001`, then `SEAL-1002` |
+  | W9c (driver changed before leaving: same seal) | run 2 · steps 18–20 | Hamza Qureshi, `SEAL-2001` |
+  | W9c (truck changed before leaving: scan, count again, new seal) | run 3 · steps 27–31 | `TRK-003`, count `7` then `8`, `SEAL-3002` |
+  | W9d (all vouchers, search a tag) | step 36 | Lina Barakat's bag 2 tag → 3 vouchers |
+  | X15 (Depart refused without a valid voucher) | run 2 · step 19 | — |
+  | X15b (truck changed on the road) | run 2 · step 21 | `TRK-001`, `Truck broke down`, `SEAL-2002` |
+  | A3b / A3d (no seal shown before the seal check) | run 1 · step 12 | — |
+  | A3 (wrong seal → High Seal Broken) | run 3 · step 33 | `SEAL-3009` |
+  | A3c / A4 (offload, Received n of n) | steps 14, 23, 34 | `7`, `5`, `8` |
 
 * A role's console only works with its own ID prefix. The sign-in boundary check below is the same for every
   console.
