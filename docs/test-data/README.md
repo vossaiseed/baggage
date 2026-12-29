@@ -370,3 +370,40 @@ Expected (checked against the services on an empty store):
 Nusuk IDs `2700000001`–`2700000011`, passports `V1…` (SV), `W2…` (GA), `X3…` (PK), `Y4…` (MH), booking refs `SV9001`…,
 tags `0657…`, phones `+966500700001`…. They do not overlap the other sets, but the buildings and flight codes are shared,
 so import one set per run.
+
+## The airline portal (`airline-portal/`): 2 airlines × 3 travelers
+
+For testing the **airline portal** (`/airline-portal/`, `docs/airline-portal-plan.md` Phase 1): System Admin makes one
+account per airline (AIR-001 Saudia, AIR-002 Garuda); each airline sends its own flight schedule (it waits for Ops),
+passenger list and documents file (both checked by Backend's own rules and imported at once). A line naming another
+airline's flight is refused. The dates are 3 days from the day `generate.py` ran. **`cases.csv` is the script**: 24 steps.
+
+| # | Traveler | Flight | Tests |
+| --- | --- | --- | --- |
+| 1 | Omar Al-Zahrani | SV 1821 | SV's documents come in two parts |
+| 2 | Huda Mansour | SV 1821 | missing from the first documents file: **Some still missing**, listed by name |
+| 3 | Saad Al-Ghamdi | SV 1821 | — |
+| 4 | Dewi Lestari | GA 981 | — |
+| 5 | Rizky Pratama | GA 981 | his line in SV's passenger list (and SV's documents) is refused: another airline |
+| 6 | Putri Ayu | GA 981 | — |
+
+| File | Sent by | What it is |
+| --- | --- | --- |
+| `02-sv-schedule.csv` | SV | SV 1821, 18:00 / cut-off 12:00: waits for Ops, then accepted |
+| `03-sv-schedule-refused-other-airline.csv` | SV | a good line + a GA line: refused whole |
+| `04-ga-schedule.csv` | GA | cut-off 15:00: Ops refuses it with a reason |
+| `05-ga-schedule-fixed.csv` | GA | cut-off 10:00: accepted |
+| `06-nusuk.csv`, `09-hajj-mission.csv` | Backend | all 6 travelers |
+| `07-sv-passengers.csv` | SV | SV's 3 + Rizky's GA line (refused) |
+| `08-ga-passengers.csv` | GA | GA's 3 |
+| `10-sv-documents-part1.csv` | SV | Omar's and Saad's 4 tags + a GA line + an 8-digit tag: 4 accepted, 2 refused |
+| `11-sv-documents-part2.csv` | SV | Huda's 2 tags: SV 1821 complete |
+| `12-ga-documents.csv` | GA | GA's 6 tags |
+
+Expected (checked against the services on an empty store): AIR-001 / AIR-002, a second SV account refused; the SV
+schedule Pending then "1 new"; GA's refused, then GA 981 at 10:00; passenger lists "0 new, 3 updated" (SV: line 5
+refused); 6 verified, 12 bags at Data Verified; SV part 1: 4 accepted, lines 6 and 7 refused, Huda "0 of 2 tag(s); no
+boarding pass", Backend's board "2 of 3 boarding passes, 4 of 6 tags, Some still missing"; part 2 → **Received on time**;
+part 1 again: 0 accepted, 4 already; GA: 6 accepted. All 12 bags at Tag Assigned with `0658…` (SV) or `1268…` (GA) tags.
+
+Nusuk IDs `2800000001`–`2800000006`, passports `S1…` (SV), `G2…` (GA), booking refs `SV8001`…, tags `0658…` / `1268…`.

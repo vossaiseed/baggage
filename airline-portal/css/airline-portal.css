@@ -1,0 +1,15 @@
+/* Role-specific styles for the airline portal */
+
+.brand{display:flex;flex-direction:column;line-height:1.2}
+.brand .brand-name{font-weight:var(--fw-bold);color:var(--accent);font-size:var(--fs-lg)}
+.brand .brand-ar{font-size:10px;color:var(--muted)}
+
+.login-shell{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--surface-2);padding:var(--s4)}
+.login-card{width:100%;max-width:440px;background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow-2);padding:var(--s8) var(--s6)}
+
+.upload-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--s4);margin-block-end:var(--s6)}
+.upload-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:var(--s5);display:flex;flex-direction:column;gap:var(--s3)}
+.upload-card h2{font-size:var(--fs-md);margin:0}
+.upload-card p{margin:0}
+.upload-card .btn{align-self:flex-start;margin-block-start:auto}
+.gap-list{margin:0;padding-inline-start:var(--s5)}

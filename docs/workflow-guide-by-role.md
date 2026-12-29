@@ -458,7 +458,26 @@ the first schedule. `cases.csv` is the script, 19 steps in order.
 
 The full list with every expected message is `testing-guide.md` → "The airline's flight schedule (Ops)".
 
-## 17 · If a step does not do what it says
+## 17 · Rehearsing the airline portal (`docs/test-data/airline-portal/`)
+
+The airline can send its own files through the **airline portal** (`/airline-portal/`). Backend stays the receiver:
+the passenger list and the documents go through Backend's own checks; the schedule waits for Ops. Start from empty and
+follow `cases.csv` (24 steps; run `generate.py` first, the dates count from that day). Two airlines, so you can see
+that each one sees only its own.
+
+| Role | Steps | You should see |
+| --- | --- | --- |
+| System Admin | import `01-airline-policy.csv`; **New account** → Airline → SV, then GA | AIR-001 (SV), AIR-002 (GA); a second SV account is refused |
+| Airline SV | Uploads → flight schedule `03-…-other-airline.csv`, then `02-sv-schedule.csv` | the first refused (a GA line); the second **Waiting for Check In** |
+| Ops | Flights → **Schedules from airlines** → Review → **Accept and import** | SV 1821 appears; SV's bell: "Flight schedule accepted" |
+| Airline GA → Ops | `04-ga-schedule.csv` → Ops **Refuse** with a reason → `05-ga-schedule-fixed.csv` → Ops **Accept** | GA sees **Refused** and why; then GA 981, cut-off 10:00 |
+| Backend | `06-nusuk.csv` | 6 new |
+| Airline SV / GA | passenger lists `07-…`, `08-…` | 3 updated each; SV's GA line refused; Backend is told |
+| Backend | `09-hajj-mission.csv`, **Verify all** | 6 verified, 12 bags wait for the airline's tags |
+| Airline SV | documents `10-sv-documents-part1.csv` → My flights → SV 1821 | 4 accepted, 2 refused with why; **Some still missing**: Huda Mansour 0 of 2 tags, no boarding pass |
+| Airline SV / GA | `11-sv-documents-part2.csv`, `12-ga-documents.csv` | both flights **Received on time**; 12 bags at Tag Assigned |
+
+## 18 · If a step does not do what it says
 
 Write down: the **role**, the **step number** (for example `TM-3`), the **flow number**, what you clicked, and the
 exact message or screen. Then check `testing-guide.md` Part G ("Known issues — do not report again") before

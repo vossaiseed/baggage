@@ -1,6 +1,6 @@
 /**
  * Accounts — the roles System Admin owns (other admins, Operations Managers, Transport
- * Managers). Check-in, Warehouse, Backend and Monitor accounts belong to Ops. Who may manage
+ * Managers, and the airline portal accounts, one per airline). Check-in, Warehouse, Backend and Monitor accounts belong to Ops. Who may manage
  * whom comes from ROLE_PRESETS.manages, never a list written here.
  */
 import { S, run, chip, user } from '../data.js';
@@ -19,6 +19,7 @@ export function render(params, app) { el = app; draw(); return { destroy, refres
 export function destroy() { el = null; }
 
 function scopeCell(u) {
+  if (u.airline_code) return `Airline ${u.airline_code}`;
   if (u.all_areas) return 'All areas';
   if (u.area_id) return S().collectionAreas.find((a) => a.id === u.area_id)?.name || u.area_id;
   if (u.warehouse_id) return S().warehouses.find((w) => w.id === u.warehouse_id)?.name || u.warehouse_id;
@@ -86,13 +87,22 @@ function openCreate() {
     bodyHtml: `
       <div class="field"><label for="n-role">Role <span class="req">*</span></label>
         <select id="n-role">${managed().map((p) => `<option value="${esc(p.id)}">${esc(p.label)} (${esc(p.prefix)}-)</option>`).join('')}</select></div>
+      <div class="field" id="n-airline-field" hidden><label for="n-airline">Airline <span class="req">*</span></label>
+        <select id="n-airline">${S().airlines.map((a) => `<option value="${esc(a.code)}">${esc(a.code)} — ${esc(a.name)}</option>`).join('')}</select>
+        <p class="fs-xs muted">${S().airlines.length ? 'The airline signs in to the airline portal and sees only its own flights and uploads.' : 'No airline yet: import the airline policy first.'}</p></div>
       <div class="field"><label for="n-name">Name <span class="req">*</span></label><input id="n-name" /></div>
       <div class="field"><label for="n-phone">Phone</label><input id="n-phone" /></div>
       <p class="fs-xs muted">The employee ID is issued from the role prefix. The account starts with PIN 1234; the holder changes it on first sign-in in a real deployment.</p>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="n-go">Create account</button>',
   });
+  const roleBox = /** @type {HTMLSelectElement} */ (d.el.querySelector('#n-role'));
+  const airlineField = /** @type {HTMLElement} */ (d.el.querySelector('#n-airline-field'));
+  const showAirline = () => { airlineField.hidden = roleBox.value !== 'airline'; };
+  roleBox.addEventListener('change', showAirline);
+  showAirline();
   d.el.querySelector('#n-go').addEventListener('click', () => run((s, c) => staff.createStaff(s, {
-    role: /** @type {HTMLSelectElement} */ (d.el.querySelector('#n-role')).value,
+    role: roleBox.value,
+    airline_code: roleBox.value === 'airline' ? /** @type {HTMLSelectElement} */ (d.el.querySelector('#n-airline')).value : null,
     name: /** @type {HTMLInputElement} */ (d.el.querySelector('#n-name')).value,
     phone: /** @type {HTMLInputElement} */ (d.el.querySelector('#n-phone')).value,
   }, c), (u) => `${u.name} created as ${u.employee_id} (PIN 1234).`, () => { closeDrawer(); draw(); }));

@@ -69,7 +69,7 @@ describe('base accounts', () => {
     const store = createStore({ storage, baseAccounts: true });
     const s = store.get();
     const roles = new Set(s.users.map((u) => u.role));
-    for (const r of Object.keys(ROLE_PRESETS).filter((x) => x !== 'traveler')) expect(roles.has(r)).toBe(true);
+    for (const r of Object.keys(ROLE_PRESETS).filter((x) => x !== 'traveler' && x !== 'airline')) expect(roles.has(r)).toBe(true); // airline accounts are made by Admin
     const live = s.users.filter((u) => ROLE_PRESETS[u.role]);
     expect(live.every((u) => u.pin === '1234' && roleFromEmployeeId(u.employee_id) === u.role)).toBe(true);
     // The retired Transport Staff accounts stay as Disabled rows, so TS- no longer maps to a role.

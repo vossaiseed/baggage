@@ -18,6 +18,7 @@ const DEPARTURE_APPS = [
   ['window-monitor', 'Window Monitor'],
   ['operations-manager', 'Operations'],
   ['system-admin', 'System Admin'],
+  ['airline-portal', 'Airline portal'],
 ];
 const ARRIVAL_APPS = ['accommodation-receiving-staff', 'delivery-staff', 'driver', 'airline-ground-handler'];
 
@@ -69,7 +70,7 @@ async function clickInOverflow(page, selector) {
 }
 
 test.describe('every app boots', () => {
-  test('the landing page lists all nine departure roles and links them', async ({ page }) => {
+  test('the landing page lists every departure app and links them', async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto('/index.html');
     for (const [, label] of DEPARTURE_APPS) {

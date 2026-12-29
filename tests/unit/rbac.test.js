@@ -6,14 +6,14 @@ import { BAG_STATUSES, ROLE } from '../../shared/constants.js';
 import { users } from './helpers.js';
 
 describe('rbac presets', () => {
-  it('has exactly the 9 departure roles with the specified homes and prefixes', () => {
+  it('has exactly the 9 departure roles plus the airline portal, with the specified homes and prefixes', () => {
     expect([...ROLE_IDS].sort()).toEqual(Object.values(ROLE).sort());
     const homes = Object.fromEntries(Object.values(ROLE_PRESETS).map((p) => [p.id, p.home]));
     expect(homes).toEqual({
       traveler: '/', backend: '/backend', checkin: '/staff', transport_manager: '/transport',
-      warehouse_manager: '/warehouse', airport_coordinator: '/airport', window_monitor: '/monitor', ops_manager: '/ops', system_admin: '/admin',
+      warehouse_manager: '/warehouse', airport_coordinator: '/airport', window_monitor: '/monitor', ops_manager: '/ops', system_admin: '/admin', airline: '/airline',
     });
-    expect(EMPLOYEE_PREFIXES).toEqual({ BE: 'backend', CHK: 'checkin', TM: 'transport_manager', WM: 'warehouse_manager', APC: 'airport_coordinator', MON: 'window_monitor', OPS: 'ops_manager', ADM: 'system_admin' });
+    expect(EMPLOYEE_PREFIXES).toEqual({ BE: 'backend', CHK: 'checkin', TM: 'transport_manager', WM: 'warehouse_manager', APC: 'airport_coordinator', MON: 'window_monitor', OPS: 'ops_manager', ADM: 'system_admin', AIR: 'airline' });
   });
 
   it('there is no Driver login role, no Group Ameer role and no Transport Staff role', () => {

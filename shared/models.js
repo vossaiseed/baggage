@@ -10,7 +10,7 @@ export const COLLECTIONS = Object.freeze([
   'users', 'airlines', 'flights', 'travelers', 'residences', 'collectionAreas', 'collectionSlots',
   'collectionAssignments', 'bags', 'bagTags', 'tagImportBatches', 'scanEvents', 'drivers', 'trucks', 'trips',
   'sgsVouchers', 'rerouteLogs', 'exceptions', 'notifications', 'auditLog', 'warehouses', 'airports', 'integrations',
-  'handovers', 'prohibitedItems',
+  'handovers', 'prohibitedItems', 'airlineSubmissions',
 ]);
 
 /** @param {{code?:string,name?:string,bags_allowed?:number,extra_bags_max?:number,max_bag_weight_kg?:number,btic_codes?:string[],data_feed_status?:string}} [p] */
@@ -153,7 +153,7 @@ export function makeUser(p = {}) {
     id: p.id, employee_id: p.employee_id, legacy_id: p.legacy_id ?? null, name: p.name, role: p.role,
     pin: p.pin ?? '1234', phone: p.phone ?? null,
     area_id: p.area_id ?? null, all_areas: !!p.all_areas, warehouse_id: p.warehouse_id ?? null, airport_id: p.airport_id ?? null,
-    traveler_id: p.traveler_id ?? null, flight_id: p.flight_id ?? null,
+    traveler_id: p.traveler_id ?? null, flight_id: p.flight_id ?? null, airline_code: p.airline_code ?? null,
     status: p.status || 'Active', disabled_reason: p.disabled_reason ?? null,
     created_at: p.created_at || new Date().toISOString(),
   };

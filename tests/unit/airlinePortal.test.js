@@ -1,0 +1,169 @@
+/**
+ * The airline portal, Phase 1 (docs/airline-portal-plan.md): an airline account sees only its own flights, sends its
+ * schedule (which waits for Ops), its passenger list and its documents file (both imported at once through Backend's
+ * own checks), and never another airline's lines or Check In's private data.
+ */
+import { describe, it, expect, beforeEach } from 'vitest';
+import { createStore } from '../../shared/store.js';
+import * as portal from '../../shared/services/airlinePortalService.js';
+import * as be from '../../shared/services/backendService.js';
+import { importAirlinePolicyFile } from '../../shared/services/adminService.js';
+import { createStaff, enableStaff, disableStaff, authenticate } from '../../shared/services/staffService.js';
+import { notificationsFor, notify } from '../../shared/services/notify.js';
+import { scopeFilter, can, PermissionError, roleFromEmployeeId } from '../../shared/rbac.js';
+import { validateState } from '../../shared/seed/validate.js';
+import { ROLE } from '../../shared/constants.js';
+import { schedule, users, withConfig } from './helpers.js';
+
+const NOW = new Date('2026-06-01T06:00:00Z').getTime();
+const ctx = (user, now = NOW) => ({ user, now });
+let s; let SV; let GA; let OPS; let BE; let ADM;
+
+const SCHEDULE = (...lines) => ['flight,flight_date,departure_time,baggage_cutoff_time,airport', ...lines].join('\n');
+const DOCS = (...lines) => ['booking_ref,passport,flight,flight_date,boarding_pass_no,tag_no', ...lines].join('\n');
+const PAX = (...lines) => ['booking_ref,passport,name,flight,flight_date,boarding_pass_no', ...lines].join('\n');
+
+beforeEach(() => withConfig({}, () => {
+  s = createStore({ storage: null, baseAccounts: true, demoData: false }).get();
+  ADM = s.users.find((u) => u.id === 'ADM-001');
+  OPS = s.users.find((u) => u.id === 'OPS-001');
+  BE = s.users.find((u) => u.id === 'BE-001');
+  importAirlinePolicyFile(s, 'code,name,btic_codes,bags_allowed,extra_bags_max,max_bag_weight_kg,data_feed_status\nSV,Saudia,065,2,1,23,Connected\nGA,Garuda Indonesia,126,2,0,20,Connected', ctx(ADM));
+  SV = createStaff(s, { role: ROLE.AIRLINE, name: 'Saudia baggage desk', airline_code: 'SV' }, ctx(ADM));
+  GA = createStaff(s, { role: ROLE.AIRLINE, name: 'Garuda baggage desk', airline_code: 'ga' }, ctx(ADM));
+  schedule(s, [{ code: 'SV 1821', date: '2026-06-04' }, { code: 'GA 981', date: '2026-06-04' }], NOW);
+  const people = [['2700000001', 'Amal Saeed', 'K1000001', 'SV1001', 'BP1821701', 'SV 1821'], ['2700000002', 'Budi Santoso', 'K2000002', 'GA2002', 'BP981702', 'GA 981']];
+  be.importNusukFile(s, ['nusuk_id,name,passport,flight,building,flat_no,street,district,phone,landmark', ...people.map(([n, name, p, , , f]) => `${n},${name},${p},${f},Burj Al Noor,1,,Aziziyah,0551234567,`)].join('\n'), ctx(BE));
+}));
+
+describe('the airline account', () => {
+  it('is made by System Admin for one airline, uses AIR-, and signs in', () => {
+    expect([SV.employee_id, SV.airline_code, GA.airline_code]).toEqual(['AIR-001', 'SV', 'GA']);
+    expect(roleFromEmployeeId('AIR-001')).toBe(ROLE.AIRLINE);
+    expect(authenticate(s, 'AIR-001', '1234')?.id).toBe(SV.id);
+    expect(() => createStaff(s, { role: ROLE.AIRLINE, name: 'X', airline_code: 'SV' }, ctx(OPS))).toThrow(PermissionError);
+    expect(() => createStaff(s, { role: ROLE.AIRLINE, name: 'X' }, ctx(ADM))).toThrow(/must name its airline/);
+    expect(() => createStaff(s, { role: ROLE.AIRLINE, name: 'X', airline_code: 'QR' }, ctx(ADM))).toThrow(/not in the airline policy/);
+  });
+  it('one active account per airline, not per role', () => withConfig({}, () => {
+    expect(() => createStaff(s, { role: ROLE.AIRLINE, name: 'Second SV', airline_code: 'SV' }, ctx(ADM))).toThrow(/Airline SV already has an active account \(AIR-001\)/);
+    expect(validateState(s)).toEqual([]);
+    disableStaff(s, SV.id, 'Replaced', ctx(ADM));
+    const two = createStaff(s, { role: ROLE.AIRLINE, name: 'Second SV', airline_code: 'SV' }, ctx(ADM));
+    expect(() => enableStaff(s, SV.id, ctx(ADM))).toThrow(/ONE_PER_ROLE|already has/);
+    expect(two.employee_id).toBe('AIR-003');
+  }));
+  it('sees only its own flights and uploads, and no traveler, bag, tag, residence or exception at all', () => {
+    expect(scopeFilter(SV, 'flights', s.flights).map((f) => f.code)).toEqual(['SV 1821']);
+    expect(scopeFilter(GA, 'flights', s.flights).map((f) => f.code)).toEqual(['GA 981']);
+    for (const c of ['travelers', 'bags', 'bagTags', 'residences', 'exceptions', 'collectionAssignments', 'users']) expect(scopeFilter(SV, c, s[c])).toEqual([]);
+    expect(can(SV, 'traveler:read')).toBe(false);
+    expect(can(SV, 'tag:import')).toBe(false);
+    expect(can(SV, 'flight:create')).toBe(false);
+    expect(can(SV, 'airline_docs:receive')).toBe(false);
+  });
+  it('a message to the airline role reaches only the airline it names', () => {
+    notify(s, { role: ROLE.AIRLINE, airline_code: 'SV', title: 'For SV' });
+    notify(s, { role: ROLE.AIRLINE, title: 'For nobody' });
+    expect(notificationsFor(s, SV).map((n) => n.title)).toEqual(['For SV']);
+    expect(notificationsFor(s, GA).map((n) => n.title)).toEqual([]);
+  });
+});
+
+describe('My flights', () => {
+  it('lists its own departures with counts only, and what is missing by passenger (name + booking ref)', () => {
+    be.importAirlineFile(s, PAX('SV1001,K1000001,Amal Saeed,SV 1821,2026-06-04,BP1821701'), ctx(BE));
+    const rows = portal.myFlights(s, SV, NOW);
+    expect(rows.map((r) => r.label)).toEqual(['SV 1821 · 4 Jun']);
+    expect(rows[0]).toMatchObject({ passengers: 1, boardingPasses: { received: 0, expected: 1 }, tags: { received: 0, expected: 2 }, status: 'due' });
+    expect(JSON.stringify(rows)).not.toMatch(/2700000001|Burj|0551234567|Aziziyah/);
+    const m = portal.missingByPassenger(s, SV, rows[0].id);
+    expect(m.rows).toEqual([{ name: 'Amal Saeed', booking_ref: 'SV1001', tags: { received: 0, expected: 2 }, boardingPass: 'missing', gaps: ['0 of 2 tag(s)', 'no boarding pass'], complete: false }]);
+    const ga = s.flights.find((f) => f.code === 'GA 981');
+    expect(() => portal.missingByPassenger(s, SV, ga.id)).toThrow(/not one of yours/);
+    expect(() => portal.myFlights(s, BE, NOW)).toThrow(PermissionError);
+  });
+});
+
+describe('the flight schedule waits for Ops', () => {
+  it('is checked at upload and changes no flight until Ops accepts it; the airline is told', () => {
+    const sub = portal.submitSchedule(s, SCHEDULE('SV 1822,2026-06-05,14:00,08:00,JED', 'SV 1821,2026-06-04,13:00,07:00,JED'), ctx(SV), { fileName: 'sv.csv' });
+    expect(sub).toMatchObject({ kind: 'schedule', status: 'Pending', rows: 2, airline_code: 'SV', file_name: 'sv.csv', submitted_by: 'AIR-001' });
+    expect(sub.result).toMatchObject({ created: ['SV 1822 · 5 Jun'], updated: ['SV 1821 · 4 Jun'] });
+    expect(s.flights.some((f) => f.code === 'SV 1822')).toBe(false);
+    expect(s.notifications.at(-1)).toMatchObject({ roles: ['ops_manager'], title: 'SV sent a flight schedule (2 lines)' });
+    expect(portal.pendingSchedules(s, OPS).map((x) => x.id)).toEqual([sub.id]);
+    expect(() => portal.acceptSchedule(s, sub.id, ctx(SV))).toThrow(PermissionError);
+    expect(() => portal.acceptSchedule(s, sub.id, ctx(BE))).toThrow(PermissionError);
+    portal.acceptSchedule(s, sub.id, ctx(OPS));
+    expect(sub.status).toBe('Accepted');
+    expect(s.flights.find((f) => f.code === 'SV 1822')).toMatchObject({ from_schedule: true, airline_code: 'SV' });
+    expect(notificationsFor(s, SV)[0].title).toBe('Flight schedule accepted');
+    expect(notificationsFor(s, GA)).toEqual([]);
+    expect(() => portal.acceptSchedule(s, sub.id, ctx(OPS))).toThrow(/already accepted/);
+  });
+  it('Ops refuses with a reason the airline sees; nothing changes', () => {
+    const sub = portal.submitSchedule(s, SCHEDULE('SV 1822,2026-06-05,14:00,08:00,JED'), ctx(SV));
+    expect(() => portal.refuseSchedule(s, sub.id, ' ', ctx(OPS))).toThrow(/Say why/);
+    portal.refuseSchedule(s, sub.id, 'Wrong cut-off: send 07:00.', ctx(OPS));
+    expect(sub).toMatchObject({ status: 'Refused', review_note: 'Wrong cut-off: send 07:00.', reviewed_by: 'OPS-001' });
+    expect(s.flights.some((f) => f.code === 'SV 1822')).toBe(false);
+    expect(notificationsFor(s, SV)[0].body).toMatch(/Wrong cut-off/);
+  });
+  it('another airline\'s line, or any line Ops\' import would refuse, refuses the file and is kept as a record', () => {
+    expect(() => portal.submitSchedule(s, SCHEDULE('SV 1822,2026-06-05,14:00,08:00,JED', 'GA 982,2026-06-05,14:00,08:00,JED'), ctx(SV))).toThrow(/line 3: GA 982 is not a SV flight/);
+    expect(() => portal.submitSchedule(s, SCHEDULE('SV 1822,2026-05-01,14:00,08:00,JED'), ctx(SV))).toThrow(/line 2: SV 1822 on 2026-05-01 is in the past/);
+    const history = portal.submissionsFor(s, SV);
+    expect(history.map((h) => h.status)).toEqual(['Not accepted', 'Not accepted']);
+    expect(portal.pendingSchedules(s, OPS)).toEqual([]);
+    expect(portal.submissionsFor(s, GA)).toEqual([]);
+    expect(portal.submissionsFor(s, OPS)).toHaveLength(2);
+  });
+});
+
+describe('the passenger list and the documents file go in at once, through Backend\'s own checks', () => {
+  it('passenger list: another airline\'s lines are refused, the rest are imported; Backend is told', () => {
+    const sub = portal.submitAirlineFile(s, PAX('SV1001,K1000001,Amal Saeed,SV 1821,2026-06-04,BP1821701', 'GA2002,K2000002,Budi Santoso,GA 981,2026-06-04,BP981702'), ctx(SV));
+    expect(sub).toMatchObject({ kind: 'passengers', status: 'Imported', rows: 2, refused: [{ line: 3, reason: 'GA 981 is not a SV flight: send only your own flights.' }] });
+    expect(s.travelers.find((t) => t.passport === 'K1000001').airline).toMatchObject({ booking_ref: 'SV1001' });
+    expect(s.travelers.find((t) => t.passport === 'K2000002').airline).toBeFalsy();
+    expect(s.notifications.at(-1)).toMatchObject({ roles: ['backend'], title: 'SV sent a passenger list (1 passenger)' });
+    expect(s.auditLog.some((a) => a.action === 'data.airline_import' && a.user_id === 'AIR-001')).toBe(true);
+  });
+  it('documents: the refused lines come back with their reasons, the good ones tag the verified bags', () => withConfig({}, () => {
+    be.importAirlineFile(s, PAX('SV1001,K1000001,Amal Saeed,SV 1821,2026-06-04,BP1821701'), ctx(BE));
+    be.importHajjMissionFile(s, 'passport,name,group_no\nK1000001,Amal Saeed,G1', ctx(BE));
+    const amal = s.travelers.find((t) => t.passport === 'K1000001');
+    be.matchAndVerify(s, amal.id, ctx(BE));
+    const sub = portal.submitDocuments(s, DOCS(
+      'SV1001,K1000001,SV 1821,2026-06-04,BP1821701,0651000011',
+      'GA2002,K2000002,GA 981,2026-06-04,BP981702,1261000022',
+      'SV1001,K1000001,SV 1821,2026-06-04,BP1821701,651000033',
+      'SV1001,K1000001,SV 1821,2026-06-04,BP1821701,0651000044',
+    ), ctx(SV), { fileName: 'docs.csv' });
+    expect(sub.result).toMatchObject({ rows: 4, accepted: 2, already: 0, tagged: 2 });
+    expect(sub.refused).toEqual([
+      { line: 3, reason: 'GA 981 is not a SV flight: send only your own flights.' },
+      { line: 4, reason: '"651000033" is not a 10-digit tag number.' },
+    ]);
+    expect(s.bags.filter((b) => b.traveler_id === amal.id).every((b) => b.status === 'Tag Assigned')).toBe(true);
+    expect(s.bagTags.some((t) => t.lpn === '1261000022')).toBe(false);
+    const row = portal.myFlights(s, SV, NOW)[0];
+    expect(row).toMatchObject({ status: 'received', boardingPasses: { received: 1, expected: 1 }, tags: { received: 2, expected: 2 } });
+    expect(portal.missingByPassenger(s, SV, row.id).missing).toBe(0);
+    // sent again: nothing twice
+    const again = portal.submitDocuments(s, DOCS('SV1001,K1000001,SV 1821,2026-06-04,BP1821701,0651000011'), ctx(SV));
+    expect(again.result).toMatchObject({ accepted: 0, already: 1 });
+  }));
+  it('a file with only another airline\'s lines, or no flight column, is refused whole and kept', () => {
+    expect(() => portal.submitDocuments(s, DOCS('GA2002,K2000002,GA 981,2026-06-04,BP981702,1261000022'), ctx(SV))).toThrow(/send only SV flights/);
+    expect(() => portal.submitAirlineFile(s, 'name\nX', ctx(SV))).toThrow(/"flight" column/);
+    expect(portal.submissionsFor(s, SV).map((x) => [x.kind, x.status])).toEqual([['passengers', 'Not accepted'], ['documents', 'Not accepted']]);
+  });
+  it('only an airline account can submit, and only with its own permission', () => {
+    for (const u of [BE, OPS, ADM, users.checkin]) {
+      expect(() => portal.submitDocuments(s, DOCS('SV1001,,SV 1821,,,0651000011'), ctx(u))).toThrow(PermissionError);
+      expect(() => portal.submitSchedule(s, SCHEDULE('SV 1822,2026-06-05,14:00,08:00,JED'), ctx(u))).toThrow(PermissionError);
+    }
+  });
+});

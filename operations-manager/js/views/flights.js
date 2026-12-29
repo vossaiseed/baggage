@@ -14,6 +14,8 @@ import { lateSetAside } from '../../../shared/services/securityCheckService.js';
 import { nextCardHtml } from '../../../shared/ui/dashboard.js';
 import { FLIGHT_GROUP_LABELS } from '../../../shared/constants.js';
 import { flightLabel, riyadhDate } from '../../../shared/flight.js';
+import { pendingSchedules, acceptSchedule, refuseSchedule } from '../../../shared/services/airlinePortalService.js';
+import { parseCsv } from '../../../shared/tags/csv.js';
 
 let el = null;
 let timer = null;
@@ -161,6 +163,7 @@ function draw() {
   const delayed = groups[0].rows;
   const ready = groups[2].rows.filter((r) => r.group.needsAction);
   const shown = only ? groups.filter((g) => g.key === only) : groups;
+  const fromAirlines = read((s, u) => pendingSchedules(s, u), []) || [];
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Flights</h1><p class="page-subtitle">Every flight against its 12-hour window — the last 2 hours are the drive to the airport</p></div>
@@ -168,16 +171,19 @@ function draw() {
     </div>
     ${nextCardHtml([
     { count: aside.length, headline: (n) => (n === 1 ? `Bag ${aside[0].bag.airline_tag_no || aside[0].bag.id} may miss ${flightLabel(aside[0].flight)}` : `${n} bags set aside at screening may miss their flight`), detail: 'Set aside at screening, with 30 minutes or less until the last truck. Call the warehouse.', href: `#/flights/${aside[0]?.flight.id}`, label: 'Open flight' },
+    { count: fromAirlines.length, headline: (n) => (n === 1 ? `${fromAirlines[0].airline_code} sent a flight schedule: accept or refuse it` : `${n} flight schedules from airlines wait for you`), detail: 'No flight changes until you accept it.', scroll: '#airline-schedules', label: 'Review schedules' },
     { count: delayed.length, headline: (n) => (n === 1 ? `${flightLabel(delayed[0].flight)} is delayed: ${delayed[0].group.label.toLowerCase()}` : `${n} flights are delayed: ${flightLabel(delayed[0].flight)} ${delayed[0].group.label.toLowerCase()}`), detail: delayed[0]?.group.reason, scroll: '[data-group="delayed"]', label: 'Show delayed flights' },
     { count: open, headline: (n) => `${n} open exception${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} an owner`, detail: 'Only Operations can work an exception off.', href: '#/exceptions', label: 'Open Exceptions' },
     { count: ready.length, headline: (n) => (n === 1 ? `${flightLabel(ready[0].flight)} is ready to close` : `${n} flights are ready to close`), detail: 'Every bag is accounted for.', href: `#/closure/${ready[0]?.flight.id}`, label: 'Open Closure' },
   ], { idle: 'No open exceptions and no flight is delayed.' })}
+    ${fromAirlines.length ? airlineSchedulesHtml(fromAirlines) : ''}
     ${tilesHtml(sum)}
     ${only ? `<p class="fs-sm muted">Showing ${esc(FLIGHT_GROUP_LABELS[only])} only · <button type="button" class="btn btn-ghost" id="show-all">Show all</button></p>` : ''}
     <div class="stack gap-4 mt">${rows.length ? shown.map(groupHtml).join('') : emptyState({ message: 'No flights yet. Upload the airline\'s flight schedule with Import flight schedule, or add one with New flight.' })}</div>`;
 
   el.querySelector('#new-flight').addEventListener('click', () => openCreate());
   el.querySelector('#schedule-import').addEventListener('click', openSchedule);
+  el.querySelectorAll('[data-sched-review]').forEach((b) => b.addEventListener('click', () => openAirlineSchedule(fromAirlines.find((x) => x.id === b.dataset.schedReview))));
   el.querySelectorAll('[data-repeat]').forEach((b) => b.addEventListener('click', () => openCreate(S().flights.find((f) => f.id === b.dataset.repeat))));
   el.querySelectorAll('[data-only]').forEach((b) => b.addEventListener('click', () => { const k = b.getAttribute('data-only'); only = only === k ? null : k; draw(); }));
   el.querySelector('#show-all')?.addEventListener('click', () => { only = null; draw(); });
@@ -216,6 +222,38 @@ function openSchedule() {
     run((s, c) => fl.importFlightSchedule(s, csv, c),
       (r) => `Flight schedule: ${r.created.length} new, ${r.updated.length} updated${r.unchanged.length ? `, ${r.unchanged.length} unchanged` : ''}${r.skipped.length ? `, ${r.skipped.length} closed or cancelled left alone` : ''}.${r.linked ? ` ${r.linked} waiting pilgrim(s) linked to their flight.` : ''}`,
       () => { closeDrawer(); draw(); });
+  });
+}
+
+/* ───────────────────────── schedules the airlines sent through their portal ───────────────────────── */
+
+/** The card listing schedules waiting for Ops. Nothing changes until Accept. */
+function airlineSchedulesHtml(list) {
+  return `<section class="card mt" id="airline-schedules"><div class="card-header"><h2 class="card-title">Schedules from airlines</h2><span class="muted fs-sm">${list.length} waiting</span></div>
+    <p class="fs-sm muted">Sent by the airlines through their portal and checked already. No flight changes until you accept one.</p>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Airline</th><th>Sent</th><th class="num">Lines</th><th>Would make</th><th></th></tr></thead><tbody>
+    ${list.map((x) => `<tr data-airline-schedule="${esc(x.id)}"><td><strong>${esc(x.airline_code)}</strong><div class="fs-xs muted">${esc(x.file_name)}</div></td><td>${esc(fmtDateTime(x.submitted_at))}<div class="fs-xs muted">${esc(x.submitted_by_name || x.submitted_by)}</div></td><td class="num">${x.rows}</td>
+      <td class="fs-sm">${esc(`${(x.result?.created || []).length} new, ${(x.result?.updated || []).length} changed`)}</td>
+      <td><button type="button" class="btn btn-primary btn-sm" data-sched-review="${esc(x.id)}">Review</button></td></tr>`).join('')}
+    </tbody></table></div></section>`;
+}
+
+/** One schedule's lines, then Accept (imports it, all or nothing) or Refuse (a reason the airline sees). */
+function openAirlineSchedule(sub) {
+  if (!sub) return;
+  const { header, rows } = parseCsv(sub.csv || '');
+  const d = openDrawer({ title: `Flight schedule from ${sub.airline_code}`, bodyHtml: `
+    <p class="fs-sm muted">Sent ${esc(fmtDateTime(sub.submitted_at))} by ${esc(sub.submitted_by_name || sub.submitted_by)}. Would make ${(sub.result?.created || []).length} new flight(s)${sub.result?.created?.length ? ` (${esc(sub.result.created.join(', '))})` : ''} and change ${(sub.result?.updated || []).length}${sub.result?.updated?.length ? ` (${esc(sub.result.updated.join(', '))})` : ''}.</p>
+    <div class="table-wrap"><table class="data-table" id="sched-lines"><thead><tr>${header.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>
+      ${rows.map((r) => `<tr>${header.map((h) => `<td>${esc(r.cells[h])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="field mt"><label for="sched-reason">Reason, if you refuse it (the airline sees it)</label><textarea id="sched-reason" rows="2"></textarea></div>`,
+  footerHtml: '<button type="button" class="btn btn-secondary" id="sched-refuse">Refuse</button><button type="button" class="btn btn-primary" id="sched-accept">Accept and import</button>' });
+  d.el.querySelector('#sched-accept').addEventListener('click', () => {
+    run((s, c) => acceptSchedule(s, sub.id, c), (r) => `Schedule from ${r.airline_code} accepted: ${r.result.created.length} new, ${r.result.updated.length} updated.`, () => { closeDrawer(); draw(); });
+  });
+  d.el.querySelector('#sched-refuse').addEventListener('click', () => {
+    const reason = d.el.querySelector('#sched-reason').value;
+    run((s, c) => refuseSchedule(s, sub.id, reason, c), `Schedule from ${sub.airline_code} refused. The airline sees why.`, () => { closeDrawer(); draw(); });
   });
 }
 
