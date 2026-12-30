@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 
-const file = (name) => readFileSync(`docs/test-data/repeat-flight/${name}`, 'utf8');
+const file = (name) => readFileSync(`tests/e2e/fixtures/repeat-flight/${name}`, 'utf8');
 
 async function signIn(page, app, id) {
   await page.goto(`/${app}/index.html#/login`);

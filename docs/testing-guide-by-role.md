@@ -1,5 +1,8 @@
 # Testing guide — by role
 
+> **The test folders named in this guide were removed**, except `docs/test-data/airline-portal/` (start with
+> `docs/test-data/README.md`). To bring them back: `git checkout 04fe078 -- docs/test-data`
+
 For testers who are each given **one role** (or one console) to sign off. The flow guide
 [`testing-guide.md`](testing-guide.md) walks one bag through every role in order; this guide goes the other
 way: **one role at a time** — what it may do, what it must be refused, what it should be told, and what it must

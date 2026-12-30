@@ -1,6 +1,0 @@
-flight,flight_date,departure_time,baggage_cutoff_time,airport
-SV 1821,2027-01-02,18:00,12:00,JED
-GA 981,2027-01-02,18:00,12:00,JED
-PK 760,2027-01-02,18:00,12:00,JED
-MH 151,2027-01-02,18:00,12:00,JED
-BG 3011,2027-01-02,18:00,12:00,JED

@@ -1,5 +1,8 @@
 # Workflow guide — each role's part, step by step
 
+> **The test folders named in this guide were removed**, except `docs/test-data/airline-portal/` (start with
+> `docs/test-data/README.md`). To bring them back: `git checkout 04fe078 -- docs/test-data`
+
 The whole departure workflow, cut up by **who does it**. Every role gets its own numbered steps, what it must
 wait for before it can start, what it should see, and **what it hands to the next role**.
 

@@ -2,7 +2,7 @@
  * Prints the paper a tester scans, one PDF per test set, into docs/test-data/printouts/:
  *
  *     node docs/test-data/print-documents.mjs            every set, and the truck codes
- *     node docs/test-data/print-documents.mjs basic      one set
+ *     node docs/test-data/print-documents.mjs trucks     only one of them
  *     node docs/test-data/print-documents.mjs --check    also read every code back, with the scanner library the apps use
  *
  * Per traveler: an ID card (QR), the boarding pass (Code 128) and the bag tags (ITF), with the numbers in that set's CSV
@@ -28,7 +28,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 /** Everyone in a set with their numbers, from its good files (the ones made to be refused are left out). */
 function people(set) {
-  const files = ['', 'extra'].flatMap((sub) => {
+  const files = ['', 'three-files'].flatMap((sub) => {
     const dir = join(HERE, set, sub);
     return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.csv') && !/refused|wrong|cases/.test(f)).sort().map((f) => join(dir, f)) : [];
   });
