@@ -61,7 +61,7 @@ describe('the follow-up timeline', () => {
     announced();
     expect(run(71)).toBe(1);
     expect(titles(SV)).toEqual(['Documents due in 23 h: SV 1821 · 10 Jun']);
-    expect(notificationsFor(s, SV)[0].body).toBe('Still missing: 2 boarding pass(es), 4 tag(s). Due 8 Jun 06:00 (Riyadh time).');
+    expect(notificationsFor(s, SV)[0].body).toBe('Still missing: 2 boarding pass(es), 4 tag(s), the printed pack. Due 8 Jun 06:00 (Riyadh time).');
     expect(titles(GA)).toEqual([]);
     expect(titles(OPS)).toEqual([]);
     expect(run(70)).toBe(0);
@@ -72,7 +72,7 @@ describe('the follow-up timeline', () => {
     expect(run(47)).toBe(1);
     for (const u of [OPS, BE]) expect(titles(u)).toContain('No airline documents yet: SV 1821 · 10 Jun');
     expect(notificationsFor(s, SV)[0]).toMatchObject({ title: 'Your documents are overdue: SV 1821 · 10 Jun', link: `#/f/${encodeURIComponent(f.id)}` });
-    expect(notificationsFor(s, SV)[0].body).toBe('Nothing has been received. 2 boarding pass(es) and 4 bag tag(s) were due 8 Jun 06:00 (Riyadh time). Upload them now.');
+    expect(notificationsFor(s, SV)[0].body).toBe('Nothing has been received. 2 boarding pass(es) and 4 bag tag(s) were due 8 Jun 06:00 (Riyadh time), as numbers and as the printed pack. Upload the numbers now and send the pack.');
     expect(titles(GA)).toEqual([]);
     expect(run(46)).toBe(0);
   });
@@ -83,7 +83,7 @@ describe('the follow-up timeline', () => {
     expect(run(47)).toBe(1);
     expect(titles(OPS)).toEqual(['Airline documents short at the deadline: SV 1821 · 10 Jun']);
     expect(titles(SV)).toEqual(['Documents incomplete at the deadline: SV 1821 · 10 Jun']);
-    expect(notificationsFor(s, SV)[0].body).toMatch(/Still missing: 1 boarding pass\(es\), 3 tag\(s\)\./);
+    expect(notificationsFor(s, SV)[0].body).toMatch(/Still missing: 1 boarding pass\(es\), 3 tag\(s\), the printed pack\./);
   });
   it('36 h, still not complete: Ops is asked to call the airline (a warning), and the airline is told', () => {
     announced();
@@ -118,6 +118,7 @@ describe('the follow-up timeline', () => {
     expect(f.airline_docs).toMatchObject({ late: false, completed_at: null });
     submitDocuments(s, DOCS(`${a[0]},SV 1821,,${a[1]},0651000022`, `${b[0]},SV 1821,,${b[1]},0651000033`, `${b[0]},SV 1821,,${b[1]},0651000044`), ctx(SV, before(8)));
     expect(f.airline_docs.late).toBe(true);
+    docs.receivePack(s, f.id, ctx(BE, before(60)));
     expect(docs.docsBoard(s, BE, before(8)).find((r) => r.flight.id === f.id).status).toBe('received_late');
   });
   it('complete on time stays on time when an extra bag\'s tag comes after the deadline', () => {
@@ -137,9 +138,10 @@ describe('the follow-up timeline', () => {
   it('nothing once the documents are complete; nothing on a provisional cut-off or a cancelled flight', () => {
     announced();
     submitDocuments(s, DOCS(...['0651000011', '0651000022'].map((t) => `SV1001,K1000001,SV 1821,,BP1821701,${t}`), ...['0651000033', '0651000044'].map((t) => `SV1002,K1000002,SV 1821,,BP1821702,${t}`)), ctx(SV, before(80)));
+    docs.receivePack(s, f.id, ctx(BE, before(79)));
     s.notifications.length = 0;
     expect([run(71), run(47), run(35)]).toEqual([0, 0, 0]);
-    f.airline_docs = null;
+    f.airline_docs = null; f.airline_pack_received = null;
     f.cut_off_provisional = true;
     expect(run(35)).toBe(0);
     f.cut_off_provisional = false;
@@ -176,8 +178,10 @@ describe('At risk on the Forecast from cut-off − 24 h', () => {
   it('a flight still missing documents is At risk, with why; complete documents take it off', () => {
     const row = (h) => fl.listFlights(s, OPS, { now: before(h) }).find((r) => r.flight.id === f.id);
     expect(row(25).outlook.word).toBe('On time');
-    expect(row(23).outlook).toMatchObject({ word: 'At risk', level: 'risk', reason: 'airline documents missing: 2 boarding pass(es), 4 tag(s)' });
+    expect(row(23).outlook).toMatchObject({ word: 'At risk', level: 'risk', reason: 'airline documents missing: 2 boarding pass(es), 4 tag(s), the printed pack' });
     submitDocuments(s, DOCS(...['0651000011', '0651000022'].map((t) => `SV1001,K1000001,SV 1821,,BP1821701,${t}`), ...['0651000033', '0651000044'].map((t) => `SV1002,K1000002,SV 1821,,BP1821702,${t}`)), ctx(SV, before(30)));
+    expect(row(23).outlook.reason).toBe('airline documents missing: the printed pack');
+    docs.receivePack(s, f.id, ctx(BE, before(29)));
     expect(row(23).outlook.reason).not.toMatch(/airline documents/);
   });
   it('an area outlook leaves it out: it is the flight\'s, not the area\'s', () => {

@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createStore } from '../../shared/store.js';
 import * as msg from '../../shared/services/airlineMessageService.js';
-import { airlineDocsTimeline, importAirlineDocsFile } from '../../shared/services/airlineDocsService.js';
+import { airlineDocsTimeline, importAirlineDocsFile, receivePack } from '../../shared/services/airlineDocsService.js';
 import * as be from '../../shared/services/backendService.js';
 import { importAirlinePolicyFile } from '../../shared/services/adminService.js';
 import { createStaff, disableStaff } from '../../shared/services/staffService.js';
@@ -130,12 +130,16 @@ describe('the automatic reminders in the thread', () => {
     expect(msg.unreadMessages(s, SV).count).toBe(0);
     expect(msg.threadsFor(s, SV)).toEqual([]);
   });
-  it('notes once when the documents are complete', () => {
+  it('notes once when the documents are complete: the numbers and the printed pack', () => {
     const file = (...tags) => ['booking_ref,passport,flight,flight_date,boarding_pass_no,tag_no', ...tags.map((t) => `SV1001,K1000001,SV 1821,,BP1,${t}`)].join('\n');
     importAirlineDocsFile(s, file('0651000011'), ctx(BE, at(60)));
     expect(system()).toEqual(['Documents still missing: SV 1821 · 10 Jun']);
     importAirlineDocsFile(s, file('0651000022'), ctx(BE, at(59)));
     importAirlineDocsFile(s, file('0651000022'), ctx(BE, at(58)));
+    expect(system().filter((t) => /^All numbers received, now the printed pack/.test(t))).toHaveLength(1);
+    expect(system().some((t) => /^Documents complete/.test(t))).toBe(false);
+    receivePack(s, sv.id, ctx(BE, at(57)));
+    importAirlineDocsFile(s, file('0651000022'), ctx(BE, at(56)));
     expect(system().filter((t) => t === 'Documents complete: SV 1821 · 10 Jun')).toHaveLength(1);
   });
   it('the same reminder sent by two devices is shown once', () => {

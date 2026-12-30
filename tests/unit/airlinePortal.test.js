@@ -149,7 +149,7 @@ describe('the passenger list and the documents file go in at once, through Backe
     expect(s.bags.filter((b) => b.traveler_id === amal.id).every((b) => b.status === 'Tag Assigned')).toBe(true);
     expect(s.bagTags.some((t) => t.lpn === '1261000022')).toBe(false);
     const row = portal.myFlights(s, SV, NOW)[0];
-    expect(row).toMatchObject({ status: 'received', boardingPasses: { received: 1, expected: 1 }, tags: { received: 2, expected: 2 } });
+    expect(row).toMatchObject({ status: 'pack', packSentAt: null, packReceivedAt: null, boardingPasses: { received: 1, expected: 1 }, tags: { received: 2, expected: 2 } });
     expect(portal.missingByPassenger(s, SV, row.id).missing).toBe(0);
     // sent again: nothing twice
     const again = portal.submitDocuments(s, DOCS('SV1001,K1000001,SV 1821,2026-06-04,BP1821701,0651000011'), ctx(SV));

@@ -186,7 +186,7 @@ work at the start, in the middle (if a row says **No bags yet**) and at the very
 | BE-3 | **Import Hajj Mission file** | "Hajj Mission: 2 rows, 2 new." Both travelers read **matched · To verify** *(matching needs all three; in between they are not matched yet)* |
 | BE-4 | Wait for **Ops (flow 3)** to set the cut-offs | — |
 | BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**. Each gets a collection and 2 bags (the airline's allowance), at **Data Verified**: they wait for the airline's tags. The Transport Manager is told "Pickup verified — <building>", once per building |
-| BE-5b | When the airline sends its documents file: **Tags & boarding pass** → **From the airline** → **Import airline documents file** → paste (or choose the file) → **Import and verify** *(flow 7)* | "Airline documents: 4 tag(s) accepted. 4 bag(s) tagged." All 4 bags at **Tag Assigned**. The rows read **Received late** here, because OP-1 moved the cut-offs to under 48 h away (on the schedule's own cut-off: **Received on time**). Part of a flight only → **Some still missing**, and Ops and you get "Airline documents short". A wrong line is refused and listed with why; the rest go in |
+| BE-5b | When the airline sends its documents file: **Tags & boarding pass** → **From the airline** → **Import airline documents file** → paste (or choose the file) → **Import and verify** *(flow 7)* | "Airline documents: 4 tag(s) accepted. 4 bag(s) tagged." All 4 bags at **Tag Assigned**. The rows read **Printed pack overdue**. When the airline's printed pack arrives, press **Mark received** on the flight: **Received late** here, because OP-1 moved the cut-offs to under 48 h away (on the schedule's own cut-off: **Printed pack to come**, then **Received on time**). Part of a flight only → **Some still missing**, and Ops and you get "Airline documents short". A wrong line is refused and listed with why; the rest go in |
 | BE-6 | *(only if a row says **No bags yet**)* clear the reason it gives, for example **Link area** | the bags are created at once (tagged at once if the airline's file is already in) |
 | BE-6a | *(only when **Tags** shows **Unused tags to give back**)* take the tag from the collector → **Mark returned** | the tag leaves the list; it can never be used on another bag |
 | BE-6b | **Check-in**, while the collectors work | every flight in priority order. Open one to see who needs you; a **Collector waiting** row always comes first. Use **Visit again** for an absent traveler |
@@ -372,10 +372,13 @@ What each role should see appear **by itself** (within a few seconds on a shared
 | Ops uploads the flight schedule | Backend: "Flight schedule uploaded"; waiting pilgrims are linked to their flights |
 | An import names a flight that is not in the schedule | Ops: "Flight not in the schedule: <flight>", once |
 | Backend imports the airline's documents file | Ops: "Airline documents received: <flight>" (a warning when late); Ops **and Backend**: "Airline documents short" when some are missing |
+| The airline marks its printed pack as sent | Backend: "SV sent the printed pack: <flight>" |
+| Backend marks the printed pack as received | the airline: "Printed pack received: <flight>" and what is still missing, if anything |
+| Every number is on file, the pack is not sent yet | the airline: "All numbers received, now the printed pack: <flight>", once |
 | A flight added to the schedule | the airline (portal bell): "<flight>: documents due <when>", once |
 | 72 h before the cut-off, something still missing | the airline: "Documents due in N h: <flight>" and what is missing, once |
 | 48 h before a confirmed cut-off, nothing from the airline | Ops and Backend: "No airline documents yet: <flight>"; the airline: "Your documents are overdue: <flight>", once |
-| 48 h, something received but short | Ops and Backend: "Airline documents short at the deadline: <flight>"; the airline: "Documents incomplete at the deadline: <flight>", once |
+| 48 h, something received but short | Ops and Backend: "Airline documents short at the deadline: <flight>"; the airline: "Documents incomplete at the deadline: <flight>", once. Only the pack missing: "Printed pack not received at the deadline" and "Your printed pack is overdue" |
 | 36 h, still not complete | Ops: "Call the airline: <flight> documents N h overdue" (a warning); the airline: "Urgent: your documents are N h overdue: <flight>", once |
 | An airline lists a passenger who is on another airline's flight | the line is refused; Backend: "SV listed 1 passenger(s) of another airline" |
 | An airline writes about a flight in its portal | Backend and Ops, each: "SV wrote about SV 1821 · …"; the bell opens the conversation |
@@ -405,7 +408,7 @@ empty and load `docs/test-data/airline-docs/` instead (SV 1821 with 7 travelers,
 | Ops | OP-0 with `01b-flight-schedule.csv` (run `generate.py` first if its date has passed) | "Flight schedule: 2 new, 0 updated." |
 | Backend | BE-1 to BE-3 with files 02, 03, 04 | 11 rows each; **11 matched** |
 | Ops | OP-1 with SV 1821 = **now + 60 h** and GA 981 = **now + 30 h** | GA 981 is already past its 48 h mark |
-| Backend | BE-5 (**Verify all 11 matched**: 22 bags at Data Verified), then BE-5b with `05-airline-documents-part1.csv`, then `06-…-part2.csv`, then `07-…-refused.csv` | part 1: "21 tag(s) accepted. 20 bag(s) tagged.", SV 1821 **Some still missing**, GA 981 **Received late**; part 2: SV 1821 **Received on time**, 22 bags at Tag Assigned; refused file: "7 line(s) refused" and a box with each line and why |
+| Backend | BE-5 (**Verify all 11 matched**: 22 bags at Data Verified), then BE-5b with `05-airline-documents-part1.csv`, then `06-…-part2.csv`, then `07-…-refused.csv` | part 1: "21 tag(s) accepted. 20 bag(s) tagged.", SV 1821 **Some still missing**, GA 981 **Printed pack overdue**; part 2: SV 1821 **Printed pack to come**, 22 bags at Tag Assigned; **Mark received** on both: GA 981 **Received late**, SV 1821 **Received on time**; refused file: "7 line(s) refused" and a box with each line and why |
 | Ops, Backend | the bell (OP-2c) | "No airline documents yet: GA 981 · …" once (Ops also "Call the airline: GA 981 · … documents 18 h overdue"), then "Airline documents short / received" |
 | Check-in Staff | CI-2 to CI-6 for each traveler, with the Nusuk ID and boarding pass from `travelers.csv` | as CI-3 to CI-4b. The special cases: Rania Fawzi (another traveler's ID and pass refused), Siti Nurhaliza (3 wrong IDs → High Data Mismatch), Tariq Aziz (no boarding pass: not held), Mona Saleh (pass typed with spaces), Nabil Qasim (**1** bag: one tag goes back to Backend, BE-6a), Huda Mansour (**3** bags: the third waits for Backend → Tags → **Issue tag(s)**, which gives it the spare tag the airline sent) |
 
@@ -483,9 +486,10 @@ that each one sees only its own.
 | Airline SV / GA | passenger lists `07-…`, `08-…` | 3 updated each; SV's GA line refused; Backend is told |
 | Backend | `09-hajj-mission.csv`, **Verify all** | 6 verified, 12 bags wait for the airline's tags |
 | Airline SV | documents `10-sv-documents-part1.csv` → My flights → SV 1821 | 4 accepted, 2 refused with why; **Some still missing**: Huda Mansour 0 of 2 tags, no boarding pass |
-| Ops | Flights → SV 1821 → **Edit** → cut-off 20 h from now | Ops' bell: "Call the airline: SV 1821 · … documents 28 h overdue"; SV's bell: "Urgent: your documents are 28 h overdue: SV 1821 · …"; Forecast: SV 1821 **At risk**, "airline documents missing: 1 boarding pass(es), 2 tag(s)" |
+| Ops | Flights → SV 1821 → **Edit** → cut-off 20 h from now | Ops' bell: "Call the airline: SV 1821 · … documents 28 h overdue"; SV's bell: "Urgent: your documents are 28 h overdue: SV 1821 · …"; Forecast: SV 1821 **At risk**, "airline documents missing: 1 boarding pass(es), 2 tag(s), the printed pack" |
 | Airline SV → Backend → Ops | SV: SV 1821 → **Messages**: "When is the last moment for Huda's tags?"; Backend answers from its bell; Ops opens Flights → **Airline messages** | Backend's and Ops' bells: "SV wrote about SV 1821 · …"; SV's bell: "Check In wrote about SV 1821 · …"; Ops sees both messages and nothing new. The reminders are in the same conversation |
-| Airline SV / GA | `11-sv-documents-part2.csv`, `12-ga-documents.csv` | both flights complete: SV 1821 **Received late** (its deadline had passed), GA 981 **Received on time**; SV 1821 no longer At risk; 12 bags at Tag Assigned |
+| Airline SV / GA | `11-sv-documents-part2.csv`, `12-ga-documents.csv` | every number is in, 12 bags at Tag Assigned: SV 1821 **Printed pack overdue** (its deadline had passed), GA 981 **Printed pack to come** |
+| Airline SV / GA → Backend | SV: SV 1821 → **Mark pack sent**; Backend: From the airline → **Mark received** on both flights | Backend's bell: "SV sent the printed pack: SV 1821 · …"; SV 1821 **Received late** and no longer At risk, GA 981 **Received on time** |
 
 The airline's bell also gets "<flight>: documents due <when>" when Ops accepts its schedule, and "Documents due in N h"
 once the cut-off is less than 72 h away and something is missing. Backend sees every upload and its refused lines on

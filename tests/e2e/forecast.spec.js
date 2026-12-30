@@ -28,7 +28,7 @@ async function board(page) {
     // The sample flights carry no airline documents, which would make PK 760 At risk too ("airline documents missing",
     // tested in airlineDocsTimeline.test.js): count them as received, so each flight shows the rule it is here for.
     const { expectedDocs } = await import('/shared/services/airlineDocsService.js');
-    for (const f of s.flights) { const e = expectedDocs(s, f.id); f.airline_docs = { received_at: at(-1), boarding_passes: e.boardingPasses, tags: e.tags, late: false }; }
+    for (const f of s.flights) { const e = expectedDocs(s, f.id); f.airline_docs = { received_at: at(-1), boarding_passes: e.boardingPasses, tags: e.tags, late: false }; f.airline_pack_received = { at: at(-1), late: false }; }
     st.save();
   });
 }

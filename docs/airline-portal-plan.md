@@ -1,6 +1,6 @@
 # Airline portal: plan
 
-> **Status (30 Dec 2026): Phases 1 and 2 are built and on `main`; Phase 2b (the fixes from the review, §12) and Phase 3 (messages) are built.** Next: the owner runs the SQL (§12.1, now with `airline_messages`), then Phase 4.
+> **Status (30 Dec 2026): Phases 1 and 2 are built and on `main`; Phase 2b (the fixes from the review, §12) Phase 3 (messages) and Phase 4 (the printed pack) are built.** Next: the owner runs the SQL (§12.1, now with `airline_messages`; Phase 4 adds none), then Phase 5, real security.
 > Not ready for real airlines until Phase 5 (§9). Decided by the owner: **Backend stays the receiver** of the airline's
 > boarding passes and tags; Ops follows up when they are late. Open questions are in §11.
 
@@ -145,7 +145,7 @@ The upload brings the **numbers**. The airline still delivers the **printed** bo
 | --- | --- | --- |
 | Data received | the documents upload (automatic) | every boarding pass and tag number is on file |
 | Printed pack sent | the airline, **Mark pack sent** (optional) | it is on its way |
-| Printed pack received | Backend, **Printed pack received** on its board | the box is in Backend's hands |
+| Printed pack received | Backend, **Mark received** in its board's Printed pack column | the box is in Backend's hands |
 
 A flight's documents are **complete** only when the data is received **and** the printed pack is received. The
 48 h deadline applies to both. Nothing is blocked by the pack tick: a bag still moves once its tag is on file, and the
@@ -198,6 +198,11 @@ Backend (From the airline → **Messages with airlines**) and Ops (Flights → *
 read mark; an answer from Backend or Ops clears it for both. The automatic messages to the airline, and "Documents
 complete", are kept in the thread; what only Check In is told never is. No attachments, no editing, no deleting.
 
+**Phase 4 is built**: `markPackSent` / `receivePack` and an undo for each, in `airlineDocsService`. Two flight fields
+(`airline_pack_sent`, `airline_pack_received`), so no new table. A new status between short and complete, *Printed pack to
+come · on its way · overdue*. The timeline and the Forecast name the pack when only it is missing, and "Documents
+complete" is written once both are in. Backend may receive a pack the airline never marked as sent.
+
 Each phase ends with `npm run check` and the browser tests green, CLAUDE.md and the guides updated.
 
 | Phase | What | Tests |
@@ -205,7 +210,7 @@ Each phase ends with `npm run check` and the browser tests green, CLAUDE.md and 
 | **1 · Portal and uploads** — **built** | role, scope, preset, account in Admin; the app with My flights + Uploads; `airlinePortalService` submit functions; schedule submissions and Ops' **Schedules from airlines** (Accept / Refuse); upload history | unit: scope (an SV account never sees GA rows; never Nusuk/Hajj Mission fields), a line for another airline refused, the same refusals as Backend's import, Ops accept/refuse; browser: sign in, upload a documents file, see refused lines; `apps.spec.js` boots the new app with no console errors |
 | **2 · Reminders and escalation** — **built** | T−72 h and T−36 h, airline-scoped notifications, the airline on the 48 h alert, **At risk** on Forecast | unit: each message once per cut-off, never on a provisional cut-off, never to another airline |
 | **3 · Messages** — **built** | one thread per flight, bell on both sides, system messages in the thread | unit: scope, who may post; browser: airline posts, Backend answers |
-| **4 · Printed pack** | the two ticks, "complete" = data + pack, Backend's board column | unit: complete only with both |
+| **4 · Printed pack** — **built** | the two ticks, "complete" = data + pack, Backend's board column | unit: complete only with both |
 | **5 · Real security** (§9) | real sign-in, row-level security, server-side import | to be planned with the database work |
 | Later | the airline's API pushing the same data (the `airlineFeed` adapter), Arabic | — |
 
@@ -260,7 +265,7 @@ Tests: one unit test per row, F1 in both directions; browser: Backend sees the u
 3. **Phase 3 · Messages** (§5.3). **Built**: new collection and table `airline_messages`, so the SQL is run once more. The airline's
    side, Backend → From the airline and Ops → Flights open the same thread. The timeline writes its reminders into it.
 4. **Phase 4 · Printed pack** (§7): *Mark pack sent* (airline), *Printed pack received* (Backend), and "complete" = data +
-   pack on every screen that shows the status, the timeline and the Forecast.
+   pack on every screen that shows the status, the timeline and the Forecast. **Built.**
 5. **Phase 5 · Real security** (§9): before the first real airline signs in. Today the airline's browser downloads the whole
    database, including other airlines' passengers and staff PINs; the portal only hides them. A new account also starts
    with PIN `1234`.

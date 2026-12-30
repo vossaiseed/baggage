@@ -198,3 +198,52 @@ test('messages: the airline writes about a flight, Backend answers, Ops sees the
   await page.screenshot({ path: test.info().outputPath('phone-thread.png') });
   expect(errors).toEqual([]);
 });
+
+test('the printed pack: the airline marks it sent, Backend marks it received, and either can take a mistake back', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('/airline-portal/index.html#/login');
+  await page.evaluate(async () => {
+    const { getStore } = await import('/shared/store.js');
+    const { createStaff } = await import('/shared/services/staffService.js');
+    const s = getStore().get();
+    createStaff(s, { role: 'airline', name: 'Saudia desk', airline_code: 'SV' }, { user: s.users.find((u) => u.id === 'ADM-001'), now: Date.now() });
+    getStore().save();
+  });
+  await signIn(page, 'airline-portal', 'AIR-001');
+  const mine = page.locator('#my-flights tr', { hasText: 'SV 1821' }).first();
+  await expect(mine).toContainText('Not sent');
+  await mine.locator('a').click();
+  await page.click('#pack-sent');
+  await expect(page.locator('#pack')).toContainText('Sent ');
+  await page.click('#pack-undo');
+  await expect(page.locator('#pack')).toContainText('Not sent');
+  await page.click('#pack-sent');
+  await expect(page.locator('#pack')).toContainText('Sent ');
+  await page.screenshot({ path: test.info().outputPath('flight-pack.png'), fullPage: true });
+  await page.goto('/airline-portal/index.html#/');
+  await page.screenshot({ path: test.info().outputPath('my-flights.png') });
+
+  await signIn(page, 'backend-team', 'BE-001');
+  await page.goto('/backend-team/index.html#/airline-docs');
+  const row = page.locator('tr', { has: page.locator('[data-pack]'), hasText: 'SV 1821' }).first();
+  await expect(row).toContainText('Sent ');
+  await row.locator('[data-pack]').click();
+  await expect(page.locator('.modal')).toContainText('Check the box first');
+  await page.click('.modal [data-act="confirm"]');
+  const undo = page.locator('[data-pack-undo]');
+  await expect(undo).toHaveCount(1);
+  await page.screenshot({ path: test.info().outputPath('backend-pack.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.goto('/airline-portal/index.html#/');
+  await page.locator('#my-flights tr', { hasText: 'SV 1821' }).first().locator('a').click();
+  await expect(page.locator('#pack')).toContainText('Check In has it');
+  await expect(page.locator('#pack button')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('phone-pack.png'), fullPage: true });
+  await page.goto('/backend-team/index.html#/airline-docs');
+  await undo.click();
+  await expect(undo).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

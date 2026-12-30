@@ -13,3 +13,4 @@
 .upload-card p{margin:0}
 .upload-card .btn{align-self:flex-start;margin-block-start:auto}
 .gap-list{margin:0;padding-inline-start:var(--s5)}
+.pack-card{margin-block-end:var(--s5)}
