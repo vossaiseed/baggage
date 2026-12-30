@@ -20,6 +20,7 @@ import { countedBags } from '../time/window.js';
 import { flightLabel } from '../flight.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
+import { postSystem } from './airlineMessageService.js';
 import { ServiceError } from './errors.js';
 import { parseCsv } from '../tags/csv.js';
 import { validateLpn } from '../tags/validateLpn.js';
@@ -207,6 +208,7 @@ export function importAirlineDocsFile(state, csv, ctx) {
       tellAirline(state, flight, { severity: late ? 'warning' : 'info', title: `Documents still missing: ${flightLabel(flight)}`,
         body: `Received so far: ${counts}. Open the flight to see who is missing${dueAt ? `, and send the rest by ${when(dueAt)} (Riyadh time)` : ''}.` }, ctx);
     }
+    if (completed_at === now) postSystem(state, flight, { title: `Documents complete: ${flightLabel(flight)}`, text: `Received: ${counts}${late ? `, after the ${leadHours()} h deadline` : ''}.` }, ctx);
     labels.push(flightLabel(flight));
   }
   audit(state, ctx, { action: 'airline_docs.import', entity: 'AirlineDocs', entityId: labels.join(', ') || '—', after: { rows: rows.length, accepted: fresh.length, already, rejected: rejected.length, tagged } });
@@ -232,9 +234,11 @@ const STEP_FIELDS = ['airline_docs_announced_for', 'airline_docs_reminded_for', 
 /**
  * A message to the flight's airline, in words written for it. Always a message of its own, never one shared with Ops or
  * Backend: a message has one read mark, so the airline opening its bell would mark it read for them.
+ * It is written into the flight's thread too, where Backend and Ops can see what the airline was told.
  */
 function tellAirline(state, f, n, ctx) {
   notify(state, { role: ROLE.AIRLINE, airline_code: f.airline_code, link: `#/f/${encodeURIComponent(f.id)}`, severity: 'warning', ...n }, ctx);
+  postSystem(state, f, { title: n.title, text: n.body }, ctx);
 }
 /** Mark this step and every earlier one done for the current cut-off. */
 function markUpTo(f, field) { for (const k of STEP_FIELDS.slice(0, STEP_FIELDS.indexOf(field) + 1)) f[k] = f.cut_off_at; }
@@ -305,11 +309,11 @@ export function airlineDocsTimeline(state, ctx) {
     const complete = COMPLETE.includes(row.status);
     const dueAt = docsDueAt(f);
     const label = flightLabel(f);
-    const toAirline = { role: ROLE.AIRLINE, airline_code: f.airline_code, link: `#/f/${encodeURIComponent(f.id)}` };
+    const sendAirline = (field, n) => { markUpTo(f, field); tellAirline(state, f, { severity: 'info', ...n }, ctx); sent++; };
     if (complete || !row.expected.travelers) {
       // nothing to chase; a flight just added to the schedule still gets its notice
       if (f.from_schedule && due(f, 'airline_docs_announced_for') && !complete && t < ms(dueAt)) {
-        send(f, 'airline_docs_announced_for', { ...toAirline, title: `${label}: documents due ${when(dueAt)}`, body: `Send the boarding passes and bag tags for ${label} by ${when(dueAt)} (Riyadh time), ${leadHours()} h before the baggage cut-off.` });
+        sendAirline('airline_docs_announced_for', { title: `${label}: documents due ${when(dueAt)}`, body: `Send the boarding passes and bag tags for ${label} by ${when(dueAt)} (Riyadh time), ${leadHours()} h before the baggage cut-off.` });
       }
       continue;
     }
@@ -333,12 +337,12 @@ export function airlineDocsTimeline(state, ctx) {
       }
     } else if (t >= ms(f.cut_off_at) - remindHours() * HOUR) {
       if (due(f, 'airline_docs_reminded_for')) {
-        send(f, 'airline_docs_reminded_for', { ...toAirline, severity: 'info',
+        sendAirline('airline_docs_reminded_for', {
           title: `Documents due in ${Math.max(0, Math.round((ms(dueAt) - t) / HOUR))} h: ${label}`,
           body: `Still missing: ${missingWords(row)}. Due ${when(dueAt)} (Riyadh time).` });
       }
     } else if (f.from_schedule && due(f, 'airline_docs_announced_for')) {
-      send(f, 'airline_docs_announced_for', { ...toAirline, title: `${label}: documents due ${when(dueAt)}`, body: `Send the boarding passes and bag tags for ${label} by ${when(dueAt)} (Riyadh time), ${leadHours()} h before the baggage cut-off.` });
+      sendAirline('airline_docs_announced_for', { title: `${label}: documents due ${when(dueAt)}`, body: `Send the boarding passes and bag tags for ${label} by ${when(dueAt)} (Riyadh time), ${leadHours()} h before the baggage cut-off.` });
     }
   }
   return sent;

@@ -3,6 +3,7 @@ import { dashboardTiles } from '../../../shared/services/backendService.js';
 import { esc, fmtRelative } from '../ui.js';
 import { navigate } from '../router.js';
 import { nextCardHtml, tilesHtml } from '../../../shared/ui/dashboard.js';
+import { unreadMessages } from '../../../shared/services/airlineMessageService.js';
 import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
@@ -15,11 +16,13 @@ function draw() {
   const tone = (n, bad = 'warn') => (n === 0 ? 'ok' : bad);
   const tile = (i) => `<button type="button" class="tile ${i.tone}" data-go="${i.href}" style="text-align:start;cursor:pointer"><span class="n">${i.n}</span><span class="l">${i.label}</span></button>`;
   const mine = S().notifications.filter((n) => n.roles?.includes('backend') || n.user_id === user()?.id).slice(-5).reverse();
+  const msgs = unreadMessages(S(), user());
   const noList = S().flights.filter((f) => f.no_airline_tag && !['Cancelled', 'Completed'].includes(f.status));
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Dashboard</h1><p class="page-subtitle">Departure data, tags and manifest at a glance</p></div></div>
     ${nextCardHtml([
     { count: t.data_rows_pending, headline: (n) => `${n} traveler${n === 1 ? '' : 's'} waiting to be matched and verified`, detail: 'Verifying also tags the bags and tells Transport the building is ready.', href: '#/data', label: 'Open Data collection' },
+    { count: msgs.count, headline: (n) => `${n} new message${n === 1 ? '' : 's'} from the airlines`, detail: msgs.first ? `${msgs.first.airline_code} about ${msgs.first.label}.` : '', href: msgs.first ? `#/airline-docs/messages/${encodeURIComponent(msgs.first.flightId)}` : '#/airline-docs/messages', label: 'Read and answer' },
     { count: t.unmapped_addresses, headline: (n) => `${n} address${n === 1 ? '' : 'es'} not on the map yet`, detail: 'Check-in staff cannot route to a traveler without a collection area.', href: '#/data', label: 'Fix addresses' },
     { count: noList.length, headline: (n) => `${n} flight${n === 1 ? ' is' : 's are'} waiting for the airline's tag list`, detail: 'Bags on these flights wait at Data Verified until tags are issued.', href: '#/tags', label: 'Open Tags' },
     { count: t.boarding_passes_unverified, headline: (n) => `${n} boarding pass${n === 1 ? '' : 'es'} not verified`, href: '#/boarding', label: 'Verify boarding passes' },

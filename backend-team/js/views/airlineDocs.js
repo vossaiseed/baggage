@@ -9,6 +9,8 @@ import { S, run, chip, user } from '../data.js';
 import { docsBoard, leadHours, importAirlineDocsFile } from '../../../shared/services/airlineDocsService.js';
 import { submissionsFor } from '../../../shared/services/airlinePortalService.js';
 import { uploadsTableHtml, wireUploadsTable } from '../../../shared/ui/airlineUploads.js';
+import { unreadMessages } from '../../../shared/services/airlineMessageService.js';
+import { messageLinkText } from '../../../shared/ui/airlineMessages.js';
 import { esc, fmtDateTime, openDrawer, closeDrawer, openModal, toast } from '../ui.js';
 import { sectionHeaderHtml } from '../tagsSection.js';
 
@@ -41,16 +43,19 @@ function draw() {
   let rows = [];
   let uploads = [];
   try { rows = docsBoard(S(), user(), Date.now()); uploads = submissionsFor(S(), user()).slice(0, UPLOADS_SHOWN); } catch (err) { el.innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
+  const unread = unreadMessages(S(), user());
+  const msgHref = (id) => `#/airline-docs/messages/${encodeURIComponent(id)}`;
   el.innerHTML = `
     ${sectionHeaderHtml('airline', `The airline prints the boarding passes and bag tags and sends their numbers in its documents file, due ${leadHours()} h before the cut-off. Import it here: every line is checked, and the tags tag the verified travelers' bags. Ops and Backend are warned when it is late or short.`)}
-    <div class="action-bar"><button type="button" class="btn btn-primary" id="docs-import">Import airline documents file</button></div>
-    ${rows.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Flight</th><th>Cut-off</th><th>Due from the airline</th><th class="num">Boarding passes</th><th class="num">Bag tags</th><th>Status</th></tr></thead><tbody>
+    <div class="action-bar"><button type="button" class="btn btn-primary" id="docs-import">Import airline documents file</button><span class="action-alt"><a class="btn" id="docs-messages" href="#/airline-docs/messages">${unread.count ? messageLinkText(unread.count) : 'Messages with airlines'}</a></span></div>
+    ${rows.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Flight</th><th>Cut-off</th><th>Due from the airline</th><th class="num">Boarding passes</th><th class="num">Bag tags</th><th>Status</th><th>Messages</th></tr></thead><tbody>
       ${rows.map((r) => `<tr data-flight="${esc(r.flight.id)}"><td><strong>${esc(r.label)}</strong>${r.flight.cut_off_provisional ? '<div class="fs-xs muted">Cut-off not confirmed yet</div>' : ''}</td>
         <td>${r.flight.cut_off_at ? esc(fmtDateTime(r.flight.cut_off_at)) : '—'}</td>
         <td>${r.dueAt ? esc(fmtDateTime(r.dueAt)) : '—'}</td>
         <td class="num">${r.received ? `${r.received.boarding_passes} of ` : ''}${r.expected.boardingPasses}</td>
         <td class="num">${r.received ? `${r.received.tags} of ` : ''}${r.expected.tags}</td>
-        <td>${docsChip(r)}${r.received ? `<div class="fs-xs muted">${esc(fmtDateTime(r.received.received_at))}</div>` : ''}</td></tr>`).join('')}
+        <td>${docsChip(r)}${r.received ? `<div class="fs-xs muted">${esc(fmtDateTime(r.received.received_at))}</div>` : ''}</td>
+        <td><a href="${msgHref(r.flight.id)}">${unread.byFlight[r.flight.id] ? messageLinkText(unread.byFlight[r.flight.id]) : 'Open'}</a></td></tr>`).join('')}
     </tbody></table></div>` : '<p class="muted">No flights with travelers yet. Import the Nusuk and airline files on Data collection.</p>'}
     ${uploads.length ? `<section class="mt"><h2 class="fs-lg">Uploads from airlines</h2><p class="fs-sm muted">What the airlines sent through their portal, newest first. The airline sees the same refused lines.</p>${uploadsTableHtml(uploads, { id: 'airline-uploads', airline: true })}</section>` : ''}`;
   wireUploadsTable(el, uploads, 'These lines were not imported. The airline sees the same list in its portal.');

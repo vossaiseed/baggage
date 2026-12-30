@@ -123,3 +123,78 @@ test('the follow-up reaches the airline: signing in to the portal sends its own 
   await expect(page.locator('.bell-item', { hasText: 'GA 981' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('messages: the airline writes about a flight, Backend answers, Ops sees the same conversation (desktop, then phone)', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('/airline-portal/index.html#/login');
+  await page.evaluate(async () => {
+    const { getStore } = await import('/shared/store.js');
+    const { createStaff } = await import('/shared/services/staffService.js');
+    const s = getStore().get();
+    createStaff(s, { role: 'airline', name: 'Saudia desk', airline_code: 'SV' }, { user: s.users.find((u) => u.id === 'ADM-001'), now: Date.now() });
+    getStore().save();
+  });
+  // the airline: from the flight, write
+  await signIn(page, 'airline-portal', 'AIR-001');
+  await page.locator('#my-flights tr', { hasText: 'SV 1821' }).locator('a').click();
+  await page.click('#flight-messages');
+  await expect(page.locator('#msg-log .msg-system').first()).toContainText(/documents/i); // what it was already told
+  await page.click('#msg-form button');
+  await expect(page.locator('#toast-root')).toContainText('Write a message first');
+  await page.fill('#msg-text', 'The printer is down. <b>Can we</b> send tomorrow?');
+  await page.click('#msg-form button');
+  await expect(page.locator('.msg-own')).toContainText('<b>Can we</b> send tomorrow?');
+  await expect(page.locator('#msg-text')).toHaveValue('');
+  // a draft survives leaving the page
+  await page.fill('#msg-text', 'half a sent');
+  await page.goto('/airline-portal/index.html#/uploads');
+  await page.goto('/airline-portal/index.html#/messages');
+  await page.locator('#msg-list .msg-row').click();
+  await expect(page.locator('#msg-text')).toHaveValue('half a sent');
+
+  // Backend: the bell opens the thread, and reading it clears the bell
+  await signIn(page, 'backend-team', 'BE-001');
+  await page.goto('/backend-team/index.html#/airline-docs');
+  await expect(page.locator('#docs-messages')).toHaveText('1 new message');
+  await page.click('#bell-btn');
+  await page.locator('.bell-item', { hasText: 'SV wrote about SV 1821' }).click();
+  await expect(page.locator('.msg-other')).toContainText('The printer is down');
+  await page.fill('#msg-text', 'Yes, by 10:00.');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.msg-own')).toContainText('Yes, by 10:00.');
+  await page.screenshot({ path: test.info().outputPath('backend-thread.png') });
+  await page.goto('/backend-team/index.html#/airline-docs');
+  await expect(page.locator('#docs-messages')).toHaveText('Messages with airlines');
+
+  // Ops: answered already, so nothing is new; the conversation is there, and it can write from a flight's menu
+  await signIn(page, 'operations-manager', 'OPS-001');
+  await expect(page.locator('#airline-messages')).toHaveText('Airline messages');
+  const card = page.locator('.flight-row', { hasText: 'SV 1821' }).first();
+  await card.locator('[aria-label^="More actions"]').click();
+  await page.locator('[data-message]:visible').click();
+  await expect(page.locator('#msg-log')).toContainText('Yes, by 10:00.');
+  await expect(page.locator('.sidebar [aria-current="page"]')).toContainText('Flights');
+
+  // the airline on a phone: new on the menu, the list, then the thread; an answer arriving while typing is shown
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/airline-portal/index.html#/messages');
+  await expect(page.locator('#msg-main')).toBeHidden();
+  await expect(page.locator('#msg-list')).toContainText('1 new');
+  await page.locator('#msg-list .msg-row').click();
+  await expect(page.locator('#msg-list')).toBeHidden();
+  await expect(page.locator('.msg-other')).toContainText('Backend');
+  await page.fill('#msg-text', 'typing');
+  await page.evaluate(async () => {
+    const { getStore } = await import('/shared/store.js');
+    const { postMessage } = await import('/shared/services/airlineMessageService.js');
+    const s = getStore().get();
+    postMessage(s, s.airlineMessages.find((m) => m.from === 'airline').flight_id, 'One more thing.', { user: s.users.find((u) => u.id === 'OPS-001'), now: Date.now() });
+    getStore().save();
+  });
+  await expect(page.locator('#msg-log')).toContainText('One more thing.', { timeout: 8000 });
+  await expect(page.locator('#msg-text')).toHaveValue('typing');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('phone-thread.png') });
+  expect(errors).toEqual([]);
+});

@@ -7,6 +7,7 @@ import { myFlights, mySummary } from '../../../shared/services/airlinePortalServ
 import { leadHours } from '../../../shared/services/airlineDocsService.js';
 import { nextCardHtml } from '../../../shared/ui/dashboard.js';
 import { esc, fmtDateTime } from '../ui.js';
+import { unreadMessages } from '../../../shared/services/airlineMessageService.js';
 import { statusChip } from './status.js';
 
 let el = null;
@@ -18,12 +19,14 @@ function draw() {
   let rows = [];
   let sum;
   try { rows = myFlights(S(), user(), Date.now()); sum = mySummary(S(), user(), Date.now()); } catch (err) { el.innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
+  const unread = unreadMessages(S(), user());
   const first = (st) => rows.find((r) => r.status === st);
   el.innerHTML = `
     <header class="page-header"><div><h1 class="fs-xl">My flights</h1>
       <p class="muted fs-sm">Send the boarding passes and bag tags for each flight ${leadHours()} h before its baggage cut-off. Open a flight to see what is still missing, passenger by passenger.</p></div></header>
     ${nextCardHtml([
     { count: sum.overdue, headline: (n) => `${n} flight(s) past the documents deadline`, detail: first('overdue') ? `${first('overdue').label}: nothing received yet.` : '', href: '#/uploads', label: 'Upload documents' },
+    { count: unread.count, headline: (n) => `${n} new message${n === 1 ? '' : 's'} from Check In`, detail: unread.first ? `About ${unread.first.label}.` : '', href: unread.first ? `#/messages/${encodeURIComponent(unread.first.flightId)}` : '#/messages', label: 'Read and answer' },
     { count: sum.short, headline: (n) => `${n} flight(s) with documents still missing`, detail: first('short') ? `${first('short').label}: see who is missing.` : '', href: first('short') ? `#/f/${encodeURIComponent(first('short').id)}` : '#/', label: 'See what is missing' },
     { count: sum.due, headline: (n) => `${n} flight(s) waiting for documents`, detail: first('due')?.dueAt ? `${first('due').label} is due ${fmtDateTime(first('due').dueAt)}.` : '', href: '#/uploads', label: 'Upload documents' },
   ], { idle: rows.length ? 'Every flight has its documents.' : 'No flights yet. Send your flight schedule on Uploads.' })}

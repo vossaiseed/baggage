@@ -1,6 +1,6 @@
 /** Backend Team app shell: sidebar + routes. All data goes through ../../shared services. */
 import { isAuthed, getSession } from './session.js';
-import { logout, user, S, save } from './data.js';
+import { logout, user, S, save, run } from './data.js';
 import { route, setGuard, setNotFound, startRouter, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
@@ -18,6 +18,8 @@ import * as tagsView from './views/tags.js';
 import * as boardingView from './views/boarding.js';
 import * as manifestView from './views/manifest.js';
 import * as airlineDocsView from './views/airlineDocs.js';
+import { messagesPage } from '../../shared/ui/airlineMessages.js';
+import { sectionHeaderHtml } from './tagsSection.js';
 import { airlineDocsTimeline } from '../../shared/services/airlineDocsService.js';
 
 const NAV = [
@@ -75,6 +77,10 @@ route('/checkin/f/:id', wrap(checkinFlightView));
 route('/tags', wrap(tagsView));
 route('/boarding', wrap(boardingView));
 route('/airline-docs', wrap(airlineDocsView));
+const messagesView = messagesPage({ base: '#/airline-docs/messages', airline: false, getState: S, getUser: user, save, run,
+  headerHtml: () => `${sectionHeaderHtml('airline', 'Messages with the airlines, one conversation per flight. Operations sees and answers the same ones.')}<p class="fs-sm"><a href="#/airline-docs">← Documents by flight</a></p>` });
+route('/airline-docs/messages', wrap(messagesView));
+route('/airline-docs/messages/:id', wrap(messagesView));
 route('/manifest', wrap(manifestView));
 setNotFound((app) => { mountShell(); app.innerHTML = '<div class="state-block"><h1 class="fs-xl">404</h1><a class="btn btn-primary" href="#/">Back to dashboard</a></div>'; });
 setGuard((p) => {

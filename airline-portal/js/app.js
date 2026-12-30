@@ -1,6 +1,6 @@
 /** Airline portal shell: sidebar + routes. All data goes through ../../shared services (airlinePortalService). */
 import { isAuthed, getSession } from './session.js';
-import { logout, user, S, save } from './data.js';
+import { logout, user, S, save, run } from './data.js';
 import { route, setGuard, setNotFound, startRouter, getCurrent } from './router.js';
 import { icon, esc } from './ui.js';
 import { themeToggleHtml, userChipHtml, mountAppbar, bareThemeToggleHtml, mountThemeToggle } from '../../shared/ui/appbar.js';
@@ -8,6 +8,8 @@ import { mountNav } from '../../shared/ui/nav.js';
 import { bellHtml, mountBell } from '../../shared/ui/bell.js';
 import { mySummary } from '../../shared/services/airlinePortalService.js';
 import { airlineDocsTimeline } from '../../shared/services/airlineDocsService.js';
+import { messagesPage } from '../../shared/ui/airlineMessages.js';
+import { unreadMessages } from '../../shared/services/airlineMessageService.js';
 import * as loginView from './views/login.js';
 import * as flightsView from './views/flights.js';
 import * as flightView from './views/flight.js';
@@ -16,6 +18,7 @@ import * as uploadsView from './views/uploads.js';
 const NAV = [
   { hash: '#/', match: ['/', '/f/'], label: 'My flights', iconName: 'plane' },
   { hash: '#/uploads', match: '/uploads', label: 'Uploads', iconName: 'upload' },
+  { hash: '#/messages', match: '/messages', label: 'Messages', iconName: 'message-square' },
 ];
 let shell = false;
 const path = () => (location.hash.replace(/^#/, '') || '/').split('?')[0];
@@ -53,7 +56,7 @@ function mountShell() {
     onLogout: () => { logout(); location.hash = '#/login'; },
   });
   renderIcons();
-  mountNav({ badges: () => { try { const m = mySummary(S(), user(), Date.now()); return { '#/': m.overdue + m.short }; } catch { return {}; } } });
+  mountNav({ badges: () => { try { const m = mySummary(S(), user(), Date.now()); return { '#/': m.overdue + m.short, '#/messages': unreadMessages(S(), user()).count }; } catch { return {}; } } });
   mountBell({ getState: S, getUser: user, save });
 }
 function mountBare() {
@@ -68,6 +71,10 @@ route('/login', () => { mountBare(); return loginView.render({}, document.getEle
 route('/', wrap(flightsView));
 route('/f/:id', wrap(flightView));
 route('/uploads', wrap(uploadsView));
+const messagesView = messagesPage({ base: '#/messages', airline: true, getState: S, getUser: user, save, run,
+  headerHtml: () => '<header class="page-header"><div><h1 class="fs-xl">Messages</h1><p class="muted fs-sm">One conversation per flight with Check In\'s Backend Team and Operations. Reminders about your documents are kept here too.</p></div></header>' });
+route('/messages', wrap(messagesView));
+route('/messages/:id', wrap(messagesView));
 setNotFound((app) => { mountShell(); app.innerHTML = '<div class="state-block"><h1 class="fs-xl">404</h1><a class="btn btn-primary" href="#/">Back to my flights</a></div>'; });
 setGuard((p) => {
   if (p !== '/login' && (!isAuthed() || !user())) return '#/login';

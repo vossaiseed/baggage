@@ -378,6 +378,8 @@ What each role should see appear **by itself** (within a few seconds on a shared
 | 48 h, something received but short | Ops and Backend: "Airline documents short at the deadline: <flight>"; the airline: "Documents incomplete at the deadline: <flight>", once |
 | 36 h, still not complete | Ops: "Call the airline: <flight> documents N h overdue" (a warning); the airline: "Urgent: your documents are N h overdue: <flight>", once |
 | An airline lists a passenger who is on another airline's flight | the line is refused; Backend: "SV listed 1 passenger(s) of another airline" |
+| An airline writes about a flight in its portal | Backend and Ops, each: "SV wrote about SV 1821 · …"; the bell opens the conversation |
+| Backend or Ops answers | the airline: "Check In wrote about SV 1821 · …"; it is no longer new for the other Check In role |
 | 24 h, still not complete | Ops → Forecast: the flight is **At risk**, "airline documents missing: …" |
 | Transport dispatches the truck | Check-in: the customer on its flight card; Transport's own trip lists the stop |
 | Check-in hands bags to Transport | Transport: stop reads **Ready — 2 bag(s) handed over** |
@@ -468,7 +470,7 @@ The full list with every expected message is `testing-guide.md` → "The airline
 
 The airline can send its own files through the **airline portal** (`/airline-portal/`). Backend stays the receiver:
 the passenger list and the documents go through Backend's own checks; the schedule waits for Ops. Start from empty and
-follow `cases.csv` (28 steps; run `generate.py` first, the dates count from that day). Two airlines, so you can see
+follow `cases.csv` (31 steps; run `generate.py` first, the dates count from that day). Two airlines, so you can see
 that each one sees only its own.
 
 | Role | Steps | You should see |
@@ -482,6 +484,7 @@ that each one sees only its own.
 | Backend | `09-hajj-mission.csv`, **Verify all** | 6 verified, 12 bags wait for the airline's tags |
 | Airline SV | documents `10-sv-documents-part1.csv` → My flights → SV 1821 | 4 accepted, 2 refused with why; **Some still missing**: Huda Mansour 0 of 2 tags, no boarding pass |
 | Ops | Flights → SV 1821 → **Edit** → cut-off 20 h from now | Ops' bell: "Call the airline: SV 1821 · … documents 28 h overdue"; SV's bell: "Urgent: your documents are 28 h overdue: SV 1821 · …"; Forecast: SV 1821 **At risk**, "airline documents missing: 1 boarding pass(es), 2 tag(s)" |
+| Airline SV → Backend → Ops | SV: SV 1821 → **Messages**: "When is the last moment for Huda's tags?"; Backend answers from its bell; Ops opens Flights → **Airline messages** | Backend's and Ops' bells: "SV wrote about SV 1821 · …"; SV's bell: "Check In wrote about SV 1821 · …"; Ops sees both messages and nothing new. The reminders are in the same conversation |
 | Airline SV / GA | `11-sv-documents-part2.csv`, `12-ga-documents.csv` | both flights complete: SV 1821 **Received late** (its deadline had passed), GA 981 **Received on time**; SV 1821 no longer At risk; 12 bags at Tag Assigned |
 
 The airline's bell also gets "<flight>: documents due <when>" when Ops accepts its schedule, and "Documents due in N h"

@@ -687,6 +687,9 @@ AP_STEPS = [
     ("Airline SV (AIR-001)", "Upload boarding passes + tags (the first file again)", "10-sv-documents-part1.csv", "0 tag(s) accepted, 4 already on file, 2 line(s) refused: nothing is counted twice"),
     ("Airline GA (AIR-002)", "Upload boarding passes + tags", "12-ga-documents.csv", "Documents: 6 tag(s) accepted. My flights: Received on time"),
     ("Backend (BE-001)", "Tags & boarding pass -> Tags", "", "12 bags at Tag Assigned, each with its airline's tag (065... for SV, 126... for GA)"),
+    ("Airline SV (AIR-001)", "My flights -> SV 1821 -> Messages -> Send", "When is the last moment for Huda's tags?", "Your message, under the reminders Check In sent. Backend's and Ops's bells: SV wrote about SV 1821 · <date>. GA's portal shows nothing"),
+    ("Backend (BE-001)", "the bell -> SV wrote about SV 1821 -> answer -> Send", "By 18:00 today, please.", "The conversation opens and the bell message is read. SV's bell: Check In wrote about SV 1821 · <date>; Messages in SV's menu shows 1"),
+    ("Ops (OPS-001)", "Flights -> Airline messages -> SV 1821", "", "Both messages and the reminders; nothing new, because Backend answered"),
 ]
 
 

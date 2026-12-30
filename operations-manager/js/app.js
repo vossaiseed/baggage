@@ -5,7 +5,7 @@
  * unreachable; their code stays on disk as `legacy-*.js` and their data is read-only.
  */
 import { isAuthed, getSession } from './session.js';
-import { logout, user, S, save, myNotifications, markNotificationsRead } from './data.js';
+import { logout, user, S, save, run, myNotifications, markNotificationsRead } from './data.js';
 import { airlineDocsTimeline } from '../../shared/services/airlineDocsService.js';
 import { exceptionSummary } from '../../shared/services/exceptionService.js';
 import { route, setGuard, setNotFound, startRouter, navigate, getCurrent } from './router.js';
@@ -23,6 +23,7 @@ import * as areasView from './views/areas.js';
 import * as staffView from './views/staff.js';
 import * as reportsView from './views/reports.js';
 import * as closureView from './views/closure.js';
+import { messagesPage } from '../../shared/ui/airlineMessages.js';
 import * as itemsView from './views/items.js';
 
 const NAV = [
@@ -46,7 +47,7 @@ const renderIcons = () => window.lucide?.createIcons?.();
 function navHtml() {
   const p = path();
   return NAV.map((n) => {
-    const current = n.match === '/' ? p === '/' || p.startsWith('/flights') : p.startsWith(n.match);
+    const current = n.match === '/' ? p === '/' || p.startsWith('/flights') || p.startsWith('/messages') : p.startsWith(n.match);
     return `<a class="nav-item" href="${n.hash}" title="${esc(n.label)}" data-nav-hash="${n.hash}" ${current ? 'aria-current="page"' : ''}>${icon(n.iconName, 20)}<span class="nav-label-text">${esc(n.label)}</span></a>`;
   }).join('');
 }
@@ -158,6 +159,10 @@ route('/login', (params) => {
 });
 route('/', wrap(flightsView));
 route('/flights/:id', wrap(flightsView));
+const messagesView = messagesPage({ base: '#/messages', airline: false, getState: S, getUser: user, save, run,
+  headerHtml: () => '<div class="page-header"><div><h1 class="page-title">Messages with airlines</h1><p class="page-subtitle">One conversation per flight. The Backend Team sees and answers the same ones.</p></div><a class="btn btn-secondary" href="#/">Back to flights</a></div>' });
+route('/messages', wrap(messagesView));
+route('/messages/:id', wrap(messagesView));
 route('/forecast', wrap(forecastView));
 route('/exceptions', wrap(exceptionsView));
 route('/items', wrap(itemsView));

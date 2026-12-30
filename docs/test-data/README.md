@@ -376,7 +376,7 @@ so import one set per run.
 For testing the **airline portal** (`/airline-portal/`, `docs/airline-portal-plan.md` Phase 1): System Admin makes one
 account per airline (AIR-001 Saudia, AIR-002 Garuda); each airline sends its own flight schedule (it waits for Ops),
 passenger list and documents file (both checked by Backend's own rules and imported at once). A line naming another
-airline's flight is refused. The dates are 3 days from the day `generate.py` ran. **`cases.csv` is the script**: 28 steps,
+airline's flight is refused. The dates are 3 days from the day `generate.py` ran. **`cases.csv` is the script**: 31 steps,
 with the follow-up messages (Phase 2): the schedule notice, the 72 h reminder, and — after Ops moves SV 1821's cut-off
 to 20 h from now — "Call the airline" and **At risk** on the Forecast.
 
