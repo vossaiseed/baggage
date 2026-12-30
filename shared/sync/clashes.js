@@ -27,6 +27,7 @@ const NUMBERED = [
   ['sgsVouchers', 'VCH', 'voucher', 6, ['flight_id', 'issued_at']],
   ['prohibitedItems', 'PRH', 'prohibitedItem', 6, ['bag_id', 'type', 'found_at']],
   ['airlineSubmissions', 'ASUB', 'airlineSubmission', 5, ['airline_code', 'kind', 'submitted_at']],
+  ['airlineMessages', 'AMSG', 'airlineMessage', 6, ['flight_id', 'at', 'text']],
   ['scanEvents', 'SCN', 'scan', 6, ['at', 'step', 'raw_value', 'user_id']],
   ['exceptions', 'EXC', 'exception', 6, ['type', 'time', 'raised_by']],
   ['notifications', 'NTF', 'notification', 6, ['at', 'title', 'body']],

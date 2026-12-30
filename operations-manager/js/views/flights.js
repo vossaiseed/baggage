@@ -16,12 +16,16 @@ import { FLIGHT_GROUP_LABELS } from '../../../shared/constants.js';
 import { flightLabel, riyadhDate } from '../../../shared/flight.js';
 import { uploadsTableHtml, wireUploadsTable } from '../../../shared/ui/airlineUploads.js';
 import { pendingSchedules, acceptSchedule, refuseSchedule, submissionsFor } from '../../../shared/services/airlinePortalService.js';
+import { unreadMessages } from '../../../shared/services/airlineMessageService.js';
+import { messageLinkText } from '../../../shared/ui/airlineMessages.js';
 import { parseCsv } from '../../../shared/tags/csv.js';
 
 let el = null;
 let timer = null;
 /** Only this group, from a tile tap; null = every group. */
 let only = null;
+/** New messages from the airlines, read once per draw. @type {ReturnType<typeof unreadMessages>} */
+let unread = { count: 0, byFlight: {}, first: null };
 /** Groups the person folded or opened by hand; the rest follow `foldedByDefault`. */
 const folds = new Map();
 
@@ -69,6 +73,7 @@ function groupLine(r) {
 
 function row(r) {
   const f = r.flight;
+  const news = unread.byFlight[f.id];
   const tint = r.group.group === 'delayed' ? (r.group.tone === 'stop' ? 'alert-red' : 'alert-amber') : '';
   return `<article class="flight-row ${tint}" data-flight="${esc(f.id)}">
     <div class="row wrap" style="justify-content:space-between;align-items:flex-start;gap:var(--s3)">
@@ -84,6 +89,7 @@ function row(r) {
         ${f.cut_off_provisional ? chip('Provisional cut-off', 'amber') : ''}
         ${f.flight_date_provisional ? chip('Date to confirm', 'amber') : ''}
         ${r.priorityRank ? chip(`P${r.priorityRank}`, 'blue') : ''}
+        ${news ? `<a class="chip chip-red" data-messages href="#/messages/${encodeURIComponent(f.id)}">${messageLinkText(news)}</a>` : ''}
       </div>
     </div>
     ${stageBar(r.counts)}
@@ -124,6 +130,7 @@ function actionBar(r) {
         label: `More actions for ${flightLabel(f) || f.id}`,
         items: [
           open && { label: 'Edit cut-off', data: { edit: f.id }, iconName: 'clock' },
+          f.airline_code && { label: 'Message the airline', data: { message: f.id }, iconName: 'message-square' },
           { label: 'Add another date', data: { repeat: f.id }, iconName: 'calendar-plus' },
           open && { label: 'Cancel flight', data: { cancel: f.id }, iconName: 'ban', danger: true },
         ],
@@ -164,15 +171,17 @@ function draw() {
   const delayed = groups[0].rows;
   const ready = groups[2].rows.filter((r) => r.group.needsAction);
   const shown = only ? groups.filter((g) => g.key === only) : groups;
+  unread = read((s, u) => unreadMessages(s, u), unread);
   const fromAirlines = read((s, u) => pendingSchedules(s, u), []) || [];
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Flights</h1><p class="page-subtitle">Every flight against its 12-hour window — the last 2 hours are the drive to the airport</p></div>
-      <div class="page-actions">${read((s, u) => submissionsFor(s, u), [])?.length ? '<button type="button" class="btn btn-secondary" id="airline-uploads-open">Airline uploads</button>' : ''}<button type="button" class="btn btn-secondary" id="new-flight">New flight</button><button type="button" class="btn btn-primary" id="schedule-import">Import flight schedule</button></div>
+      <div class="page-actions"><a class="btn btn-secondary" id="airline-messages" href="#/messages">${unread.count ? messageLinkText(unread.count) : 'Airline messages'}</a>${read((s, u) => submissionsFor(s, u), [])?.length ? '<button type="button" class="btn btn-secondary" id="airline-uploads-open">Airline uploads</button>' : ''}<button type="button" class="btn btn-secondary" id="new-flight">New flight</button><button type="button" class="btn btn-primary" id="schedule-import">Import flight schedule</button></div>
     </div>
     ${nextCardHtml([
     { count: aside.length, headline: (n) => (n === 1 ? `Bag ${aside[0].bag.airline_tag_no || aside[0].bag.id} may miss ${flightLabel(aside[0].flight)}` : `${n} bags set aside at screening may miss their flight`), detail: 'Set aside at screening, with 30 minutes or less until the last truck. Call the warehouse.', href: `#/flights/${aside[0]?.flight.id}`, label: 'Open flight' },
     { count: fromAirlines.length, headline: (n) => (n === 1 ? `${fromAirlines[0].airline_code} sent a flight schedule: accept or refuse it` : `${n} flight schedules from airlines wait for you`), detail: 'No flight changes until you accept it.', scroll: '#airline-schedules', label: 'Review schedules' },
+    { count: unread.count, headline: (n) => (n === 1 ? `${unread.first.airline_code} wrote about ${unread.first.label}` : `${n} new messages from the airlines`), detail: 'You and the Backend Team share these conversations.', href: unread.first ? `#/messages/${encodeURIComponent(unread.first.flightId)}` : '#/messages', label: 'Read and answer' },
     { count: delayed.length, headline: (n) => (n === 1 ? `${flightLabel(delayed[0].flight)} is delayed: ${delayed[0].group.label.toLowerCase()}` : `${n} flights are delayed: ${flightLabel(delayed[0].flight)} ${delayed[0].group.label.toLowerCase()}`), detail: delayed[0]?.group.reason, scroll: '[data-group="delayed"]', label: 'Show delayed flights' },
     { count: open, headline: (n) => `${n} open exception${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} an owner`, detail: 'Only Operations can work an exception off.', href: '#/exceptions', label: 'Open Exceptions' },
     { count: ready.length, headline: (n) => (n === 1 ? `${flightLabel(ready[0].flight)} is ready to close` : `${n} flights are ready to close`), detail: 'Every bag is accounted for.', href: `#/closure/${ready[0]?.flight.id}`, label: 'Open Closure' },
@@ -198,6 +207,7 @@ function draw() {
   }));
   el.querySelectorAll('[data-next-scroll]').forEach((b) => b.addEventListener('click', () => el.querySelector(b.dataset.nextScroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
   el.querySelectorAll('[data-detail]').forEach((b) => b.addEventListener('click', () => openDetail(b.dataset.detail)));
+  el.querySelectorAll('[data-message]').forEach((b) => b.addEventListener('click', () => navigate(`#/messages/${encodeURIComponent(b.dataset.message)}`)));
   el.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(b.dataset.edit)));
   el.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => openCancel(b.dataset.cancel)));
   el.querySelectorAll('[data-rebook]').forEach((b) => b.addEventListener('click', () => openRebook(b.dataset.rebook)));

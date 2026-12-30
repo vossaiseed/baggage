@@ -1,0 +1,29 @@
+/* The messages page (shared/ui/airlineMessages.js): conversations beside the open thread; one at a time on a phone. */
+.msg-page{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:var(--s5);align-items:start}
+.msg-side,.msg-main{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);min-width:0}
+.msg-side{overflow:hidden}
+.msg-main{padding:var(--s5)}
+.msg-row{display:flex;flex-direction:column;gap:2px;padding:var(--s3) var(--s4);border-block-end:1px solid var(--border);color:inherit;text-decoration:none}
+.msg-row:hover{background:var(--surface-2)}
+.msg-row[aria-current="true"]{background:var(--accent-soft)}
+.msg-row-top{display:flex;justify-content:space-between;align-items:center;gap:var(--s2)}
+.msg-snip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msg-new{padding:var(--s4);margin:0}
+.msg-new select{width:100%}
+.msg-none{padding:var(--s4);margin:0}
+.msg-main>.msg-none{padding:0}
+.msg-head h2,.msg-head p{margin:0}
+.msg-back{display:none}
+.msg-log{list-style:none;margin:var(--s4) 0;padding:0;display:flex;flex-direction:column;gap:var(--s3);max-height:min(44vh,560px);overflow-y:auto}
+.msg{display:flex;flex-direction:column;gap:2px;max-width:min(85%,620px);padding:var(--s3) var(--s4);border-radius:var(--r-lg);border:1px solid var(--border);background:var(--surface-2)}
+.msg-own{align-self:flex-end;background:var(--accent-soft)}
+.msg-other{align-self:flex-start}
+.msg-system{align-self:stretch;max-width:none;background:none;border-style:dashed}
+.msg-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.msg-form textarea{width:100%;min-height:84px;resize:vertical}
+@media (max-width:899px){
+  .msg-page{grid-template-columns:minmax(0,1fr)}
+  .msg-page.has-thread .msg-side{display:none}
+  .msg-page:not(.has-thread) .msg-main{display:none}
+  .msg-back{display:inline-block;margin-block-end:var(--s2)}
+}

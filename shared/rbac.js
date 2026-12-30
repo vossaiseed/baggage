@@ -54,7 +54,7 @@ export const ROLE_PRESETS = Object.freeze({
       ...adv('Data Verified', 'Tag Assigned', 'Loaded on Aircraft'),
       'bag:rebook_retag', 'security:read',
       'airline_docs:read', 'airline_docs:receive', // the airline's pre-printed boarding passes and tags reach Backend
-      'airline_upload:read',
+      'airline_upload:read', 'airline_thread:read', 'airline_thread:write', // answers the airline in the flight's thread
     ],
     manages: [],
   },
@@ -110,7 +110,7 @@ export const ROLE_PRESETS = Object.freeze({
       'flight:*', 'staff:manage', 'collectionArea:*', 'exception:*', 'report:read', 'demo:reset',
       'bag:read', 'trip:read', 'traveler:read', 'assignment:read', 'tag:read', 'audit:read', 'seal:release', 'handover:write',
       'notification:send', 'security:read', 'transport_voucher:read', 'airline_docs:read',
-      'airline_upload:read', 'airline_schedule:review', // the schedules airlines send through their portal wait for Ops
+      'airline_upload:read', 'airline_thread:read', 'airline_thread:write', 'airline_schedule:review', // the schedules airlines send through their portal wait for Ops
     ],
     manages: [ROLE.CHECKIN, ROLE.WAREHOUSE_MANAGER, ROLE.BACKEND, ROLE.WINDOW_MONITOR],
   },
@@ -128,7 +128,7 @@ export const ROLE_PRESETS = Object.freeze({
   [ROLE.AIRLINE]: {
     id: ROLE.AIRLINE, label: 'Airline', prefix: 'AIR', home: '/airline', folder: 'airline-portal', scope: 'airline',
     permissions: [
-      'airline_portal:read', 'airline_schedule:submit', 'airline_file:submit', 'airline_docs:submit', 'flight:read', 'notification:read',
+      'airline_portal:read', 'airline_schedule:submit', 'airline_file:submit', 'airline_docs:submit', 'airline_thread:read', 'airline_thread:write', 'flight:read', 'notification:read',
     ],
     manages: [],
   },
@@ -195,11 +195,12 @@ const SCOPE_RULES = Object.freeze({
     bags: { fields: ['airport_id'], userKey: 'airport_id' },
     sgsVouchers: { fields: ['airport_id'], userKey: 'airport_id' },
   },
-  // An airline account sees its own flights and uploads only. Flights leave GLOBAL_READ for it (the rule below wins).
+  // An airline account sees its own flights, uploads and messages only. Flights leave GLOBAL_READ for it (the rule below wins).
   // Travelers, bags and tags are not listed: the portal reads them itself and gives back names and booking refs only.
   airline: {
     flights: { fields: ['airline_code'], userKey: 'airline_code' },
     airlineSubmissions: { fields: ['airline_code'], userKey: 'airline_code' },
+    airlineMessages: { fields: ['airline_code'], userKey: 'airline_code' },
   },
 });
 
