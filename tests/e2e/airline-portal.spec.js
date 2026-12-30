@@ -70,8 +70,27 @@ test('Admin makes the airline account; the airline uploads its documents and a s
   const made = () => page.evaluate(async () => { const { getStore } = await import('/shared/store.js'); return getStore().get().flights.some((f) => f.code === 'SV 1999'); });
   expect(await made()).toBe(false);
 
-  // Ops accepts it
+  // Backend sees the upload and why its lines were refused
+  await signIn(page, 'backend-team', 'BE-001');
+  await page.goto('/backend-team/index.html#/airline-docs');
+  await expect(page.locator('#airline-uploads tbody tr')).toHaveCount(2);
+  await page.click('#airline-uploads [data-refused]');
+  await expect(page.locator('#refused tbody tr')).toHaveCount(2);
+  await expect(page.locator('#refused')).toContainText('not a SV flight');
+  await page.screenshot({ path: test.info().outputPath('backend-uploads.png') });
+  await page.keyboard.press('Escape');
+
+  // Ops sees the same list, and accepts the schedule
   await signIn(page, 'operations-manager', 'OPS-001');
+  await page.click('#airline-uploads-open');
+  await expect(page.locator('#airline-uploads tbody tr')).toHaveCount(2);
+  await page.screenshot({ path: test.info().outputPath('ops-uploads.png') });
+  await page.click('#airline-uploads [data-refused]');
+  await expect(page.locator('#refused tbody tr')).toHaveCount(2);
+  await page.goto('/operations-manager/index.html#/forecast');
+  await page.goto('/operations-manager/index.html#/');
+  await page.reload();
+  await expect(page.locator('#airline-uploads')).toHaveCount(0);
   await expect(page.locator('#airline-schedules')).toContainText('SV');
   await page.click('[data-sched-review]');
   await expect(page.locator('#sched-lines')).toContainText('SV 1999');
@@ -100,7 +119,7 @@ test('the follow-up reaches the airline: signing in to the portal sends its own 
   await signIn(page, 'airline-portal', 'AIR-001');
   await expect(page.locator('#bell-badge-count')).not.toHaveText('');
   await page.click('#bell-btn');
-  await expect(page.locator('.bell-item').first()).toContainText(/Call the airline: SV 1821/);
+  await expect(page.locator('.bell-item').first()).toContainText(/your documents are \d+ h overdue: SV 1821/i);
   await expect(page.locator('.bell-item', { hasText: 'GA 981' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });

@@ -1,6 +1,7 @@
 # Airline portal: plan
 
-> **Status: plan only, nothing built yet.** Decided by the owner: **Backend stays the receiver** of the airline's
+> **Status (30 Dec 2026): Phases 1 and 2 are built and on `main`; Phase 2b (the fixes from the review, §12) is built too.** Next: the owner runs the SQL (§12.1), then Phase 3.
+> Not ready for real airlines until Phase 5 (§9). Decided by the owner: **Backend stays the receiver** of the airline's
 > boarding passes and tags; Ops follows up when they are late. Open questions are in §11.
 
 **In one line:** each airline gets its own login and one screen, **My flights**, where it uploads its schedule, its
@@ -213,3 +214,54 @@ Test data: a `docs/test-data/airline-portal/` set (two airlines, so the scope ca
 4. **E-mail too?** The plan sends messages inside the portal only. E-mail or SMS to the airline's contact would need
    an address per airline and the e-mail adapter.
 5. **Arabic** for the portal now, or later?
+
+## 12 · Review of Phases 1–2 and what to build next (30 Dec 2026)
+
+`npm run check` (759 tests) and the portal's browser tests pass. The problems below are cases those tests do not cover.
+Each one marked *run* was reproduced on an in-memory store.
+
+### 12.1 Before anything else: the live database
+
+`airline_submissions` and `prohibited_items` do not exist in the live Supabase database (checked 30 Dec: "table not
+found"). `app_push` refuses a whole save that names an unknown table, so on the shared site the first portal upload stops
+that device's changes from being shared. **Run `docs/supabase-schema.sql` in the SQL Editor.**
+
+### 12.2 Phase 2b · Fixes (built)
+
+All eight are built, each with a test. F4 differs from the table in one case: a waiting schedule that also names flights
+the new file does not have is **not** replaced (those flights would be lost); Ops must accept or refuse it first.
+
+| # | Problem | Fix |
+| --- | --- | --- |
+| F1 | **One airline can take over another's passenger** (*run*). A Saudia list line with a Garuda passenger's passport, or only the same booking ref, moves that passenger to the Saudia flight. Nothing is refused, and Garuda loses the passenger | `submitAirlineFile` refuses a line whose passenger is on another airline's flight and tells Backend. `upsertFromAirline` matches a booking ref only within the same airline (Backend's own import has the same fault) |
+| F2 | **The airline reading its bell marks the message read for Ops and Backend** (*run*): they share one notification | A separate notification for the airline |
+| F3 | The airline gets text written for Check In ("Call the airline: …", "Its documents file has not been imported yet") (*run*) | Airline wording in F2's own message: "Your documents for SV 1821 are overdue: 2 tags missing" |
+| F4 | **An old schedule can overwrite a newer one** (*run*): both wait for Ops, and accepting the older one last puts the old cut-off back | A new schedule replaces the airline's waiting ones on the same departures (new status *Replaced*); Ops sees only the latest |
+| F5 | Late documents show as **Received on time** (*run*): one tag before the deadline and the rest 40 h after it | `late` is judged by when the documents became complete |
+| F6 | A passenger line with no name, passport or booking ref creates an empty traveler (*run*) | Refuse that line with its reason; keep the rest |
+| F7 | A CSV saved with semicolons (Excel in many regions) is refused with "needs a flight column" (*run*) | Read `;` as well as `,` |
+| F8 | Backend and Ops may read every upload, but no screen shows them the history | An **Uploads** list on Backend → From the airline (Ops: a link from Flights) |
+
+Tests: one unit test per row, F1 in both directions; browser: Backend sees the upload and its refused lines.
+
+### 12.3 Order
+
+1. **Database** (12.1): the owner runs the SQL.
+2. **Phase 2b**: the fixes. **Built.**
+3. **Phase 3 · Messages** (§5.3): new collection and table `airline_messages`, so the SQL is run once more. The airline's
+   side, Backend → From the airline and Ops → Flights open the same thread. The timeline writes its reminders into it.
+4. **Phase 4 · Printed pack** (§7): *Mark pack sent* (airline), *Printed pack received* (Backend), and "complete" = data +
+   pack on every screen that shows the status, the timeline and the Forecast.
+5. **Phase 5 · Real security** (§9): before the first real airline signs in. Today the airline's browser downloads the whole
+   database, including other airlines' passengers and staff PINs; the portal only hides them. A new account also starts
+   with PIN `1234`.
+
+### 12.4 More questions for the owner
+
+6. **A passenger missing from a newer list** stays on the flight and is still counted as missing documents (*run*). Should
+   the airline be able to mark "not travelling", or only Backend? (Suggested: the airline asks, Backend confirms.)
+7. **A wrong tag number already on file** cannot be corrected by the airline: once the passenger has the allowed number of
+   tags, the right one is refused as one too many (*run*). May the airline replace a tag no one has scanned yet?
+8. **A family on one booking reference**: passengers of one airline who share a booking reference and are matched only by it
+   overwrite each other. Do the airlines send one reference per person or per family?
+9. **Excel upload:** the airline master is an Excel file, but the portal takes only CSV. Is CSV enough?

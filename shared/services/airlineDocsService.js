@@ -186,18 +186,27 @@ export function importAirlineDocsFile(state, csv, ctx) {
   for (const flight of flights.values()) {
     const dueAt = docsDueAt(flight);
     const before = flight.airline_docs || null;
-    const late = before ? before.late : !!(dueAt && ms(now) > ms(dueAt));
-    flight.airline_docs = { first_received_at: before?.first_received_at || now, received_at: now, received_by: ctx.user.id, ...onFile(state, flight), due_at: dueAt, late, note: null };
+    const have = onFile(state, flight);
+    const exp = expectedDocs(state, flight.id);
+    const full = (x) => !!x && x.boarding_passes >= exp.boardingPasses && x.tags >= exp.tags;
+    // On time = complete before the deadline, not merely begun. Once complete it stays so: an extra bag's tag weeks
+    // later does not make the airline late. (Records from before `completed_at` that were complete keep their date.)
+    const completed_at = before?.completed_at || (full(before) ? before.received_at : full(have) ? now : null);
+    const late = !!dueAt && ms(completed_at || now) > ms(dueAt);
+    flight.airline_docs = { first_received_at: before?.first_received_at || now, received_at: now, received_by: ctx.user.id, ...have, completed_at, due_at: dueAt, late, note: null };
     const row = docsRow(state, flight, ctx.now ?? Date.now());
     const short = row.status === 'short';
     const counts = `${flight.airline_docs.boarding_passes} of ${row.expected.boardingPasses} boarding pass(es), ${flight.airline_docs.tags} of ${row.expected.tags} bag tag(s)`;
     notify(state, {
-      // the airline is told too when something is still short (its portal shows who); a full file tells Ops only
-      role_list: short ? [...TOLD, ROLE.AIRLINE] : [ROLE.OPS_MANAGER], airline_code: short ? flight.airline_code : null,
+      role_list: short ? TOLD : [ROLE.OPS_MANAGER], // a full file tells Ops only
       link: '#/', severity: short || late ? 'warning' : 'info',
       title: `${short ? 'Airline documents short' : 'Airline documents received'}: ${flightLabel(flight)}`,
       body: `The airline's file brought ${counts}${late ? ', after the 48 h deadline' : ''}.${short ? ' The rest are still to come.' : ''}`,
     }, ctx);
+    if (short) {
+      tellAirline(state, flight, { severity: late ? 'warning' : 'info', title: `Documents still missing: ${flightLabel(flight)}`,
+        body: `Received so far: ${counts}. Open the flight to see who is missing${dueAt ? `, and send the rest by ${when(dueAt)} (Riyadh time)` : ''}.` }, ctx);
+    }
     labels.push(flightLabel(flight));
   }
   audit(state, ctx, { action: 'airline_docs.import', entity: 'AirlineDocs', entityId: labels.join(', ') || '—', after: { rows: rows.length, accepted: fresh.length, already, rejected: rejected.length, tagged } });
@@ -220,6 +229,13 @@ const RIYADH = 3 * HOUR;
 const when = (at) => { const d = new Date(ms(at) + RIYADH); return `${d.getUTCDate()} ${d.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} ${d.toISOString().slice(11, 16)}`; };
 const COMPLETE = ['received', 'received_late'];
 const STEP_FIELDS = ['airline_docs_announced_for', 'airline_docs_reminded_for', 'airline_docs_warned_for', 'airline_docs_short_warned_for', 'airline_docs_escalated_for'];
+/**
+ * A message to the flight's airline, in words written for it. Always a message of its own, never one shared with Ops or
+ * Backend: a message has one read mark, so the airline opening its bell would mark it read for them.
+ */
+function tellAirline(state, f, n, ctx) {
+  notify(state, { role: ROLE.AIRLINE, airline_code: f.airline_code, link: `#/f/${encodeURIComponent(f.id)}`, severity: 'warning', ...n }, ctx);
+}
 /** Mark this step and every earlier one done for the current cut-off. */
 function markUpTo(f, field) { for (const k of STEP_FIELDS.slice(0, STEP_FIELDS.indexOf(field) + 1)) f[k] = f.cut_off_at; }
 const due = (f, field) => !f.cut_off_provisional && !!f.cut_off_at && f[field] !== f.cut_off_at;
@@ -264,10 +280,12 @@ export function warnMissingAirlineDocs(state, ctx) {
 function warnNothing(state, f, exp, ctx) {
   markUpTo(f, 'airline_docs_warned_for');
   notify(state, {
-    role_list: [...TOLD, ROLE.AIRLINE], airline_code: f.airline_code, link: '#/', severity: 'warning',
+    role_list: TOLD, link: '#/', severity: 'warning',
     title: `No airline documents yet: ${flightLabel(f)}`,
     body: `The airline's boarding passes (${exp.boardingPasses}) and bag tags (${exp.tags}) were due ${leadHours()} h before the cut-off. Its documents file has not been imported yet.`,
   }, ctx);
+  tellAirline(state, f, { title: `Your documents are overdue: ${flightLabel(f)}`,
+    body: `Nothing has been received. ${exp.boardingPasses} boarding pass(es) and ${exp.tags} bag tag(s) were due ${when(docsDueAt(f))} (Riyadh time). Upload them now.` }, ctx);
 }
 
 const escalateAt = (f) => ms(f.cut_off_at) - escalateHours() * HOUR;
@@ -275,7 +293,7 @@ const escalateAt = (f) => ms(f.cut_off_at) - escalateHours() * HOUR;
 /**
  * The whole follow-up timeline for every flight this user may follow: the schedule notice, the 72 h reminder, the 48 h
  * warnings (nothing / short) and the 36 h escalation. Backend, Ops and the airline portal call it on a timer.
- * @returns {number} how many messages were sent
+ * @returns {number} how many steps fired (a step may tell Check In and the airline, each with its own message)
  */
 export function airlineDocsTimeline(state, ctx) {
   const t = ms(ctx.now ?? Date.now());
@@ -300,15 +318,18 @@ export function airlineDocsTimeline(state, ctx) {
       if (!f.airline_docs && due(f, 'airline_docs_escalated_for') && due(f, 'airline_docs_warned_for')) { warnNothing(state, f, row.expected, ctx); sent++; }
       if (due(f, 'airline_docs_escalated_for')) {
         const late = Math.max(0, Math.round((t - ms(dueAt)) / HOUR));
-        send(f, 'airline_docs_escalated_for', { role_list: [ROLE.OPS_MANAGER, ROLE.AIRLINE], airline_code: f.airline_code, link: '#/', severity: 'warning',
+        send(f, 'airline_docs_escalated_for', { role: ROLE.OPS_MANAGER, link: '#/', severity: 'warning',
           title: `Call the airline: ${label} documents ${late} h overdue`,
           body: `Still missing: ${missingWords(row)}. The baggage cut-off is ${when(f.cut_off_at)}.` });
+        tellAirline(state, f, { title: `Urgent: your documents are ${late} h overdue: ${label}`,
+          body: `Still missing: ${missingWords(row)}. The baggage cut-off is ${when(f.cut_off_at)} (Riyadh time). Upload them now: Check In's Operations team will call you.` }, ctx);
       }
     } else if (t >= ms(dueAt)) {
       if (!f.airline_docs) { if (due(f, 'airline_docs_warned_for')) { warnNothing(state, f, row.expected, ctx); sent++; } } else if (due(f, 'airline_docs_short_warned_for')) {
-        send(f, 'airline_docs_short_warned_for', { role_list: [...TOLD, ROLE.AIRLINE], airline_code: f.airline_code, link: '#/', severity: 'warning',
+        send(f, 'airline_docs_short_warned_for', { role_list: TOLD, link: '#/', severity: 'warning',
           title: `Airline documents short at the deadline: ${label}`,
           body: `The deadline (${leadHours()} h before the cut-off) has passed. Still missing: ${missingWords(row)}.` });
+        tellAirline(state, f, { title: `Documents incomplete at the deadline: ${label}`, body: `Still missing: ${missingWords(row)}. They were due ${when(dueAt)} (Riyadh time). Upload them now.` }, ctx);
       }
     } else if (t >= ms(f.cut_off_at) - remindHours() * HOUR) {
       if (due(f, 'airline_docs_reminded_for')) {

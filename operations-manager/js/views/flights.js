@@ -14,7 +14,8 @@ import { lateSetAside } from '../../../shared/services/securityCheckService.js';
 import { nextCardHtml } from '../../../shared/ui/dashboard.js';
 import { FLIGHT_GROUP_LABELS } from '../../../shared/constants.js';
 import { flightLabel, riyadhDate } from '../../../shared/flight.js';
-import { pendingSchedules, acceptSchedule, refuseSchedule } from '../../../shared/services/airlinePortalService.js';
+import { uploadsTableHtml, wireUploadsTable } from '../../../shared/ui/airlineUploads.js';
+import { pendingSchedules, acceptSchedule, refuseSchedule, submissionsFor } from '../../../shared/services/airlinePortalService.js';
 import { parseCsv } from '../../../shared/tags/csv.js';
 
 let el = null;
@@ -167,7 +168,7 @@ function draw() {
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Flights</h1><p class="page-subtitle">Every flight against its 12-hour window — the last 2 hours are the drive to the airport</p></div>
-      <div class="page-actions"><button type="button" class="btn btn-secondary" id="new-flight">New flight</button><button type="button" class="btn btn-primary" id="schedule-import">Import flight schedule</button></div>
+      <div class="page-actions">${read((s, u) => submissionsFor(s, u), [])?.length ? '<button type="button" class="btn btn-secondary" id="airline-uploads-open">Airline uploads</button>' : ''}<button type="button" class="btn btn-secondary" id="new-flight">New flight</button><button type="button" class="btn btn-primary" id="schedule-import">Import flight schedule</button></div>
     </div>
     ${nextCardHtml([
     { count: aside.length, headline: (n) => (n === 1 ? `Bag ${aside[0].bag.airline_tag_no || aside[0].bag.id} may miss ${flightLabel(aside[0].flight)}` : `${n} bags set aside at screening may miss their flight`), detail: 'Set aside at screening, with 30 minutes or less until the last truck. Call the warehouse.', href: `#/flights/${aside[0]?.flight.id}`, label: 'Open flight' },
@@ -183,6 +184,7 @@ function draw() {
 
   el.querySelector('#new-flight').addEventListener('click', () => openCreate());
   el.querySelector('#schedule-import').addEventListener('click', openSchedule);
+  el.querySelector('#airline-uploads-open')?.addEventListener('click', openAirlineUploads);
   el.querySelectorAll('[data-sched-review]').forEach((b) => b.addEventListener('click', () => openAirlineSchedule(fromAirlines.find((x) => x.id === b.dataset.schedReview))));
   el.querySelectorAll('[data-repeat]').forEach((b) => b.addEventListener('click', () => openCreate(S().flights.find((f) => f.id === b.dataset.repeat))));
   el.querySelectorAll('[data-only]').forEach((b) => b.addEventListener('click', () => { const k = b.getAttribute('data-only'); only = only === k ? null : k; draw(); }));
@@ -236,6 +238,13 @@ function airlineSchedulesHtml(list) {
       <td class="fs-sm">${esc(`${(x.result?.created || []).length} new, ${(x.result?.updated || []).length} changed`)}</td>
       <td><button type="button" class="btn btn-primary btn-sm" data-sched-review="${esc(x.id)}">Review</button></td></tr>`).join('')}
     </tbody></table></div></section>`;
+}
+
+/** Everything the airlines sent through their portal, newest first (read only). */
+function openAirlineUploads() {
+  const list = (read((s, u) => submissionsFor(s, u), []) || []).slice(0, 50);
+  const d = openDrawer({ title: 'Airline uploads', bodyHtml: `<p class="fs-sm muted">What the airlines sent through their portal, newest first.</p>${uploadsTableHtml(list, { id: 'airline-uploads', airline: true, compact: true })}` });
+  wireUploadsTable(d.el, list, 'These lines were not imported. The airline sees the same list in its portal.');
 }
 
 /** One schedule's lines, then Accept (imports it, all or nothing) or Refuse (a reason the airline sees). */

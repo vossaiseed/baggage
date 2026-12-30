@@ -10,7 +10,7 @@ import * as be from '../../shared/services/backendService.js';
 import * as fl from '../../shared/services/flightService.js';
 import { importAirlinePolicyFile } from '../../shared/services/adminService.js';
 import { createStaff } from '../../shared/services/staffService.js';
-import { notificationsFor } from '../../shared/services/notify.js';
+import { notificationsFor, markNotificationsRead } from '../../shared/services/notify.js';
 import { submitDocuments } from '../../shared/services/airlinePortalService.js';
 import { areaOutlook, outlookContext } from '../../shared/services/forecastService.js';
 import { PermissionError } from '../../shared/rbac.js';
@@ -70,7 +70,9 @@ describe('the follow-up timeline', () => {
     announced();
     run(71);
     expect(run(47)).toBe(1);
-    for (const u of [OPS, BE, SV]) expect(titles(u)).toContain('No airline documents yet: SV 1821 · 10 Jun');
+    for (const u of [OPS, BE]) expect(titles(u)).toContain('No airline documents yet: SV 1821 · 10 Jun');
+    expect(notificationsFor(s, SV)[0]).toMatchObject({ title: 'Your documents are overdue: SV 1821 · 10 Jun', link: `#/f/${encodeURIComponent(f.id)}` });
+    expect(notificationsFor(s, SV)[0].body).toBe('Nothing has been received. 2 boarding pass(es) and 4 bag tag(s) were due 8 Jun 06:00 (Riyadh time). Upload them now.');
     expect(titles(GA)).toEqual([]);
     expect(run(46)).toBe(0);
   });
@@ -80,6 +82,7 @@ describe('the follow-up timeline', () => {
     s.notifications.length = 0;
     expect(run(47)).toBe(1);
     expect(titles(OPS)).toEqual(['Airline documents short at the deadline: SV 1821 · 10 Jun']);
+    expect(titles(SV)).toEqual(['Documents incomplete at the deadline: SV 1821 · 10 Jun']);
     expect(notificationsFor(s, SV)[0].body).toMatch(/Still missing: 1 boarding pass\(es\), 3 tag\(s\)\./);
   });
   it('36 h, still not complete: Ops is asked to call the airline (a warning), and the airline is told', () => {
@@ -88,7 +91,7 @@ describe('the follow-up timeline', () => {
     expect(run(35)).toBe(1);
     const n = notificationsFor(s, OPS)[0];
     expect(n).toMatchObject({ title: 'Call the airline: SV 1821 · 10 Jun documents 13 h overdue', severity: 'warning' });
-    expect(titles(SV)[0]).toBe(n.title);
+    expect(titles(SV)[0]).toBe('Urgent: your documents are 13 h overdue: SV 1821 · 10 Jun');
     expect(titles(BE)).not.toContain(n.title);
     expect(run(30)).toBe(0);
   });
@@ -99,6 +102,30 @@ describe('the follow-up timeline', () => {
     expect(titles(BE)).toEqual(['No airline documents yet: SV 1821 · 10 Jun']);
     expect(titles(SV)).not.toContain('Documents due in');
     expect(run(29)).toBe(0);
+  });
+  it('the airline reading its bell leaves the messages unread for Ops and Backend, and it never gets their wording', () => {
+    announced();
+    run(47); run(35);
+    markNotificationsRead(s, SV);
+    expect(notificationsFor(s, SV).some((n) => n.unread)).toBe(false);
+    for (const u of [OPS, BE]) expect(notificationsFor(s, u).every((n) => n.unread)).toBe(true);
+    expect(titles(SV).join()).not.toMatch(/Call the airline|No airline documents/);
+  });
+  it('late is judged by when the documents became complete, not by the first tag', () => {
+    announced();
+    const [a, b] = [['SV1001,K1000001', 'BP1821701'], ['SV1002,K1000002', 'BP1821702']];
+    submitDocuments(s, DOCS(`${a[0]},SV 1821,,${a[1]},0651000011`), ctx(SV, before(60)));
+    expect(f.airline_docs).toMatchObject({ late: false, completed_at: null });
+    submitDocuments(s, DOCS(`${a[0]},SV 1821,,${a[1]},0651000022`, `${b[0]},SV 1821,,${b[1]},0651000033`, `${b[0]},SV 1821,,${b[1]},0651000044`), ctx(SV, before(8)));
+    expect(f.airline_docs.late).toBe(true);
+    expect(docs.docsBoard(s, BE, before(8)).find((r) => r.flight.id === f.id).status).toBe('received_late');
+  });
+  it('complete on time stays on time when an extra bag\'s tag comes after the deadline', () => {
+    announced();
+    submitDocuments(s, DOCS(...[['SV1001,K1000001', 'BP1821701', 1], ['SV1002,K1000002', 'BP1821702', 3]].flatMap(([p, bp, n]) => [n, n + 1].map((i) => `${p},SV 1821,,${bp},06510000${i}${i}`))), ctx(SV, before(60)));
+    expect(f.airline_docs.late).toBe(false);
+    submitDocuments(s, DOCS('SV1001,K1000001,SV 1821,,BP1821701,0651000055'), ctx(SV, before(20)));
+    expect(f.airline_docs.late).toBe(false);
   });
   it('first seen late with something received: the escalation alone', () => {
     announced();

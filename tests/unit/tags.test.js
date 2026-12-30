@@ -58,5 +58,10 @@ describe('parseCsv', () => {
     ]);
     expect(rows[0].line).toBe(2);
   });
+  it('reads files Excel saved with semicolons or tabs; a comma in the first line wins', () => {
+    expect(parseCsv('flight;name\nSV 1821;"Saeed; Amal"\nSV 1821;Ali, B').rows.map((r) => r.cells)).toEqual([{ flight: 'SV 1821', name: 'Saeed; Amal' }, { flight: 'SV 1821', name: 'Ali, B' }]);
+    expect(parseCsv('flight\tlpn\nSV 1821\t0650012345').rows[0].cells).toEqual({ flight: 'SV 1821', lpn: '0650012345' });
+    expect(parseCsv('flight,note\nSV 1821,a;b').rows[0].cells).toEqual({ flight: 'SV 1821', note: 'a;b' });
+  });
   it('empty input', () => expect(parseCsv('')).toEqual({ header: [], rows: [] }));
 });

@@ -2,9 +2,10 @@
  * Uploads: the flight schedule (waits for Check In's Ops to accept it), the passenger list and the boarding passes +
  * tags (both checked line by line and imported at once). Every upload is kept below, with its refused lines.
  */
-import { S, run, chip, user } from '../data.js';
+import { S, run, user } from '../data.js';
 import { PORTAL_COLUMNS, SUBMISSION_KINDS, submissionsFor, submitAirlineFile, submitDocuments, submitSchedule } from '../../../shared/services/airlinePortalService.js';
-import { esc, fmtDateTime, openDrawer, closeDrawer, openModal, toast } from '../ui.js';
+import { showRefused, uploadsTableHtml, wireUploadsTable } from '../../../shared/ui/airlineUploads.js';
+import { esc, openDrawer, closeDrawer, toast } from '../ui.js';
 
 let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw, poll: draw }; }
@@ -28,17 +29,6 @@ const CARDS = {
   },
 };
 
-const STATUS_CHIP = { Pending: ['Waiting for Check In', 'amber'], Accepted: ['Accepted', 'green'], Refused: ['Refused', 'red'], Imported: ['Imported', 'green'], 'Not accepted': ['Not accepted', 'red'] };
-
-function resultText(x) {
-  const r = x.result;
-  if (x.status === 'Not accepted' || x.status === 'Refused') return esc(x.review_note || '');
-  if (!r) return '';
-  if (x.kind === 'schedule') return esc(`${(r.created || []).length} new, ${(r.updated || []).length} changed`);
-  if (x.kind === 'passengers') return esc(`${r.created} new, ${r.updated} updated`);
-  return esc(`${r.accepted} accepted, ${r.already} already on file`);
-}
-
 function draw() {
   if (!el) return;
   let list = [];
@@ -49,13 +39,9 @@ function draw() {
     <div class="upload-cards">${Object.entries(CARDS).map(([k, c]) => `<section class="upload-card"><h2>${esc(SUBMISSION_KINDS[k])}</h2><p class="fs-sm muted">${esc(c.note)}</p>
       <button type="button" class="btn ${k === 'documents' ? 'btn-primary' : ''}" data-upload="${k}">Upload ${esc(SUBMISSION_KINDS[k].toLowerCase())}</button></section>`).join('')}</div>
     <h2 class="fs-lg">History</h2>
-    ${list.length ? `<div class="table-wrap"><table class="data-table" id="history"><thead><tr><th>Sent</th><th>What</th><th>File</th><th class="num">Lines</th><th>Status</th><th>Result</th><th class="num">Refused</th></tr></thead><tbody>
-      ${list.map((x) => `<tr data-sub="${esc(x.id)}"><td>${esc(fmtDateTime(x.submitted_at))}<div class="fs-xs muted">${esc(x.submitted_by_name || x.submitted_by)}</div></td><td>${esc(SUBMISSION_KINDS[x.kind])}</td><td>${esc(x.file_name)}</td><td class="num">${x.rows}</td>
-        <td>${chip(...(STATUS_CHIP[x.status] || [x.status, 'grey']))}</td><td class="fs-sm">${resultText(x)}</td>
-        <td class="num">${x.refused?.length ? `<button type="button" class="btn btn-sm" data-refused="${esc(x.id)}">${x.refused.length} line(s)</button>` : '0'}</td></tr>`).join('')}
-    </tbody></table></div>` : '<p class="muted">Nothing sent yet.</p>'}`;
+    ${list.length ? uploadsTableHtml(list) : '<p class="muted">Nothing sent yet.</p>'}`;
   el.querySelectorAll('[data-upload]').forEach((b) => b.addEventListener('click', () => openUpload(b.dataset.upload)));
-  el.querySelectorAll('[data-refused]').forEach((b) => b.addEventListener('click', () => showRefused(list.find((x) => x.id === b.dataset.refused).refused)));
+  wireUploadsTable(el, list);
 }
 
 function openUpload(kind) {
@@ -78,15 +64,5 @@ function openUpload(kind) {
     closeDrawer();
     draw();
     if (res.refused?.length) showRefused(res.refused);
-  });
-}
-
-/** The lines Check In refused, with why: correct them and send them again. */
-function showRefused(refused) {
-  openModal({
-    title: `${refused.length} line(s) refused`,
-    bodyHtml: `<p class="fs-sm muted">These lines were not imported. Correct them and send them again: lines already on file are not counted twice.</p>
-      <div class="table-wrap"><table class="data-table" id="refused"><thead><tr><th class="num">Line</th><th>Why</th></tr></thead><tbody>
-      ${refused.map((x) => `<tr><td class="num">${esc(x.line)}</td><td>${esc(x.reason)}</td></tr>`).join('')}</tbody></table></div>`,
   });
 }

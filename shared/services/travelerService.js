@@ -13,7 +13,7 @@ import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { shownStatus, takenFrom } from './securityCheckService.js';
 import { ServiceError } from './errors.js';
-import { findDeparture, flightLabel, sameDeparture } from '../flight.js';
+import { canonicalFlightCode, findDeparture, flightLabel, sameDeparture } from '../flight.js';
 
 const pad = (n, w) => String(n).padStart(w, '0');
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -85,17 +85,37 @@ export function upsertFromNusuk(state, rec, ctx = {}) {
   return { traveler: t, created };
 }
 
+/** "SV" of "SV 1821". @param {string|null|undefined} flightCode */
+const airlineOfCode = (flightCode) => canonicalFlightCode(flightCode)?.slice(0, 2) || null;
+/** The airline a traveler is with now: their flight's, else the one their airline or Nusuk record names. `null` = not known yet. */
+export function airlineHolding(state, t) {
+  return state.flights.find((f) => f.id === t.flight_id)?.airline_code || airlineOfCode(t.airline?.flight_code) || airlineOfCode(t.nusuk?.flight_code);
+}
+/** `TRV-<booking ref>`, or with the airline (and a number) added when another traveler already has that id. */
+function freeTravelerId(state, ref, code) {
+  const taken = (id) => state.travelers.some((x) => x.id === id);
+  let id = `TRV-${ref}`;
+  if (taken(id) && code) id = `TRV-${ref}-${code}`;
+  for (let n = 2; taken(id); n++) id = `TRV-${ref}-${code || 'X'}-${n}`;
+  return id;
+}
+
 /** Attach an airline reservation to a traveler (matched by passport), or create an Airline-only traveler. */
 export function upsertFromAirline(state, rec, ctx = {}) {
   const { flight } = findDeparture(state, rec, nowIso(ctx));
+  const live = state.travelers.filter((x) => !x.legacy);
+  const code = airlineOfCode(rec.flight_code);
+  /** Two airlines can use the same booking reference, so it names a traveler only within one airline. */
+  const sameAirline = (x) => { const theirs = airlineHolding(state, x); return !theirs || !code || theirs === code; };
   // Match by passport first; if the passports disagree, fall back to same name + same flight (that is a MISMATCH to review, not a new traveler).
   // Pre-v7 (legacy) imported travelers are never matched to airline data.
-  let t = state.travelers.filter((x) => !x.legacy).find((x) => (rec.booking_ref && x.booking_ref === rec.booking_ref) || norm(x.passport) === norm(rec.passport) || norm(x.nusuk?.passport) === norm(rec.passport))
-    || state.travelers.filter((x) => !x.legacy).find((x) => x.nusuk && !x.airline && norm(x.nusuk.name) === norm(rec.name) && sameDeparture(x.nusuk, rec));
+  let t = live.find((x) => norm(x.passport) === norm(rec.passport) || norm(x.nusuk?.passport) === norm(rec.passport))
+    || live.find((x) => rec.booking_ref && x.booking_ref === rec.booking_ref && sameAirline(x))
+    || live.find((x) => x.nusuk && !x.airline && norm(x.nusuk.name) === norm(rec.name) && sameDeparture(x.nusuk, rec));
   const created = !t;
   if (!t) {
     t = {
-      id: `TRV-${rec.booking_ref}`, nusuk_id: null, booking_ref: rec.booking_ref, name: rec.name, passport: rec.passport, airline_code: flight?.airline_code ?? null,
+      id: freeTravelerId(state, rec.booking_ref, code), nusuk_id: null, booking_ref: rec.booking_ref, name: rec.name, passport: rec.passport, airline_code: flight?.airline_code ?? null,
       flight_id: flight?.id ?? null, source: 'Airline', data_verified: false, data_rejected: false, boarding_pass_no: null, boarding_pass_verified: false,
       boarding_pass_flag: null, residence_id: null, collection_area_id: null, nusuk_synced_at: null, nusuk: null, airline: null, mission: null, mismatch_resolved: null,
     };
