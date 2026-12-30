@@ -75,6 +75,7 @@ export function docsReceived(state, now = Date.now()) {
   for (const f of state.flights.filter((x) => !x.legacy && !['Cancelled', 'Completed'].includes(x.status))) {
     const e = expectedDocs(state, f.id);
     f.airline_docs = { first_received_at: new Date(now).toISOString(), received_at: new Date(now).toISOString(), received_by: 'TEST', boarding_passes: e.boardingPasses, tags: e.tags, due_at: null, late: false, note: null };
+    f.airline_pack_received = { at: new Date(now).toISOString(), by: 'TEST', by_name: null, due_at: null, late: false };
   }
   return state;
 }

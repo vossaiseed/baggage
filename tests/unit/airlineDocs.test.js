@@ -91,6 +91,8 @@ describe('Backend imports the airline documents file', () => {
     const basim = s.travelers.find((t) => t.passport === 'K1000002');
     expect(s.bags.filter((b) => b.traveler_id === basim.id).map((b) => b.airline_tag_no).sort()).toEqual(['0651000033', '0651000044']);
     expect(f.airline_docs).toMatchObject({ boarding_passes: 2, tags: 4, late: false, received_by: 'BE-001' });
+    expect(docs.docsRow(s, f, NOW).status).toBe('pack'); // the numbers are in, the printed pack is not
+    docs.receivePack(s, f.id, ctx(BE));
     expect(docs.docsRow(s, f, NOW).status).toBe('received');
     const n = told(/Airline documents received/);
     expect(n).toHaveLength(1);
@@ -152,6 +154,7 @@ describe('Backend imports the airline documents file', () => {
   it('late: recorded as late and the alert is a warning', () => withConfig({}, () => {
     const f = emptyStart();
     expect(docs.importAirlineDocsFile(s, FILE(...GOOD), ctx(BE, new Date(f.cut_off_at).getTime() - 10 * H)).tagged).toBe(4);
+    docs.receivePack(s, f.id, ctx(BE)); // the pack came in time, its numbers did not
     expect(docs.docsRow(s, f, NOW).status).toBe('received_late');
     expect(told(/Airline documents received/)[0]).toMatchObject({ severity: 'warning' });
     expect(told(/Airline documents received/)[0].body).toMatch(/after the 48 h deadline/);

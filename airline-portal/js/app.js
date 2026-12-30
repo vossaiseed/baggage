@@ -56,7 +56,7 @@ function mountShell() {
     onLogout: () => { logout(); location.hash = '#/login'; },
   });
   renderIcons();
-  mountNav({ badges: () => { try { const m = mySummary(S(), user(), Date.now()); return { '#/': m.overdue + m.short, '#/messages': unreadMessages(S(), user()).count }; } catch { return {}; } } });
+  mountNav({ badges: () => { try { const m = mySummary(S(), user(), Date.now()); return { '#/': m.overdue + m.short + m.packToSend, '#/messages': unreadMessages(S(), user()).count }; } catch { return {}; } } });
   mountBell({ getState: S, getUser: user, save });
 }
 function mountBare() {

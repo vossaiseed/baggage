@@ -16,17 +16,20 @@ step,who,do,file_or_type,you_should_see
 15,Airline SV (AIR-001),Upload passenger list,07-sv-passengers.csv,"Passenger list imported: 0 new, 3 updated, 1 line(s) refused (line 5: GA 981 is not a SV flight). Backend's bell: SV sent a passenger list (3 passengers)"
 16,Airline GA (AIR-002),Upload passenger list,08-ga-passengers.csv,"Passenger list imported: 0 new, 3 updated"
 17,Backend (BE-001),"Import Hajj Mission file, then Verify all 6 matched",09-hajj-mission.csv,6 verified; 12 bags wait at Data Verified for the airline's tags
-18,Airline SV (AIR-001),"the bell, within a minute",,"Documents due in N h: SV 1821 · <date>. Still missing: 3 boarding pass(es), 6 tag(s). Sent once the cut-off is less than 72 h away (3 days out at 12:00 is 60-84 h from now: re-run generate.py on the day)"
-19,Airline SV (AIR-001),My flights,,"only SV 1821 (never GA 981): 3 passengers, boarding passes 0 of 3, bag tags 0 of 6, Due in ..."
+18,Airline SV (AIR-001),"the bell, within a minute",,"Documents due in N h: SV 1821 · <date>. Still missing: 3 boarding pass(es), 6 tag(s), the printed pack. Sent once the cut-off is less than 72 h away (3 days out at 12:00 is 60-84 h from now: re-run generate.py on the day)"
+19,Airline SV (AIR-001),My flights,,"only SV 1821 (never GA 981): 3 passengers, boarding passes 0 of 3, bag tags 0 of 6, Printed pack: Not sent, Due in ..."
 20,Airline SV (AIR-001),Upload boarding passes + tags,10-sv-documents-part1.csv,"Documents: 4 tag(s) accepted, 2 line(s) refused: line 6 (GA 981 is not a SV flight), line 7 (not a 10-digit tag number)"
 21,Airline SV (AIR-001),My flights -> SV 1821,,"Some still missing. Huda Mansour (SV8002): 0 of 2 tag(s); no boarding pass. Names and booking refs only: no Nusuk ID, address or phone"
 22,Backend (BE-001),Tags & boarding pass -> From the airline,,"SV 1821: 2 of 3 boarding passes, 4 of 6 tags, Some still missing"
-23,Ops (OPS-001),Flights -> SV 1821 -> Edit -> cut-off 20 h from now,,"within a minute, Ops's bell: Call the airline: SV 1821 · <date> documents 28 h overdue; SV's bell: Urgent: your documents are 28 h overdue: SV 1821 · <date>. Forecast: SV 1821 At risk - airline documents missing: 1 boarding pass(es), 2 tag(s)"
-24,Airline SV (AIR-001),Upload boarding passes + tags,11-sv-documents-part2.csv,Documents: 2 tag(s) accepted. My flights: Received late (completed after the deadline)
-25,Ops (OPS-001),Forecast,,SV 1821 is no longer At risk for the documents
-26,Airline SV (AIR-001),Upload boarding passes + tags (the first file again),10-sv-documents-part1.csv,"0 tag(s) accepted, 4 already on file, 2 line(s) refused: nothing is counted twice"
-27,Airline GA (AIR-002),Upload boarding passes + tags,12-ga-documents.csv,Documents: 6 tag(s) accepted. My flights: Received on time
-28,Backend (BE-001),Tags & boarding pass -> Tags,,"12 bags at Tag Assigned, each with its airline's tag (065... for SV, 126... for GA)"
-29,Airline SV (AIR-001),My flights -> SV 1821 -> Messages -> Send,When is the last moment for Huda's tags?,"Your message, under the reminders Check In sent. Backend's and Ops's bells: SV wrote about SV 1821 · <date>. GA's portal shows nothing"
-30,Backend (BE-001),the bell -> SV wrote about SV 1821 -> answer -> Send,"By 18:00 today, please.",The conversation opens and the bell message is read. SV's bell: Check In wrote about SV 1821 · <date>; Messages in SV's menu shows 1
-31,Ops (OPS-001),Flights -> Airline messages -> SV 1821,,"Both messages and the reminders; nothing new, because Backend answered"
+23,Ops (OPS-001),Flights -> SV 1821 -> Edit -> cut-off 20 h from now,,"within a minute, Ops's bell: Call the airline: SV 1821 · <date> documents 28 h overdue; SV's bell: Urgent: your documents are 28 h overdue: SV 1821 · <date>. Forecast: SV 1821 At risk - airline documents missing: 1 boarding pass(es), 2 tag(s), the printed pack"
+24,Airline SV (AIR-001),Upload boarding passes + tags,11-sv-documents-part2.csv,"Documents: 2 tag(s) accepted. My flights: Printed pack overdue; the bell: All numbers received, now the printed pack"
+25,Airline SV (AIR-001),My flights -> SV 1821 -> Mark pack sent,,Printed pack: Sent <time>. Backend's bell: SV sent the printed pack: SV 1821 · <date>
+26,Backend (BE-001),Tags & boarding pass -> From the airline -> SV 1821 -> Mark received -> Pack received,,SV 1821: Received late (completed after the deadline). SV's bell: Printed pack received; its flight says Check In has it
+27,Ops (OPS-001),Forecast,,SV 1821 is no longer At risk for the documents
+28,Airline SV (AIR-001),Upload boarding passes + tags (the first file again),10-sv-documents-part1.csv,"0 tag(s) accepted, 4 already on file, 2 line(s) refused: nothing is counted twice"
+29,Airline GA (AIR-002),Upload boarding passes + tags,12-ga-documents.csv,Documents: 6 tag(s) accepted. My flights: Printed pack to come
+30,Backend (BE-001),From the airline -> GA 981 -> Mark received -> Pack received (GA never marked it sent),,GA 981: Received on time. GA's bell: Printed pack received
+31,Backend (BE-001),Tags & boarding pass -> Tags,,"12 bags at Tag Assigned, each with its airline's tag (065... for SV, 126... for GA)"
+32,Airline SV (AIR-001),My flights -> SV 1821 -> Messages -> Send,When is the last moment for Huda's tags?,"Your message, under the reminders Check In sent. Backend's and Ops's bells: SV wrote about SV 1821 · <date>. GA's portal shows nothing"
+33,Backend (BE-001),the bell -> SV wrote about SV 1821 -> answer -> Send,"By 18:00 today, please.",The conversation opens and the bell message is read. SV's bell: Check In wrote about SV 1821 · <date>; Messages in SV's menu shows 1
+34,Ops (OPS-001),Flights -> Airline messages -> SV 1821,,"Both messages and the reminders; nothing new, because Backend answered"

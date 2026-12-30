@@ -138,7 +138,7 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | 5 | Backend | Data collection → **Verify all 2 matched** → confirm | Both **Verified**. Each gets a collection and 2 bags (the airline's allowance), at **Data Verified**: they wait for the airline's tags (Check In makes none). Nobody books |
 | 6 | Traveler (Siti) | `/pilgrim/`: Nusuk ID `2000000001` + passport `A1234567` → OTP | Home shows **Bag tracking** and **Baggage handover receipt**. There is no booking. Tabs: Home · Track · Receipt · Support · Profile |
 | 7 | — | *(removed: verifying already created every bag)* | — |
-| 8 | Backend | **Tags & boarding pass** → **From the airline** → **Import airline documents file** → paste → **Import and verify** | "Airline documents: 4 tag(s) accepted. 4 bag(s) tagged." All 4 bags at **Tag Assigned**. Both rows read **Received late** (step 3 moved the cut-offs to under 48 h away; with the schedule's own cut-off they read **Received on time**). Ops' bell: "Airline documents received: …" |
+| 8 | Backend | **Tags & boarding pass** → **From the airline** → **Import airline documents file** → paste → **Import and verify** | "Airline documents: 4 tag(s) accepted. 4 bag(s) tagged." All 4 bags at **Tag Assigned**. Both rows read **Printed pack overdue**; press **Mark received** on each: **Received late** (step 3 moved the cut-offs to under 48 h away; with the schedule's own cut-off: **Printed pack to come**, then **Received on time**). Ops' bell: "Airline documents received: …" |
 | 8b | Backend | **Tags** | "4 tagged bag(s)". Airline tags SV `0651000001`, `0651000002`, GA `1261000001`, `1261000002` (the file's). A "Damaged tag — void & replace" section |
 | 9 | Transport | Dispatch → tick **both buildings** → **Send truck to selected** | Both stops read **Verified**, "0 of 2 bag(s) handed over" → "Truck on its way to 2 building(s)." (TRIP-000001). The truck can go **before** check-in has finished |
 | 10 | Check-in | Home shows flight cards (**P1 SV 1821**, **P2 GA 981**). Open SV 1821 → Siti → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
@@ -272,8 +272,8 @@ travelers and what each one tests is in `travelers.csv` and `docs/test-data/READ
    (6 boarding passes — Tariq Aziz has none — and 14 tags).
 4. **Import airline documents file** → `05-airline-documents-part1.csv`. **Expect** "21 tag(s) accepted. 20 bag(s)
    tagged."; SV 1821 **Some still missing** (Mona Saleh's are not in it) and "Airline documents short" for Ops and
-   Backend; GA 981 **Received late**. Import `06-airline-documents-part2.csv` → SV 1821 **Received on time**, all 22 bags
-   at Tag Assigned. Import `07-airline-documents-refused.csv` → "7 line(s) refused" and a box with each line and why
+   Backend; GA 981 **Printed pack overdue**. Import `06-airline-documents-part2.csv` → SV 1821 **Printed pack to come**, all
+   22 bags at Tag Assigned. **Mark received** on both flights → GA 981 **Received late**, SV 1821 **Received on time**. Import `07-airline-documents-refused.csv` → "7 line(s) refused" and a box with each line and why
    (the list is in `docs/test-data/README.md`).
 5. Check-in (`CHK-001`) at the door, tick the photo box first each time. The order is ID → boarding pass → bags:
 

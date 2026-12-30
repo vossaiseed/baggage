@@ -41,7 +41,7 @@ come before or after **Verify**.
 | Airline | 42 rows, 1 new (Zainab, airline only), 41 updated |
 | Hajj Mission | 43 rows, 42 new, **1 unmatched** (Hamid Ansari names nobody) |
 | Verify all | 37 verified → 69 bags at **Data Verified** (Abdul Karim's address is unmapped: no bags yet) |
-| Airline documents | 71 tag(s) accepted, 0 refused, **69 bag(s) tagged** (all at Tag Assigned). Only the 37 matched travelers have lines, so SV 1821 (6 of 10 boarding passes, 12 of 22 tags) and PK 760 (5 of 6, 10 of 12) read **Some still missing**, and Ops and Backend get "Airline documents short"; the other 7 flights read **Received** |
+| Airline documents | 71 tag(s) accepted, 0 refused, **69 bag(s) tagged** (all at Tag Assigned). Only the 37 matched travelers have lines, so SV 1821 (6 of 10 boarding passes, 12 of 22 tags) and PK 760 (5 of 6, 10 of 12) read **Some still missing**, and Ops and Backend get "Airline documents short"; the other 7 flights wait for the **printed pack** (*to come* or *overdue*) until Backend presses **Mark received** |
 
 After the four data files: **37 matched**, 3 mismatch, 3 missing.
 
@@ -216,9 +216,9 @@ boarding pass on every line but Tariq's). `06-airline-documents-part2.csv` = Mon
    * SV 1821 reads **Due in 12 h** (6 boarding passes: Tariq has none, 14 tags).
    * **Import airline documents file** → `05-airline-documents-part1.csv` → "21 tag(s) accepted. 20 bag(s) tagged."
      SV 1821 → **Some still missing** (5 of 6 boarding passes, 13 of 14 tags: Huda's spare counts, Mona's two do not),
-     and Ops and Backend get "Airline documents short". GA 981 → **Received late** ("after the 48 h deadline").
-   * Import `06-airline-documents-part2.csv` → "2 tag(s) accepted. 2 bag(s) tagged." SV 1821 → **Received on time**;
-     all 22 bags at Tag Assigned.
+     and Ops and Backend get "Airline documents short". GA 981 → **Printed pack overdue** (Ops' message says "after the 48 h deadline").
+   * Import `06-airline-documents-part2.csv` → "2 tag(s) accepted. 2 bag(s) tagged." SV 1821 → **Printed pack to come**;
+     all 22 bags at Tag Assigned. **Mark received** on both flights: GA 981 **Received late**, SV 1821 **Received on time**.
    * Import `07-airline-documents-refused.csv` → "3 tag(s) accepted, 1 already on file, 7 line(s) refused" and a
      box listing each refused line with why:
 
@@ -376,7 +376,7 @@ so import one set per run.
 For testing the **airline portal** (`/airline-portal/`, `docs/airline-portal-plan.md` Phase 1): System Admin makes one
 account per airline (AIR-001 Saudia, AIR-002 Garuda); each airline sends its own flight schedule (it waits for Ops),
 passenger list and documents file (both checked by Backend's own rules and imported at once). A line naming another
-airline's flight is refused. The dates are 3 days from the day `generate.py` ran. **`cases.csv` is the script**: 31 steps,
+airline's flight is refused. The dates are 3 days from the day `generate.py` ran. **`cases.csv` is the script**: 34 steps,
 with the follow-up messages (Phase 2): the schedule notice, the 72 h reminder, and — after Ops moves SV 1821's cut-off
 to 20 h from now — "Call the airline" and **At risk** on the Forecast.
 
@@ -399,15 +399,16 @@ to 20 h from now — "Call the airline" and **At risk** on the Forecast.
 | `07-sv-passengers.csv` | SV | SV's 3 + Rizky's GA line (refused) |
 | `08-ga-passengers.csv` | GA | GA's 3 |
 | `10-sv-documents-part1.csv` | SV | Omar's and Saad's 4 tags + a GA line + an 8-digit tag: 4 accepted, 2 refused |
-| `11-sv-documents-part2.csv` | SV | Huda's 2 tags: SV 1821 complete |
+| `11-sv-documents-part2.csv` | SV | Huda's 2 tags: every number for SV 1821 is in (the printed pack is still to come) |
 | `12-ga-documents.csv` | GA | GA's 6 tags |
 
 Expected (checked against the services on an empty store): AIR-001 / AIR-002, a second SV account refused; the SV
 schedule Pending then "1 new"; GA's refused, then GA 981 at 10:00; passenger lists "0 new, 3 updated" (SV: line 5
 refused); 6 verified, 12 bags at Data Verified; SV part 1: 4 accepted, lines 6 and 7 refused, Huda "0 of 2 tag(s); no
-boarding pass", Backend's board "2 of 3 boarding passes, 4 of 6 tags, Some still missing"; part 2 → **Received on time**;
+boarding pass", Backend's board "2 of 3 boarding passes, 4 of 6 tags, Some still missing"; part 2 → **Printed pack to come**,
+and **Received on time** once Backend presses **Mark received**;
 part 1 again: 0 accepted, 4 already; GA: 6 accepted. With SV's cut-off moved to now + 20 h after part 1: Ops and
 SV get "Call the airline: SV 1821 · … documents 28 h overdue", the Forecast reads At risk "airline documents missing: 1
-boarding pass(es), 2 tag(s)", and after part 2 it is On time. All 12 bags at Tag Assigned with `0658…` (SV) or `1268…` (GA) tags.
+boarding pass(es), 2 tag(s), the printed pack", and after part 2 and the pack it is no longer At risk for the documents. All 12 bags at Tag Assigned with `0658…` (SV) or `1268…` (GA) tags.
 
 Nusuk IDs `2800000001`–`2800000006`, passports `S1…` (SV), `G2…` (GA), booking refs `SV8001`…, tags `0658…` / `1268…`.

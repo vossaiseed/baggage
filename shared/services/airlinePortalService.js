@@ -111,7 +111,7 @@ function myLiveFlights(state, user) {
  */
 export function myFlights(state, user, now = Date.now()) {
   airlineOf(user, 'airline_portal:read');
-  const order = { overdue: 0, short: 1, due: 2, received_late: 3, received: 4 };
+  const order = { overdue: 0, short: 1, pack: 2, due: 3, received_late: 4, received: 5 };
   return myLiveFlights(state, user)
     .filter((f) => f.status !== 'Completed')
     .map((f) => {
@@ -121,7 +121,8 @@ export function myFlights(state, user, now = Date.now()) {
         id: f.id, label: d.label, flight_date: f.flight_date, cut_off_at: f.cut_off_at, cut_off_provisional: !!f.cut_off_provisional,
         departure_at: f.departure_at || null, dueAt: docsDueAt(f), status: cancelled ? 'cancelled' : d.status, minutesLeft: d.minutesLeft,
         passengers: d.expected.travelers, boardingPasses: { received: d.received?.boarding_passes || 0, expected: d.expected.boardingPasses },
-        tags: { received: d.received?.tags || 0, expected: d.expected.tags }, late: !!d.received?.late,
+        tags: { received: d.received?.tags || 0, expected: d.expected.tags }, late: d.status === 'received_late',
+        packSentAt: d.packSentAt, packReceivedAt: d.packReceivedAt,
       };
     })
     .sort((a, b) => Number(a.status === 'cancelled') - Number(b.status === 'cancelled') || (order[a.status] ?? 9) - (order[b.status] ?? 9)
@@ -133,7 +134,8 @@ export function mySummary(state, user, now = Date.now()) {
   const rows = myFlights(state, user, now);
   const n = (s) => rows.filter((r) => r.status === s).length;
   const pending = submissionsFor(state, user).filter((s) => s.status === 'Pending').length;
-  return { flights: rows.length, overdue: n('overdue'), short: n('short'), due: n('due'), received: n('received') + n('received_late'), pendingSchedules: pending };
+  const pack = rows.filter((r) => r.status === 'pack' && !r.packSentAt); // the airline's move: send it and say so
+  return { flights: rows.length, overdue: n('overdue'), short: n('short'), packToSend: pack.length, due: n('due'), received: n('received') + n('received_late'), pendingSchedules: pending };
 }
 
 /**
