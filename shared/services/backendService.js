@@ -45,7 +45,7 @@ export function syncNusuk(state, ctx) {
 }
 
 /** The pilgrim a file's row is about, if Check In already has them. */
-const pilgrimWith = (state, row) => liveTravelers(state).find((t) => (row.nusuk_id && t.nusuk_id === row.nusuk_id)
+export const pilgrimWith = (state, row) => liveTravelers(state).find((t) => (row.nusuk_id && t.nusuk_id === row.nusuk_id)
   || [t.passport, t.nusuk?.passport, t.airline?.passport].some((p) => p && norm(p) === norm(row.passport))) || null;
 
 /**
@@ -60,6 +60,10 @@ export function importAirlineFile(state, csv, ctx) {
     const required = ['booking_ref', 'passport', 'name', 'flight'];
     const missing = required.filter((c) => !header.includes(c));
     if (missing.length) throw new ServiceError('BAD_HEADER', `The airline file must have the columns: ${required.join(', ')} (missing ${missing.join(', ')}). flight_date and boarding_pass_no are optional.`);
+    for (const { line, cells } of rows) {
+      const empty = required.find((c) => !cells[c]);
+      if (empty) throw new ServiceError('BAD_ROW', `Airline file, line ${line}: "${empty}" is empty.`);
+    }
     const refs = readFlightCells(state, rows.map(({ line, cells }) => ({ line, flight: cells.flight, flight_date: cells.flight_date, pilgrim: pilgrimWith(state, cells) })), 'Airline', ctx);
     records = rows.map(({ cells }, i) => ({ booking_ref: cells.booking_ref, passport: cells.passport, name: cells.name, ...refs[i], boarding_pass_no: cells.boarding_pass_no || null }));
   } else records = integrations().airlineFeed.fetchReservations();

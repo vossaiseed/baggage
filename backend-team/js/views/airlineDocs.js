@@ -7,6 +7,8 @@
  */
 import { S, run, chip, user } from '../data.js';
 import { docsBoard, leadHours, importAirlineDocsFile } from '../../../shared/services/airlineDocsService.js';
+import { submissionsFor } from '../../../shared/services/airlinePortalService.js';
+import { uploadsTableHtml, wireUploadsTable } from '../../../shared/ui/airlineUploads.js';
 import { esc, fmtDateTime, openDrawer, closeDrawer, openModal, toast } from '../ui.js';
 import { sectionHeaderHtml } from '../tagsSection.js';
 
@@ -14,6 +16,8 @@ let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw, poll: draw }; }
 export function destroy() { el = null; }
 
+/** The latest uploads shown under the flights. */
+const UPLOADS_SHOWN = 50;
 const COLUMNS = ['booking_ref', 'passport', 'flight', 'flight_date', 'boarding_pass_no', 'tag_no'];
 
 /** "in 5 h 20 min" / "3 h ago". @param {number} min */
@@ -35,7 +39,8 @@ export function docsChip(r) {
 function draw() {
   if (!el) return;
   let rows = [];
-  try { rows = docsBoard(S(), user(), Date.now()); } catch (err) { el.innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
+  let uploads = [];
+  try { rows = docsBoard(S(), user(), Date.now()); uploads = submissionsFor(S(), user()).slice(0, UPLOADS_SHOWN); } catch (err) { el.innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
   el.innerHTML = `
     ${sectionHeaderHtml('airline', `The airline prints the boarding passes and bag tags and sends their numbers in its documents file, due ${leadHours()} h before the cut-off. Import it here: every line is checked, and the tags tag the verified travelers' bags. Ops and Backend are warned when it is late or short.`)}
     <div class="action-bar"><button type="button" class="btn btn-primary" id="docs-import">Import airline documents file</button></div>
@@ -46,7 +51,9 @@ function draw() {
         <td class="num">${r.received ? `${r.received.boarding_passes} of ` : ''}${r.expected.boardingPasses}</td>
         <td class="num">${r.received ? `${r.received.tags} of ` : ''}${r.expected.tags}</td>
         <td>${docsChip(r)}${r.received ? `<div class="fs-xs muted">${esc(fmtDateTime(r.received.received_at))}</div>` : ''}</td></tr>`).join('')}
-    </tbody></table></div>` : '<p class="muted">No flights with travelers yet. Import the Nusuk and airline files on Data collection.</p>'}`;
+    </tbody></table></div>` : '<p class="muted">No flights with travelers yet. Import the Nusuk and airline files on Data collection.</p>'}
+    ${uploads.length ? `<section class="mt"><h2 class="fs-lg">Uploads from airlines</h2><p class="fs-sm muted">What the airlines sent through their portal, newest first. The airline sees the same refused lines.</p>${uploadsTableHtml(uploads, { id: 'airline-uploads', airline: true })}</section>` : ''}`;
+  wireUploadsTable(el, uploads, 'These lines were not imported. The airline sees the same list in its portal.');
   el.querySelector('#docs-import').addEventListener('click', openImport);
 }
 

@@ -14,19 +14,20 @@
 import { assertCan, can, scopeFilter } from '../rbac.js';
 import { ROLE } from '../constants.js';
 import { parseCsv } from '../tags/csv.js';
-import { canonicalFlightCode, flightLabel } from '../flight.js';
+import { canonicalFlightCode, flightLabel, parseFlightDate } from '../flight.js';
 import { countedBags } from '../time/window.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
 import { docsDueAt, docsRow, importAirlineDocsFile } from './airlineDocsService.js';
-import { importAirlineFile } from './backendService.js';
+import { importAirlineFile, pilgrimWith } from './backendService.js';
+import { airlineHolding } from './travelerService.js';
 import { importFlightSchedule } from './flightService.js';
 
 /** @typedef {'schedule'|'passengers'|'documents'} SubmissionKind */
 export const SUBMISSION_KINDS = Object.freeze({ schedule: 'Flight schedule', passengers: 'Passenger list', documents: 'Boarding passes + tags' });
-/** Pending = waiting for Ops (schedules only) · Accepted / Refused by Ops · Imported = went in at once · Not accepted = the whole file was refused. */
-export const SUBMISSION_STATUSES = Object.freeze(['Pending', 'Accepted', 'Refused', 'Imported', 'Not accepted']);
+/** Pending = waiting for Ops (schedules only) · Accepted / Refused by Ops · Replaced = the airline sent a newer schedule before Ops looked · Imported = went in at once · Not accepted = the whole file was refused. */
+export const SUBMISSION_STATUSES = Object.freeze(['Pending', 'Accepted', 'Refused', 'Replaced', 'Imported', 'Not accepted']);
 export const PORTAL_COLUMNS = Object.freeze({
   schedule: ['flight', 'flight_date', 'departure_time', 'baggage_cutoff_time', 'airport'],
   passengers: ['booking_ref', 'passport', 'name', 'flight', 'flight_date', 'boarding_pass_no'],
@@ -55,8 +56,9 @@ const cell = (v) => { const s = String(v ?? '').replace(/[\r\n]+/g, ' '); return
 /**
  * Split a file into this airline's lines and the others. The kept file has blank lines where the others were, so the
  * import's own line numbers still match the airline's file.
+ * @param {(cells: Record<string,string>) => string|null} [check] a reason to refuse one of this airline's own lines
  */
-function ownLines(csv, code) {
+function ownLines(csv, code, check = () => null) {
   const { header, rows } = parseCsv(String(csv || ''));
   if (!header.length) throw new ServiceError('EMPTY_FILE', 'The file is empty.');
   if (!header.includes('flight')) throw new ServiceError('BAD_HEADER', 'The file needs a "flight" column.');
@@ -67,6 +69,8 @@ function ownLines(csv, code) {
   for (const { line, cells } of rows) {
     const flight = canonicalFlightCode(cells.flight);
     if (flight && flight.slice(0, 2) !== code) { refused.push({ line, reason: `${flight} is not a ${code} flight: send only your own flights.` }); continue; }
+    const reason = check(cells);
+    if (reason) { refused.push({ line, reason }); continue; }
     while (lines.length < line - 1) lines.push('');
     lines.push(header.map((h) => cell(cells[h])).join(','));
     kept++;
@@ -194,6 +198,7 @@ export function submitSchedule(state, csv, ctx, { fileName = '' } = {}) {
     // A dry run on a copy: the same checks Ops' import makes, and nothing is kept.
     const dry = importFlightSchedule(structuredClone(state), String(csv), { ...ctx, user: { id: 'dry-run', role: ROLE.OPS_MANAGER, status: 'Active' } });
     sub.csv = String(csv);
+    replaceOlder(state, sub, ctx);
     sub.result = { created: dry.created, updated: dry.updated, unchanged: dry.unchanged, skipped: dry.skipped };
   } catch (err) {
     refuseWhole(state, sub, err, ctx);
@@ -207,6 +212,29 @@ export function submitSchedule(state, csv, ctx, { fileName = '' } = {}) {
   return sub;
 }
 
+/** The departures a schedule file names, as "SV 1821|2027-01-01". */
+const departuresIn = (csv) => new Set(parseCsv(csv).rows.map(({ cells }) => `${canonicalFlightCode(cells.flight)}|${parseFlightDate(cells.flight_date)}`));
+/** This airline's other waiting schedules, sent before this one. */
+const olderWaiting = (state, sub) => {
+  const list = state.airlineSubmissions || [];
+  const sent = (x) => new Date(x.submitted_at).getTime();
+  const earlier = (x) => sent(x) < sent(sub) || (sent(x) === sent(sub) && list.indexOf(x) < list.indexOf(sub)); // sync can reorder the list
+  return list.filter((x) => x !== sub && x.kind === 'schedule' && x.status === 'Pending' && x.airline_code === sub.airline_code && earlier(x));
+};
+
+/**
+ * The newest schedule wins: an older one still waiting is Replaced when the new file names all its departures. One that
+ * also names other flights stays, and `acceptSchedule` makes Ops deal with it first, so it can never undo the newer one.
+ */
+function replaceOlder(state, sub, ctx) {
+  const now = departuresIn(sub.csv);
+  for (const old of olderWaiting(state, sub)) {
+    if (![...departuresIn(old.csv)].every((d) => now.has(d))) continue;
+    Object.assign(old, { status: 'Replaced', review_note: `Replaced by a newer schedule (${sub.id}).`, reviewed_at: nowIso(ctx) });
+    audit(state, ctx, { action: 'airline_portal.schedule_replaced', entity: 'AirlineSubmission', entityId: old.id, note: old.review_note });
+  }
+}
+
 function pendingSchedule(state, id) {
   const sub = (state.airlineSubmissions || []).find((s) => s.id === id);
   if (!sub || sub.kind !== 'schedule') throw new ServiceError('NOT_FOUND', `Schedule ${id} not found.`);
@@ -218,6 +246,9 @@ function pendingSchedule(state, id) {
 export function acceptSchedule(state, id, ctx) {
   assertCan(ctx.user, 'airline_schedule:review');
   const sub = pendingSchedule(state, id);
+  const mine = departuresIn(sub.csv);
+  const older = olderWaiting(state, sub).find((x) => [...departuresIn(x.csv)].some((d) => mine.has(d)));
+  if (older) throw new ServiceError('OLDER_WAITING', `${sub.airline_code} sent an older schedule (${older.file_name}) with some of the same flights. Accept or refuse that one first.`);
   const res = importFlightSchedule(state, sub.csv, { ...ctx, note: `Schedule from ${sub.airline_code} (${sub.id})` });
   Object.assign(sub, { status: 'Accepted', result: res, reviewed_by: ctx.user.id, reviewed_at: nowIso(ctx) });
   notify(state, {
@@ -244,8 +275,25 @@ export function refuseSchedule(state, id, reason, ctx) {
   return sub;
 }
 
+/** No line was good: say why. One reason for a file of another airline's flights, else the first refused line. */
+function nothingKept(split, code) {
+  if (split.refused.every((r) => /send only your own flights/.test(r.reason))) return new ServiceError('OTHER_AIRLINE', `Every line names another airline's flight: send only ${code} flights.`);
+  return new ServiceError('BAD_ROW', `No line could be imported. Line ${split.refused[0].line}: ${split.refused[0].reason}`);
+}
+
+/** Backend decides who a passenger flies with: it is told when an airline claims one who is on another airline's flight. */
+function tellTaken(state, sub, count, ctx) {
+  if (!count) return;
+  notify(state, {
+    role: ROLE.BACKEND, link: '#/airline-docs', severity: 'warning',
+    title: `${sub.airline_code} listed ${count} passenger(s) of another airline`,
+    body: `From the airline portal (${sub.file_name}): nothing was changed. Open the refused lines under Uploads from airlines. If the passenger really changed airline, import that line on Data collection.`,
+  }, ctx);
+}
+
 /**
- * The airline sends its passenger list (the airline file). Lines for another airline are refused, the rest go in at
+ * The airline sends its passenger list (the airline file). Lines for another airline, lines about a passenger who is on
+ * another airline's flight (Backend is told and decides) and lines with an empty cell are refused; the rest go in at
  * once through Backend's own import (whose checks are unchanged). Backend is told: matching still needs Nusuk and the
  * Hajj Mission.
  */
@@ -253,21 +301,32 @@ export function submitAirlineFile(state, csv, ctx, { fileName = '' } = {}) {
   const code = airlineOf(ctx.user, 'airline_file:submit');
   const sub = newSubmission(state, ctx.user, 'passengers', fileName, ctx);
   let split;
+  let taken = 0;
   let res;
   try {
-    split = ownLines(csv, code);
+    split = ownLines(csv, code, (cells) => {
+      const empty = ['booking_ref', 'passport', 'name', 'flight'].find((c) => c in cells && !cells[c]);
+      if (empty) return `"${empty}" is empty.`;
+      const t = pilgrimWith(state, cells);
+      const holder = t && airlineHolding(state, t);
+      if (!holder || holder === code) return null;
+      taken++;
+      return `The passenger with passport ${cells.passport} is on another airline's flight at Check In. Backend has been told: contact them if this passenger is yours.`;
+    });
     sub.rows = split.rows;
-    if (!split.kept) throw new ServiceError('OTHER_AIRLINE', `Every line names another airline's flight: send only ${code} flights.`);
+    if (!split.kept) throw nothingKept(split, code);
     res = importAirlineFile(state, split.csv, { ...ctx, user: portalActor(ctx.user) });
   } catch (err) {
     if (split?.refused.length) sub.refused = split.refused;
+    tellTaken(state, sub, taken, ctx);
     refuseWhole(state, sub, err, ctx);
   }
+  tellTaken(state, sub, taken, ctx);
   Object.assign(sub, { status: 'Imported', refused: split.refused, result: { rows: split.rows, imported: res.rows, created: res.created, updated: res.updated, unscheduled: res.unscheduled } });
   notify(state, {
     role: ROLE.BACKEND, link: '#/data', severity: split.refused.length || res.unscheduled.length ? 'warning' : 'info',
     title: `${code} sent a passenger list (${res.rows} passenger${res.rows === 1 ? '' : 's'})`,
-    body: `From the airline portal: ${res.created} new, ${res.updated} updated.${res.unscheduled.length ? ` Not in the flight schedule: ${res.unscheduled.join(', ')}.` : ''}${split.refused.length ? ` ${split.refused.length} line(s) named another airline and were refused.` : ''} Import Nusuk and the Hajj Mission to match them.`,
+    body: `From the airline portal: ${res.created} new, ${res.updated} updated.${res.unscheduled.length ? ` Not in the flight schedule: ${res.unscheduled.join(', ')}.` : ''}${split.refused.length ? ` ${split.refused.length} line(s) were refused: see Tags & boarding pass → From the airline.` : ''} Import Nusuk and the Hajj Mission to match them.`,
   }, ctx);
   audit(state, ctx, { action: 'airline_portal.passengers_submit', entity: 'AirlineSubmission', entityId: sub.id, after: { rows: sub.rows, created: res.created, refused: split.refused.length } });
   return sub;
@@ -285,7 +344,7 @@ export function submitDocuments(state, csv, ctx, { fileName = '' } = {}) {
   try {
     split = ownLines(csv, code);
     sub.rows = split.rows;
-    if (!split.kept) throw new ServiceError('OTHER_AIRLINE', `Every line names another airline's flight: send only ${code} flights.`);
+    if (!split.kept) throw nothingKept(split, code);
     res = importAirlineDocsFile(state, split.csv, { ...ctx, user: portalActor(ctx.user) });
   } catch (err) {
     if (split?.refused.length) sub.refused = split.refused;

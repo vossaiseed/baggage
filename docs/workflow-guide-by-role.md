@@ -374,9 +374,10 @@ What each role should see appear **by itself** (within a few seconds on a shared
 | Backend imports the airline's documents file | Ops: "Airline documents received: <flight>" (a warning when late); Ops **and Backend**: "Airline documents short" when some are missing |
 | A flight added to the schedule | the airline (portal bell): "<flight>: documents due <when>", once |
 | 72 h before the cut-off, something still missing | the airline: "Documents due in N h: <flight>" and what is missing, once |
-| 48 h before a confirmed cut-off, nothing from the airline | Ops, Backend and the airline: "No airline documents yet: <flight>", once |
-| 48 h, something received but short | Ops, Backend and the airline: "Airline documents short at the deadline: <flight>", once |
-| 36 h, still not complete | Ops and the airline: "Call the airline: <flight> documents N h overdue" (a warning), once |
+| 48 h before a confirmed cut-off, nothing from the airline | Ops and Backend: "No airline documents yet: <flight>"; the airline: "Your documents are overdue: <flight>", once |
+| 48 h, something received but short | Ops and Backend: "Airline documents short at the deadline: <flight>"; the airline: "Documents incomplete at the deadline: <flight>", once |
+| 36 h, still not complete | Ops: "Call the airline: <flight> documents N h overdue" (a warning); the airline: "Urgent: your documents are N h overdue: <flight>", once |
+| An airline lists a passenger who is on another airline's flight | the line is refused; Backend: "SV listed 1 passenger(s) of another airline" |
 | 24 h, still not complete | Ops → Forecast: the flight is **At risk**, "airline documents missing: …" |
 | Transport dispatches the truck | Check-in: the customer on its flight card; Transport's own trip lists the stop |
 | Check-in hands bags to Transport | Transport: stop reads **Ready — 2 bag(s) handed over** |
@@ -480,11 +481,12 @@ that each one sees only its own.
 | Airline SV / GA | passenger lists `07-…`, `08-…` | 3 updated each; SV's GA line refused; Backend is told |
 | Backend | `09-hajj-mission.csv`, **Verify all** | 6 verified, 12 bags wait for the airline's tags |
 | Airline SV | documents `10-sv-documents-part1.csv` → My flights → SV 1821 | 4 accepted, 2 refused with why; **Some still missing**: Huda Mansour 0 of 2 tags, no boarding pass |
-| Ops | Flights → SV 1821 → **Edit** → cut-off 20 h from now | both bells: "Call the airline: SV 1821 · … documents 28 h overdue"; Forecast: SV 1821 **At risk**, "airline documents missing: 1 boarding pass(es), 2 tag(s)" |
-| Airline SV / GA | `11-sv-documents-part2.csv`, `12-ga-documents.csv` | both flights complete; SV 1821 no longer At risk; 12 bags at Tag Assigned |
+| Ops | Flights → SV 1821 → **Edit** → cut-off 20 h from now | Ops' bell: "Call the airline: SV 1821 · … documents 28 h overdue"; SV's bell: "Urgent: your documents are 28 h overdue: SV 1821 · …"; Forecast: SV 1821 **At risk**, "airline documents missing: 1 boarding pass(es), 2 tag(s)" |
+| Airline SV / GA | `11-sv-documents-part2.csv`, `12-ga-documents.csv` | both flights complete: SV 1821 **Received late** (its deadline had passed), GA 981 **Received on time**; SV 1821 no longer At risk; 12 bags at Tag Assigned |
 
 The airline's bell also gets "<flight>: documents due <when>" when Ops accepts its schedule, and "Documents due in N h"
-once the cut-off is less than 72 h away and something is missing.
+once the cut-off is less than 72 h away and something is missing. Backend sees every upload and its refused lines on
+**Tags & boarding pass** → **From the airline** → **Uploads from airlines**; Ops on **Flights** → **Airline uploads**.
 
 ## 18 · If a step does not do what it says
 

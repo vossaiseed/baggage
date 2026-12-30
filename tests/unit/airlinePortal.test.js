@@ -167,3 +167,60 @@ describe('the passenger list and the documents file go in at once, through Backe
     }
   });
 });
+
+describe('Phase 2b: one airline can never change another\'s passenger, and no upload undoes a newer one', () => {
+  const by = (passport) => s.travelers.find((t) => t.passport === passport);
+  const ga = () => s.flights.find((f) => f.code === 'GA 981');
+  beforeEach(() => { be.importAirlineFile(s, PAX('GA2002,K2000002,Budi Santoso,GA 981,2026-06-04,BP981702'), ctx(BE)); s.notifications.length = 0; });
+
+  it('a line with another airline\'s passenger (by passport) is refused, changes nothing, and Backend is told', () => {
+    const was = JSON.stringify(by('K2000002'));
+    const sub = portal.submitAirlineFile(s, PAX('SV1001,K1000001,Amal Saeed,SV 1821,2026-06-04,BP1821701', 'SV9,k2000002,Budi Santoso,SV 1821,2026-06-04,BP9'), ctx(SV));
+    expect(sub.refused).toEqual([{ line: 3, reason: expect.stringMatching(/passport k2000002 is on another airline's flight/) }]);
+    expect(sub.refused[0].reason).not.toMatch(/GA|Garuda/);
+    expect(JSON.stringify(by('K2000002'))).toBe(was);
+    expect(notificationsFor(s, BE).map((n) => n.title)).toEqual(expect.arrayContaining(['SV listed 1 passenger(s) of another airline', 'SV sent a passenger list (1 passenger)']));
+  });
+  it('a file whose every line is refused is kept, and Backend is still told', () => {
+    expect(() => portal.submitAirlineFile(s, PAX('SV9,K2000002,Budi Santoso,SV 1821,2026-06-04,BP9'), ctx(SV))).toThrow(/No line could be imported\. Line 2: The passenger/);
+    expect(portal.submissionsFor(s, SV)[0]).toMatchObject({ status: 'Not accepted', refused: [{ line: 2 }] });
+    expect(notificationsFor(s, BE)[0].title).toBe('SV listed 1 passenger(s) of another airline');
+    expect(by('K2000002').flight_id).toBe(ga().id);
+  });
+  it('the same booking reference at two airlines is two passengers', () => {
+    portal.submitAirlineFile(s, PAX('GA2002,K7777777,Chandra Ali,SV 1821,2026-06-04,BP7'), ctx(SV));
+    expect(by('K2000002')).toMatchObject({ name: 'Budi Santoso', flight_id: ga().id, booking_ref: 'GA2002' });
+    expect(by('K7777777')).toMatchObject({ name: 'Chandra Ali', booking_ref: 'GA2002' });
+    expect(new Set(s.travelers.map((t) => t.id)).size).toBe(s.travelers.length);
+  });
+  it('Backend may still move a passenger who really changed airline', () => {
+    expect(() => be.importAirlineFile(s, PAX('SV9,K2000002,Budi Santoso,SV 1821,2026-06-04,BP9'), ctx(BE))).not.toThrow();
+    expect(s.travelers.filter((t) => t.passport === 'K2000002')).toHaveLength(1);
+  });
+  it('a line with an empty name, passport or booking reference is refused; the rest go in', () => {
+    const n = s.travelers.length;
+    const sub = portal.submitAirlineFile(s, PAX('SV1001,K1000001,Amal Saeed,SV 1821,2026-06-04,BP1821701', 'SV3,,No Passport,SV 1821,2026-06-04,', 'SV4,K4,,SV 1821,2026-06-04,', ',K5,No Ref,SV 1821,2026-06-04,'), ctx(SV));
+    expect(sub.refused.map((r) => [r.line, r.reason])).toEqual([[3, '"passport" is empty.'], [4, '"name" is empty.'], [5, '"booking_ref" is empty.']]);
+    expect(s.travelers).toHaveLength(n);
+    expect(() => be.importAirlineFile(s, PAX('SV3,,No Passport,SV 1821,2026-06-04,'), ctx(BE))).toThrow(/line 2: "passport" is empty/);
+  });
+
+  it('a newer schedule for the same departures replaces the one still waiting', () => {
+    const old = portal.submitSchedule(s, SCHEDULE('SV 1821,2026-06-04,13:00,07:00,JED'), ctx(SV));
+    const other = portal.submitSchedule(s, SCHEDULE('GA 981,2026-06-04,13:00,07:00,JED'), ctx(GA));
+    const next = portal.submitSchedule(s, SCHEDULE('SV1821,2026-06-04,15:00,09:00,JED', 'SV 1822,2026-06-05,14:00,08:00,JED'), ctx(SV));
+    expect(old).toMatchObject({ status: 'Replaced', review_note: `Replaced by a newer schedule (${next.id}).` });
+    expect(portal.pendingSchedules(s, OPS).map((x) => x.id).sort()).toEqual([other.id, next.id].sort());
+    expect(() => portal.acceptSchedule(s, old.id, ctx(OPS))).toThrow(/already replaced/);
+  });
+  it('one that also names other flights stays, and Ops must settle it first', () => {
+    const old = portal.submitSchedule(s, SCHEDULE('SV 1821,2026-06-04,13:00,07:00,JED', 'SV 1822,2026-06-05,14:00,08:00,JED'), ctx(SV));
+    const next = portal.submitSchedule(s, SCHEDULE('SV 1821,2026-06-04,15:00,09:00,JED'), ctx(SV));
+    expect(old.status).toBe('Pending');
+    expect(() => portal.acceptSchedule(s, next.id, ctx(OPS))).toThrow(/older schedule .* Accept or refuse that one first/);
+    portal.acceptSchedule(s, old.id, ctx(OPS));
+    portal.acceptSchedule(s, next.id, ctx(OPS));
+    expect(new Date(s.flights.find((f) => f.code === 'SV 1821').cut_off_at).toISOString()).toBe('2026-06-04T06:00:00.000Z'); // 09:00 Riyadh, the newer one
+    expect(s.flights.some((f) => f.code === 'SV 1822')).toBe(true);
+  });
+});

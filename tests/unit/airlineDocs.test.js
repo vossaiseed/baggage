@@ -121,8 +121,9 @@ describe('Backend imports the airline documents file', () => {
     ]);
     expect(docs.docsRow(s, f, NOW).status).toBe('short'); // Basim has no tags yet
     const n = told(/Airline documents short/);
-    expect(n[0].roles).toEqual(['ops_manager', 'backend', 'airline']); // the airline too, for its own flight only
-    expect(n[0].airline_code).toBe('SV');
+    expect(n[0].roles).toEqual(['ops_manager', 'backend']);
+    // the airline has a message of its own, for its own flight only
+    expect(told(/^Documents still missing/).map((x) => [x.roles, x.airline_code])).toEqual([[['airline'], 'SV']]);
   }));
   it('the same file twice adds nothing twice; a file before verifying tags the bags when Backend verifies', () => withConfig({}, () => {
     emptyStart();
@@ -167,8 +168,8 @@ describe('the 48-hour warning', () => {
     expect(docs.warnMissingAirlineDocs(s, ctx(BE, NOW + 4 * H))).toBe(0); // already warned for this cut-off
     const n = told(/No airline documents yet/);
     expect(n).toHaveLength(1);
-    expect(n[0].roles).toEqual(['ops_manager', 'backend', 'airline']);
-    expect(n[0].airline_code).toBe(f.airline_code);
+    expect(n[0].roles).toEqual(['ops_manager', 'backend']);
+    expect(told(/^Your documents are overdue/).map((x) => [x.roles, x.airline_code])).toEqual([[['airline'], f.airline_code]]);
     // Ops moves the cut-off: a new deadline, a new warning once it passes
     f.cut_off_at = new Date(NOW + 40 * H).toISOString();
     expect(docs.warnMissingAirlineDocs(s, ctx(BE, NOW + 4 * H))).toBe(1);
