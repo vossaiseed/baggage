@@ -22,7 +22,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const KEY_OF_TABLE = new Map(TABLES.map(([key, table]) => [table, key]));
 
 /** The state as `table/id -> record`: what is compared with the database. */
-function records(state) {
+export function records(state) {
   const out = new Map();
   for (const [key, table] of TABLES) {
     for (const rec of state[key] || []) {
@@ -41,6 +41,15 @@ function sameRecords(a, b) {
 
 /** Every list, empty: a state rebuilt from rows must have them all, or "no records" looks like "unknown". */
 const emptyLists = () => Object.fromEntries(TABLES.map(([key]) => [key, []]));
+
+/** The state the rows of a full `app_pull` hold, records in the order they were created (not upgraded yet). */
+export function stateFromRows(rows) {
+  /** @type {any} */
+  const s = emptyLists();
+  for (const c of [...rows].sort((a, b) => a.s - b.s)) put(s, c.t, c.id, clone(c.data));
+  s.__v ??= UNVERSIONED;
+  return s;
+}
 
 /** Puts one record into the state (`data` undefined removes it). New records go to the end of their list. */
 function put(state, t, id, data) {

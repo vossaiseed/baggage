@@ -76,6 +76,8 @@ export function startBrowserSync(store) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return null;
   const { url, publishableKey } = getConfig().supabase;
   if (!url || !publishableKey) return null;
+  // The airline portal with its own server never holds the shared data.
+  if (getConfig().airlineServer && location.pathname.includes('/airline-portal/')) return null;
   // Automated browser tests must never write to the real database unless a test points them somewhere.
   if (navigator.webdriver && !(/** @type {any} */ (window).CHECKIN_CONFIG?.supabase)) return null;
 

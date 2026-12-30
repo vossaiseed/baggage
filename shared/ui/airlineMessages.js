@@ -15,10 +15,11 @@ const ROLE_NAME = { backend: 'Backend Team', ops_manager: 'Operations' };
 export const messageLinkText = (n) => (n ? `${n} new message${n === 1 ? '' : 's'}` : 'Messages');
 
 /**
- * @param {{ base: string, airline: boolean, getState: () => any, getUser: () => any, save: () => void, run: Function, headerHtml: () => string }} opts
- *   `base` = the page's address (`#/messages`); `airline` = this is the airline's side.
+ * @param {{ base: string, airline: boolean, getState: () => any, getUser: () => any, save: () => void, run: Function, headerHtml: () => string,
+ *   send?: (flightId: string, text: string, done: () => void) => void, onRead?: (flightId: string) => void }} opts
+ *   `base` = the page's address (`#/messages`); `airline` = this is the airline's side; `send` / `onRead` = an app whose data is on a server.
  */
-export function messagesPage({ base, airline, getState, getUser, save, run, headerHtml }) {
+export function messagesPage({ base, airline, getState, getUser, save, run, headerHtml, send, onRead }) {
   const href = (id) => `${base}/${encodeURIComponent(id)}`;
   const senderOf = (m) => (m.from === 'system' ? 'Check In, automatic' : m.from === 'airline' ? `${m.author_name} · ${m.airline_code}` : `${m.author_name} · Check In ${ROLE_NAME[m.author_role] || ''}`.trim());
 
@@ -61,7 +62,7 @@ export function messagesPage({ base, airline, getState, getUser, save, run, head
       /** Seen only while the page is in front of someone. */
       function read() {
         if (!id || document.visibilityState !== 'visible') return;
-        if (markThreadRead(getState(), id, { user: getUser(), now: Date.now() })) save();
+        if (markThreadRead(getState(), id, { user: getUser(), now: Date.now() })) { if (onRead) onRead(id); else save(); }
       }
 
       function drawMain() {
@@ -83,7 +84,13 @@ export function messagesPage({ base, airline, getState, getUser, save, run, head
         box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
         form.addEventListener('submit', (e) => {
           e.preventDefault();
-          run((s, c) => postMessage(s, id, box.value, c), null, () => { drafts.delete(id); box.value = ''; refresh(); box.focus(); });
+          const text = box.value;
+          const button = form.querySelector('button');
+          const done = () => { if (drafts.get(id) === text) drafts.delete(id); if (gone) return; if (box.value === text) box.value = ''; refresh(); box.focus(); };
+          if (!send) { run((s, c) => postMessage(s, id, text, c), null, done); return; }
+          if (button.disabled) return;
+          button.disabled = true; // one press, one message, however slow the line
+          Promise.resolve(send(id, text, done)).finally(() => { button.disabled = false; });
         });
       }
 

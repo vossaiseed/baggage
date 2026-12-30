@@ -37,7 +37,7 @@ export function refreshBell() {
 }
 
 function readAndSave(id) {
-  if (markNotificationsRead(opts.getState(), opts.getUser(), id)) opts.save();
+  if (markNotificationsRead(opts.getState(), opts.getUser(), id)) (opts.onRead || opts.save)(id);
   refreshBell();
 }
 
@@ -62,7 +62,7 @@ function toggleBell() {
   dd.querySelectorAll('[data-notif]').forEach((a) => a.addEventListener('click', () => { readAndSave(a.getAttribute('data-notif')); closeBell(); }));
 }
 
-/** @param {{ getState: () => any, getUser: () => any, save: () => void }} options */
+/** @param {{ getState: () => any, getUser: () => any, save: () => void, onRead?: (id: string) => void }} options `onRead` instead of `save`: an app whose data is on a server */
 export function mountBell(options) {
   opts = options;
   const btn = document.getElementById('bell-btn');

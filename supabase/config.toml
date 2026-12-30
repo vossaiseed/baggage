@@ -1,0 +1,3 @@
+# The function checks the sign-in token itself, on every request (shared/server/airlineHandler.js).
+[functions.airline]
+verify_jwt = false

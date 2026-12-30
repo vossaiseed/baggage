@@ -100,6 +100,11 @@ Who sets what is derived from the presets (`bag:advance:<status>`): Backend (Dat
 * **`notify({ role: 'airline', airline_code })`** reaches only that airline's accounts (`notificationsFor`); a role message with no code reaches no airline.
 * **The app** (`airline-portal/`, shell like `backend-team/`, accent rose #BE123C): **My flights** `/` ("Do this next" + one row per flight: passengers, boarding passes and tags *received of expected*, printed pack, status chip) → `#/f/:id` (**Mark pack sent**; what is missing, by passenger) · **Uploads** `#/uploads` (three cards — Flight schedule, Passenger list, Boarding passes + tags — each a drawer with blank file / file / paste, then **History** with each upload's status and its refused lines). Login accepts `AIR-` only.
 * **Ops → Flights → Schedules from airlines** (`operations-manager/js/views/flights.js`): a card shown only while schedules wait (and a "Do this next"); **Review** shows the lines and what it would make, then **Accept and import** or **Refuse** (reason).
+* **Real security (Phase 5, `docs/airline-security-plan.md`): step 1 of 5 built, switched off.** Today the public key reads the whole database, so **no real airline or pilgrim data until step 4** (closing `app_pull` / `app_push`, after staff and travelers have a real sign-in; until then even an airline's sign-in token can call them). `getConfig().airlineServer` empty = the demo way (shared store in the browser); set = the portal holds only what the server sends.
+  * `shared/server/airlineGateway.js` is the one list of what an airline may see (`airlineView`, an **allow-list**: a new field on a record stays inside until named there; a portal screen that needs it must add it) and do (`runCommand`, eight actions, used in both ways). Never send a traveler's own id: it holds the Nusuk ID.
+  * `shared/server/airlineHandler.js` (token checked on every request, account read from the database, server clock, saves changed rows only, runs again when stale) + `supabaseDb.js` run in `supabase/functions/airline/index.ts`, and in Node for the tests (`tests/helpers/airlineServer.js`). `shared/server/` must stay free of npm and `node:` imports. Sign-in: `shared/auth/supabaseAuth.js`; who it is = `app_metadata.staff_id`.
+  * In `airline-portal/`, views act with `act(name, args)` (async), never a service that changes state.
+  * Tests: `airlineServer.test.js` (leaks, access, races), `airline-secure.spec.js`.
 * Test data `docs/test-data/airline-portal/` (SV + GA, 34-step `cases.csv`); unit `tests/unit/airlinePortal.test.js` + `airlineDocsTimeline.test.js` (Phase 2, the follow-up) + `airlineMessages.test.js` + `airlinePack.test.js`, browser `tests/e2e/airline-portal.spec.js`. Not in the sidebar spec (no airline account exists before Admin makes one).
 
 ## The airline's flight schedule (Ops, `flightService.importFlightSchedule`)
@@ -318,7 +323,7 @@ Built in six phases (A–F); presentation only, no service or RBAC change.
 See `docs/v7-departure-plan.md`. **All seven phases are done**: 1 foundation · 2 Traveler + Backend · 3 Check-in + scanner · 4 Transport · 5 Warehouse Manager · 6 Airport run + Coordinator · 7 Ops, Window Monitor, System Admin, seed tooling and e2e.
 Since then: **data collection is flight-wise / Nusuk-wise / area-wise with a flight-data-only fallback**
 (see the section above and `docs/data-collection-workflow.md`), and **Transport Staff was retired** — the Transport
-Manager dispatches a trip and runs it (plan §18). 794 unit/e2e tests (+11 `todo`) and 170 browser checks (2 skips: apps with five or fewer menu items have no "More").
+Manager dispatches a trip and runs it (plan §18). 808 unit/e2e tests (+11 `todo`) and 171 browser checks (2 skips: apps with five or fewer menu items have no "More").
 Known gaps, all recorded in the plan's §17: no airline approval workflow behind an extra bag, and the airline/ground-handler module stays outside the departure flow.
 
 **Four behaviours fixed after the role-guide pass (see `docs/testing-guide-by-role.md` §11).**

@@ -46,7 +46,7 @@ for (const file of walk(root)) {
 
 for (const dir of readdirSync(root)) {
   const p = join(root, dir);
-  if (SKIP.has(dir) || dir.startsWith('.') || !statSync(p).isDirectory() || dir === 'shared') continue;
+  if (SKIP.has(dir) || dir.startsWith('.') || !statSync(p).isDirectory() || dir === 'shared' || dir === 'supabase') continue; // supabase/ = server code, no page
   if (!existsSync(join(p, 'index.html'))) problems.push(`${dir}/: no index.html`);
 }
 

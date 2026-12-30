@@ -1,6 +1,6 @@
 # Airline portal: plan
 
-> **Status (30 Dec 2026): Phases 1 and 2 are built and on `main`; Phase 2b (the fixes from the review, §12) Phase 3 (messages) and Phase 4 (the printed pack) are built.** Next: the owner runs the SQL (§12.1, now with `airline_messages`; Phase 4 adds none), then Phase 5, real security.
+> **Status (30 Dec 2026): Phases 1 and 2 are built and on `main`; Phase 2b (the fixes from the review, §12) Phase 3 (messages) and Phase 4 (the printed pack) are built.** Next: the owner runs the SQL (§12.1, now with `airline_messages`; Phase 4 adds none), then Phase 5, real security: its own plan is `docs/airline-security-plan.md`; step 1 (the airline server) is built and switched off.
 > Not ready for real airlines until Phase 5 (§9). Decided by the owner: **Backend stays the receiver** of the airline's
 > boarding passes and tags; Ops follows up when they are late. Open questions are in §11.
 
@@ -168,6 +168,8 @@ The hours are settings: `getConfig().airlineDocs = { leadHours: 48, remindHours:
 
 ## 9 · Security: read before real use
 
+The full plan and its state: `docs/airline-security-plan.md`.
+
 Today the website's key lets anyone who opens the site read and change everything (CLAUDE.md, "Demo security only").
 That is acceptable for internal testers, **not for outside airline accounts**: a curious airline user could read other
 airlines' passengers from the browser. Before any airline logs in for real:
@@ -211,7 +213,7 @@ Each phase ends with `npm run check` and the browser tests green, CLAUDE.md and 
 | **2 · Reminders and escalation** — **built** | T−72 h and T−36 h, airline-scoped notifications, the airline on the 48 h alert, **At risk** on Forecast | unit: each message once per cut-off, never on a provisional cut-off, never to another airline |
 | **3 · Messages** — **built** | one thread per flight, bell on both sides, system messages in the thread | unit: scope, who may post; browser: airline posts, Backend answers |
 | **4 · Printed pack** — **built** | the two ticks, "complete" = data + pack, Backend's board column | unit: complete only with both |
-| **5 · Real security** (§9) | real sign-in, row-level security, server-side import | to be planned with the database work |
+| **5 · Real security** (§9) | real sign-in, row-level security, server-side import | **step 1 of 5 built, off**: `docs/airline-security-plan.md` |
 | Later | the airline's API pushing the same data (the `airlineFeed` adapter), Arabic | — |
 
 Test data: a `docs/test-data/airline-portal/` set (two airlines, so the scope can be seen), made by `generate.py`.

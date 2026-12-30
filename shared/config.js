@@ -34,6 +34,9 @@ const DEFAULTS = Object.freeze({
     receiveMinutes: 10,
     screenMinutesPerBag: 1,
   },
+  // The airline portal's server (docs/airline-security-plan.md), e.g. https://<project>.supabase.co/functions/v1/airline.
+  // Empty = the demo way: the portal reads the shared data in the browser, so no real airline may use it.
+  airlineServer: '',
   demoOtp: '123456',
   defaultPin: '1234',
   // Shared data between devices (shared/sync/). Both values are public by design: they go to every

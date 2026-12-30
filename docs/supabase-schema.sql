@@ -694,6 +694,18 @@ begin
   return jsonb_build_object('ok', true, 'done', done);
 end $$;
 
+-- the number of the last change, so the airline portal's server reads everything only when something is new
+create or replace function public.app_latest() returns bigint
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock_shared(7301);
+  return (select last_value from public.app_version);
+end $$;
+
+revoke all on function public.app_latest() from public, anon, authenticated;
+grant execute on function public.app_latest() to service_role;
+grant execute on function public.app_pull(bigint) to service_role;
+grant execute on function public.app_push(jsonb) to service_role;
 revoke all on function public.app_pull(bigint) from public;
 revoke all on function public.app_push(jsonb) from public;
 grant execute on function public.app_pull(bigint) to anon;

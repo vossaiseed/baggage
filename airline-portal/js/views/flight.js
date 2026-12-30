@@ -1,10 +1,9 @@
 /** One flight: what is still missing, passenger by passenger. Name and booking ref only — the airline has both. */
-import { S, run, user, chip } from '../data.js';
+import { S, act, user, chip } from '../data.js';
 import { missingByPassenger, myFlights } from '../../../shared/services/airlinePortalService.js';
 import { esc, fmtDateTime } from '../ui.js';
 import { unreadMessages } from '../../../shared/services/airlineMessageService.js';
 import { messageLinkText } from '../../../shared/ui/airlineMessages.js';
-import { markPackSent, undoPackSent } from '../../../shared/services/airlineDocsService.js';
 import { packText, statusChip } from './status.js';
 
 let el = null;
@@ -30,8 +29,8 @@ function draw() {
     ${m.rows.length ? `<div class="table-wrap"><table class="data-table" id="missing"><thead><tr><th>Passenger</th><th>Booking ref</th><th class="num">Bag tags</th><th>Boarding pass</th><th>Still missing</th></tr></thead><tbody>
       ${m.rows.map((p) => `<tr><td>${esc(p.name)}</td><td class="mono">${esc(p.booking_ref || '—')}</td><td class="num">${p.tags.received} of ${p.tags.expected}</td><td>${bp(p)}</td><td>${p.complete ? chip('Nothing', 'green') : esc(p.gaps.join('; '))}</td></tr>`).join('')}
     </tbody></table></div>` : ''}`;
-  el.querySelector('#pack-sent')?.addEventListener('click', () => run((s, c) => markPackSent(s, id, c), 'Printed pack marked as sent. Check In has been told.', draw));
-  el.querySelector('#pack-undo')?.addEventListener('click', () => run((s, c) => undoPackSent(s, id, c), 'The pack is no longer marked as sent.', draw));
+  el.querySelector('#pack-sent')?.addEventListener('click', () => act('markPackSent', [id], 'Printed pack marked as sent. Check In has been told.', draw));
+  el.querySelector('#pack-undo')?.addEventListener('click', () => act('undoPackSent', [id], 'The pack is no longer marked as sent.', draw));
 }
 
 /** The paper: the airline says it left, Check In says it arrived. */

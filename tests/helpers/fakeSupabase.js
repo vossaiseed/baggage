@@ -12,8 +12,9 @@ export function fakeSupabase() {
     writes: 0,
     /** @returns {any[]} the records in one table */
     table: (t) => [...db.rows.values()].filter((r) => r.t === t).map((r) => r.data),
-    /** @param {'app_pull'|'app_push'} fn @param {any} body @returns {{status:number, body:any}} */
+    /** @param {'app_pull'|'app_push'|'app_latest'} fn @param {any} body @returns {{status:number, body:any}} */
     handle(fn, body) {
+      if (fn === 'app_latest') return { status: 200, body: db.version };
       if (fn === 'app_pull') {
         const newer = (r) => r.v > body.since;
         return { status: 200, body: JSON.parse(JSON.stringify({ rows: [...db.rows.values()].filter(newer), gone: db.gone.filter(newer) })) };
