@@ -6,7 +6,7 @@
  *                                            the only way into / out of side statuses
  *
  * `state` is the shared store object (see shared/store.js). `ctx`:
- *   { user, now?, note?, countMatch?, voucherCountMatch?, system? }
+ *   { user, now?, note?, countMatch?, system? }
  * `ctx.system` skips RBAC only (migrations / seed); the transition rules
  * always apply.
  */
@@ -44,7 +44,6 @@ export const STATUS_GUARDS = {
   Screened: (bag, _ctx, state) => securityBlock(state, bag),
   'Loaded to Airport Truck': (bag, _ctx, state) => securityBlock(state, bag),
   'Received at Airport': (_b, ctx) => (ctx.countMatch === true ? null : 'Offloaded count must match the loaded count.'),
-  'SGS Voucher Accepted': (_b, ctx) => (ctx.voucherCountMatch === true ? null : 'Voucher count must match the handed-over count.'),
 };
 
 /** What a bag is called on screen and in messages: its airline tag, or its id while it has none. */
@@ -91,7 +90,7 @@ function record(bag, to, ctx, at, extra = {}) {
 }
 
 /**
- * Move a bag exactly one step forward on the 13-step line.
+ * Move a bag exactly one step forward on the 12-step line.
  * @param {object} state @param {string} bagId @param {string} toStatus @param {object} ctx
  * @returns {{ bag: object, changed: boolean }}
  */

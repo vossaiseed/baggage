@@ -178,7 +178,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · **Tags
 | B8b | ⋯ → **Traveler details** of someone whose bag had a prohibited item | a **Prohibited items** list: item, where it is now, tag, date. Read only | 🤖 auto (`prohibited-items.spec.js`) |
 | B9 | **Apply fix** needs a reason and one choice per field | refused until both are given | ✅ run (guide C3) |
 | B10 | A traveler on only two of the three lists | **missing**, naming the absent source | ✅ run (guide C3) |
-| B11 | Manifest → **Confirm loaded** per flight after the voucher is accepted (flow step 26) | "2 bag(s) → Loaded on Aircraft." | ✅ run |
+| B11 | Manifest → **Confirm loaded** per flight after SGS has signed (flow step 26) | "2 bag(s) → Loaded on Aircraft." | ✅ run |
 | B12 | Manifest → manual confirm | needs a **reason** | ✅ run — with 1 bag missing from the airline manifest the card says "1 bag(s) missing from the airline manifest"; **Notify Ops** → "Ops notified of the manifest gap."; **Confirm loaded** opens "Manual confirmation"; no reason → "1 bag(s) are missing from the airline manifest — notify Ops or enter a reason."; with a reason → "2 bag(s) → Loaded on Aircraft (manual)." (audit says manual). A flight with no gap confirms without a reason. (The gap was made with `state.simulated.manifestDrops`, the demo switch.) |
 | B13 | Nusuk down (Admin → Integrations → Nusuk ⋯ → **Simulate outage**) → Backend → Data collection | Banner **"Nusuk is not answering — Nusuk did not answer (simulated outage). Collect from the airline's flight data only: import the airline file, then Verify from flight data (a reason is required and Operations is notified)."** The airline-only traveler's row ⋯ (and a bulk **Verify N from flight data**) now offers **Verify from flight data**; before the outage it offered only Traveler details / Reject & notify Ops | ✅ run |
 | B13b | **Verify from flight data**, reason empty | "A reason is required to verify a traveler from the airline's flight data alone." | ✅ run |
@@ -204,7 +204,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · **Tags
 | B15f | A traveler brought fewer bags than the airline packed tags for → **Tags** | **Unused tags to give back**: tag, traveler, flight, collector. "Collector still at the door" until the check-in is complete, then **Mark returned** takes it off the list | 🤖 auto (`door.spec.js`, `checkin.test.js`) |
 | B16 | Try to open **Dispatch** or any Transport/Warehouse screen | not possible: those are other consoles; Backend cannot advance bags to Checked-in, Screened, Received at Airport… | 🤖 auto (`rbac`, `departure-line.test.js`) |
 
-**Notified:** new flight (SV/GA) · "Voucher SGS-… accepted" · "<flight> handed to the Authority" · flight closed.
+**Notified:** new flight (SV/GA) · "SGS signed for <flights>" · flight closed.
 **Backend verifying also tells the Transport Manager** ("Pickup verified — <building>") so a truck can be sent early. It is one message per building: more travelers verified at the same address are added to it ("20 bag(s) for 10 travelers") until it is read or a truck is sent there.
 
 ---
@@ -334,9 +334,8 @@ Exceptions. **Needs:** flow step 15.
 
 ## 6 · Airport Coordinator (`/airport-coordinator/`)
 
-**Owns:** seal check, offload count, SGS handover, voucher. **May set bag status:** Received at Airport · Handed to
-Airport Authority · SGS Voucher Accepted. **Menu:** Dashboard · Incoming trucks · Seal check · Offload · SGS
-handover · Voucher · Exceptions · Handover. **Needs:** flow step 21.
+**Owns:** seal check, offload count, SGS signature. **May set bag status:** Received at Airport · Handed to
+Airport Authority. **Menu:** Dashboard · Incoming trucks · Seal check · Offload · SGS signature · Exceptions · Handover. **Needs:** flow step 21.
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
@@ -347,11 +346,11 @@ handover · Voucher · Exceptions · Handover. **Needs:** flow step 21.
 | A3c | After the offload: the truck's page, and Offload → **Received in the last 24 hours** | "Received 3 of 3", or "Received 2 of 3" in red when a bag is reported missing. The exceptions name the Transport voucher | 🤖 auto (`transport-voucher.spec.js`, `transportVoucher.test.js`) |
 | A3d | Incoming trucks → **All transport vouchers**, before the seal check | "seal shown after the seal check", no **Print**, no seal in the CSV, and a search for the seal finds nothing | 🤖 auto (`transport-voucher.spec.js`, `transportVoucher.test.js`) |
 | A4 | Offload → **Offload this truck** → scan the truck QR → type the count → **Receive the bags at the airport** | all bags Received at Airport, no bag scanned; a wrong count receives nothing, raises a High Count Mismatch and opens **Find the difference**: a checklist (no scanner) — tick what came off (the number must equal the typed count) → **Report N missing and receive M** → confirm: the ticked bags are Received at Airport, the others stay In Transit to Airport and Ops is told which tags are missing | 🤖 auto (units + `tests/e2e/find-the-difference.spec.js`) |
-| A5 | SGS handover → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** | vouchers `SGS-000001`, `SGS-000002` | ✅ run |
-| A6 | SGS handover → **Start the handover** → **Dispute** a bag | A prompt "What does the Authority dispute about this bag?" → "Dispute recorded."; row "Disputed — <reason>". **Hand over** with the bag still disputed: "1 bag(s) handed over — voucher SGS-… issued." and the disputed bag **stays with Check In** | ✅ run |
-| A6b | Same, but first **Resolve dispute** on the disputed row (there is no scanner on this page) | with the note empty nothing happens; with a note (what you checked): "Dispute cleared.", the row shows **Dispute cleared**, and **Hand over** now takes both bags ("2 bag(s) handed over — voucher SGS-… issued.") | 🤖 auto (units + `tests/e2e/find-the-difference.spec.js`) |
-| A7 | SGS voucher → **Accept the voucher** | "Voucher SGS-000001 accepted — 2 bag(s) cleared." | ✅ run |
-| A8 | Voucher with a **short count** (console switch `state.simulated.voucherDrops[flightId] = [tag]` set *before* the handover) | Voucher shows "1 on the Authority's count" of 2; **Accept** → "1 bag(s) are not on voucher SGS-000002. Ops has been told — do not close the flight yet."; card "Not on the voucher: <tag>", button becomes **Re-check and accept**; **SGS Voucher Mismatch · High** "Voucher SGS-000002: 2 bag(s) handed over, 1 on the voucher. Not counted: <tag>.". **No bag advances** — both stay Handed to Airport Authority | ✅ run |
+| A5 | **SGS signature** → **Open the voucher** → officer's name → the officer signs in the box → **Sign for 4 bag(s)** (the button stays off until there is a name and a signature) | "SGS signed for 4 bag(s)." All bags of the truck, both flights, are Handed to Airport Authority. The page, the vouchers list and the printed voucher show **Signed by SGS** with name, time and signature | 🤖 auto (`airportService.test.js`, `find-the-difference.spec.js`) |
+| A6 | Before signing: **SGS refuses it** on a bag → reason → **Leave it out**, then sign for the rest | the row reads "Refused: <reason>"; the other bags are signed for; the refused bag **stays with Check In**, a High **Count Mismatch** names it and Ops is told. The flight cannot close while it is open | 🤖 auto (`airportService.test.js`, `find-the-difference.spec.js`) |
+| A6b | The refused bag → type what you checked → **SGS takes it now** → sign again (there is no scanner on this page) | with the note empty nothing happens; with a note the bag goes back to the list and is signed for on the same voucher; Ops is told the exception can be resolved | 🤖 auto (`airportService.test.js`) |
+| A7 | Add a **photo of the signed paper** before signing | "Photo ready."; the photo is kept with the signature and shown on screen, not on the printout | 🤖 auto (`airportService.test.js`) |
+| A8 | ~~Voucher with a short count~~ — SGS issues no voucher any more; a bag they do not take is A6 | | retired |
 | A9 | Cancelled flight's bags already at the airport → **Hold the selected bags** | racked at the airport | ✅ run — after Ops cancels GA 981 with 2 bags received, Offload shows **Cancelled flights at the airport**; nothing selected → "Select the bags to hold."; no rack → "Record where the bags are being held."; rack "Bay A rack 12" → "2 bag(s) held." and both become `Held – Cancelled Flight` with that rack |
 | A10 | **Send the empty truck back** | trip closes, "TRK-001 emptied at JED" to Transport | ✅ run — toast "Transport has been asked to collect the empty truck."; Transport gets "TRK-001 emptied at JED". Note: the trip itself **stays Arrived** (it does not close here) and the button stays on screen, so it can be pressed again |
 
@@ -431,7 +430,7 @@ traveler or bag permission by design. **Menu:** Accounts · Roles · Integration
 | D5 | Airlines → **Import policy file** (flow step 1; failure cases in guide C1) | "Airline policy: 2 added, 0 updated." Bad file → nothing imported (all-or-nothing) | ✅ run |
 | D6 | A BTIC code added here | accepted by tag validation from then on | 🤖 auto |
 | D7 | Airlines: an airline code that travelers carry but has **no policy row** | listed as `XX — no airline policy` so the gap is visible | ✅ run (guide C2) |
-| D8 | Integrations → **Test connection** on each adapter | Nusuk "OK — No sample records: Nusuk data is uploaded as a file." · airline feed "OK — No sample records: reservations are uploaded as a file." · Hajj Mission "OK — No sample records: the roster is uploaded as a file." · SGS "OK — Handover endpoint answers." · SMS "OK — Message endpoint answers." | ✅ run |
+| D8 | Integrations → **Test connection** on each adapter | Nusuk "OK — No sample records: Nusuk data is uploaded as a file." · airline feed "OK — No sample records: reservations are uploaded as a file." · Hajj Mission "OK — No sample records: the roster is uploaded as a file." · SMS "OK — Message endpoint answers." | ✅ run |
 | D9 | Integrations → Nusuk ⋯ → **Simulate outage** | "Nusuk is now simulated as down." and a red **Simulated outage** chip. **Test connection** on Nusuk now says "Failed — Nusuk did not answer (simulated outage)."; the other four stay OK. **End simulated outage** → "Nusuk is now answering again." Backend side: cases B13–B13e | ✅ run |
 | D10 | Audit | "49 entries · every service writes here · PINs are never recorded"; filter facets (action…); **Export CSV** | ✅ run |
 | D10b | **Prohibited items** → **Add type**; a row ⋯ → **Mark as dangerous**, **Hide from the list** | the warehouse's **Add item** list changes at once; saved records stay as they were. The four dangerous starting types and *Other* have no ⋯ | 🤖 auto (`refused-bags.spec.js`, `refusedBags.test.js`) |
@@ -492,7 +491,7 @@ The notifications below were seen arriving in a full run; the "within ~4 s" timi
 | R4 | Transport arrives at the warehouse | Warehouse Upcoming → Receiving shows the truck |
 | R5 | Warehouse closes the airport load | Transport gets "TRK-001 loaded for the airport"; the Airport Coordinator gets "TRK-001 on its way" |
 | R6 | Transport arrives at the airport | Airport Seal check lists the truck (right airport only) |
-| R7 | Airport accepts the voucher | Backend Manifest enables **Confirm loaded**; Backend notified |
+| R7 | SGS signs the Transport voucher | Backend Manifest enables **Confirm loaded**; Backend notified |
 | R8 | Ops closes the flight | all seven operational roles get "Flight SV 1821 closed" |
 | R9 | Window Monitor **Raise to Ops** | Ops notification + (Ops can raise it as an exception) |
 | R10 | Two tabs or two devices write at once | see `testing-guide.md` Part E (no collection lost, tags renumbered, tabs follow each other) |

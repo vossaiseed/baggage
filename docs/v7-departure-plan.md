@@ -1,5 +1,8 @@
 # Check In Departure Workflow v7 — Phase 0 Audit & Plan
 
+> **Later change:** the SGS voucher and the status *SGS Voucher Accepted* described here were removed. SGS signs the Transport voucher
+> instead, and there are 12 statuses: `docs/sgs-signature-plan.md`.
+
 Status: **Phase 0 only (audit + plan). No application code has been changed.**
 Branch for build phases: `feature/departure-v7` (not yet created; repo is currently on `main`, clean).
 

@@ -17,8 +17,7 @@ import * as dashboardView from './views/dashboard.js';
 import * as depIncomingView from './v7/incoming.js';
 import * as depSealView from './v7/seal.js';
 import * as depOffloadView from './v7/offload.js';
-import * as depHandoverView from './v7/handover.js';
-import * as depVoucherView from './v7/voucher.js';
+import * as depSgsView from './v7/sgs.js';
 import * as arrFlightsView from './views/arr-flights.js';
 import * as arrReceivingView from './views/arr-receiving.js';
 import * as arrSecurityView from './views/arr-security.js';
@@ -36,8 +35,7 @@ const NAV_GROUPS = [
       { hash: '#/dep/incoming', match: '/dep/incoming', label: 'Incoming trucks', iconName: 'truck' },
       { hash: '#/dep/seal', match: '/dep/seal', label: 'Seal check', iconName: 'shield-check' },
       { hash: '#/dep/offload', match: '/dep/offload', label: 'Offload', iconName: 'package-check' },
-      { hash: '#/dep/handover', match: '/dep/handover', label: 'SGS handover', iconName: 'clipboard-check' },
-      { hash: '#/dep/voucher', match: '/dep/voucher', label: 'SGS voucher', iconName: 'receipt' },
+      { hash: '#/dep/sgs', match: '/dep/sgs', label: 'SGS signature', iconName: 'pen-line' },
     ],
   },
   {
@@ -365,9 +363,8 @@ function registerRoutes() {
   route('/dep/seal', wrapView(depSealView));
   route('/dep/offload', wrapView(depOffloadView));
   route('/dep/offload/:id', wrapView(depOffloadView));
-  route('/dep/handover', wrapView(depHandoverView));
-  route('/dep/handover/:id', wrapView(depHandoverView));
-  route('/dep/voucher', wrapView(depVoucherView));
+  route('/dep/sgs', wrapView(depSgsView));
+  route('/dep/sgs/:id', wrapView(depSgsView));
   route('/arr/flights', wrapView(arrFlightsView));
   route('/arr/flights/:id', wrapView(arrFlightsView));
   route('/arr/receiving/:id', wrapView(arrReceivingView));
@@ -393,6 +390,8 @@ function registerRoutes() {
     // are superseded by Seal check + Offload. Their code is kept on disk as `legacy-dep-*.js`,
     // unimported; their routes redirect to the v7 equivalents.
     if (LEGACY_DEP_PATHS.some((x) => path === x || path.startsWith(`${x}/`))) return '#/dep/incoming';
+    // SGS signs the Transport voucher now: the handover and SGS voucher pages are one
+    if (['/dep/handover', '/dep/voucher'].some((x) => path === x || path.startsWith(`${x}/`))) return '#/dep/sgs';
     if (path !== '/login' && !isAuthed()) return '#/login';
     if (path === '/login' && isAuthed()) return '#/';
     return true;

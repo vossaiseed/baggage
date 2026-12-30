@@ -121,7 +121,7 @@ function drawTruck() {
     : done ? `<div class="card stack gap-2"><h2 class="section-title">Offloaded</h2>
         <p class="fs-sm">${t.bag_ids.length - (t.offload.missing_bag_ids?.length || 0)} bag(s) are at the airport, received ${esc(fmtDateTime(t.offload.completed_at))}. The driver and truck are free again.</p>
         ${t.offload.missing_bag_ids?.length ? `<p class="fs-sm" style="color:var(--danger)">${t.offload.missing_bag_ids.length} bag(s) were reported missing: ${esc(t.offload.missing_bag_ids.map((id) => S().bags.find((b) => b.id === id)?.airline_tag_no || id).join(', '))}. Ops has been told.</p>` : ''}
-        <div class="action-bar"><a class="btn btn-primary" href="#/dep/handover">Hand over to the Authority</a>
+        <div class="action-bar"><a class="btn btn-primary" href="#/dep/sgs/${esc(t.id)}">Get the SGS signature</a>
         <span class="action-alt"><button type="button" class="btn" id="return-trip">Send the empty truck back</button></span></div></div>`
       : `${sealProblem ? `<div class="card alert-red stack gap-1" style="margin-block-end:var(--s4)">
           <strong>Seal problem recorded${t.seal_check.exception_id ? ` (${esc(t.seal_check.exception_id)})` : ''}</strong>

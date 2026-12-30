@@ -82,7 +82,7 @@ describe('the vocabulary fixture matches the real constants', () => {
     // added with address stops); +4 for prohibited items at screening (the exception type and the three states of
     // a record); +1 for 'Refused at Screening'; +1 for the tag state 'Unused'. Bumping this number is the point of the guard — a new word has
     // to be noticed, and it still owes a stage and a tone when Phase 2 lands.
-    expect(total).toBe(75);
+    expect(total).toBe(74);
   });
 
   it('only anchors values that really exist in their vocabulary', () => {

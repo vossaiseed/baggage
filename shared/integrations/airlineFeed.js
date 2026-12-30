@@ -5,7 +5,7 @@
  *   canIssueTags(state, flight) -> boolean        does the airline have tags to give this flight?
  *   issueTags(state, flight, bookingRefs) -> { booking_ref, lpn }[]   one 10-digit tag per bag (Check In cannot make these)
  * Simulated: reservations come from simulatedData.js; the "airline manifest" is
- * derived from the airline tags on bags that reached SGS Voucher Accepted or later
+ * derived from the airline tags on bags that reached Handed to Airport Authority or later
  * (the airline owns tag numbers, so only tagged bags appear), minus any bag listed in
  * state.simulated.manifestDrops[flightId] (used to demo a manifest gap).
  */
@@ -66,7 +66,7 @@ export const simulatedAirlineFeed = {
     const feed = airline?.data_feed_status === 'Connected' ? 'Connected' : 'Not connected';
     if (feed !== 'Connected') return { feed, lpns: [] };
     const drops = new Set(state.simulated?.manifestDrops?.[flight.id] || []);
-    const from = BAG_STATUSES.indexOf('SGS Voucher Accepted');
+    const from = BAG_STATUSES.indexOf('Handed to Airport Authority');
     const lpns = state.bags
       .filter((b) => b.flight_id === flight.id && b.airline_tag_no && BAG_STATUSES.indexOf(b.status) >= from && !drops.has(b.airline_tag_no))
       .map((b) => b.airline_tag_no);

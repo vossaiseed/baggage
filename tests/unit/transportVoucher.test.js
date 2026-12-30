@@ -448,10 +448,10 @@ describe('the records', () => {
   it('the Ops report counts them in its time range', () => {
     story();
     const report = (opts = {}) => opsReport(s, who2('OPS-001'), { now: t + 1000, sinceHours: 24, ...opts }).transportVouchers;
-    expect(report()).toEqual({ issued: 2, cancelled: 1, received: 0, difference: 0, missingBags: 0, onRoad: 1 });
+    expect(report()).toEqual({ issued: 2, cancelled: 1, received: 0, difference: 0, missingBags: 0, sgsSigned: 0, sgsToSign: 0, onRoad: 1 });
     tr.arriveAtAirport(s, trip.id, c(TM));
     receive(1, [ids[0]]);
-    expect(report()).toEqual({ issued: 2, cancelled: 1, received: 0, difference: 1, missingBags: 1, onRoad: 0 });
+    expect(report()).toEqual({ issued: 2, cancelled: 1, received: 0, difference: 1, missingBags: 1, sgsSigned: 0, sgsToSign: 1, onRoad: 0 });
     expect(report({ now: t + 48 * 3600e3 })).toMatchObject({ issued: 0, cancelled: 0, difference: 0, missingBags: 0 });
   });
 });

@@ -29,7 +29,6 @@ export const INTEGRATIONS = Object.freeze([
   { id: 'nusuk', label: 'Nusuk', what: 'Traveler identity and residence' },
   { id: 'airlineFeed', label: 'Airline feed', what: 'Reservations, boarding passes and the flight manifest' },
   { id: 'hajjMission', label: 'Hajj Mission', what: 'The mission roster that travelers are verified against' },
-  { id: 'sgs', label: 'SGS (Airport Authority)', what: 'Handover vouchers at the airport' },
   { id: 'sms', label: 'SMS', what: 'Traveler messages' },
 ]);
 
@@ -75,9 +74,6 @@ function usageOf(state, id) {
   if (id === 'hajjMission') {
     return { label: 'travelers on the mission list', n: (state.travelers || []).filter((t) => t.mission && !t.legacy).length };
   }
-  if (id === 'sgs') {
-    return { label: 'vouchers issued', n: (state.sgsVouchers || []).length };
-  }
   return { label: 'messages sent', n: (state.notifications || []).filter((n) => n.channel === 'sms').length };
 }
 
@@ -97,7 +93,6 @@ export function testIntegration(state, id, ctx) {
     if (id === 'nusuk') { const probe = api.probe(state); ok = probe.ok; note = probe.note; }
     else if (id === 'airlineFeed') { const n = api.fetchReservations().length; ok = n > 0 || !sampleRecordsOn(); note = sampleRecordsOn() ? `${n} reservation(s) available.` : 'No sample records: reservations are uploaded as a file.'; }
     else if (id === 'hajjMission') { const n = api.fetchAll().length; ok = n > 0 || !sampleRecordsOn(); note = sampleRecordsOn() ? `${n} mission record(s) available.` : 'No sample records: the roster is uploaded as a file.'; }
-    else if (id === 'sgs') { ok = typeof api.submitHandover === 'function'; note = ok ? 'Handover endpoint answers.' : 'Adapter has no handover endpoint.'; }
     else { ok = typeof api.send === 'function'; note = ok ? 'Message endpoint answers.' : 'Adapter has no send endpoint.'; }
   } catch (err) {
     ok = false;

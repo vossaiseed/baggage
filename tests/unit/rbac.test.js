@@ -28,7 +28,7 @@ describe('rbac presets', () => {
       'Data Verified': ['backend'], 'Tag Assigned': ['backend'], 'Checked-in': ['checkin'],
       'Loaded to Collection Truck': ['transport_manager'], 'Received at Warehouse': ['warehouse_manager'], 'Screened': ['warehouse_manager'],
       'Loaded to Airport Truck': ['warehouse_manager'], 'In Transit to Airport': ['transport_manager'], 'Received at Airport': ['airport_coordinator'],
-      'Handed to Airport Authority': ['airport_coordinator'], 'SGS Voucher Accepted': ['airport_coordinator'], 'Loaded on Aircraft': ['backend'],
+      'Handed to Airport Authority': ['airport_coordinator'], 'Loaded on Aircraft': ['backend'],
     });
   });
 

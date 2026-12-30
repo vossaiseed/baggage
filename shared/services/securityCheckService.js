@@ -365,7 +365,7 @@ export const MAX_PHOTO_CHARS = 80_000;
 export const MAX_PHOTOS = 3;
 
 /** @returns {string} the photo, when it is an image data URL small enough to keep */
-function checkPhoto(photo) {
+export function checkPhoto(photo) {
   const data = String(photo || '');
   if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(data)) throw new ServiceError('INVALID', 'That file is not a photo.');
   if (data.length > MAX_PHOTO_CHARS) throw new ServiceError('INVALID', 'The photo is too large. Take it again.');

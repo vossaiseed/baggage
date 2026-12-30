@@ -38,7 +38,7 @@ role, the step number and the exact message.
 | Check In printed the boarding passes and tags; Backend typed how many arrived | **The airline prints both.** They must reach Backend **48 h before the cut-off**. Ops is told when the file is in; Ops **and Backend** are told when some are missing, and warned once when nothing came |
 | Check-in Staff typed the last 4 passport characters | They **scan the traveler's Nusuk ID card** (or type its 10-digit number with **Manual entry** when it will not scan), then **scan the boarding pass** and give it to the traveler |
 | All bags were weighed, then all were scanned, and the boarding pass came last | **ID → boarding pass → bags.** Each bag is tagged and weighed before the next one. Tags left over from the airline's pack go back to Backend |
-| 13 statuses shown to everyone | The Traveler sees **3 stages** (Preparing · On the way · At the airport); staff see the exact status |
+| 12 statuses shown to everyone | The Traveler sees **3 stages** (Preparing · On the way · At the airport); staff see the exact status |
 | Times were device time in some places | **Riyadh time** everywhere |
 
 ---
@@ -70,7 +70,7 @@ Do the steps in order. Each role's own steps, with more detail, are in sections 
 | 21 | Transport | departs (refused without a Transport voucher), arrives at the airport | Airport Seal check lists the truck |
 | 22 | Airport | records the seal check | offload may start |
 | 23 | Airport | offloads (scans the truck QR once, types the count) | bags `Received at Airport` |
-| 24–25 | Airport | SGS handover, accepts the vouchers | bags `SGS Voucher Accepted`; Backend is told |
+| 24–25 | Airport | the SGS officer checks the bags and signs the Transport voucher, once per truck | bags `Handed to Airport Authority`; Backend is told |
 | 26 | Backend | confirms loaded per flight | bags `Loaded on Aircraft` |
 | 27 | Ops | closes the flight | all operational roles get "Flight SV 1821 closed" |
 | 28 | Monitor / Traveler | look at the board / Track my bags | **Loaded on Aircraft** |
@@ -166,7 +166,7 @@ depends on it, so you go first.
 | AD-1 | Sign in `ADM-001` + `1234`, then 2FA `123456` | signed in |
 | AD-2 | **Airlines** → **Import policy file** → paste the policy CSV → **Import** *(flow 1)* | "Airline policy: 2 added, 0 updated." SV and GA are listed |
 | AD-2b | *(only if the airline sends its own files, section 17)* the airline's row → **Create login** → **Create login** → **Copy** → give it to the airline | a card with the address, username (`AIR-SV`) and first password, shown once; the row says **Password not changed** until the airline has signed in |
-| AD-3 | **Integrations** → **Test connection** on each adapter | Nusuk / airline feed / Hajj Mission: "OK — No sample records … uploaded as a file." SGS and SMS: "OK — … endpoint answers." |
+| AD-3 | **Integrations** → **Test connection** on each adapter | Nusuk / airline feed / Hajj Mission: "OK — No sample records … uploaded as a file." SMS: "OK — Message endpoint answers." |
 | AD-3b | *(once)* **Prohibited items** → check the list against your airlines' rules → **Add type**, mark as dangerous, or hide | the Warehouse Manager sees the new list at once |
 | AD-4 | *(optional)* **Audit** | an entry for the policy import; "PINs are never recorded" |
 
@@ -196,7 +196,7 @@ work at the start, in the middle (if a row says **No bags yet**) and at the very
 | BE-6a | *(only when **Tags** shows **Unused tags to give back**)* take the tag from the collector → **Mark returned** | the tag leaves the list; it can never be used on another bag |
 | BE-6b | **Check-in**, while the collectors work | every flight in priority order. Open one to see who needs you; a **Collector waiting** row always comes first. Use **Visit again** for an absent traveler |
 | BE-7 | **Tags** *(flow 8)* | "4 tagged bag(s)". Airline tags SV `0651000001`, `0651000002`, GA `1261000001`, `1261000002` (from the airline's file). A "Damaged tag — void & replace" section. There is no Print: the airline prints the tags |
-| BE-8 | Much later — after the Airport has accepted the vouchers: **Manifest** → **Confirm loaded** per flight *(flow 26)* | "2 bag(s) → Loaded on Aircraft." (twice) |
+| BE-8 | Much later — after SGS has signed the Transport voucher: **Manifest** → **Confirm loaded** per flight *(flow 26)* | "2 bag(s) → Loaded on Aircraft." (twice) |
 
 **Hands on:** BE-5 → Transport (a building is now dispatchable); BE-8 → Ops (the flight can be closed).
 **Not yours:** advancing bags to Checked-in, Screened, Received at Airport… (other roles' steps).
@@ -336,18 +336,18 @@ bags of a cancelled flight; releasing a rebooked bag; exceptions list (read-only
 
 ## 10 · Airport Coordinator (`/airport-coordinator/`, `APC-001`)
 
-**Your part:** check the seal, offload, hand the bags to the Authority (SGS) and accept the vouchers.
+**Your part:** check the seal, offload, and get the SGS officer's signature on the Transport voucher.
 **You can start when:** Transport has arrived at the airport (TM-6). You see only your own airport.
 
 | Step | Do | You should see |
 | --- | --- | --- |
 | AP-1 | Take the paper from the driver and check the Transport voucher number. **Seal check** → read the seal off the door → type `SEAL-4471` → **Record the seal check** *(flow 22)* | "Seal SEAL-4471 matches — start the offload." |
 | AP-2 | **Offload** → **Offload this truck** → scan the truck QR (`TRK-002`, Manual entry) → type `4` → **Receive the bags at the airport** *(flow 23)* | 4 bags `Received at Airport` — no bag is scanned |
-| AP-3 | **SGS handover** → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** *(flow 24)* | vouchers `SGS-000001`, `SGS-000002` |
-| AP-4 | **SGS voucher** → **Accept the voucher** (each) *(flow 25)* | "Voucher SGS-000001 accepted — 2 bag(s) cleared." Bags are `SGS Voucher Accepted`; Backend is told |
+| AP-3 | **SGS signature** → **Open the voucher** → check the bags with the SGS officer. A bag they do not take: **SGS refuses it** → reason *(flow 24)* | the bags of both flights on one page |
+| AP-4 | Same page: the officer's name → the officer signs in the box with a finger → (optional) photo of the paper → **Sign for 4 bag(s)** *(flow 25)* | "SGS signed for 4 bag(s)." Bags are `Handed to Airport Authority`; Backend is told |
 
 **Hands on:** AP-4 → Backend (BE-8: **Confirm loaded**).
-**Branches:** broken or wrong seal, a short offload count, a voucher with a short count (moves **no** bag), holding a
+**Branches:** broken or wrong seal, a short offload count, a bag SGS refuses (it stays with Check In), holding a
 cancelled flight's bags at the airport, sending the empty truck back → by-role section 6 (A1–A10), `testing-guide.md` C6.
 
 ---
@@ -396,7 +396,7 @@ What each role should see appear **by itself** (within a few seconds on a shared
 | Transport dispatches the airport truck | Warehouse: "Airport truck TRK-001 is at the screening area" |
 | Warehouse closes the airport load | Transport: "TRK-001 loaded for the airport"; Airport: "TRK-001 on its way" |
 | Transport arrives at the airport | Airport: Seal check lists the truck (right airport only) |
-| Airport accepts the voucher | Backend: **Confirm loaded** enabled; notification |
+| SGS signs the Transport voucher | Backend: **Confirm loaded** enabled; notification |
 | Ops closes the flight | all seven operational roles: "Flight SV 1821 closed" |
 | Window Monitor raises to Ops | Ops: notification |
 

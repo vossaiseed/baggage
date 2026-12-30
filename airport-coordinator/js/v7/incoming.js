@@ -62,8 +62,8 @@ function draw() {
       ${kpiTile({ label: 'Awaiting seal check', value: sum.atGate })}
       ${kpiTile({ label: 'Ready to offload', value: sum.toOffload })}
       ${kpiTile({ label: 'At the airport', value: sum.atAirport })}
-      ${kpiTile({ label: 'With the Authority', value: sum.awaitingVoucher })}
-      ${kpiTile({ label: 'SGS voucher accepted', value: sum.accepted })}
+      ${kpiTile({ label: 'Trucks for SGS to sign', value: sum.toSign })}
+      ${kpiTile({ label: 'Signed by SGS', value: sum.withAuthority })}
     </div>
     ${exceptions.length ? `<div class="card stack gap-2 alert-red" style="margin-block-end:var(--s6)">
       <div class="row gap-2" style="align-items:center">${icon('alert-triangle', 18)}<strong>${exceptions.length} open exception(s) on bags here</strong></div>

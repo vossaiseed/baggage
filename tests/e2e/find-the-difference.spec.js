@@ -2,7 +2,7 @@
  * "Find the difference" in a real browser (docs/checkin-only-tag-scan-plan.md).
  *
  * After a wrong count, Warehouse Loading and Airport Offload show a CHECKLIST of the bags — tick the ones
- * that really are on / came off the truck — and the SGS handover clears a dispute with a note. None of them
+ * that really are on / came off the truck — and SGS signs the Transport voucher with a refused bag cleared by a note. None of them
  * has a scanner: a bag's airline tag is scanned once, at check-in. The service rules are unit-tested; this
  * checks the screens the unit tests cannot see.
  *
@@ -28,7 +28,6 @@ async function buildLine(page, stage) {
     const s = store.get();
     const u = (id) => s.users.find((x) => x.id === id);
     const c = (id) => ({ user: u(id), now: Date.now() });
-    const bagById = (st, id) => st.bags.find((b) => b.id === id);
     const qr = (v) => ({ value: v, method: 'HANDHELD', symbology: 'QR' });
     const t = s.travelers.find((x) => x.nusuk_id === '2000000001');
     const a = s.collectionAssignments.find((x) => x.traveler_id === t.id);
@@ -63,15 +62,9 @@ async function buildLine(page, stage) {
       ap.checkSeal(s, run.id, { sealNo: 'SEAL-4471', intact: true }, c('APC-001'));
       ap.scanTruckAtAirport(s, run.id, qr(run.truck_id), c('APC-001'));
     }
-    let handoverId = null;
-    if (upTo === 'handover') {
-      ap.confirmOffloadCount(s, run.id, bagIds.length, c('APC-001'));
-      const h = ap.startHandover(s, bagById(s, bagIds[0]).flight_id, c('APC-001'));
-      ap.disputeBag(s, h.id, bagIds[0], { reason: 'Authority cannot find it on their sheet' }, c('APC-001'));
-      handoverId = h.id;
-    }
+    if (upTo === 'sgs') ap.confirmOffloadCount(s, run.id, bagIds.length, c('APC-001'));
     store.save();
-    return { tripId: run.id, bagIds, handoverId };
+    return { tripId: run.id, bagIds };
   }, stage);
 }
 
@@ -82,7 +75,7 @@ async function signIn(page, app, employeeId) {
   await page.fill('#employeeId', employeeId);
   await page.fill('#pin', '1234');
   await page.click('button[type="submit"]');
-  await expect(page.locator('.sidebar').first()).toBeVisible();
+  await expect(page.locator('#app-shell')).toBeVisible();
 }
 
 test('Warehouse Loading: a wrong count shows a checklist, not a scanner, and loads only the ticked bag', async ({ page }) => {
@@ -140,27 +133,95 @@ test('Airport Offload: a wrong count shows a checklist, not a scanner; the ticke
   expect(s.scanEvents.filter((e) => e.bag_id).every((e) => e.step === 'RESIDENCE_AIRLINE_TAG')).toBe(true);
 });
 
-test('SGS handover: a dispute is resolved with a note — there is no scanner on the page', async ({ page }) => {
-  const { handoverId, bagIds } = await buildLine(page, 'handover');
-  await signIn(page, 'airport-coordinator', 'APC-001');
-  await page.goto(`/airport-coordinator/index.html#/dep/handover/${handoverId}`);
-
-  await expect(page.locator('#scanner-host')).toHaveCount(0);
-  await expect(page.getByText('Scan a disputed tag')).toHaveCount(0);
-  await expect(page.getByText('Disputed —')).toBeVisible();
-
-  // the note is required: an empty one does not submit
-  await page.locator('[data-resolve] button[type="submit"]').click();
-  expect((await readState(page)).handovers.find((h) => h.id === handoverId).disputed[0].resolved_at).toBeNull();
-
-  await page.locator('[data-resolve] input[name="note"]').fill('Read the tag against their sheet — line 14');
-  await page.locator('[data-resolve] button[type="submit"]').click();
-  await expect(page.locator('.chip', { hasText: 'Dispute cleared' })).toBeVisible();
-
-  const s = await readState(page);
-  const h = s.handovers.find((x) => x.id === handoverId);
-  expect(h.disputed[0]).toMatchObject({ resolution: 'Read the tag against their sheet — line 14', resolved_by: 'APC-001' });
-  expect(h.disputed[0].resolved_at).toBeTruthy();
-  expect(bagIds).toContain(h.disputed[0].bag_id);
-  expect(s.scanEvents.filter((e) => e.bag_id).every((e) => e.step === 'RESIDENCE_AIRLINE_TAG')).toBe(true);
+/** How many pixels of a saved signature are drawn on: a blank picture is not a signature. */
+const ink = (img) => img.evaluate(async (/** @type {HTMLImageElement} */ i) => {
+  await i.decode();
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [i.naturalWidth, i.naturalHeight];
+  const g = c.getContext('2d');
+  g.drawImage(i, 0, 0);
+  return g.getImageData(0, 0, c.width, c.height).data.filter((v, n) => n % 4 === 3 && v > 60).length;
 });
+
+for (const [name, size] of Object.entries({ desktop: { width: 1360, height: 900 }, phone: { width: 390, height: 844 } })) {
+  test(`SGS signs the Transport voucher with a finger, leaves a refused bag out, and signs for it later (${name})`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.setViewportSize(size);
+    const { tripId, bagIds } = await buildLine(page, 'sgs');
+    await signIn(page, 'airport-coordinator', 'APC-001');
+    await expect(page.locator('#app')).toContainText('1 truck waiting for the SGS signature');
+    await page.goto('/airport-coordinator/index.html#/dep/voucher'); // the old page leads to the new one
+    await expect(page).toHaveURL(/#\/dep\/sgs$/);
+    await page.getByRole('link', { name: 'Open the voucher' }).click();
+    await expect(page.locator('#scanner-host')).toHaveCount(0);
+
+    const draw = async () => {
+      await page.locator('#pad canvas').scrollIntoViewIfNeeded();
+      const box = await page.locator('#pad canvas').boundingBox();
+      await page.mouse.move(box.x + 30, box.y + 90);
+      await page.mouse.down();
+      for (const [x, y] of [[70, 40], [110, 110], [160, 50], [220, 95]]) await page.mouse.move(box.x + x, box.y + y, { steps: 4 });
+      await page.mouse.up();
+    };
+
+    await page.locator('#officer').pressSequentially('Capt. Saleh');
+    await expect(page.locator('#sign')).toBeDisabled();
+    await expect(page.locator('#sign-hint')).toContainText('signs in the box');
+    await page.locator('[data-refuse]').first().click();
+    await page.locator('#reason').pressSequentially('Tag unreadable');
+    await page.getByRole('button', { name: 'Leave it out' }).click();
+    await expect(page.locator('.overlay')).toHaveCount(0);
+    await expect(page.locator('.chip', { hasText: 'Refused: Tag unreadable' })).toBeVisible();
+    await expect(page.locator('#officer')).toHaveValue('Capt. Saleh'); // not lost by the refusal
+    await draw();
+    await expect(page.locator('#sign')).toHaveText('Sign for 1 bag(s)');
+    // the data sync asks this before it redraws a page; a drawing must count as unsaved work
+    expect(await page.locator('#unsaved').evaluate((/** @type {HTMLInputElement} */ c) => c.checked !== c.defaultChecked)).toBe(true);
+    // the sidebar sliding open, or a phone turned sideways, resizes the box: the drawing must be there again at once, or a
+    // tap on Sign in that moment saves a blank picture (this observer runs right after the pad's own)
+    expect(await page.locator('#pad').evaluate((/** @type {HTMLElement} */ box) => new Promise((resolve) => {
+      const c = box.querySelector('canvas');
+      let first = true;
+      new ResizeObserver((_, me) => {
+        if (first) { first = false; box.style.width = '80%'; return; }
+        me.disconnect();
+        const drawn = c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, n) => n % 4 === 3 && v > 60);
+        box.style.width = '';
+        resolve(drawn);
+      }).observe(c);
+    }))).toBe(true);
+    await page.locator('#sign').click();
+    await expect(page.locator('#signatures')).toContainText('Capt. Saleh (SGS)');
+    expect(await ink(page.locator('#signatures img').first())).toBeGreaterThan(100);
+
+    await page.locator('[data-accept] input').fill('Read the tag with the officer');
+    await page.getByRole('button', { name: 'SGS takes it now' }).click();
+    await page.locator('#officer').pressSequentially('Capt. Saleh');
+    await page.setInputFiles('#paper', 'docs/baseline/airport-coordinator-light.png');
+    await expect(page.locator('#paper-state')).toHaveText('Photo ready.');
+    await draw();
+    await page.locator('#sign').click();
+    await expect(page.locator('[data-sgs-signature]')).toHaveCount(2);
+    await expect(page.locator('#sign-form')).toHaveCount(0);
+    expect(await ink(page.locator('#signatures img').nth(1))).toBeGreaterThan(100);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await page.goto('/airport-coordinator/index.html#/dep/sgs');
+    await expect(page.locator('#signed')).toContainText('Capt. Saleh');
+
+    const s = await readState(page);
+    expect(bagIds.map((id) => s.bags.find((b) => b.id === id).status)).toEqual(['Handed to Airport Authority', 'Handed to Airport Authority']);
+    const trip = s.trips.find((t) => t.id === tripId);
+    expect(trip.sgs_signatures).toHaveLength(2);
+    expect(trip.sgs_signatures[1].photo).toMatch(/^data:image\/jpeg/);
+    expect(s.scanEvents.filter((e) => e.bag_id).every((e) => e.step === 'RESIDENCE_AIRLINE_TAG')).toBe(true);
+
+    // Backend confirms the flight as loaded straight after the signature
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.goto('/backend-team/index.html#/manifest');
+    await page.locator('[data-confirm]:not([disabled])').click();
+    await expect.poll(async () => (await readState(page)).bags.filter((b) => bagIds.includes(b.id) && b.status === 'Loaded on Aircraft').length).toBe(2);
+    expect(errors).toEqual([]);
+  });
+}

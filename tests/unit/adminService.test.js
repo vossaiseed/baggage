@@ -24,7 +24,7 @@ beforeEach(() => {
 describe('integrations', () => {
   it('reports the configured mode, the wired adapter and what each one has done', () => {
     const rows = adm.integrationStatus(s, ADM);
-    expect(rows.map((r) => r.id)).toEqual(['nusuk', 'airlineFeed', 'hajjMission', 'sgs', 'sms']);
+    expect(rows.map((r) => r.id)).toEqual(['nusuk', 'airlineFeed', 'hajjMission', 'sms']);
     expect(rows.every((r) => r.mode === 'simulated' && r.adapter === 'wired')).toBe(true);
     expect(rows.find((r) => r.id === 'nusuk').usage.n).toBeGreaterThan(0);
     expect(rows.find((r) => r.id === 'hajjMission').usage).toEqual({ label: 'travelers on the mission list', n: 13 });

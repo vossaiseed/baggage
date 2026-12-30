@@ -1,6 +1,6 @@
 /**
  * The Transport voucher of an airport truck: its number, whether it still fits the truck run, and how it is withdrawn
- * (docs/transport-voucher-plan.md). Not the SGS voucher, which the Airport Authority issues.
+ * (docs/transport-voucher-plan.md). SGS, the Airport Authority, signs this voucher; it issues none of its own.
  * Issuing and cancelling by a person are in services/transportVoucherService.js. This half is apart because
  * transportService and securityCheckService must withdraw a voucher too, and that service imports them.
  */
@@ -50,6 +50,29 @@ export function voucherStatus(trip, voucher = trip.transport_voucher) {
   }
   if (trip.status === 'Arrived') return { key: 'airport', label: 'At the airport', tone: 'amber' };
   return trip.status === 'En Route' ? { key: 'road', label: 'On the road', tone: 'amber' } : { key: 'issued', label: 'Issued', tone: 'blue' };
+}
+
+/**
+ * What SGS signed for on this truck, always worked out from the bags. Null before the offload, and when nothing of this
+ * truck was ever theirs to sign (all missing, or a cancelled flight). A bag that travelled again belongs to its last truck.
+ * @param {any} state @param {any} trip
+ * @returns {{ key: string, label: string, tone: string, signed: number, toSign: any[], refused: { bag: any, tag: string, reason: string }[] }|null}
+ */
+export function sgsState(state, trip) {
+  const done = trip.offload?.completed_at;
+  if (!done) return null;
+  const signedIds = new Set((trip.sgs_signatures || []).flatMap((x) => x.bag_ids));
+  const cancelled = new Set(state.flights.filter((f) => f.status === 'Cancelled').map((f) => f.id));
+  const later = new Set(state.trips.filter((o) => o.id !== trip.id && o.type === 'Airport' && o.offload?.completed_at > done).flatMap((o) => o.bag_ids));
+  const here = state.bags.filter((b) => trip.bag_ids.includes(b.id) && b.status === 'Received at Airport' && !signedIds.has(b.id) && !cancelled.has(b.flight_id) && !later.has(b.id));
+  const open = new Map((trip.sgs_refused || []).filter((r) => !r.cleared_at).map((r) => [r.bag_id, r]));
+  const refused = here.filter((b) => open.has(b.id)).map((bag) => ({ bag, tag: open.get(bag.id).tag, reason: open.get(bag.id).reason }));
+  const toSign = here.filter((b) => !open.has(b.id));
+  const signed = signedIds.size;
+  if (!here.length && !signed) return null;
+  const [key, label, tone] = toSign.length ? ['to_sign', signed ? `${toSign.length} more bag(s) for SGS to sign` : 'Waiting for the SGS signature', 'amber']
+    : refused.length ? ['refused', `${signed ? `Signed by SGS: ${signed}, ` : ''}${refused.length} refused`, 'red'] : ['signed', 'Signed by SGS', 'green'];
+  return { key, label, tone, signed, toSign, refused };
 }
 
 /** " (Transport voucher TRV-000012)" for the text of an exception or message; empty for a truck without one. */

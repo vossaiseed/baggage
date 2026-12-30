@@ -11,16 +11,16 @@ function draw() {
   if (!el) return;
   const flights = S().flights.filter((f) => !f.legacy && f.status !== 'Cancelled');
   el.innerHTML = `
-    <div class="page-header"><div><h1 class="page-title">Manifest monitoring</h1><p class="page-subtitle">Airline manifest vs bags at “SGS Voucher Accepted”</p></div></div>
+    <div class="page-header"><div><h1 class="page-title">Manifest monitoring</h1><p class="page-subtitle">Airline manifest vs bags SGS has signed for</p></div></div>
     <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:var(--s4)">
     ${flights.map((f) => {
       const m = be.manifestStatus(S(), f.id);
       return `<div class="card flight-card"><div class="row" style="justify-content:space-between"><h2 class="section-title" style="margin:0">${esc(flightLabel(f))}</h2>${chip(m.feed === 'Connected' ? 'Airline feed connected' : 'No airline feed', m.feed === 'Connected' ? 'green' : 'amber')}</div>
-        <dl class="kv" style="display:grid;gap:4px;margin:0"><div class="row" style="justify-content:space-between"><dt class="muted fs-sm">Bags at SGS voucher accepted</dt><dd style="margin:0">${m.at_sgs}</dd></div>
+        <dl class="kv" style="display:grid;gap:4px;margin:0"><div class="row" style="justify-content:space-between"><dt class="muted fs-sm">Signed by SGS, not yet loaded</dt><dd style="margin:0">${m.with_authority}</dd></div>
         <div class="row" style="justify-content:space-between"><dt class="muted fs-sm">In airline manifest</dt><dd style="margin:0">${m.feed === 'Connected' ? m.manifest_count : '—'}</dd></div>
         <div class="row" style="justify-content:space-between"><dt class="muted fs-sm">Loaded on aircraft</dt><dd style="margin:0">${m.loaded} / ${m.total}</dd></div></dl>
         ${m.gap ? `<div class="banner-alert amber" role="alert"><strong>${m.gap} bag(s) missing from the airline manifest</strong></div>` : ''}
-        <div class="action-bar"><button type="button" class="btn btn-secondary" data-confirm="${esc(f.id)}" ${m.at_sgs ? '' : 'disabled'}>Confirm loaded</button>
+        <div class="action-bar"><button type="button" class="btn btn-secondary" data-confirm="${esc(f.id)}" ${m.with_authority ? '' : 'disabled'}>Confirm loaded</button>
           ${m.gap ? `<span class="action-alt"><button type="button" class="btn is-danger" data-notify="${esc(f.id)}">Notify Ops</button></span>` : ''}</div></div>`;
     }).join('')}</div>`;
   el.querySelectorAll('[data-confirm]').forEach((b) => b.addEventListener('click', () => confirmLoaded(b.dataset.confirm)));

@@ -3,7 +3,7 @@
  * (or a server injects it from .env — see .env.example). No secrets here.
  */
 const DEFAULTS = Object.freeze({
-  integrations: { nusuk: 'simulated', airlineFeed: 'simulated', hajjMission: 'simulated', sgs: 'simulated', sms: 'simulated', maps: 'simulated', gps: 'simulated' },
+  integrations: { nusuk: 'simulated', airlineFeed: 'simulated', hajjMission: 'simulated', sms: 'simulated', maps: 'simulated', gps: 'simulated' },
   // The built-in sample pilgrims, flights, bags and bookings. Off: the apps start empty (staff logins,
   // areas, drivers and trucks are always there). Tests switch it on.
   demoData: false,

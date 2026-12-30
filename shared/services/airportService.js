@@ -3,9 +3,8 @@
  * before the bags belong to the airline:
  *
  *   incoming airport trucks → seal check at the gate → offload (the truck's QR once, then a typed
- *   count against the truck's load) → SGS handover (the airline-tag manifest reconciled to what is
- *   physically there, as a list) → the voucher SGS issues, whose acceptance is the bags'
- *   "SGS Voucher Accepted" step.
+ *   count against the truck's load) → the SGS officer signs the truck's Transport voucher, which is
+ *   the bags' "Handed to Airport Authority" step (docs/sgs-signature-plan.md).
  *
  * No bag's tag is scanned here — it is scanned once, at check-in (docs/checkin-only-tag-scan-plan.md).
  * Every bag status change goes through bagService, every scan through scanService.recordScan,
@@ -17,13 +16,12 @@ import { SIDE_STATUSES } from '../constants.js';
 import { forecast, computeAlerts } from '../time/window.js';
 import { advanceBag, holdForCancelledFlight, tagOf } from './bagService.js';
 import { releaseTripResources } from './transportService.js';
-import { audit, nextCounter, nowIso } from './audit.js';
+import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { raiseException } from './exceptionService.js';
 import { recordScan } from './scanService.js';
-import { integrations } from '../integrations/index.js';
-import { makeHandover, makeSgsVoucher } from '../models.js';
-import { onVoucher } from '../transportVoucher.js';
+import { checkPhoto } from './securityCheckService.js';
+import { onVoucher, sgsState, voucherNo } from '../transportVoucher.js';
 import { ServiceError } from './errors.js';
 import { flightLabel } from '../flight.js';
 
@@ -365,220 +363,123 @@ export function holdCancelledBags(state, bagIds, place, ctx) {
   return out;
 }
 
-/* ───────────────────────── SGS handover ───────────────────────── */
+/* ───────────────────────── SGS signs the Transport voucher ───────────────────────── */
 
 /**
- * Bags standing at the airport waiting to be handed to the Airport Authority, by flight.
- * Cancelled-flight bags are excluded — they are held, not handed over.
- * @returns {{ flight: object|null, priority: number, bags: object[], handover: object|null, noAirlineTag: number, alerts: object[] }[]}
+ * SGS (the Airport Authority) issues no voucher: its officer signs our Transport voucher, once per truck, for the bags
+ * that came off it. The signature is kept beside the voucher on the trip, never inside the printed copy.
  */
-export function handoverQueue(state, user, { now = Date.now() } = {}) {
-  assertCan(user, 'bag:read');
-  const rows = myBags(state, user).filter((b) => b.status === 'Received at Airport' && !isCancelled(state, b));
-  return byFlight(state, rows, now).map((g) => ({
-    ...g,
-    handover: (state.handovers || []).find((h) => h.flight_id === g.flight?.id && h.status === 'Open') || null,
-    noAirlineTag: g.bags.filter((b) => !b.airline_tag_no).length,
-    alerts: computeAlerts(now, g.flight, state.bags),
-  }));
+
+/** Longest signature drawing kept, in characters: it travels to every device. */
+export const MAX_SIGNATURE_CHARS = 60_000;
+
+/** How a truck is named to people: its voucher number, or the run for a truck from before vouchers. */
+const paperOf = (trip) => voucherNo(trip) || trip.id;
+
+/**
+ * Trucks emptied here with bags SGS has not signed for, most urgent flight first. A truck stays while a bag is refused.
+ * Cancelled-flight bags are not in it: they are held, not handed over.
+ * @returns {{ trip: any, sgs: NonNullable<ReturnType<typeof sgsState>>, flights: ReturnType<typeof byFlight>, priority: number, alertLevel: string|null }[]}
+ */
+export function signQueue(state, user, { now = Date.now() } = {}) {
+  assertCan(user, 'trip:read');
+  return myTrips(state, user).flatMap((trip) => {
+    const sgs = sgsState(state, trip);
+    if (!sgs || sgs.key === 'signed') return [];
+    const bags = [...sgs.toSign, ...sgs.refused.map((r) => r.bag)];
+    const flights = byFlight(state, bags, now);
+    return [{ trip, sgs, flights, priority: Math.min(...flights.map((f) => f.priority)), alertLevel: worstAlert(state, bags, now) }];
+  }).sort((a, b) => a.priority - b.priority || ms(a.trip.offload.completed_at) - ms(b.trip.offload.completed_at));
 }
 
-export function listHandovers(state, user, { includeClosed = true } = {}) {
-  assertCan(user, 'handover:write');
-  const airportId = myAirportId(user);
-  return (state.handovers || [])
-    .filter((h) => (!airportId || h.airport_id === airportId) && (includeClosed || h.status === 'Open'))
-    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+/** Trucks SGS signed for, the latest signature first. */
+export function signedTrips(state, user) {
+  assertCan(user, 'trip:read');
+  const last = (t) => t.sgs_signatures.at(-1).at;
+  return myTrips(state, user).filter((t) => t.sgs_signatures?.length).sort((a, b) => last(b).localeCompare(last(a)));
 }
 
-export function getHandover(state, handoverId, user) {
-  const h = (state.handovers || []).find((x) => x.id === handoverId);
-  if (!h) throw new ServiceError('NOT_FOUND', `Handover ${handoverId} not found.`);
-  assertCan(user, 'handover:write');
-  if (myAirportId(user) && h.airport_id !== myAirportId(user)) throw new ServiceError('FORBIDDEN', 'That handover belongs to another airport.');
-  return h;
+/** @returns {{ trip: any, sgs: NonNullable<ReturnType<typeof sgsState>> }} */
+function signableTrip(state, tripId, user) {
+  const trip = findTrip(state, tripId, user, 'transport_voucher:sign');
+  const sgs = sgsState(state, trip);
+  if (!trip.offload?.completed_at) throw new ServiceError('OFFLOAD_FIRST', 'Count the bags off the truck before SGS signs.');
+  if (!sgs || sgs.key === 'signed') throw new ServiceError('NOTHING_TO_SIGN', `No bag of ${paperOf(trip)} is waiting for SGS.`);
+  return { trip, sgs };
+}
+
+/** The refused bags Ops has not heard of yet, as one exception. */
+function reportRefused(state, trip, ctx) {
+  const rows = sgsState(state, trip)?.refused || [];
+  const fresh = (trip.sgs_refused || []).filter((r) => !r.reported_at && rows.some((x) => x.bag.id === r.bag_id));
+  if (!fresh.length) return;
+  for (const r of fresh) r.reported_at = nowIso(ctx);
+  const list = fresh.map((r) => `${r.tag} (${r.reason})`).join(', ');
+  raiseException(state, {
+    type: 'Count Mismatch', severity: 'High', flight_id: state.bags.find((b) => b.id === fresh[0].bag_id)?.flight_id ?? null, bag_id: fresh[0].bag_id, value: paperOf(trip),
+    notes: `SGS did not take ${fresh.length} bag(s) of ${trip.truck_id}${onVoucher(trip)}: ${list}. They stay with Check In at the airport.`,
+  }, ctx);
+  notify(state, { role: 'ops_manager', severity: 'critical', title: `SGS refused ${fresh.length} bag(s)`, body: `${paperOf(trip)}: ${list}.`, link: '#/exceptions' }, ctx);
 }
 
 /**
- * Open the handover manifest for one flight: every bag of that flight standing at my airport, with
- * the airline tag SGS will reconcile it by.
+ * SGS will not take this bag (not on their count, tag unreadable …): it is left out of the signature and stays with
+ * Check In until `acceptRefused`. Ops is told when SGS signs for the others, or at once when no other bag is left.
  */
-export function startHandover(state, flightId, ctx) {
-  assertCan(ctx.user, 'handover:write');
-  const flight = state.flights.find((f) => f.id === flightId);
-  if (!flight) throw new ServiceError('NOT_FOUND', `Flight ${flightId} not found.`);
-  if (flight.status === 'Cancelled') throw new ServiceError('FLIGHT_CANCELLED', `${flightLabel(flight)} is cancelled — hold its bags instead of handing them over.`);
-  if ((state.handovers || []).some((h) => h.flight_id === flightId && h.status === 'Open')) {
-    throw new ServiceError('ALREADY_OPEN', `A handover for ${flightLabel(flight)} is already open.`);
-  }
-  const bags = myBags(state, ctx.user).filter((b) => b.flight_id === flightId && b.status === 'Received at Airport');
-  if (!bags.length) throw new ServiceError('NOTHING_TO_HAND_OVER', `No ${flightLabel(flight)} bags are standing at the airport.`);
-
-  state.handovers = state.handovers || [];
-  const handover = makeHandover({
-    id: `HOV-${String(nextCounter(state, 'handover')).padStart(6, '0')}`, flight_id: flightId, airport_id: myAirportId(ctx.user),
-    bag_ids: bags.map((b) => b.id), tags: bags.map(tagOf), created_at: nowIso(ctx), by: ctx.user?.id ?? null,
-  });
-  state.handovers.push(handover);
-  audit(state, ctx, { action: 'airport.handover_start', entity: 'Handover', entityId: handover.id, after: { flight: flight.code, bags: bags.length } });
-  return handover;
-}
-
-/** Flag a bag the Authority disputes (not on their count, tag unreadable …). It is cleared with `resolveDispute`. */
-export function disputeBag(state, handoverId, bagId, { reason = '' } = {}, ctx) {
-  const h = getHandover(state, handoverId, ctx.user);
-  if (h.status !== 'Open') throw new ServiceError('INVALID_STATE', 'This handover is closed.');
-  if (!h.bag_ids.includes(bagId)) throw new ServiceError('NOT_FOUND', 'That bag is not on this manifest.');
+export function refuseForSgs(state, tripId, bagId, { reason = '' } = {}, ctx) {
+  const { trip, sgs } = signableTrip(state, tripId, ctx.user);
+  const bag = sgs.toSign.find((b) => b.id === bagId);
+  if (!bag) throw new ServiceError('NOT_FOUND', 'That bag is not waiting for the SGS signature on this truck.');
   const why = String(reason || '').trim();
-  if (!why) throw new ServiceError('REASON_REQUIRED', 'Say what the Authority disputes about this bag.');
-  const open = h.disputed.find((d) => d.bag_id === bagId && !d.resolved_at);
-  if (open) { open.reason = why; return open; }
-  const row = { bag_id: bagId, reason: why, at: nowIso(ctx), resolved_at: null };
-  h.disputed.push(row);
-  audit(state, ctx, { action: 'airport.dispute', entity: 'Handover', entityId: h.id, after: { bag_id: bagId }, note: why });
+  if (!why) throw new ServiceError('REASON_REQUIRED', 'Say why SGS does not take this bag.');
+  const row = { bag_id: bagId, tag: tagOf(bag), reason: why, at: nowIso(ctx), by: ctx.user.id, reported_at: null, cleared_at: null, cleared_by: null, note: null };
+  trip.sgs_refused = [...(trip.sgs_refused || []), row];
+  audit(state, ctx, { action: 'airport.sgs_refused', entity: 'Trip', entityId: trip.id, after: { bag_id: bagId }, note: why });
+  if (sgs.toSign.length === 1) reportRefused(state, trip, ctx);
+  return row;
+}
+
+/** SGS takes the bag after all: the note is the only record of the check, since nothing is scanned. It still needs a signature. */
+export function acceptRefused(state, tripId, bagId, { note = '' } = {}, ctx) {
+  const { trip, sgs } = signableTrip(state, tripId, ctx.user);
+  if (!sgs.refused.some((r) => r.bag.id === bagId)) throw new ServiceError('NOT_REFUSED', 'SGS has not refused that bag.');
+  const why = String(note || '').trim();
+  if (!why) throw new ServiceError('NOTE_REQUIRED', 'Say what you checked with SGS.');
+  const row = trip.sgs_refused.find((r) => r.bag_id === bagId && !r.cleared_at);
+  Object.assign(row, { cleared_at: nowIso(ctx), cleared_by: ctx.user.id, note: why });
+  audit(state, ctx, { action: 'airport.sgs_refusal_cleared', entity: 'Trip', entityId: trip.id, after: { bag_id: bagId }, note: why });
   return row;
 }
 
 /**
- * Clear a dispute: the Coordinator checked the bag against the Authority's complaint and says what they found.
- * The note is required — it is the only record of the check, since nothing is scanned. The bag stays on the
- * manifest and crosses with the rest.
- * Coordinator only — the same permission that completes the handover (`voucher:create`), which the Warehouse Manager's
- * `handover:write` does not carry.
- * @param {{ note?: string }} proof
- * @returns {{ bag_id: string, reason: string, resolved_at: string, resolution: string, resolved_by: string|null }}
+ * The SGS officer signs the Transport voucher: every bag of the truck they take goes Received at Airport → Handed to
+ * Airport Authority. Refused bags stay, and can be signed for later on the same voucher (another entry in the list).
+ * @param {{ officer?: string, signature?: string|null, photo?: string|null }} proof the name, the finger signature (a PNG
+ *   data URL) and, if wanted, a photo of the signed paper
+ * @returns {{ trip: any, signed: number, refused: number }}
  */
-export function resolveDispute(state, handoverId, bagId, proof, ctx) {
-  assertCan(ctx.user, 'voucher:create');
-  const h = getHandover(state, handoverId, ctx.user);
-  if (h.status !== 'Open') throw new ServiceError('INVALID_STATE', 'This handover is closed.');
-  if (!h.bag_ids.includes(bagId)) throw new ServiceError('NOT_FOUND', 'That bag is not on this manifest.');
-  const dispute = h.disputed.find((d) => d.bag_id === bagId && !d.resolved_at);
-  if (!dispute) throw new ServiceError('NOT_DISPUTED', 'That bag is not disputed — there is nothing to resolve.');
-  const why = String(proof?.note || '').trim();
-  if (!why) throw new ServiceError('NOTE_REQUIRED', 'Say what you checked to clear this dispute.');
-  dispute.resolved_at = nowIso(ctx);
-  dispute.resolution = why;
-  dispute.resolved_by = ctx.user?.id ?? null;
-  audit(state, ctx, { action: 'airport.dispute_resolved', entity: 'Handover', entityId: h.id, after: { bag_id: bagId }, note: why });
-  return dispute;
-}
-
-/**
- * Hand the manifest over: every bag on it goes Received at Airport → Handed to Airport Authority,
- * and SGS is given the tag list (the simulated adapter issues the voucher straight away).
- *
- * The manifest as opened (`bag_ids`/`tags`) is left untouched — it is the sheet the officer read.
- * Two kinds of bag can be on it without crossing, and both stay on the record and go to Ops:
- * one with an unresolved dispute (`disputed`), and one that left the line while the manifest was
- * open (`withdrawn` — held for a cancelled flight, returned to its traveler).
- * @param {{ officer?: string, signature?: string }} proof
- * @returns {{ handover: object, voucher: object, handed: number, withheld: string[],
- *             withdrawn: {bag_id:string, tag:string, status:string, at:string}[] }}
- */
-export function completeHandover(state, handoverId, proof, ctx) {
-  assertCan(ctx.user, 'voucher:create');
-  const h = getHandover(state, handoverId, ctx.user);
-  if (h.status !== 'Open') throw new ServiceError('INVALID_STATE', 'This handover is already closed.');
+export function signTransportVoucher(state, tripId, proof, ctx) {
+  const { trip, sgs } = signableTrip(state, tripId, ctx.user);
+  if (!sgs.toSign.length) throw new ServiceError('NOTHING_TO_SIGN', 'SGS refused every bag that is left, so there is nothing to sign for.');
   const officer = String(proof?.officer || '').trim();
-  const signature = String(proof?.signature || '').trim();
-  if (!officer || !signature) throw new ServiceError('SIGNATURE_REQUIRED', 'Record the Authority officer\'s name and signature.');
+  if (!officer) throw new ServiceError('OFFICER_REQUIRED', 'Type the name of the SGS officer.');
+  const signature = String(proof?.signature || '');
+  if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(signature)) throw new ServiceError('SIGNATURE_REQUIRED', 'The SGS officer must sign in the box.');
+  if (signature.length > MAX_SIGNATURE_CHARS) throw new ServiceError('INVALID', 'The signature is too large. Clear it and sign again.');
+  const photo = proof?.photo ? checkPhoto(proof.photo) : null;
 
-  const at = nowIso(ctx);
-  const unresolved = h.disputed.filter((d) => !d.resolved_at).map((d) => d.bag_id);
-  const onManifest = state.bags.filter((b) => h.bag_ids.includes(b.id));
-  const notDisputed = onManifest.filter((b) => !unresolved.includes(b.id));
-  // A bag can leave the manifest between opening it and signing for it without ever being
-  // disputed. Dropping it from the record silently would hide it from everyone, so it is kept as
-  // `withdrawn` with the status it left in, and reported with the disputed bags.
-  const withdrawn = notDisputed
-    .filter((b) => b.status !== 'Received at Airport')
-    .map((b) => ({ bag_id: b.id, tag: tagOf(b), status: b.status, at }));
-  const handedBags = notDisputed.filter((b) => b.status === 'Received at Airport');
-  if (!handedBags.length) throw new ServiceError('NOTHING_TO_HAND_OVER', 'Every bag on this manifest is disputed or has already moved on.');
-
-  for (const b of handedBags) advanceBag(state, b.id, 'Handed to Airport Authority', { user: ctx.user, now: ctx.now, note: `Handover ${h.id} — ${officer}` });
-  h.handed_bag_ids = handedBags.map((b) => b.id);
-  h.handed_tags = handedBags.map(tagOf);
-  h.withdrawn = withdrawn;
-  h.officer = officer;
-  h.signature = signature;
-  h.handed_at = at;
-  h.status = 'Handed';
-
-  const voucher = makeSgsVoucher({ id: `VCH-${String(nextCounter(state, 'voucher')).padStart(6, '0')}`, handover_id: h.id, flight_id: h.flight_id, airport_id: h.airport_id, bag_ids: h.handed_bag_ids, issued_at: at });
-  const sgs = integrations().sgs.submitHandover(state, { id: h.id, flight_id: h.flight_id, tags: h.handed_tags });
-  voucher.voucher_no = sgs.voucher_no;
-  voucher.counted_tags = sgs.counted_tags;
-  state.sgsVouchers.push(voucher);
-  h.voucher_id = voucher.id;
-
-  if (unresolved.length || withdrawn.length) {
-    const why = [];
-    if (unresolved.length) {
-      const labels = state.bags.filter((b) => unresolved.includes(b.id)).map((b) => tagOf(b));
-      why.push(`${labels.join(', ')} were disputed by the Authority and withheld`);
-    }
-    if (withdrawn.length) why.push(`${withdrawn.map((w) => `${w.tag} (${w.status})`).join(', ')} left the manifest before it was signed`);
-    raiseException(state, {
-      type: 'Count Mismatch', severity: 'High', flight_id: h.flight_id, bag_id: unresolved[0] ?? withdrawn[0].bag_id,
-      notes: `Handover ${h.id}: ${why.join('; ')}. ${handedBags.length} of ${h.bag_ids.length} bag(s) on the manifest were handed over.`,
-    }, ctx);
-  }
-  notify(state, { role: 'backend', title: `${flightLabel(state.flights.find((f) => f.id === h.flight_id)) || 'Flight'} handed to the Authority`, body: `${handedBags.length} bag(s) on voucher ${voucher.voucher_no}.`, link: '#/manifest' }, ctx);
-  audit(state, ctx, { action: 'airport.handover_complete', entity: 'Handover', entityId: h.id, after: { manifest: h.bag_ids.length, handed: handedBags.length, withheld: unresolved.length, withdrawn: withdrawn.length, voucher: voucher.voucher_no } });
-  return { handover: h, voucher, handed: handedBags.length, withheld: unresolved, withdrawn };
-}
-
-/* ───────────────────────── Voucher ───────────────────────── */
-
-export function listVouchers(state, user) {
-  assertCan(user, 'voucher:accept');
-  return scopeFilter(user, 'sgsVouchers', state.sgsVouchers)
-    .map((v) => ({
-      ...v,
-      flight: state.flights.find((f) => f.id === v.flight_id) || null,
-      handover: (state.handovers || []).find((h) => h.id === v.handover_id) || null,
-    }))
-    .sort((a, b) => String(b.issued_at).localeCompare(String(a.issued_at)));
-}
-
-/**
- * Accept the voucher SGS issued: its count must match what was handed over. A match advances every
- * bag Handed to Airport Authority → SGS Voucher Accepted; a gap raises an "SGS Voucher Mismatch"
- * for Ops and leaves the bags where they are.
- * @returns {{ ok: boolean, accepted?: number, missing?: string[], message: string, voucher: object }}
- */
-export function acceptVoucher(state, voucherId, ctx) {
-  assertCan(ctx.user, 'voucher:accept');
-  const voucher = state.sgsVouchers.find((v) => v.id === voucherId || v.voucher_no === voucherId);
-  if (!voucher) throw new ServiceError('NOT_FOUND', `Voucher ${voucherId} not found.`);
-  assertCan(ctx.user, 'voucher:accept', voucher);
-  if (voucher.status === 'Accepted') throw new ServiceError('ALREADY_ACCEPTED', `Voucher ${voucher.voucher_no} has already been accepted.`);
-
-  const bags = state.bags.filter((b) => voucher.bag_ids.includes(b.id) && b.status === 'Handed to Airport Authority');
-  const counted = new Set((voucher.counted_tags || []).map(norm));
-  const missing = bags.filter((b) => !counted.has(norm(tagOf(b))));
-  if (missing.length || !bags.length) {
-    const labels = missing.map(tagOf);
-    voucher.status = 'Mismatch';
-    voucher.missing_tags = labels;
-    raiseException(state, {
-      type: 'SGS Voucher Mismatch', severity: 'High', flight_id: voucher.flight_id, bag_id: missing[0]?.id ?? null, value: voucher.voucher_no,
-      notes: `Voucher ${voucher.voucher_no}: ${bags.length} bag(s) handed over, ${bags.length - missing.length} on the voucher. Not counted: ${labels.join(', ') || 'none — nothing is awaiting this voucher'}.`,
-    }, ctx);
-    notify(state, { role: 'ops_manager', severity: 'critical', title: `Voucher ${voucher.voucher_no} does not match`, body: `${labels.length} bag(s) handed over but not on the Authority's voucher.`, link: '#/exceptions' }, ctx);
-    audit(state, ctx, { action: 'airport.voucher_mismatch', entity: 'SgsVoucher', entityId: voucher.id, after: { missing: labels } });
-    return { ok: false, missing: labels, voucher, message: `${labels.length} bag(s) are not on voucher ${voucher.voucher_no}. Ops has been told — do not close the flight yet.` };
-  }
-
-  for (const b of bags) advanceBag(state, b.id, 'SGS Voucher Accepted', { user: ctx.user, now: ctx.now, voucherCountMatch: true, note: `Voucher ${voucher.voucher_no}` });
-  voucher.status = 'Accepted';
-  voucher.accepted_at = nowIso(ctx);
-  voucher.missing_tags = [];
-  notify(state, { role: 'backend', title: `Voucher ${voucher.voucher_no} accepted`, body: `${bags.length} bag(s) are with the Authority — the airline manifest can be confirmed.`, link: '#/manifest' }, ctx);
-  audit(state, ctx, { action: 'airport.voucher_accept', entity: 'SgsVoucher', entityId: voucher.id, after: { bags: bags.length } });
-  return { ok: true, accepted: bags.length, voucher, message: `Voucher ${voucher.voucher_no} accepted — ${bags.length} bag(s) cleared.` };
+  const no = paperOf(trip);
+  for (const b of sgs.toSign) advanceBag(state, b.id, 'Handed to Airport Authority', { user: ctx.user, now: ctx.now, note: `${no} signed by ${officer} (SGS)` });
+  trip.sgs_signatures = [...(trip.sgs_signatures || []), {
+    at: nowIso(ctx), by: ctx.user.id, officer, signature, photo, bag_ids: sgs.toSign.map((b) => b.id), tags: sgs.toSign.map(tagOf),
+  }];
+  reportRefused(state, trip, ctx);
+  const late = (trip.sgs_refused || []).filter((r) => r.reported_at && r.cleared_at && sgs.toSign.some((b) => b.id === r.bag_id));
+  if (late.length) notify(state, { role: 'ops_manager', title: `SGS took ${late.length} refused bag(s) after all`, body: `${no}: ${late.map((r) => `${r.tag} (${r.note})`).join(', ')}. The exception can be resolved.`, link: '#/exceptions' }, ctx);
+  const flights = [...new Set(sgs.toSign.map((b) => flightLabel(flightOf(state, b))))].filter(Boolean).join(', ');
+  notify(state, { role: 'backend', title: `SGS signed for ${flights || 'a truck'}`, body: `${sgs.toSign.length} bag(s) on Transport voucher ${no}. The airline manifest can be confirmed.`, link: '#/manifest' }, ctx);
+  audit(state, ctx, { action: 'airport.sgs_signed', entity: 'Trip', entityId: trip.id, after: { voucher: no, officer, bags: sgs.toSign.length, refused: sgs.refused.length } });
+  return { trip, signed: sgs.toSign.length, refused: sgs.refused.length };
 }
 
 /* ───────────────────────── Exceptions + summary (read-only) ───────────────────────── */
@@ -599,16 +500,17 @@ export function airportSummary(state, user, { now = Date.now() } = {}) {
   const mine = myBags(state, user);
   const inbound = incomingTrips(state, user, { now });
   const atAirport = mine.filter((b) => b.status === 'Received at Airport');
+  const toSign = signQueue(state, user, { now });
   return {
     enRoute: inbound.filter((r) => r.trip.status === 'En Route').length,
     atGate: inbound.filter((r) => r.trip.status === 'Arrived' && !r.sealChecked).length,
     toOffload: inbound.filter((r) => r.trip.status === 'Arrived' && r.sealChecked).length,
     atAirport: atAirport.length,
-    awaitingVoucher: mine.filter((b) => b.status === 'Handed to Airport Authority').length,
-    accepted: mine.filter((b) => b.status === 'SGS Voucher Accepted').length,
+    toSign: toSign.filter((r) => r.sgs.key === 'to_sign').length,
+    refused: toSign.reduce((n, r) => n + r.sgs.refused.length, 0),
+    withAuthority: mine.filter((b) => b.status === 'Handed to Airport Authority').length,
     held: mine.filter((b) => b.status === SIDE_STATUSES.HELD).length,
     cancelledHere: cancelledAtAirport(state, user).length,
-    openVouchers: scopeFilter(user, 'sgsVouchers', state.sgsVouchers).filter((v) => v.status !== 'Accepted').length,
     worstAlert: worstAlert(state, [...atAirport, ...inbound.flatMap((r) => r.bags)], now),
     openExceptions: airportExceptions(state, user).length,
   };
