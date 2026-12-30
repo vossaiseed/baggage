@@ -133,14 +133,14 @@ The 13 statuses move **forward only, one step at a time**. No screen anywhere ca
 ### Stop 1 · System Admin — check the day's settings
 
 **Tab:** `system-admin/index.html` · **Sign in:** `ADM-001` / `1234` → 2FA `123456`
-**Menu:** Accounts · Roles · Integrations · Airline policy · Prohibited items · Audit
+**Menu:** Accounts · Roles · Integrations · Airlines · Prohibited items · Audit
 
 | # | Do | Expect |
 | --- | --- | --- |
 | 1.1 | **Accounts** | One **active** account per role (8). **Show disabled (n)** reveals `TS-001` and `TS-002`, "Moved to Transport Manager". No Group Ameer, no check-in counter staff. |
 | 1.2 | **Roles** | Nine role cards, generated from the role presets so they cannot drift from the code. Window Monitor is marked read-only. |
 | 1.3 | **Integrations** → *Test connection* on Nusuk / Airline feed / Hajj Mission / SGS / SMS | Each gives a real answer (Nusuk 14 travelers, Hajj Mission 13 on its list) in place of "Never tested." |
-| 1.4 | **Airline policy** | SV 2+2 / 23 kg / BTIC `065`, GA 2+1 / 20 kg / `126`, PK 2+0 / 23 kg / `214`, feed *Not connected*. **Import policy file** and **Add airline** are here. |
+| 1.4 | **Airlines** | SV 2+2 / 23 kg / BTIC `065`, GA 2+1 / 20 kg / `126`, PK 2+0 / 23 kg / `214`, feed *Not connected*. **Import policy file** and **Add airline** are here. |
 | 1.5 | **Prohibited items** | The item types the warehouse can record. They can be added, hidden or marked dangerous, not renamed or deleted. |
 | 1.6 | **Audit** | Entries from the seed; filters by role/action work. |
 

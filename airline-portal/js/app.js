@@ -11,6 +11,7 @@ import { airlineDocsTimeline } from '../../shared/services/airlineDocsService.js
 import { messagesPage } from '../../shared/ui/airlineMessages.js';
 import { unreadMessages } from '../../shared/services/airlineMessageService.js';
 import * as loginView from './views/login.js';
+import * as passwordView from './views/password.js';
 import * as flightsView from './views/flights.js';
 import * as flightView from './views/flight.js';
 import * as uploadsView from './views/uploads.js';
@@ -53,6 +54,8 @@ function mountShell() {
     name: s?.name,
     roleLabel: `Airline ${u?.airline_code || ''}`,
     employeeId: u?.employee_id,
+    extraItemsHtml: `<button type="button" class="menu-item" role="menuitem" data-act="password">${icon('key-round', 18)} Change password</button>`,
+    onItem: (act) => { if (act === 'password') location.hash = '#/password'; },
     onLogout: () => { logout(); location.hash = '#/login'; },
   });
   renderIcons();
@@ -68,6 +71,7 @@ function mountBare() {
 const wrap = (view) => (params) => { mountShell(); const r = view.render(params, document.getElementById('app')); renderIcons(); return r || { destroy: view.destroy }; };
 
 route('/login', () => { mountBare(); return loginView.render({}, document.getElementById('app')); });
+route('/password', () => { mountBare(); return passwordView.render({}, document.getElementById('app')); });
 route('/', wrap(flightsView));
 route('/f/:id', wrap(flightView));
 route('/uploads', wrap(uploadsView));
@@ -79,6 +83,7 @@ setNotFound((app) => { mountShell(); app.innerHTML = '<div class="state-block"><
 setGuard((p) => {
   if (p !== '/login' && (!isAuthed() || !user())) return '#/login';
   if (p === '/login' && isAuthed() && user()) return '#/';
+  if (p !== '/login' && p !== '/password' && user().must_change_pin) return '#/password'; // a password Admin gave is only for getting in
   return true;
 });
 startRouter();

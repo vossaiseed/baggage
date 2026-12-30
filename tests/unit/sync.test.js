@@ -435,3 +435,26 @@ describe('two tabs of one browser', () => {
     expect([hear(b), hear(b)]).toEqual([true, false]);
   });
 });
+
+describe('a tab still running an older version of the app', () => {
+  it('leaves alone the rows of a table, or a shared setting, it does not know', async () => {
+    const db = fakeSupabase();
+    const put = (t, id, data) => db.handle('app_push', { changes: [{ t, id, data, base: null }] });
+    const old = device(db);
+    await old.sync.syncNow();
+    put('table_added_later', 'NEW-1', { id: 'NEW-1' }); // seen by a later pull
+    put(META_TABLE, 'settingAddedLater', { on: true });
+    await old.sync.syncNow();
+    rename(old, 0, 'any save');
+    await old.sync.syncNow();
+    const reopened = device(db); // and by the first pull of a tab
+    await reopened.sync.syncNow();
+    rename(reopened, 0, 'another save');
+    await reopened.sync.syncNow();
+    expect(db.gone).toEqual([]);
+    expect(db.table('table_added_later')).toEqual([{ id: 'NEW-1' }]);
+    expect(db.table(META_TABLE)).toContainEqual({ on: true });
+    expect(db.table('travelers').map((t) => t.name)).toContain('another save');
+    expect(reopened.statuses.every((x) => x === 'ok')).toBe(true);
+  });
+});

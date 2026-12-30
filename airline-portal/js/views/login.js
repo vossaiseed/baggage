@@ -10,9 +10,10 @@ export function render(params, app) {
       <p class="muted fs-sm" style="margin-block-end:var(--s5)">Your flights, what is still missing, and your uploads: flight schedule, passenger list, boarding passes and tags.</p>
       <div id="login-alert" role="alert"></div>
       <form id="login-form" novalidate>
-        <div class="field"><label for="employeeId">Account ID <span class="req">*</span></label><input id="employeeId" type="text" autocomplete="username" placeholder="AIR-001" required /></div>
-        <div class="field"><label for="pin">PIN <span class="req">*</span></label><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password" required /></div>
+        <div class="field"><label for="employeeId">Username <span class="req">*</span></label><input id="employeeId" type="text" autocomplete="username" placeholder="AIR-SV" required /></div>
+        <div class="field"><label for="pin">Password <span class="req">*</span></label><input id="pin" type="password" autocomplete="current-password" required /></div>
         <button type="submit" class="btn btn-primary btn-lg btn-block">Sign in</button>
+        <p class="muted fs-sm" style="margin-block-start:var(--s4)">No login, or forgot the password? Ask Check In's System Admin.</p>
       </form>
     </div></div>`;
   const form = app.querySelector('#login-form');

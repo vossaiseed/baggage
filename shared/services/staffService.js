@@ -16,14 +16,43 @@ export class StaffError extends Error {
   constructor(code, message) { super(message); this.name = 'StaffError'; this.code = code; }
 }
 
-/** @param {object} state @param {string} role @returns {string} next free employee id, e.g. CHK-004 */
-export function nextEmployeeId(state, role) {
+/**
+ * Next free employee id, e.g. CHK-004. An airline's username names the airline: AIR-SV, then AIR-SV-2 when a disabled
+ * account already holds it. (Accounts made before this keep their number, AIR-001.)
+ * @param {object} state @param {string} role @param {string|null} [airlineCode] @returns {string}
+ */
+export function nextEmployeeId(state, role, airlineCode = null) {
   const preset = ROLE_PRESETS[role];
   if (!preset?.prefix) throw new StaffError('NO_PREFIX', `Role "${role}" has no employee-id prefix.`);
+  if (role === ROLE.AIRLINE && airlineCode) {
+    const base = `${preset.prefix}-${airlineCode}`;
+    const taken = new Set((state.users || []).map((u) => u.employee_id));
+    let id = base;
+    for (let i = 2; taken.has(id); i += 1) id = `${base}-${i}`;
+    return id;
+  }
   const used = (state.users || []).map((u) => u.employee_id).filter((id) => id?.startsWith(`${preset.prefix}-`))
     .map((id) => Number(id.split('-')[1])).filter(Number.isFinite);
   const n = Math.max(0, ...used) + 1;
   return `${preset.prefix}-${String(n).padStart(3, '0')}`;
+}
+
+/** An airline signs in with a password (kept in `pin`, like the other roles' PIN). */
+export const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 64;
+/** No 0/o, 1/l/i: it is read out on the phone or copied from paper. */
+const PASSWORD_LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
+/** @returns {string} a first password such as `k7mq-x3fp` */
+export function newPassword() {
+  const pick = [...globalThis.crypto.getRandomValues(new Uint32Array(8))].map((n) => PASSWORD_LETTERS[n % PASSWORD_LETTERS.length]);
+  return `${pick.slice(0, 4).join('')}-${pick.slice(4).join('')}`;
+}
+/** @param {unknown} value @returns {string} */
+function checkPassword(value) {
+  const p = String(value ?? '');
+  if (p.length < PASSWORD_MIN || p.length > PASSWORD_MAX) throw new StaffError('INVALID', `The password must be ${PASSWORD_MIN} to ${PASSWORD_MAX} characters.`);
+  if (/\s/.test(p)) throw new StaffError('INVALID', 'The password may not contain spaces.');
+  return p;
 }
 
 function mustManage(actor, role) {
@@ -63,26 +92,27 @@ export function createStaff(state, input, ctx) {
   mustManage(ctx.user, input.role);
   if (!input.name?.trim()) throw new StaffError('INVALID', 'Name is required.');
   const prefix = ROLE_PRESETS[input.role].prefix;
-  const employee_id = (input.employee_id || nextEmployeeId(state, input.role)).toUpperCase();
-  if (!new RegExp(`^${prefix}-\\d{3,}$`).test(employee_id)) {
-    throw new StaffError('INVALID_PREFIX', `Employee ID for ${ROLE_PRESETS[input.role].label} must start with ${prefix}-.`);
-  }
-  if (state.users.some((u) => u.employee_id === employee_id)) throw new StaffError('DUPLICATE', `Employee ID ${employee_id} already exists.`);
   const airlineCode = input.role === ROLE.AIRLINE ? String(input.airline_code || '').trim().toUpperCase() : null;
   if (input.role === ROLE.AIRLINE) {
     if (!airlineCode) throw new StaffError('INVALID', 'An airline account must name its airline.');
     if (!(state.airlines || []).some((a) => a.code === airlineCode)) throw new StaffError('NOT_FOUND', `Airline ${airlineCode} is not in the airline policy. Add it first.`);
   }
+  const employee_id = airlineCode ? nextEmployeeId(state, input.role, airlineCode) : (input.employee_id || nextEmployeeId(state, input.role)).toUpperCase();
+  if (!airlineCode && !new RegExp(`^${prefix}-\\d{3,}$`).test(employee_id)) {
+    throw new StaffError('INVALID_PREFIX', `Employee ID for ${ROLE_PRESETS[input.role].label} must start with ${prefix}-.`);
+  }
+  if (state.users.some((u) => u.employee_id === employee_id)) throw new StaffError('DUPLICATE', `Employee ID ${employee_id} already exists.`);
   mustBeOnlyActive(state, input.role, undefined, airlineCode);
   const allAreas = input.area_id === ALL_AREAS;
   if (input.role === ROLE_PRESETS.checkin?.id && !input.area_id) throw new StaffError('INVALID', 'Check-in staff must be assigned to a collection area (or to all areas).');
   if (input.area_id && !allAreas && !(state.collectionAreas || []).some((a) => a.id === input.area_id)) throw new StaffError('NOT_FOUND', `Collection area ${input.area_id} not found.`);
-  if (input.pin != null && !/^\d{4}$/.test(String(input.pin))) throw new StaffError('INVALID', 'PIN must be 4 digits.');
+  if (!airlineCode && input.pin != null && !/^\d{4}$/.test(String(input.pin))) throw new StaffError('INVALID', 'PIN must be 4 digits.');
   const user = makeUser({
-    id: employee_id, employee_id, name: input.name.trim(), role: input.role, phone: input.phone, pin: input.pin ?? '1234',
+    id: employee_id, employee_id, name: input.name.trim(), role: input.role, phone: input.phone, pin: airlineCode ? checkPassword(input.pin || newPassword()) : input.pin ?? '1234',
     area_id: allAreas ? null : (input.area_id ?? null), all_areas: allAreas, warehouse_id: input.warehouse_id ?? null, airport_id: input.airport_id ?? null,
     airline_code: airlineCode,
   });
+  if (airlineCode) user.must_change_pin = true; // the first password is only for the first sign-in
   state.users.push(user);
   nextCounter(state, 'staff');
   audit(state, ctx, { action: 'staff.create', entity: 'User', entityId: user.id, after: { role: user.role, name: user.name, area_id: user.area_id, all_areas: user.all_areas, ...(airlineCode ? { airline_code: airlineCode } : {}) } });
@@ -113,13 +143,45 @@ export function enableStaff(state, id, ctx) {
   return u;
 }
 
-/** @param {object} state @param {string} id @param {string} newPin @param {{user:object, now?:any}} ctx */
+/**
+ * A new PIN. For an airline: a new password (made up when none is given), to be changed at its next sign-in.
+ * @param {object} state @param {string} id @param {string|null} newPin @param {{user:object, now?:any}} ctx
+ */
 export function resetPin(state, id, newPin, ctx) {
   const u = findUser(state, id);
   mustManage(ctx.user, u.role);
-  if (!/^\d{4}$/.test(String(newPin))) throw new StaffError('INVALID', 'PIN must be 4 digits.');
-  u.pin = String(newPin);
+  if (u.role === ROLE.AIRLINE) {
+    u.pin = checkPassword(newPin || newPassword());
+    u.must_change_pin = true;
+  } else {
+    if (!/^\d{4}$/.test(String(newPin))) throw new StaffError('INVALID', 'PIN must be 4 digits.');
+    u.pin = String(newPin);
+  }
   audit(state, ctx, { action: 'staff.reset_pin', entity: 'User', entityId: u.id }); // never log the PIN itself
+  return u;
+}
+
+/**
+ * The airline changes its own password (always at its first sign-in, then whenever it likes from the account menu).
+ * @param {object} state @param {{ current: string, next: string, repeat: string }} input @param {{user:object, now?:any}} ctx
+ */
+export function changeOwnPassword(state, { current, next, repeat }, ctx) {
+  const u = findUser(state, ctx.user?.id);
+  if (u.role !== ROLE.AIRLINE) throw new PermissionError('Only an airline account changes its own password here', { permission: 'airline_portal:read', role: u.role });
+  if (u.pin !== String(current ?? '')) throw new StaffError('WRONG_PASSWORD', 'The current password is not right.');
+  const p = checkPassword(next);
+  if (p !== String(repeat ?? '')) throw new StaffError('INVALID', 'The two new passwords are not the same.');
+  if (p === u.pin) throw new StaffError('INVALID', 'Choose a password different from the current one.');
+  u.pin = p;
+  u.must_change_pin = false;
+  audit(state, ctx, { action: 'staff.change_password', entity: 'User', entityId: u.id }); // never log the password itself
+  return u;
+}
+
+/** When an airline account last signed in: Admin sees it on Airlines. @param {object} state @param {string} id @param {{now?:any}} ctx */
+export function noteSignIn(state, id, ctx = {}) {
+  const u = findUser(state, id);
+  u.last_sign_in_at = new Date(ctx.now ?? Date.now()).toISOString();
   return u;
 }
 

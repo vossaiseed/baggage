@@ -52,7 +52,7 @@ T = the flight's baggage cut-off. A **provisional** cut-off never starts the clo
 
 ## 4 · The airline account
 
-* **New login role `airline`**, prefix `AIR-` (`AIR-001`, `AIR-002`…: employee ids are `PREFIX-number`, so the airline is not in the id). The account carries `airline_code: 'SV'`.
+* **New login role `airline`**, prefix `AIR-`; the username names the airline (`AIR-SV`, then `AIR-SV-2` after a disabled one; accounts from before keep `AIR-001`). The account carries `airline_code: 'SV'`.
   One active account per airline, like the other roles while `singleAccountPerRole` is on (a second SV account is
   refused; another airline's is fine).
 * **New scope `airline`** in `shared/rbac.js` `SCOPE_RULES`: `flights` and `airlineSubmissions` match on `airline_code`.
@@ -60,9 +60,10 @@ T = the flight's baggage cut-off. A **provisional** cut-off never starts the clo
   airline none of them); `airlinePortalService` reads them itself and hands back names, booking refs and counts only. The airline sees **only its own** flights, passengers and tags. It never sees: Nusuk
   IDs, Hajj Mission data, residences and addresses, phones, bags' places in the line, exceptions, other airlines.
   `flights` leaves `GLOBAL_READ` for this scope (an airline must not read other airlines' flights).
-* Created by System Admin (Admin → Accounts → **New account**, role Airline, pick the airline). Admin already owns the
-  airline list, so the account is made next to its policy. Today that list offers only Transport Manager, Ops Manager
-  and System Admin (`staffService`); Airline is added to it, and only to Admin's (not Ops').
+* Managed by System Admin on **Airlines**, beside the airline's baggage rules (*changed after the first build, which used
+  Accounts → New account*): **Create login**, **Reset password**, **Disable / Enable login**, and per airline whether it has
+  signed in. It signs in with a **password** (8 characters or more). The first one is made up and shown once; the airline must
+  choose its own at its first sign-in and can change it later. Accounts only lists airline logins.
 * Permissions (a new preset `ROLE.AIRLINE`):
   `airline_portal:read` · `airline_schedule:submit` · `airline_file:submit` · `airline_docs:submit` ·
   `airline_thread:write`. **Not** `flight:create`, `tag:import`, `airline_docs:receive`: the portal service checks

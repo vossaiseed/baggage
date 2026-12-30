@@ -143,7 +143,9 @@ export const EMPLOYEE_PREFIXES = Object.freeze(
 
 /** @param {string} employeeId @returns {string|null} role id */
 export function roleFromEmployeeId(employeeId) {
-  const m = /^([A-Z]+)-\d+$/i.exec(String(employeeId || '').trim());
+  const id = String(employeeId || '').trim();
+  if (/^AIR-[A-Z0-9]{2}(-\d+)?$/i.test(id)) return ROLE.AIRLINE; // an airline's username names the airline: AIR-SV
+  const m = /^([A-Z]+)-\d+$/i.exec(id);
   return m ? (EMPLOYEE_PREFIXES[m[1].toUpperCase()] || null) : null;
 }
 

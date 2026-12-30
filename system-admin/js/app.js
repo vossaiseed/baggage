@@ -1,5 +1,5 @@
 /**
- * System Admin app shell (departure v7): Accounts · Roles · Integrations · Airline policy · Audit.
+ * System Admin app shell (departure v7): Accounts · Roles · Integrations · Airlines · Audit.
  * Pre-v7 screens (config, health, errors, export, master data, reports, notifications, handover,
  * profile) are guarded to #/ and their views kept on disk as `legacy-*.js`, unimported.
  */
@@ -24,7 +24,7 @@ const NAV = [
   { hash: '#/', match: '/', label: 'Accounts', iconName: 'users' },
   { hash: '#/roles', match: '/roles', label: 'Roles', iconName: 'shield' },
   { hash: '#/integrations', match: '/integrations', label: 'Integrations', iconName: 'plug' },
-  { hash: '#/airlines', match: '/airlines', label: 'Airline policy', iconName: 'plane' },
+  { hash: '#/airlines', match: '/airlines', label: 'Airlines', iconName: 'plane' },
   { hash: '#/items', match: '/items', label: 'Prohibited items', iconName: 'shield-alert' },
   { hash: '#/audit', match: '/audit', label: 'Audit', iconName: 'scroll-text' },
 ];

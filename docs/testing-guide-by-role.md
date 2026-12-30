@@ -99,7 +99,7 @@ If you see something else, stop and write down the role, the case number and the
 | Window Monitor | `/window-monitor/` | `MON-001` | everything, **read-only** |
 | Ops Manager | `/operations-manager/` | `OPS-001` | everything |
 | System Admin | `/system-admin/` | `ADM-001` (+ 2FA) | accounts, airline policy, integrations, audit — **no traveler data** |
-| Airline | `/airline-portal/` | `AIR-001`, `AIR-002`… — **made by System Admin** (D13), one per airline | **its own airline's flights and uploads**; passengers by name and booking ref only, no bag places |
+| Airline | `/airline-portal/` | `AIR-SV`, `AIR-GA`… and a **password** (not a PIN) — **made by System Admin** on **Airlines** (D13), one per airline | **its own airline's flights and uploads**; passengers by name and booking ref only, no bag places |
 
 There is **one active account per role**. `CHK-002`, `CHK-003`, `WM-002` and `APC-002` existed before and are now Disabled (Ops → Staff → **Show disabled**); a second active account in a role is refused. Area, warehouse and airport scoping still exist in the code and are covered by unit tests, but a manual tester cannot see them without a second account.
 
@@ -413,28 +413,33 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 
 ## 9 · System Admin (`/system-admin/`, `ADM-001`)
 
-**Owns:** Transport / Ops / Admin accounts, roles table, integrations, **airline policy**, audit. It has **no**
-traveler or bag permission by design. **Menu:** Accounts · Roles · Integrations · Airline policy · Audit.
+**Owns:** Transport / Ops / Admin accounts, **each airline's portal login and baggage rules (Airlines)**, roles table, integrations, audit. It has **no**
+traveler or bag permission by design. **Menu:** Accounts · Roles · Integrations · Airlines · Prohibited items · Audit.
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
 | D1 | `ADM-001` + `1234` → 2FA `000000` | "That verification code is not right." | ✅ run |
 | D2 | 2FA `123456` | signed in | ✅ run |
-| D3 | Accounts → **New account** — role list | **Transport Manager (TM-), Operations Manager (OPS-), System Admin (ADM-), Airline (AIR-)** only — the mirror of Ops's list | ✅ run |
+| D3 | Accounts → **New account** — role list | **Transport Manager (TM-), Operations Manager (OPS-), System Admin (ADM-)** only — the mirror of Ops's list. No Airline: the form links to **Airlines** (D13) | ✅ run (`airline-portal.spec.js`) |
 | D4 | Roles | generated from the role presets, so it cannot drift from what the apps enforce | 🤖 auto |
-| D5 | Airline policy → **Import policy file** (flow step 1; failure cases in guide C1) | "Airline policy: 2 added, 0 updated." Bad file → nothing imported (all-or-nothing) | ✅ run |
+| D5 | Airlines → **Import policy file** (flow step 1; failure cases in guide C1) | "Airline policy: 2 added, 0 updated." Bad file → nothing imported (all-or-nothing) | ✅ run |
 | D6 | A BTIC code added here | accepted by tag validation from then on | 🤖 auto |
-| D7 | Airline policy: an airline code that travelers carry but has **no policy row** | listed as `XX — no airline policy` so the gap is visible | ✅ run (guide C2) |
+| D7 | Airlines: an airline code that travelers carry but has **no policy row** | listed as `XX — no airline policy` so the gap is visible | ✅ run (guide C2) |
 | D8 | Integrations → **Test connection** on each adapter | Nusuk "OK — No sample records: Nusuk data is uploaded as a file." · airline feed "OK — No sample records: reservations are uploaded as a file." · Hajj Mission "OK — No sample records: the roster is uploaded as a file." · SGS "OK — Handover endpoint answers." · SMS "OK — Message endpoint answers." | ✅ run |
 | D9 | Integrations → Nusuk ⋯ → **Simulate outage** | "Nusuk is now simulated as down." and a red **Simulated outage** chip. **Test connection** on Nusuk now says "Failed — Nusuk did not answer (simulated outage)."; the other four stay OK. **End simulated outage** → "Nusuk is now answering again." Backend side: cases B13–B13e | ✅ run |
 | D10 | Audit | "49 entries · every service writes here · PINs are never recorded"; filter facets (action…); **Export CSV** | ✅ run |
 | D10b | **Prohibited items** → **Add type**; a row ⋯ → **Mark as dangerous**, **Hide from the list** | the warehouse's **Add item** list changes at once; saved records stay as they were. The four dangerous starting types and *Other* have no ⋯ | 🤖 auto (`refused-bags.spec.js`, `refusedBags.test.js`) |
 | D11 | Admin looks for travelers or bags anywhere | no screen shows them | 🤖 auto (preset has no `traveler:read`) |
 | D12 | The bell, about the airline's documents | nothing: these messages go to Ops and Backend only (O2b) | 🤖 auto (`airline-docs.spec.js`) |
-| D13 | Accounts → **New account** → role **Airline** → pick the airline (SV) → name | "Saudia baggage desk created as AIR-001 (PIN 1234)." Scope column: **Airline SV**. The Airline box appears only for that role; an airline not in the policy cannot be picked | ✅ run (`airline-portal.spec.js`) |
-| D13b | A second **active** account for the same airline | "Airline SV already has an active account (AIR-001). …" Another airline's (GA → AIR-002) is fine | 🤖 auto (`airlinePortal.test.js`) |
+| D13 | **Airlines** → the Saudia row → **Create login** → keep or change the made-up password → **Create login** | "Login AIR-SV created." and a card with the address, username and password, **Copy** and **Done**. It is the only time the password is shown. The row then says **Password not changed**, *Never signed in* | ✅ run (`airline-portal.spec.js`) |
+| D13b | A second login for the same airline | not possible: the row has no **Create login** button any more. Another airline's (GA → `AIR-GA`) is fine | 🤖 auto (`airlinePortal.test.js`) |
+| D13c | **Airlines**, after the airline has signed in and chosen its password | **Active**, "Last sign-in <time>"; the password is shown nowhere, also not in Audit | ✅ run (`airline-portal.spec.js`) |
+| D13d | The row's ⋯ → **Reset password** | a new first password on the same card, shown once; **Password not changed** again. The old password stops working at once | ✅ run (`airline-portal.spec.js`) |
+| D13e | ⋯ → **Disable login** → reason | **Disabled**; an airline that is signed in is sent to the sign-in page. Its flights, uploads and messages stay. ⋯ → **Enable login** brings it back with the same password | ✅ run (`airline-portal.spec.js`) |
+| D13f | Accounts → an airline's row | listed, with **Manage on Airlines** instead of buttons | 📖 code |
+| D13g | A login made before this change (`AIR-001`, PIN `1234`) | still signs in, with no forced change; **Reset password** gives it a password. **Reset demo data** removes it, then **Create login** makes `AIR-SV` | 🤖 auto (`airlinePortal.test.js`) |
 
-## 9b · Airline (`/airline-portal/`, `AIR-001` once System Admin has made it)
+## 9b · Airline (`/airline-portal/`, `AIR-SV` once System Admin has made it)
 
 **Owns:** sending its own flight schedule, passenger list and boarding passes + tags. It sees **only its own** flights
 and uploads, passengers by name and booking ref, counts of what has arrived — never Nusuk or Hajj Mission data,
@@ -442,8 +447,11 @@ addresses, phones, or where the bags are. **Menu:** My flights · Uploads · Mes
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
-| AL1 | Sign in with `BE-001` | "This portal is for airline accounts (AIR-xxx)." | 📖 code |
-| AL2 | Sign in `AIR-001` → **My flights** | only SV flights (never GA 981): passengers, boarding passes and bag tags as *received of expected*, a status chip (*Due in …* · **Overdue** · **Some still missing** · **Printed pack to come / on its way / overdue** · **Received on time** · **Received late**), the printed pack (*Not sent · Sent · Received*) and **Do this next** | ✅ run (`airline-portal.spec.js`) |
+| AL1 | Sign in with `BE-001` | "This portal is for airline accounts (AIR-…)." A wrong password: "Wrong username or password." | 📖 code |
+| AL1b | First sign-in: `AIR-SV` + the password System Admin gave | **Choose your own password**. No other page opens until it is done | ✅ run (`airline-portal.spec.js`) |
+| AL1c | Type the given password, then your own twice → **Save password** | My flights opens. Refused: fewer than 8 characters · a space · two that differ ("The two new passwords are not the same.") · the same one again · a wrong current password | ✅ run (`airline-portal.spec.js`); 🤖 auto (`airlinePortal.test.js`) |
+| AL1d | Account menu (your name) → **Change password** | the same page, with **Cancel**; "Password changed." | 🤖 auto (`airline-portal.spec.js`, opened and cancelled; `airlinePortal.test.js`) |
+| AL2 | Sign in `AIR-SV` → **My flights** | only SV flights (never GA 981): passengers, boarding passes and bag tags as *received of expected*, a status chip (*Due in …* · **Overdue** · **Some still missing** · **Printed pack to come / on its way / overdue** · **Received on time** · **Received late**), the printed pack (*Not sent · Sent · Received*) and **Do this next** | ✅ run (`airline-portal.spec.js`) |
 | AL3 | Uploads → **Upload flight schedule** → `02-sv-schedule.csv` | "Flight schedule sent (1 line(s)). Check In will accept or refuse it." History: **Waiting for Check In**. No flight changes until Ops accepts (O0f); then **Accepted** and the bell says "Flight schedule accepted" (or **Refused** with Ops' reason) | ✅ run (`airline-portal.spec.js`) |
 | AL4 | A schedule with another airline's line (`03-…-other-airline.csv`) or a bad line | refused whole: "Flight schedule, line 3: GA 981 is not a SV flight: send only your own flights." History: **Not accepted** with that reason | 🤖 auto (`airlinePortal.test.js`) |
 | AL5 | **Upload passenger list** → `07-sv-passengers.csv` | "Passenger list imported: 0 new, 3 updated, 1 line(s) refused." (Rizky's GA line). Backend's bell: "SV sent a passenger list (3 passengers)" | 🤖 auto (`airlinePortal.test.js`) |
@@ -462,7 +470,7 @@ addresses, phones, or where the bags are. **Menu:** My flights · Uploads · Mes
 | AL19 | An empty message; more than 1000 characters; a closed flight; another airline's flight | "Write a message first."; the limit is named; "… is closed: its messages can only be read."; "That flight is not one of yours." | 🤖 auto (`airlineMessages.test.js`) |
 | AL20 | My flights → a flight → **Mark pack sent** | "Sent <time>"; Backend's bell: "SV sent the printed pack: <flight>". **Not sent after all** takes it back. Once Backend has marked it received: "Check In has it." and no button | ✅ run (`airline-portal.spec.js`) |
 | AL21 | Every number is in, the pack is not | **Printed pack to come** (or **on its way**), after the deadline **Printed pack overdue**; the bell asks for the pack only | 🤖 auto (`airlinePack.test.js`) |
-| AL9 | Signed in as GA (`AIR-002`) | none of SV's flights, uploads or bell messages | 🤖 auto (`airlinePortal.test.js`) |
+| AL9 | Signed in as GA (`AIR-GA`) | none of SV's flights, uploads or bell messages | 🤖 auto (`airlinePortal.test.js`) |
 
 ---
 

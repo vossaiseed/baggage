@@ -104,11 +104,12 @@ private window of another browser, not another tab.
 | Warehouse Manager | `/warehouse-staff/` | `WM-001` |
 | Airport Coordinator | `/airport-coordinator/` | `APC-001` (JED) |
 | Window Monitor | `/window-monitor/` | `MON-001` (read-only) |
+| Airline | `/airline-portal/` | `AIR-SV`… and its own password (AD-2b) |
 | Traveler | `/pilgrim/` | Nusuk ID + passport → OTP |
 
 ### The six files (paste each into its import box)
 
-**Airline policy** — Admin → Airline policy → **Import policy file**
+**Airline policy** — Admin → Airlines → **Import policy file**
 ```csv
 code,name,btic_codes,bags_allowed,extra_bags_max,max_bag_weight_kg,data_feed_status
 SV,Saudia,065,2,2,23,Connected
@@ -160,7 +161,8 @@ depends on it, so you go first.
 | Step | Do | You should see |
 | --- | --- | --- |
 | AD-1 | Sign in `ADM-001` + `1234`, then 2FA `123456` | signed in |
-| AD-2 | **Airline policy** → **Import policy file** → paste the policy CSV → **Import** *(flow 1)* | "Airline policy: 2 added, 0 updated." SV and GA are listed |
+| AD-2 | **Airlines** → **Import policy file** → paste the policy CSV → **Import** *(flow 1)* | "Airline policy: 2 added, 0 updated." SV and GA are listed |
+| AD-2b | *(only if the airline sends its own files, section 17)* the airline's row → **Create login** → **Create login** → **Copy** → give it to the airline | a card with the address, username (`AIR-SV`) and first password, shown once; the row says **Password not changed** until the airline has signed in |
 | AD-3 | **Integrations** → **Test connection** on each adapter | Nusuk / airline feed / Hajj Mission: "OK — No sample records … uploaded as a file." SGS and SMS: "OK — … endpoint answers." |
 | AD-3b | *(once)* **Prohibited items** → check the list against your airlines' rules → **Add type**, mark as dangerous, or hide | the Warehouse Manager sees the new list at once |
 | AD-4 | *(optional)* **Audit** | an entry for the policy import; "PINs are never recorded" |
@@ -473,12 +475,13 @@ The full list with every expected message is `testing-guide.md` → "The airline
 
 The airline can send its own files through the **airline portal** (`/airline-portal/`). Backend stays the receiver:
 the passenger list and the documents go through Backend's own checks; the schedule waits for Ops. Start from empty and
-follow `cases.csv` (31 steps; run `generate.py` first, the dates count from that day). Two airlines, so you can see
+follow `cases.csv` (40 steps; run `generate.py` first, the dates count from that day). Two airlines, so you can see
 that each one sees only its own.
 
 | Role | Steps | You should see |
 | --- | --- | --- |
-| System Admin | import `01-airline-policy.csv`; **New account** → Airline → SV, then GA | AIR-001 (SV), AIR-002 (GA); a second SV account is refused |
+| System Admin | **Airlines** → import `01-airline-policy.csv`; **Create login** on SV, then on GA; copy each card | `AIR-SV` and `AIR-GA`, each with a first password shown once |
+| Airline SV / GA (two browsers) | sign in with the first password → choose your own → **Save password** | **Choose your own password**, then **My flights**. Admin's Airlines page: **Active** |
 | Airline SV | Uploads → flight schedule `03-…-other-airline.csv`, then `02-sv-schedule.csv` | the first refused (a GA line); the second **Waiting for Check In** |
 | Ops | Flights → **Schedules from airlines** → Review → **Accept and import** | SV 1821 appears; SV's bell: "Flight schedule accepted" |
 | Airline GA → Ops | `04-ga-schedule.csv` → Ops **Refuse** with a reason → `05-ga-schedule-fixed.csv` → Ops **Accept** | GA sees **Refused** and why; then GA 981, cut-off 10:00 |

@@ -91,7 +91,7 @@ carries — an airline-only traveler whose flight Check In does not have still b
 group carries that airline's **policy** (`bags_allowed`, `extra_bags_max`, `max_bag_weight_kg`,
 `btic_codes`, `data_feed_status`), because those are the numbers its travelers' bags are actually
 held to. A code with no policy row still gets its own group, labelled `XX — no airline policy`:
-until it is added under System Admin → Airline policy, `validateLpn` refuses every tag of that
+until it is added under System Admin → Airlines, `validateLpn` refuses every tag of that
 airline's, so the gap is the point of the group, not a reason to hide the travelers.
 
 `airlineBreakdown(state)` is the same grouping **with no traveler identity in it** — the groups
@@ -127,7 +127,7 @@ role can only open a traveler in its own area; anyone else gets `NOT_FOUND`.
   breakdown; "Data collection" opens the flight-wise, **airline-wise** and Nusuk-wise tables for
   that area. A Nusuk outage and the travelers with no collection area are called out above the
   list.
-* **System Admin → Airline policy** — each airline row carries its travelers, how many are
+* **System Admin → Airlines** — each airline row carries its travelers, how many are
   verified (and how many from flight data alone) and their declared bags, from
   `airlineBreakdown`. Travelers under a code the table does not hold are called out above it
   (`adminService.unknownAirlines`). Pre-v7 (`legacy`) flights and travelers are excluded from

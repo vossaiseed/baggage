@@ -103,7 +103,7 @@ Sign in `ADM-001` / `1234` → 2FA `123456`.
 | 2.1 | **Accounts** | One **active** account per role (8). **Show disabled (n)** reveals `TS-001` and `TS-002`, "Moved to Transport Manager". No Group Ameer, no check-in counter staff. |
 | 2.2 | **Roles** | Nine role cards generated from `ROLE_PRESETS` — Traveler, Backend, Check-in, Transport Manager, Warehouse Manager, Airport Coordinator, Window Monitor, Ops, Admin. Window Monitor is read-only; there is no Transport Staff card any more. |
 | 2.3 | **Integrations** → *Test connection* on Nusuk / Airline feed / Hajj Mission / SGS / SMS | Each gives a real answer (Nusuk 14 travelers, Hajj Mission 13 on its list) in place of "Never tested." |
-| 2.4 | **Airline policy** | SV 2+2 / 23 kg / BTIC `065`, GA 2+1 / 20 kg / `126`, PK 2+0 / 23 kg / `214`, feed *Not connected*. **Import policy file** and **Add airline** are here. |
+| 2.4 | **Airlines** | SV 2+2 / 23 kg / BTIC `065`, GA 2+1 / 20 kg / `126`, PK 2+0 / 23 kg / `214`, feed *Not connected*. **Import policy file** and **Add airline** are here. |
 | 2.5 | **Prohibited items** | The item types the warehouse can record. They can be added, hidden or marked dangerous, not renamed or deleted. |
 | 2.6 | **Audit** | Entries from the seed; filters by role/action work. |
 
