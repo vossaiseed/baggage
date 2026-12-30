@@ -18,7 +18,7 @@ import { whereIsIt } from '../../../shared/services/securityCheckService.js';
 import { photosHtml, wirePhotos } from '../../../shared/ui/itemPhotos.js';
 import { esc, fmtDateTime, openDrawer, closeDrawer, toast, confirmDialog } from '../ui.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
-import { foldTitle, foldAllHtml, wireFolds, panelId } from '../flightGroups.js';
+import { cutOffLine, foldTitle, foldAllHtml, wireFolds, panelId } from '../flightGroups.js';
 import { flightLabel, sourceFlightLabel } from '../../../shared/flight.js';
 
 let el = null;
@@ -303,7 +303,7 @@ function mainActionHtml(main) {
 
 function groupSub(g) {
   if (g.what) return esc(g.what);
-  if (g.cutOffAt) return `Cut-off ${esc(new Date(g.cutOffAt).toLocaleString())}${g.flightStatus ? ` · ${esc(g.flightStatus)}` : ''}`;
+  if (g.cutOffAt) return cutOffLine(g);
   if (g.code !== undefined && !g.known) {
     return g.code
       ? `This airline has no policy row, so no tag of its can validate — add <span class="mono">${esc(g.code)}</span> under System Admin → Airline policy.`

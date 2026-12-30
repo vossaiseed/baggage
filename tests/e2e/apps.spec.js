@@ -835,6 +835,24 @@ test('the flight cut-off field reads and writes Riyadh time, whatever the device
   await context.close();
 });
 
+test('Backend shows each flight\'s cut-off in Riyadh time, whatever the device is set to', async ({ browser }) => {
+  const context = await browser.newContext({ timezoneId: 'America/New_York' });
+  await withSampleData(context);
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  await signIn(page, 'backend-team', 'BE-001');
+  for (const tab of ['data', 'tags', 'boarding']) {
+    await page.goto(`/backend-team/index.html#/${tab}`);
+    const lines = page.locator('p, div, span').filter({ hasText: /^Cut-off \d/ });
+    await expect(lines.first()).toBeVisible();
+    const riyadh = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).flights.filter((f) => f.cut_off_at)
+      .map((f) => `Cut-off ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(f.cut_off_at))}`));
+    for (const line of await lines.allInnerTexts()) expect(riyadh, tab).toContain(line.split(' · ')[0].trim());
+  }
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
 test('"Verify all" verifies only the airline the screen is filtered to', async ({ browser }) => {
   const context = await browser.newContext();
   await withSampleData(context);

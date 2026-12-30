@@ -3,7 +3,7 @@
  * earliest cut-off first; each group card folds its table away and keeps its counts; one search box.
  * Presentation only — the rows come from the services as before.
  */
-import { esc } from './ui.js';
+import { esc, fmtDateTime } from './ui.js';
 import { flightLabel } from '../../shared/flight.js';
 
 /**
@@ -23,8 +23,8 @@ export function groupByFlight(rows, flightOf) {
   return [...groups.values()].sort((a, b) => String(a.cutOffAt || '9999').localeCompare(String(b.cutOffAt || '9999')) || a.label.localeCompare(b.label));
 }
 
-/** "Cut-off … · New" under a flight's title. */
-export const cutOffLine = (g) => (g.cutOffAt ? `Cut-off ${esc(new Date(g.cutOffAt).toLocaleString())}${g.flightStatus ? ` · ${esc(g.flightStatus)}` : ''}` : '');
+/** "Cut-off … · New" under a flight's title, in Riyadh time whatever the device's own zone is. */
+export const cutOffLine = (g) => (g.cutOffAt ? `Cut-off ${esc(fmtDateTime(g.cutOffAt))}${g.flightStatus ? ` · ${esc(g.flightStatus)}` : ''}` : '');
 
 /** Search text: case, spaces and dashes ignored, so "c1000 001" finds C1000001. */
 const norm = (v) => String(v ?? '').toLowerCase().replace(/[\s-]+/g, '');
