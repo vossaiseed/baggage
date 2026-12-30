@@ -133,7 +133,7 @@ describe('Residence collection', () => {
     be.mapResidence(state, t.id, 'AREA-AL-AWALI', ctx(BE));
     expect(state.bags.filter((b) => b.traveler_id === t.id).map((b) => b.status)).toEqual(['Tag Assigned', 'Tag Assigned']);
   });
-  it('tracking folds the 13 steps into 3 stages: Preparing · On the way · At the airport', () => {
+  it('tracking folds the 12 steps into 3 stages: Preparing · On the way · At the airport', () => {
     const t = trav('2000000001');
     const stagesAt = (status) => {
       state.bags.filter((b) => b.traveler_id === t.id).forEach((b) => { b.status = status; });
@@ -155,9 +155,9 @@ describe('Residence collection', () => {
     expect(a.status).toBe('Assigned');
     expect(() => tv.requestRevisit(state, a.id, { now: NOW + 1 })).toThrowError(expect.objectContaining({ code: 'INVALID_STATE' }));
   });
-  it('tracking: 13-step timeline, cancelled-flight banner, absent banner, receipt only after check-in', () => {
+  it('tracking: 12-step timeline, cancelled-flight banner, absent banner, receipt only after check-in', () => {
     const cancelled = tv.trackingFor(state, trav('2000000010').id);
-    expect(cancelled.timeline).toHaveLength(13);
+    expect(cancelled.timeline).toHaveLength(12);
     expect(cancelled.banners.map((b) => b.kind)).toContain('cancelled');
     expect(cancelled.timeline.filter((s) => s.done).map((s) => s.status).at(-1)).toBe('Received at Warehouse');
     expect(cancelled.receipt).not.toBeNull();
@@ -414,14 +414,14 @@ describe('Backend — tags', () => {
 
 describe('Backend — manifest', () => {
   function toSgs(flightId) {
-    // walk every bag of the flight to "SGS Voucher Accepted" with the system actor (later phases do this per role)
+    // walk every bag of the flight to "Handed to Airport Authority" with the system actor (later phases do this per role)
     return import('../../shared/services/bagService.js').then(({ advanceBag }) => {
       for (const b of state.bags.filter((x) => x.flight_id === flightId)) {
         b.weight_kg = 20; b.meets_airline_criteria = true; b.tag_verified = true;
-        while (b.status !== 'SGS Voucher Accepted') {
-          const next = ['Declared', 'Data Verified', 'Tag Assigned', 'Checked-in', 'Loaded to Collection Truck', 'Received at Warehouse', 'Screened', 'Loaded to Airport Truck', 'In Transit to Airport', 'Received at Airport', 'Handed to Airport Authority', 'SGS Voucher Accepted'];
+        while (b.status !== 'Handed to Airport Authority') {
+          const next = ['Declared', 'Data Verified', 'Tag Assigned', 'Checked-in', 'Loaded to Collection Truck', 'Received at Warehouse', 'Screened', 'Loaded to Airport Truck', 'In Transit to Airport', 'Received at Airport', 'Handed to Airport Authority'];
           if (!b.airline_tag_no) b.airline_tag_no = `0659${b.id.slice(-6)}`;
-          advanceBag(state, b.id, next[next.indexOf(b.status) + 1], { system: true, countMatch: true, voucherCountMatch: true });
+          advanceBag(state, b.id, next[next.indexOf(b.status) + 1], { system: true, countMatch: true });
         }
       }
     });
@@ -430,7 +430,7 @@ describe('Backend — manifest', () => {
     for (const r of be.dataRows(state)) if (r.flight === 'SV 1821' && r.match.status === 'matched') be.matchAndVerify(state, r.traveler.id, ctx(BE));
     await toSgs('FLT-SV-1821');
     const s = be.manifestStatus(state, 'SV 1821');
-    expect(s).toMatchObject({ feed: 'Connected', at_sgs: 6, gap: 0 });
+    expect(s).toMatchObject({ feed: 'Connected', with_authority: 6, gap: 0 });
     const dropped = state.bags.find((b) => b.flight_id === 'FLT-SV-1821').airline_tag_no;
     state.simulated = { manifestDrops: { 'FLT-SV-1821': [dropped] } };
     const gap = be.manifestStatus(state, 'SV 1821');

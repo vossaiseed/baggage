@@ -89,6 +89,8 @@ export function makeTruck(p = {}) {
  * A Collection trip visits one or more `residence_ids` — the buildings it collects from, in
  * visiting order — all inside the single `area_from`. `stops` is the per-stop log: which were
  * loaded, which were skipped and what was counted at each door.
+ * `sgs_signatures`: the SGS officer signed this truck's Transport voucher (again for bags first refused); `sgs_refused`:
+ * the bags they would not take. Both beside the voucher, which stays the copy that was printed.
  * @param {{id?:string,type?:string,status?:string,area_from?:string|null,area_to?:string|null,residence_ids?:string[],stops?:object[],warehouse_id?:string|null,airport_id?:string|null,driver_id?:string|null,truck_id?:string|null,staff_id?:string|null,bag_ids?:string[],expected_count?:number|null,dispatched_at?:string,loaded_at?:string|null,departed_at?:string|null,arrived_at?:string|null,seal_no?:string|null,note?:string|null}} [p]
  */
 export function makeTrip(p = {}) {
@@ -102,45 +104,9 @@ export function makeTrip(p = {}) {
     bag_ids: p.bag_ids || [], expected_count: p.expected_count ?? null,
     dispatched_at: p.dispatched_at || new Date().toISOString(),
     loaded_at: p.loaded_at ?? null, departed_at: p.departed_at ?? null, arrived_at: p.arrived_at ?? null,
-    transport_voucher: null, cancelled_vouchers: [],
+    transport_voucher: null, cancelled_vouchers: [], sgs_signatures: [], sgs_refused: [],
     seal_no: p.seal_no ?? null, seal_check: null, offload: null,
     note: p.note ?? null,
-  };
-}
-
-/**
- * The physical hand-off of a flight's bags to the Airport Authority (SGS) at the airport.
- * `tags` is the airline-tag manifest, reconciled as a list; a dispute is cleared with a note, never a scan.
- *
- * `bag_ids`/`tags` are the manifest AS OPENED and never change — the sheet the officer reads.
- * What actually crossed is `handed_bag_ids`/`handed_tags`; a bag on the manifest that did not
- * cross is in `disputed` (the Authority would not take it) or `withdrawn` (it left the line
- * before signing — held for a cancelled flight, returned to its traveler).
- * @param {{id?:string,flight_id?:string,airport_id?:string|null,bag_ids?:string[],tags?:string[],status?:string,created_at?:string,by?:string|null}} [p]
- */
-export function makeHandover(p = {}) {
-  return {
-    id: p.id, flight_id: p.flight_id ?? null, airport_id: p.airport_id ?? null,
-    bag_ids: p.bag_ids || [], tags: p.tags || [], status: p.status || 'Open',
-    disputed: /** @type {{bag_id:string, reason:string, resolved_at:string|null, resolution?:string, resolved_by?:string|null}[]} */ ([]),
-    handed_bag_ids: /** @type {string[]} */ ([]), handed_tags: /** @type {string[]} */ ([]),
-    withdrawn: /** @type {{bag_id:string, tag:string, status:string, at:string}[]} */ ([]),
-    officer: null, signature: null, handed_at: null, voucher_id: null,
-    created_at: p.created_at || new Date().toISOString(), by: p.by ?? null,
-  };
-}
-
-/**
- * The voucher SGS issues for a handover. Accepting it is the bags' "SGS Voucher Accepted" step.
- * @param {{id?:string,voucher_no?:string,handover_id?:string,flight_id?:string,airport_id?:string|null,bag_ids?:string[],counted_tags?:string[],status?:string,issued_at?:string}} [p]
- */
-export function makeSgsVoucher(p = {}) {
-  return {
-    id: p.id, voucher_no: p.voucher_no, handover_id: p.handover_id ?? null,
-    flight_id: p.flight_id ?? null, airport_id: p.airport_id ?? null,
-    bag_ids: p.bag_ids || [], counted_tags: p.counted_tags || [],
-    status: p.status || 'Pending', issued_at: p.issued_at || new Date().toISOString(),
-    accepted_at: null, missing_tags: /** @type {string[]} */ ([]),
   };
 }
 

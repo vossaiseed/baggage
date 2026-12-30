@@ -120,7 +120,7 @@ export function opsReport(state, user, opts = {}) {
       cancelled: assignments.filter((a) => a.status === 'Cancelled').length,
     },
     transport: reportSummary(state, { since: new Date(since).toISOString() }),
-    transportVouchers: voucherSummary(scopeFilter(user, 'trips', state.trips), inRange),
+    transportVouchers: voucherSummary(state, scopeFilter(user, 'trips', state.trips), inRange),
     trucksOnTime: truckReport(state, user, { since, now: until }),
     warehouse: {
       received: bags.filter((b) => inRange(reachedAt(b, 'Received at Warehouse'))).length,
@@ -142,8 +142,6 @@ export function opsReport(state, user, opts = {}) {
     airport: {
       receivedAtAirport: bags.filter((b) => inRange(reachedAt(b, 'Received at Airport'))).length,
       handedOver: bags.filter((b) => inRange(reachedAt(b, 'Handed to Airport Authority'))).length,
-      vouchersAccepted: (state.sgsVouchers || []).filter((v) => inRange(v.accepted_at)).length,
-      vouchersPending: (state.sgsVouchers || []).filter((v) => v.status === 'Pending').length,
       loadedOnAircraft: bags.filter((b) => inRange(reachedAt(b, 'Loaded on Aircraft'))).length,
     },
     exceptions: {

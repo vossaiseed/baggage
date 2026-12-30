@@ -120,11 +120,11 @@ Transport Manager dispatches a truck, drives it, dispatches the next one and dri
 | 9 | Transport Manager | `TM-001` | Dispatch the airport truck | — |
 | 10 | Warehouse Manager | `WM-001` | Load the airport truck, issue the transport voucher | **Loaded to Airport Truck** |
 | 11 | Transport Manager | `TM-001` | Drive, arrive | **In Transit to Airport** |
-| 12 | Airport Coordinator | `APC-001` | Seal check, offload, SGS handover, voucher | **Received at Airport** → **Handed to Airport Authority** → **SGS Voucher Accepted** |
+| 12 | Airport Coordinator | `APC-001` | Seal check, offload, SGS signature | **Received at Airport** → **Handed to Airport Authority** |
 | 13 | Backend Team | `BE-001` | Reconcile the manifest, confirm loaded | **Loaded on Aircraft** |
 | 14 | Monitor · Ops · Admin · Traveler | — | Verify the trail, see what closing needs | — |
 
-The 13 statuses move **forward only, one step at a time**. No screen anywhere can skip one.
+The 12 statuses move **forward only, one step at a time**. No screen anywhere can skip one.
 
 ---
 
@@ -139,7 +139,7 @@ The 13 statuses move **forward only, one step at a time**. No screen anywhere ca
 | --- | --- | --- |
 | 1.1 | **Accounts** | One **active** account per role (8). **Show disabled (n)** reveals `TS-001` and `TS-002`, "Moved to Transport Manager". No Group Ameer, no check-in counter staff. |
 | 1.2 | **Roles** | Nine role cards, generated from the role presets so they cannot drift from the code. Window Monitor is marked read-only. |
-| 1.3 | **Integrations** → *Test connection* on Nusuk / Airline feed / Hajj Mission / SGS / SMS | Each gives a real answer (Nusuk 14 travelers, Hajj Mission 13 on its list) in place of "Never tested." |
+| 1.3 | **Integrations** → *Test connection* on Nusuk / Airline feed / Hajj Mission / SMS | Each gives a real answer (Nusuk 14 travelers, Hajj Mission 13 on its list) in place of "Never tested." |
 | 1.4 | **Airlines** | SV 2+2 / 23 kg / BTIC `065`, GA 2+1 / 20 kg / `126`, PK 2+0 / 23 kg / `214`, feed *Not connected*. **Import policy file** and **Add airline** are here. |
 | 1.5 | **Prohibited items** | The item types the warehouse can record. They can be added, hidden or marked dangerous, not renamed or deleted. |
 | 1.6 | **Audit** | Entries from the seed; filters by role/action work. |
@@ -277,7 +277,7 @@ Transport tab. Open **Airport trips** and open the trip.
 ### Stop 12 · Airport Coordinator — offload, hand over, voucher
 
 **Tab:** `airport-coordinator/index.html` · **Sign in:** `APC-001` / `1234` (JED)
-**Departure menu:** Dashboard · Incoming trucks · Seal check · Offload · SGS handover · SGS voucher · Exceptions · Handover
+**Departure menu:** Dashboard · Incoming trucks · Seal check · Offload · SGS signature · Exceptions · Handover
 
 | # | Do | Expect |
 | --- | --- | --- |
@@ -285,9 +285,9 @@ Transport tab. Open **Airport trips** and open the trip.
 | 12.2 | **Seal check** → read the seal off the door, type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." A wrong or broken seal raises a High **Seal Broken** and tells Ops. The offload is **not** blocked, but the flight cannot close while that exception is open. |
 | 12.3 | **Offload** → scan the **truck** (`TRK-002`) | "TRK-002 confirmed". No bag is scanned. |
 | 12.4 | Count the bags, type `2` → **Receive the bags at the airport** | "2 bag(s) received at the airport." **In Transit to Airport → Received at Airport**; driver and truck free. A wrong count receives nothing, raises a High **Count Mismatch** and opens the checklist. |
-| 12.5 | **SGS handover** → *Start the handover* for SV 1821 | The manifest **is the airline-tag list** — both LPNs listed, nothing to scan. |
-| 12.6 | Officer `A. Officer`, signature `sig-001` → **Hand over and request the voucher** | Bags **Received at Airport → Handed to Airport Authority**; SGS issues voucher `SGS-…`. |
-| 12.7 | **SGS voucher** → *Accept the voucher* | Bags **Handed to Airport Authority → SGS Voucher Accepted**. |
+| 12.5 | **SGS signature** → **Open the voucher** | The truck's Transport voucher with its bags, by airline tag. Nothing to scan. |
+| 12.6 | Officer `A. Officer` → sign in the box with the mouse or a finger → **Sign for 2 bag(s)** | "SGS signed for 2 bag(s)." Bags **Received at Airport → Handed to Airport Authority**. |
+| 12.7 | **Print** on the same page | The voucher carries **Signed by SGS**: name, time, bags and the signature. |
 
 ### Stop 13 · Backend Team — close the line
 
@@ -295,8 +295,8 @@ Backend tab.
 
 | # | Do | Expect |
 | --- | --- | --- |
-| 13.1 | **Manifest** → SV 1821 | "Airline feed connected"; 2 bags at SGS voucher accepted, 2 in the airline manifest. |
-| 13.2 | **Confirm loaded** | Bags **SGS Voucher Accepted → Loaded on Aircraft** — the 13th and final status. |
+| 13.1 | **Manifest** → SV 1821 | "Airline feed connected"; 2 bags signed by SGS, 2 in the airline manifest. |
+| 13.2 | **Confirm loaded** | Bags **Handed to Airport Authority → Loaded on Aircraft** — the 12th and final status. |
 
 ### Stop 14 · Verify the trail, and what closing needs
 
@@ -305,11 +305,11 @@ Backend tab.
 | 14.1 | Traveler | Siti's **Track** | Both bags **Loaded on Aircraft**, stage *At the airport*. |
 | 14.2 | Window Monitor | `window-monitor/index.html` as `MON-001` | One read-only wall board: the same flight counts as Ops, the areas, the exception totals. Full-screen button, 30 s refresh, and no action anywhere except **Raise to Ops**. |
 | 14.3 | Ops | **Flights** → SV 1821 → **Bags & details** | The counts agree with the monitor exactly — both read the same model. |
-| 14.4 | Ops | **Reports** → **Export bags CSV**, then exceptions and scans | CSVs download. The bag ledger carries the full 13-step history and every scan carries a method. |
+| 14.4 | Ops | **Reports** → **Export bags CSV**, then exceptions and scans | CSVs download. The bag ledger carries the full 12-step history and every scan carries a method. |
 | 14.5 | Ops | **Closure** | SV 1821 is **not** ready: Asif Karim's and Fatima Noor's 4 bags have not moved. That is right, a flight closes only when every bag is accounted for. To see one close, rack all 8 bags of SV 1944 (C22), then **Closure** → SV 1944 → **Checklist** → **Close flight**. Do it after C23 and C24. |
 | 14.6 | Admin | **Audit** | The whole run: verifying, tags, check-in, every bag status, the voucher and the manifest. |
 
-**That is the A-to-Z pass.** One traveler, 13 statuses, 9 roles. Each bag tag is scanned once, at the residence; after
+**That is the A-to-Z pass.** One traveler, 12 statuses, 9 roles. Each bag tag is scanned once, at the residence; after
 that the truck is scanned and the bags are counted.
 
 ---
@@ -373,7 +373,7 @@ fresh reset — the seed deliberately leaves one traveler set up for each case.
 | # | Case | Steps | Expect |
 | --- | --- | --- | --- |
 | C25 | Broken seal | `APC-001` → Seal check: Type a different seal, or tick *The seal is broken, cut or missing* | High **Seal Broken** exception and Ops told. The offload goes on; the flight cannot close until Ops resolves it. |
-| C26 | Voucher mismatch | console + `APC-001`: On a fresh run, before *Hand over*: set the drop, then run the handover and accept | High **SGS Voucher Mismatch**; the card names the tag that is not on the voucher and offers **Re-check and accept**. **No** bag moves until every tag is on it. |
+| C26 | SGS refuses a bag | `APC-001`: On a fresh run, before signing: **SGS refuses it** → reason → sign for the rest | The refused bag stays with Check In, a High **Count Mismatch** names it and Ops is told. After a note, **SGS takes it now** and a second signature clears it. |
 
 ### Ops Manager, Window Monitor, System Admin
 
@@ -407,7 +407,7 @@ npm run test:browser   # Playwright: all 13 apps boot with zero console errors, 
 ```
 
 When a manual step in Part B fails, `tests/e2e/departure-line.test.js` is the fastest triage — it
-drives one bag through all 13 statuses and asserts the status order, that each step was set by a role
+drives one bag through all 12 statuses and asserts the status order, that each step was set by a role
 the permission rules allow, and that every scan carries its method.
 
 ---
@@ -423,7 +423,7 @@ the permission rules allow, and that every scan carries its method.
 | 5 | Check-in Staff | route · identity · boarding pass · count · tag and weight per bag · receipt · hand-off |
 | 6, 7, 9, 11 | Transport Manager | dispatch · fleet · window board · load · depart · arrive · airport run · drive · reroute |
 | 8, 10 | Warehouse Manager | receive · screen · load · transport voucher |
-| 12 | Airport Coordinator | seal · offload · SGS handover · voucher |
+| 12 | Airport Coordinator | seal · offload · SGS signature |
 | 13 | Backend Team | manifest reconciliation · confirm loaded |
 | 14 | Monitor · Ops · Admin | wall board · reports · closure checklist · audit |
 | C1–C32 | every role | exceptions, outages, permissions, legacy guards, theme |

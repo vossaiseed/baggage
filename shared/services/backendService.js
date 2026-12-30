@@ -386,34 +386,34 @@ export function fixBoardingPass(state, travelerId, newNumber, reason, ctx) {
 
 /* ───────────────────────── manifest ───────────────────────── */
 
-/** Airline manifest vs bags at "SGS Voucher Accepted". */
+/** Airline manifest vs bags at "Handed to Airport Authority". */
 export function manifestStatus(state, flightId) {
   const flight = findFlight(state, flightId);
   if (!flight) throw new ServiceError('FLIGHT_NOT_FOUND', 'Flight not found.');
-  const sgs = BAG_STATUSES.indexOf('SGS Voucher Accepted');
+  const handed = BAG_STATUSES.indexOf('Handed to Airport Authority');
   const bags = state.bags.filter((b) => b.flight_id === flight.id && !b.legacy && !b.withdrawn);
-  const atSgs = bags.filter((b) => BAG_STATUSES.indexOf(b.status) === sgs);
+  const withAuthority = bags.filter((b) => BAG_STATUSES.indexOf(b.status) === handed);
   const loaded = bags.filter((b) => b.status === 'Loaded on Aircraft');
   const manifest = integrations().airlineFeed.fetchManifest(state, flight);
   const lpnSet = new Set(manifest.lpns);
-  const missing = atSgs.filter((b) => !b.airline_tag_no || !lpnSet.has(b.airline_tag_no));
+  const missing = withAuthority.filter((b) => !b.airline_tag_no || !lpnSet.has(b.airline_tag_no));
   return {
-    flight, feed: manifest.feed, manifest_count: manifest.lpns.length, at_sgs: atSgs.length, loaded: loaded.length, total: bags.length,
+    flight, feed: manifest.feed, manifest_count: manifest.lpns.length, with_authority: withAuthority.length, loaded: loaded.length, total: bags.length,
     gap: manifest.feed === 'Connected' ? missing.length : 0, missing_bags: missing, no_feed: manifest.feed !== 'Connected',
   };
 }
 
-/** "Confirm loaded": bags SGS Voucher Accepted → Loaded on Aircraft. Manual confirm (no feed / gap) needs a reason. */
+/** "Confirm loaded": bags Handed to Airport Authority → Loaded on Aircraft. Manual confirm (no feed / gap) needs a reason. */
 export function confirmLoaded(state, flightId, { manualReason = '' } = {}, ctx) {
   assertCan(ctx.user, 'manifest:confirm');
   const s = manifestStatus(state, flightId);
-  if (!s.at_sgs) throw new ServiceError('NOTHING_TO_CONFIRM', 'No bags are at "SGS Voucher Accepted" for this flight.');
+  if (!s.with_authority) throw new ServiceError('NOTHING_TO_CONFIRM', 'No bags are at "Handed to Airport Authority" for this flight.');
   const manual = s.no_feed || s.gap > 0;
   if (manual && !String(manualReason).trim()) {
     throw new ServiceError('REASON_REQUIRED', s.no_feed ? 'No airline feed for this flight — a reason is required for a manual confirmation.' : `${s.gap} bag(s) are missing from the airline manifest — notify Ops or enter a reason.`);
   }
   let n = 0;
-  for (const bag of s.flight && state.bags.filter((b) => b.flight_id === s.flight.id && b.status === 'SGS Voucher Accepted')) {
+  for (const bag of s.flight && state.bags.filter((b) => b.flight_id === s.flight.id && b.status === 'Handed to Airport Authority')) {
     advanceBag(state, bag.id, 'Loaded on Aircraft', { user: ctx.user, now: ctx.now, note: manual ? `Manual confirm: ${manualReason.trim()}` : 'Manifest confirmed' });
     n++;
   }
@@ -426,7 +426,7 @@ export function notifyOpsManifestGap(state, flightId, ctx) {
   assertCan(ctx.user, 'manifest:notify_ops');
   const s = manifestStatus(state, flightId);
   if (!s.gap) throw new ServiceError('NO_GAP', 'There is no manifest gap for this flight.');
-  const exc = { id: `EXC-${pad(nextCounter(state, 'exception'), 6)}`, type: 'Manifest Gap', severity: 'High', status: 'Open', flight_id: s.flight.id, notes: `${s.gap} bag(s) at SGS Voucher Accepted are missing from the airline manifest: ${s.missing_bags.map((b) => b.airline_tag_no || b.tag_no).join(', ')}`, time: nowIso(ctx) };
+  const exc = { id: `EXC-${pad(nextCounter(state, 'exception'), 6)}`, type: 'Manifest Gap', severity: 'High', status: 'Open', flight_id: s.flight.id, notes: `${s.gap} bag(s) at Handed to Airport Authority are missing from the airline manifest: ${s.missing_bags.map((b) => b.airline_tag_no || b.tag_no).join(', ')}`, time: nowIso(ctx) };
   state.exceptions.push(exc);
   notify(state, { role: ROLE.OPS_MANAGER, title: `Manifest gap on ${flightLabel(s.flight)}`, body: exc.notes, severity: 'critical' }, ctx);
   audit(state, ctx, { action: 'manifest.notify_ops', entity: 'Flight', entityId: s.flight.id, after: { gap: s.gap } });

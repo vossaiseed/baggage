@@ -250,7 +250,7 @@ the bags are counted. Condensed, one line per screen:
 | 14 | Warehouse | Loading → scan the truck `TRK-002` → tick the 4 bags, type `4` → **Load the 4 picked bags** → **Issue transport voucher (4)**: seal `SEAL-4471`, driver's ID ticked → **Issue voucher** | Bags `Loaded to Airport Truck`; Transport **and** the Coordinator told what is coming |
 | 15 | Transport | Airport trips → the trip → **Depart** → **Arrived at the airport** | Bags `In Transit to Airport`; refused without a valid transport voucher |
 | 16 | Airport | Seal check: `SEAL-4471` → **Record the seal check** → **Offload** → scan the truck `TRK-002`, type `4` → **Receive the bags at the airport** | Bags `Received at Airport`; a broken seal raises an exception and stops the flight closing, not the offload |
-| 17 | Airport | SGS handover → **Start the handover** per flight → **Hand over and request the voucher** (officer + signature) → SGS voucher → **Accept the voucher** | `Handed to Airport Authority` → `SGS Voucher Accepted` |
+| 17 | Airport | **SGS signature** → **Open the voucher** → officer's name + signature → **Sign for N bag(s)** | `Handed to Airport Authority` |
 | 18 | Backend | Manifest → **Confirm loaded** | Bags `Loaded on Aircraft` (the manifest needs the airline's feed `Connected` — file 1 set that) |
 | 19 | Ops | Closure → **Checklist** → **Close flight** | Flight `Completed`; every bag accounted for, no High/Critical exception open |
 

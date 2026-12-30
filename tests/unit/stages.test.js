@@ -1,7 +1,7 @@
 /**
  * Phase 2 scaffolding — the spec for `shared/ui/stages.js`, written before the module exists.
  *
- * The module collapses the 13 forward bag statuses into the SIX PLACES a bag can physically be,
+ * The module collapses the 12 forward bag statuses into the SIX PLACES a bag can physically be,
  * because nobody holds 13 ordered strings in their head and everybody holds six places. It is
  * pure presentation: `BAG_STATUSES` and the service layer are untouched, and the exact status
  * stays on the bag's own timeline where precision is wanted.
@@ -35,7 +35,6 @@ export const STAGE_OF = Object.freeze({
   'In Transit to Airport': 'Heading to the airport',
   'Received at Airport': 'At the airport',
   'Handed to Airport Authority': 'At the airport',
-  'SGS Voucher Accepted': 'At the airport',
   'Loaded on Aircraft': 'On the aircraft',
 });
 

@@ -10,6 +10,8 @@ export function createSignaturePad(container, opts = {}) {
   let isEmpty = true;
   let drawing = false;
   let last = null;
+  /** Every line drawn, as fractions of the box, so a resize draws them again at once. */
+  let lines = [];
 
   container.innerHTML = `
     <div class="signature-pad-wrap" id="sig-wrap">
@@ -24,7 +26,6 @@ export function createSignaturePad(container, opts = {}) {
   function resize() {
     const ratio = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
-    const prev = isEmpty ? null : canvas.toDataURL();
     canvas.width = Math.max(1, rect.width * ratio);
     canvas.height = Math.max(1, rect.height * ratio);
     ctx.scale(ratio, ratio);
@@ -32,16 +33,19 @@ export function createSignaturePad(container, opts = {}) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#0F172A';
-    if (prev) {
-      const img = new Image();
-      img.onload = () => ctx.drawImage(img, 0, 0, rect.width, rect.height);
-      img.src = prev;
-    }
+    for (const [a, b] of lines) line(a, b, rect);
+  }
+
+  function line(a, b, rect) {
+    ctx.beginPath();
+    ctx.moveTo(a.x * rect.width, a.y * rect.height);
+    ctx.lineTo(b.x * rect.width, b.y * rect.height);
+    ctx.stroke();
   }
 
   function pointFromEvent(e) {
     const rect = canvas.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
   }
 
   function onPointerDown(e) {
@@ -53,10 +57,8 @@ export function createSignaturePad(container, opts = {}) {
   function onPointerMove(e) {
     if (!drawing) return;
     const p = pointFromEvent(e);
-    ctx.beginPath();
-    ctx.moveTo(last.x, last.y);
-    ctx.lineTo(p.x, p.y);
-    ctx.stroke();
+    line(last, p, canvas.getBoundingClientRect());
+    lines.push([last, p]);
     last = p;
     if (isEmpty) {
       isEmpty = false;
@@ -77,6 +79,7 @@ export function createSignaturePad(container, opts = {}) {
 
   function clear() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    lines = [];
     isEmpty = true;
     wrap.classList.remove('signed');
     opts.onChange?.(true);

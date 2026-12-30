@@ -160,8 +160,8 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | 21 | Transport | Airport trips → open the run (it shows the voucher and seal `SEAL-4471`) → **Depart** → **Arrived at the airport** | "TRV-000002 is on the road — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." |
 | 22 | Airport | Seal check (it shows the Transport voucher number, not the seal) → type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." |
 | 23 | Airport | Offload → **Offload this truck** → scan the truck QR (`TRK-002`, Manual entry) → type `4` → **Receive the bags at the airport** | 4 bags Received at Airport (no bag is scanned) |
-| 24 | Airport | SGS handover → **Start the handover** per flight → officer name + signature/reference → **Hand over and request the voucher** | Vouchers `SGS-000001`, `SGS-000002` |
-| 25 | Airport | SGS voucher → **Accept the voucher** (each) | "Voucher SGS-000001 accepted — 2 bag(s) cleared." |
+| 24 | Airport | **SGS signature** → **Open the voucher** → check the bags with the SGS officer (one they do not take: **SGS refuses it** → reason) | Both flights of the truck are on one page, 4 bags |
+| 25 | Airport | Same page: type the officer's name → the officer signs in the box with a finger → (optional) photo of the signed paper → **Sign for 4 bag(s)** | "SGS signed for 4 bag(s)." Bags are Handed to Airport Authority; the Transport voucher shows **Signed by SGS** with name, time and signature |
 | 26 | Backend | Manifest → **Confirm loaded** per flight | "2 bag(s) → Loaded on Aircraft." |
 | 27 | Ops | Flights → the SV 1821 card now has **Closure** → **Close flight** → note → confirm | "SV 1821 closed." |
 | 28 | Monitor / Traveler | Window Monitor board; Traveler → Track my bags | Board shows the flights; Track shows **Loaded on Aircraft** per bag |

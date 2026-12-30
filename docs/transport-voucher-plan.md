@@ -10,8 +10,8 @@ Screened → loaded and counted → ISSUE VOUCHER → driver takes the paper →
                                 (closes the load)                        (refused without a valid voucher)
 ```
 
-**Two different vouchers.** The app already has the **SGS voucher**, which the Airport Authority issues when it takes the bags. This one is
-the **Transport voucher** (`TRV-…`), issued by our warehouse for the truck. Every screen uses the full name, never only "Voucher".
+**One voucher.** This is the **Transport voucher** (`TRV-…`), issued by our warehouse for the truck. The separate SGS voucher was removed at the
+owner's request: the SGS officer signs this one instead (`docs/sgs-signature-plan.md`).
 
 ---
 

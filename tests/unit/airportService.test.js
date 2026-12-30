@@ -1,6 +1,6 @@
 /**
  * Phase 6 — the airport run (Transport Manager) and the Airport Coordinator:
- * seal → offload (count match) → SGS handover → voucher.
+ * seal → offload (count match) → the SGS officer signs the Transport voucher.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createStore } from '../../shared/store.js';
@@ -12,6 +12,9 @@ import * as tr from '../../shared/services/transportService.js';
 import * as tv from '../../shared/services/transportVoucherService.js';
 import * as wh from '../../shared/services/warehouseService.js';
 import * as ap from '../../shared/services/airportService.js';
+import { sgsState, voucherNo } from '../../shared/transportVoucher.js';
+import { VOUCHER_COLUMNS, voucherLedger, voucherRecords } from '../../shared/services/transportVoucherRecords.js';
+import { voucherHtml } from '../../shared/ui/transportVoucherPrint.js';
 import { PermissionError } from '../../shared/rbac.js';
 import { ServiceError } from '../../shared/services/errors.js';
 
@@ -333,140 +336,131 @@ describe('offload (seal, receipt and the empty truck)', () => {
   });
 });
 
-describe('SGS handover', () => {
-  it('opens one manifest per flight from the bags standing here', () => {
-    const trip = offloaded();
-    const q = ap.handoverQueue(s, APC, { now: NOW });
-    expect(q).toHaveLength(1);
-    expect(q[0].flight.code).toBe('SV 1821');
-    expect(q[0].bags).toHaveLength(2);
-    const h = ap.startHandover(s, 'FLT-SV-1821', ctx(APC));
-    expect(h.bag_ids).toEqual(trip.bag_ids);
-    expect(h.tags).toEqual(trip.bag_ids.map((id) => bagById(id).airline_tag_no));
-    expect(() => ap.startHandover(s, 'FLT-SV-1821', ctx(APC))).toThrow(/already open/);
+const SIG = 'data:image/png;base64,AAAA';
+const sign = (trip, input = {}, now) => ap.signTransportVoucher(s, trip.id, { officer: 'A. Officer', signature: SIG, ...input }, ctx(APC, now));
+
+describe('SGS signs the Transport voucher', () => {
+  /** Only what SGS does is counted: getting the truck here raises an exception of its own. */
+  const arrived = () => { const trip = offloaded(); s.exceptions = []; return trip; };
+
+  it('lists the truck once its bags are counted, and not before', () => {
+    const trip = truckAtAirport();
+    expect(ap.signQueue(s, APC, { now: NOW })).toEqual([]);
+    expect(() => sign(trip)).toThrow(/Count the bags off the truck/);
+    ap.checkSeal(s, trip.id, { sealNo: SEAL, intact: true }, ctx(APC));
+    receiveAll(trip);
+    const [row] = ap.signQueue(s, APC, { now: NOW });
+    expect(row.trip.id).toBe(trip.id);
+    expect(row.sgs).toMatchObject({ key: 'to_sign', signed: 0, refused: [] });
+    expect(row.flights.map((f) => [f.flight.code, f.bags.length])).toEqual([['SV 1821', 2]]);
   });
 
-  it('refuses a cancelled flight and a flight with no bags here', () => {
-    offloaded();
-    expect(() => ap.startHandover(s, 'FLT-SV-1944', ctx(APC))).toThrow(/cancelled/);
-    expect(() => ap.startHandover(s, 'FLT-GA-981', ctx(APC))).toThrow(/No GA 981 · 1 Jun bags/);
-  });
+  it('one signature hands every bag to the Authority, is kept beside the voucher, and tells Backend', () => {
+    const trip = arrived();
+    const copy = JSON.stringify(trip.transport_voucher);
+    expect(() => sign(trip, { officer: ' ' })).toThrow(/name of the SGS officer/);
+    for (const signature of ['', 'A. Officer', 'data:image/png;base64,"><script>']) expect(() => sign(trip, { signature })).toThrow(/sign in the box/);
+    expect(() => sign(trip, { signature: `${SIG}${'A'.repeat(ap.MAX_SIGNATURE_CHARS)}` })).toThrow(/too large/);
+    expect(() => sign(trip, { photo: 'not a photo' })).toThrow(/not a photo/);
+    expect(trip.bag_ids.every((id) => bagById(id).status === 'Received at Airport')).toBe(true); // a refusal moves nothing
 
-  it('a dispute is cleared with a note, never a scan', () => {
-    const trip = offloaded();
-    const h = ap.startHandover(s, 'FLT-SV-1821', ctx(APC));
-    const [bag, other] = trip.bag_ids.map(bagById);
-    expect(() => ap.disputeBag(s, h.id, bag.id, { reason: '' }, ctx(APC))).toThrow(/disputes/);
-    ap.disputeBag(s, h.id, bag.id, { reason: 'Not on the Authority count' }, ctx(APC));
-    expect(() => ap.resolveDispute(s, h.id, other.id, { note: 'checked' }, ctx(APC))).toThrow(/not disputed/);
-    expect(() => ap.resolveDispute(s, h.id, bag.id, { note: '   ' }, ctx(APC))).toThrow(/what you checked/);
-    expect(() => ap.resolveDispute(s, h.id, 'BAG-NOPE', { note: 'x' }, ctx(APC))).toThrow(/not on this manifest/);
-    expect(() => ap.resolveDispute(s, h.id, bag.id, { note: 'Found it on the Authority sheet' }, ctx(WM))).toThrow(PermissionError);
-    expect(h.disputed[0].resolved_at).toBeNull();
-    ap.resolveDispute(s, h.id, bag.id, { note: 'Tag read against their sheet — it is line 14' }, ctx(APC));
-    expect(h.disputed[0]).toMatchObject({ resolution: 'Tag read against their sheet — it is line 14', resolved_by: 'APC-001' });
-    expect(h.disputed[0].resolved_at).toBeTruthy();
-    expect(s.auditLog.some((a) => a.action === 'airport.dispute_resolved' && a.note === 'Tag read against their sheet — it is line 14')).toBe(true);
-    expect(() => ap.resolveDispute(s, h.id, bag.id, { note: 'again' }, ctx(APC))).toThrow(/not disputed/);
-    // cleared, so it crosses with the rest; nothing was scanned
-    expect(ap.completeHandover(s, h.id, { officer: 'A', signature: 'sig' }, ctx(APC)).handed).toBe(2);
-    expect(s.scanEvents.some((e) => e.step === 'SGS_AIRLINE_TAG')).toBe(false);
-  });
-
-  it('hands the manifest over, moving every bag to Handed to Airport Authority and issuing a voucher', () => {
-    const trip = offloaded();
-    const h = ap.startHandover(s, 'FLT-SV-1821', ctx(APC));
-    expect(() => ap.completeHandover(s, h.id, { officer: 'A. Officer' }, ctx(APC))).toThrow(/signature/i);
-    const r = ap.completeHandover(s, h.id, { officer: 'A. Officer', signature: 'sig' }, ctx(APC));
-    expect(r.handed).toBe(2);
-    expect(r.withheld).toEqual([]);
+    expect(sign(trip, { photo: 'data:image/jpeg;base64,BBBB' })).toMatchObject({ signed: 2, refused: 0 });
     expect(trip.bag_ids.every((id) => bagById(id).status === 'Handed to Airport Authority')).toBe(true);
-    expect(h.status).toBe('Handed');
-    expect(r.voucher.status).toBe('Pending');
-    expect(r.voucher.counted_tags).toHaveLength(2);
-    expect(() => ap.completeHandover(s, h.id, { officer: 'A', signature: 'sig' }, ctx(APC))).toThrow(/already closed/);
+    expect(trip.sgs_signatures).toHaveLength(1);
+    expect(trip.sgs_signatures[0]).toMatchObject({ officer: 'A. Officer', signature: SIG, photo: 'data:image/jpeg;base64,BBBB', by: 'APC-001', bag_ids: trip.bag_ids });
+    expect(JSON.stringify(trip.transport_voucher)).toBe(copy);
+    expect(sgsState(s, trip)).toMatchObject({ key: 'signed', signed: 2 });
+    expect(ap.signQueue(s, APC, { now: NOW })).toEqual([]);
+    expect(ap.signedTrips(s, APC).map((t) => t.id)).toEqual([trip.id]);
+    expect(s.notifications.some((n) => n.roles.includes('backend') && n.body.includes(voucherNo(trip)))).toBe(true);
+    expect(s.sgsVouchers).toEqual([]); // there is no SGS voucher any more
+    expect(s.exceptions).toEqual([]);
+    expect(() => sign(trip)).toThrow(/waiting for SGS/);
+    // and Backend can confirm the manifest straight away
+    expect(be.confirmLoaded(s, 'FLT-SV-1821', {}, ctx(BE)).loaded).toBe(2);
+    expect(sgsState(s, trip).key).toBe('signed');
   });
 
-  it('keeps the manifest as opened and records what actually crossed', () => {
-    const trip = offloaded();
-    const h = ap.startHandover(s, 'FLT-SV-1821', ctx(APC));
-    const r = ap.completeHandover(s, h.id, { officer: 'A. Officer', signature: 'sig' }, ctx(APC));
-    expect(h.bag_ids).toEqual(trip.bag_ids);
-    expect(h.handed_bag_ids).toEqual(trip.bag_ids);
-    expect(h.handed_tags).toEqual(trip.bag_ids.map((id) => bagById(id).airline_tag_no));
-    expect(h.withdrawn).toEqual([]);
-    expect(r.voucher.bag_ids).toEqual(trip.bag_ids);
+  it('only the Airport Coordinator records it', () => {
+    const trip = arrived();
+    for (const u of [WM, TM, BE, OPS]) {
+      expect(() => ap.signTransportVoucher(s, trip.id, { officer: 'A', signature: SIG }, ctx(u))).toThrow(PermissionError);
+      expect(() => ap.refuseForSgs(s, trip.id, trip.bag_ids[0], { reason: 'x' }, ctx(u))).toThrow(PermissionError);
+    }
+    expect(() => ap.signTransportVoucher(s, trip.id, { officer: 'A', signature: SIG }, ctx({ ...APC, airport_id: 'MED' }))).toThrow(PermissionError);
   });
 
-  it('a bag that leaves the manifest before signing stays on the record and goes to Ops', () => {
-    const trip = offloaded();
-    const h = ap.startHandover(s, 'FLT-SV-1821', ctx(APC));
-    // The flight is cancelled while the manifest is open, so one bag is held instead of handed
-    // over. It was never disputed — without `withdrawn` it would vanish from the handover.
+  it('a refused bag stays with Check In, Ops is told once, and it is signed for later on the same voucher', () => {
+    const trip = arrived();
+    const [a, b] = trip.bag_ids;
+    expect(() => ap.refuseForSgs(s, trip.id, a, { reason: ' ' }, ctx(APC))).toThrow(/Say why/);
+    expect(() => ap.refuseForSgs(s, trip.id, 'BAG-NOPE', { reason: 'x' }, ctx(APC))).toThrow(/not waiting/);
+    ap.refuseForSgs(s, trip.id, a, { reason: 'Tag unreadable' }, ctx(APC));
+    expect(s.exceptions).toEqual([]); // still talking to the officer
+    expect(sign(trip)).toMatchObject({ signed: 1, refused: 1 });
+    expect(bagById(a).status).toBe('Received at Airport');
+    expect(bagById(b).status).toBe('Handed to Airport Authority');
+    const told = s.exceptions.filter((e) => e.type === 'Count Mismatch');
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ severity: 'High', bag_id: a });
+    expect(told[0].notes).toContain('Tag unreadable');
+    expect(sgsState(s, trip).key).toBe('refused');
+    expect(ap.signQueue(s, APC, { now: NOW })).toHaveLength(1);
+    expect(() => sign(trip)).toThrow(/refused every bag/);
+
+    expect(() => ap.acceptRefused(s, trip.id, b, { note: 'x' }, ctx(APC))).toThrow(/not refused/);
+    expect(() => ap.acceptRefused(s, trip.id, a, { note: '' }, ctx(APC))).toThrow(/what you checked/);
+    ap.acceptRefused(s, trip.id, a, { note: 'Read the tag with the officer' }, ctx(APC));
+    expect(bagById(a).status).toBe('Received at Airport'); // cleared is not signed
+    expect(sign(trip, { officer: 'B. Officer' }, NOW + 1000)).toMatchObject({ signed: 1, refused: 0 });
+    expect(trip.sgs_signatures.map((x) => [x.officer, x.bag_ids])).toEqual([['A. Officer', [b]], ['B. Officer', [a]]]);
+    expect(sgsState(s, trip)).toMatchObject({ key: 'signed', signed: 2 });
+    expect(s.exceptions).toHaveLength(1);
+    expect(s.notifications.some((n) => n.roles.includes('ops_manager') && /after all/.test(n.title))).toBe(true);
+    expect(s.scanEvents.some((e) => /SGS/.test(e.step))).toBe(false); // nothing is scanned
+  });
+
+  it('when SGS refuses every bag, Ops hears it at once: nobody signs', () => {
+    const trip = arrived();
+    ap.refuseForSgs(s, trip.id, trip.bag_ids[0], { reason: 'Not on their count' }, ctx(APC));
+    ap.refuseForSgs(s, trip.id, trip.bag_ids[1], { reason: 'No tag' }, ctx(APC));
+    expect(s.exceptions).toHaveLength(1);
+    expect(s.exceptions[0].notes).toMatch(/2 bag\(s\).*Not on their count.*No tag/);
+  });
+
+  it('leaves out a missing bag, a cancelled flight, and a bag that came again on a later truck', () => {
+    const trip = truckAtAirport();
+    ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
+    ap.scanTruckAtAirport(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(APC));
+    ap.confirmOffloadCount(s, trip.id, 1, ctx(APC));
+    ap.receiveCheckedBags(s, trip.id, { bagIds: [trip.bag_ids[0]], reportMissing: true }, ctx(APC));
+    expect(sgsState(s, trip).toSign.map((b) => b.id)).toEqual([trip.bag_ids[0]]);
+
+    s.trips.push({ ...trip, id: 'TRIP-999999', bag_ids: [trip.bag_ids[0]], offload: { completed_at: new Date(NOW + 60e3).toISOString() } });
+    expect(sgsState(s, trip)).toBeNull();
+    s.trips.pop();
+
     s.flights.find((f) => f.id === 'FLT-SV-1821').status = 'Cancelled';
-    ap.holdCancelledBags(s, [trip.bag_ids[0]], { rack: 'R-09' }, ctx(APC));
-
-    const r = ap.completeHandover(s, h.id, { officer: 'A. Officer', signature: 'sig' }, ctx(APC));
-    expect(r.handed).toBe(1);
-    expect(r.withheld).toEqual([]);
-    expect(r.withdrawn).toHaveLength(1);
-    expect(r.withdrawn[0]).toMatchObject({ bag_id: trip.bag_ids[0], status: 'Held – Cancelled Flight' });
-    expect(h.bag_ids).toEqual(trip.bag_ids);                 // the sheet the officer read is intact
-    expect(h.handed_bag_ids).toEqual([trip.bag_ids[1]]);     // only this one crossed
-    expect(r.voucher.bag_ids).toEqual([trip.bag_ids[1]]);
-    expect(r.voucher.counted_tags).toEqual([bagById(trip.bag_ids[1]).airline_tag_no]);
-    expect(s.exceptions.some((e) => e.type === 'Count Mismatch' && /left the manifest before it was signed/.test(e.notes))).toBe(true);
+    expect(sgsState(s, trip)).toBeNull();
+    expect(() => sign(trip)).toThrow(/waiting for SGS/);
   });
 
-  it('withholds a bag whose dispute is unresolved and raises a Count Mismatch', () => {
-    const trip = offloaded();
-    const h = ap.startHandover(s, 'FLT-SV-1821', ctx(APC));
-    ap.disputeBag(s, h.id, trip.bag_ids[0], { reason: 'Tag unreadable' }, ctx(APC));
-    const r = ap.completeHandover(s, h.id, { officer: 'A. Officer', signature: 'sig' }, ctx(APC));
-    expect(r.handed).toBe(1);
-    expect(r.withheld).toEqual([trip.bag_ids[0]]);
-    expect(bagById(trip.bag_ids[0]).status).toBe('Received at Airport');
-    expect(s.exceptions.some((e) => e.type === 'Count Mismatch' && /disputed/.test(e.notes))).toBe(true);
-  });
-});
-
-describe('the SGS voucher', () => {
-  function handed() {
-    const trip = offloaded();
-    const h = ap.startHandover(s, 'FLT-SV-1821', ctx(APC));
-    const { voucher } = ap.completeHandover(s, h.id, { officer: 'A. Officer', signature: 'sig' }, ctx(APC));
-    return { trip, voucher };
-  }
-
-  it('accepting a matching voucher is the bags\' SGS Voucher Accepted step', () => {
-    const { trip, voucher } = handed();
-    const r = ap.acceptVoucher(s, voucher.id, ctx(APC));
-    expect(r.ok).toBe(true);
-    expect(r.accepted).toBe(2);
-    expect(trip.bag_ids.every((id) => bagById(id).status === 'SGS Voucher Accepted')).toBe(true);
-    expect(voucher.status).toBe('Accepted');
-    expect(voucher.accepted_at).toBeTruthy();
-    expect(() => ap.acceptVoucher(s, voucher.id, ctx(APC))).toThrow(/already been accepted/);
-  });
-
-  it('a tag the Authority did not count raises an SGS Voucher Mismatch and moves nothing', () => {
-    const trip = offloaded();
-    s.simulated = { ...(s.simulated || {}), voucherDrops: { 'FLT-SV-1821': [bagById(trip.bag_ids[1]).airline_tag_no] } };
-    const h = ap.startHandover(s, 'FLT-SV-1821', ctx(APC));
-    const { voucher } = ap.completeHandover(s, h.id, { officer: 'A. Officer', signature: 'sig' }, ctx(APC));
-    const r = ap.acceptVoucher(s, voucher.id, ctx(APC));
-    expect(r.ok).toBe(false);
-    expect(r.missing).toEqual([bagById(trip.bag_ids[1]).airline_tag_no]);
-    expect(voucher.status).toBe('Mismatch');
-    expect(trip.bag_ids.every((id) => bagById(id).status === 'Handed to Airport Authority')).toBe(true);
-    expect(s.exceptions.some((e) => e.type === 'SGS Voucher Mismatch' && e.severity === 'High')).toBe(true);
-    expect(s.notifications.some((n) => n.roles.includes('ops_manager'))).toBe(true);
-  });
-
-  it('lists my airport\'s vouchers only', () => {
-    const { voucher } = handed();
-    expect(ap.listVouchers(s, APC).map((v) => v.id)).toEqual([voucher.id]);
-    expect(() => ap.listVouchers(s, WM)).toThrow(PermissionError);
+  it('the records and the paper show the signature, and are found by the officer\'s name', () => {
+    const trip = arrived();
+    expect(voucherHtml(trip)).toContain('SGS officer: name, signature, time');
+    expect(voucherRecords(s, OPS, { filter: 'to_sign' })).toHaveLength(1);
+    ap.refuseForSgs(s, trip.id, trip.bag_ids[0], { reason: 'Tag unreadable' }, ctx(APC));
+    sign(trip);
+    const html = voucherHtml(trip);
+    expect(html).toContain(SIG);
+    expect(html).toContain('A. Officer (SGS)');
+    expect(html).toContain('Tag unreadable');
+    expect(html).not.toContain('SGS officer: name, signature, time');
+    expect(voucherRecords(s, OPS, { filter: 'refused', query: 'a. officer' })).toHaveLength(1);
+    const [line] = voucherLedger(s, OPS);
+    expect(line).toMatchObject({ sgs: 'Signed by SGS: 1, 1 refused', sgs_officer: 'A. Officer', sgs_bags: 1, sgs_refused_tags: bagById(trip.bag_ids[0]).airline_tag_no });
+    expect(Object.keys(line).sort()).toEqual([...VOUCHER_COLUMNS].sort());
+    expect(JSON.stringify(line)).not.toContain('base64');
   });
 });
 
@@ -483,7 +477,7 @@ describe('holding a cancelled flight at the airport', () => {
     expect(bagById(trip.bag_ids[0]).status).toBe('Held – Cancelled Flight');
     expect(bagById(trip.bag_ids[0]).holding_rack).toBe('A-12');
     // a cancelled flight is never handed over
-    expect(ap.handoverQueue(s, APC, { now: NOW })).toHaveLength(0);
+    expect(ap.signQueue(s, APC, { now: NOW })).toHaveLength(0);
   });
 });
 
@@ -495,12 +489,10 @@ describe('summary and exceptions', () => {
     ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
     expect(ap.airportSummary(s, APC, { now: NOW })).toMatchObject({ atGate: 0, toOffload: 1 });
     receiveAll(trip);
-    const h = ap.startHandover(s, 'FLT-SV-1821', ctx(APC));
-    const { voucher } = ap.completeHandover(s, h.id, { officer: 'A', signature: 'sig' }, ctx(APC));
+    expect(ap.airportSummary(s, APC, { now: NOW })).toMatchObject({ atAirport: 2, toSign: 1, refused: 0, withAuthority: 0 });
+    sign(trip);
     sum = ap.airportSummary(s, APC, { now: NOW });
-    expect(sum).toMatchObject({ atAirport: 0, awaitingVoucher: 2, openVouchers: 1 });
-    ap.acceptVoucher(s, voucher.id, ctx(APC));
-    expect(ap.airportSummary(s, APC, { now: NOW })).toMatchObject({ accepted: 2, openVouchers: 0 });
+    expect(sum).toMatchObject({ atAirport: 0, toSign: 0, withAuthority: 2 });
     expect(ap.airportExceptions(s, APC)).toEqual([]);
     expect(() => ap.airportSummary(s, OPS, { now: NOW })).not.toThrow();
   });

@@ -94,6 +94,8 @@ function draw() {
         ${stat('Received with a difference', r.transportVouchers.difference)}
         ${stat('Bags missing', r.transportVouchers.missingBags)}
         ${stat('On the road or at the airport now', r.transportVouchers.onRoad)}
+        ${stat('Signed by SGS in range', r.transportVouchers.sgsSigned)}
+        ${stat('Waiting for SGS now', r.transportVouchers.sgsToSign)}
       </div><div class="mt">${vouchersLink('#/reports/vouchers')}</div>`)}
       ${section('Warehouse', `<div class="stat-list">
         ${stat('Received in range', r.warehouse.received)}
@@ -113,8 +115,6 @@ function draw() {
       ${section('Airport', `<div class="stat-list">
         ${stat('Received at the airport', r.airport.receivedAtAirport)}
         ${stat('Handed to the Airport Authority', r.airport.handedOver)}
-        ${stat('SGS vouchers accepted', r.airport.vouchersAccepted)}
-        ${stat('SGS vouchers pending', r.airport.vouchersPending)}
         ${stat('Loaded on aircraft', r.airport.loadedOnAircraft)}
       </div>`)}
       ${section('Exceptions', `<div class="stat-list">

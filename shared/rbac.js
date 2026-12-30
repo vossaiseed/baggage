@@ -63,7 +63,7 @@ export const ROLE_PRESETS = Object.freeze({
     permissions: [
       'traveler:read', 'assignment:read', 'assignment:update', 'residence:read',
       'bag:read', 'bag:update', 'tag:read', 'tag:attach', 'tag:request_replacement', 'scan:record',
-      'exception:create', 'exception:read', 'flight:read', 'handover:write',
+      'exception:create', 'exception:read', 'flight:read',
       'truck_arrival:confirm', // the collector at the building confirms the collection truck by scanning its QR
       'boarding_pass:hand', // scan the airline's pre-printed boarding pass and give it to the traveler
       ...adv('Checked-in'),
@@ -85,7 +85,7 @@ export const ROLE_PRESETS = Object.freeze({
     id: ROLE.WAREHOUSE_MANAGER, label: 'Warehouse Manager', prefix: 'WM', home: '/warehouse', folder: 'warehouse-staff', scope: 'warehouse',
     permissions: [
       'trip:read', 'trip:update', 'bag:read', 'bag:update', 'bag:hold', 'bag:return_to_traveler', 'bag:release_to_loading',
-      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'handover:write', 'transport_voucher:issue', 'transport_voucher:read', 'security:check', 'security:read',
+      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'transport_voucher:issue', 'transport_voucher:read', 'security:check', 'security:read',
       ...adv('Received at Warehouse', 'Screened', 'Loaded to Airport Truck'),
     ],
     manages: [],
@@ -93,9 +93,9 @@ export const ROLE_PRESETS = Object.freeze({
   [ROLE.AIRPORT_COORDINATOR]: {
     id: ROLE.AIRPORT_COORDINATOR, label: 'Airport Coordinator', prefix: 'APC', home: '/airport', folder: 'airport-coordinator', scope: 'airport',
     permissions: [
-      'trip:read', 'trip:update', 'trip:accept', 'bag:read', 'bag:hold', 'seal:check', 'voucher:create', 'voucher:accept',
-      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'return_trip:request', 'handover:write', 'transport_voucher:read',
-      ...adv('Received at Airport', 'Handed to Airport Authority', 'SGS Voucher Accepted'),
+      'trip:read', 'trip:update', 'trip:accept', 'bag:read', 'bag:hold', 'seal:check', 'transport_voucher:sign', // the SGS officer signs on the Coordinator's screen
+      'scan:record', 'exception:create', 'exception:read', 'flight:read', 'return_trip:request', 'transport_voucher:read',
+      ...adv('Received at Airport', 'Handed to Airport Authority'),
     ],
     manages: [],
   },
@@ -108,7 +108,7 @@ export const ROLE_PRESETS = Object.freeze({
     id: ROLE.OPS_MANAGER, label: 'Operations Manager', prefix: 'OPS', home: '/ops', folder: 'operations-manager', scope: 'all',
     permissions: [
       'flight:*', 'staff:manage', 'collectionArea:*', 'exception:*', 'report:read', 'demo:reset',
-      'bag:read', 'trip:read', 'traveler:read', 'assignment:read', 'tag:read', 'audit:read', 'seal:release', 'handover:write',
+      'bag:read', 'trip:read', 'traveler:read', 'assignment:read', 'tag:read', 'audit:read', 'seal:release',
       'notification:send', 'security:read', 'transport_voucher:read', 'airline_docs:read',
       'airline_upload:read', 'airline_thread:read', 'airline_thread:write', 'airline_schedule:review', // the schedules airlines send through their portal wait for Ops
     ],
@@ -153,7 +153,7 @@ export function roleFromEmployeeId(employeeId) {
 const PERM_COLLECTION = Object.freeze({
   bag: 'bags', assignment: 'collectionAssignments', trip: 'trips', transport_voucher: 'trips', traveler: 'travelers', tag: 'bagTags',
   residence: 'residences', collectionSlot: 'collectionSlots', collectionArea: 'collectionAreas', flight: 'flights',
-  voucher: 'sgsVouchers', security: 'bags', airline_portal: 'flights',
+  security: 'bags', airline_portal: 'flights',
 });
 
 /** Collections every non-"own" role may read in full (lookup data). */

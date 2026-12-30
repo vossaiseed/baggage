@@ -68,7 +68,7 @@ export function bagGroups(bags) {
     byStatus,
     withTraveler: bags.filter((b) => idx(b.status) >= 0 && idx(b.status) < idx('Checked-in')).length,
     inTransit: bags.filter((b) => between(b, 'Checked-in', 'In Transit to Airport')).length,
-    atAirport: bags.filter((b) => between(b, 'Received at Airport', 'SGS Voucher Accepted')).length,
+    atAirport: bags.filter((b) => between(b, 'Received at Airport', 'Handed to Airport Authority')).length,
     loaded: bags.filter((b) => b.status === 'Loaded on Aircraft').length,
     held: bags.filter((b) => b.status === SIDE_STATUSES.HELD).length,
     rebooked: bags.filter((b) => b.status === SIDE_STATUSES.REBOOKED).length,

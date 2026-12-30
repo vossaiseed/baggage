@@ -3,7 +3,7 @@
  * role and every real service — the regression check the v7 plan asks for (§6).
  *
  * It asserts three things that no single-phase test can:
- *   1. the bag's own history is exactly the 13 statuses, in order, with no step skipped;
+ *   1. the bag's own history is exactly the 12 statuses, in order, with no step skipped;
  *   2. each step was set by the role shared/rbac.js says may set it, and by no other;
  *   3. every scan recorded along the way carries its method (HANDHELD / CAMERA / MANUAL).
  *
@@ -88,14 +88,12 @@ function runTheLine() {
   tr.departForAirport(s, run.id, ctx(U['TM-001']));
   tr.arriveAtAirport(s, run.id, ctx(U['TM-001']));
 
-  // 7 · Airport Coordinator: seal → offload → hand over → voucher
+  // 7 · Airport Coordinator: seal → offload → the SGS officer signs the Transport voucher
   ap.checkSeal(s, run.id, { sealNo: SEAL, intact: true }, ctx(U['APC-001']));
   ap.scanTruckAtAirport(s, run.id, { value: run.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(U['APC-001']));
   ap.confirmOffloadCount(s, run.id, bagIds.length, ctx(U['APC-001']));
   const flightId = bagById(bagIds[0]).flight_id;
-  const h = ap.startHandover(s, flightId, ctx(U['APC-001']));
-  const { voucher } = ap.completeHandover(s, h.id, { officer: 'A. Officer', signature: 'data:sig' }, ctx(U['APC-001']));
-  ap.acceptVoucher(s, voucher.id, ctx(U['APC-001']));
+  ap.signTransportVoucher(s, run.id, { officer: 'A. Officer', signature: 'data:image/png;base64,AAAA' }, ctx(U['APC-001']));
 
   // 8 · Backend confirms the airline manifest → Loaded on Aircraft
   be.confirmLoaded(s, flightId, {}, ctx(U['BE-001']));
@@ -103,7 +101,7 @@ function runTheLine() {
   return { bagIds, flightId };
 }
 
-describe('one bag, all 13 statuses', () => {
+describe('one bag, all 12 statuses', () => {
   it('walks the line in order, never skipping or repeating a step', () => {
     const { bagIds } = runTheLine();
     for (const id of bagIds) {

@@ -5,6 +5,7 @@
 import { esc, fmtDateTime, fmtWeight, downloadBlob } from './format.js';
 import { VOUCHER_COLUMNS, VOUCHER_FILTERS, voucherLedger, voucherRecords } from '../services/transportVoucherRecords.js';
 import { toCsv } from '../services/reportService.js';
+import { signaturesHtml } from './sgsSignature.js';
 import { printVoucher } from './transportVoucherPrint.js';
 import { flightLabel } from '../flight.js';
 
@@ -20,13 +21,15 @@ function rowHtml(r, i, tripHref) {
     : [trip.departed_at && `left ${esc(fmtDateTime(trip.departed_at))}`, trip.offload?.completed_at && `received ${esc(fmtDateTime(trip.offload.completed_at))}`].filter(Boolean).join(' · ');
   const missing = r.tags.filter((t) => t.missing);
   return `<div class="record-row" data-voucher="${esc(r.no)}"><div class="record-main">
-      <strong class="mono">${tripHref ? `<a href="${esc(tripHref(trip.id))}">${esc(r.no)}</a>` : esc(r.no)}</strong> ${chip(r.status.label, r.status.tone)}
+      <strong class="mono">${tripHref ? `<a href="${esc(tripHref(trip.id))}">${esc(r.no)}</a>` : esc(r.no)}</strong> ${chip(r.status.label, r.status.tone)} ${r.sgs ? chip(r.sgs.label, r.sgs.tone) : ''}
       <div class="fs-sm">${esc(v.truck.id)} (${esc(v.truck.plate_no || '—')}) · ${esc(v.driver.name || '—')} · ${r.sealHidden ? 'seal shown after the seal check' : `seal <span class="mono">${esc(r.seal)}</span>`}</div>
       <div class="fs-sm">${esc(v.warehouse.name || v.warehouse.id)} → ${esc(v.airport.code || v.airport.id)} · ${v.bag_count} bag(s), ${esc(fmtWeight(v.weight_kg))} · ${esc(v.flights.map((f) => `${flightLabel(f) || '—'} (${f.bags.length})`).join(', '))}</div>
       ${r.changes.map((c) => `<div class="fs-sm">${esc(c.text)}${c.seal ? ` New seal ${esc(c.seal)}.` : ''}</div>`).join('')}
       ${missing.length ? `<div class="fs-sm" style="color:var(--danger)">Missing: ${missing.map(tagHtml).join(', ')}</div>` : ''}
       ${r.matched.slice(0, 5).map((t) => `<div class="fs-sm" data-match>Tag ${tagHtml(t)} · ${esc(t.flight)} · the bag is now ${esc(t.status || '—')}</div>`).join('')}${r.matched.length > 5 ? `<div class="fs-sm">and ${r.matched.length - 5} more tags</div>` : ''}
       <div class="fs-xs muted">Issued ${esc(fmtDateTime(v.issued_at))} by ${esc(v.issued_by_name)}${times ? ` · ${times}` : ''}</div>
+      ${r.sgs?.signed ? `<details class="fs-sm"><summary>SGS signature</summary>${signaturesHtml(trip)}</details>` : ''}
+      ${(r.sgs?.refused || []).map((x) => `<div class="fs-sm" style="color:var(--danger)">Refused by SGS: <span class="mono">${esc(x.tag)}</span>, ${esc(x.reason)}</div>`).join('')}
       <details class="fs-sm"><summary>All ${r.tags.length} airline tag(s)</summary>${r.tags.map((t) => `<div>${tagHtml(t)} · ${esc(t.flight)}</div>`).join('')}</details></div>
     ${r.sealHidden ? '' : `<button type="button" class="btn btn-secondary" data-print="${i}">Print</button>`}</div>`;
 }
@@ -63,7 +66,7 @@ export function voucherPage({ getState, getUser, back, tripHref }) {
         <p class="page-subtitle">Every voucher issued for an airport truck, cancelled ones too</p></div>
         ${all.length ? '<button type="button" class="btn btn-secondary" id="csv">Download CSV</button>' : ''}</div>
       ${all.length ? `<div class="form-row" style="margin-block-end:var(--s4)">
-        <input id="q" type="text" autocomplete="off" aria-label="Search" placeholder="Airline tag, voucher, truck, driver or seal" value="${esc(filters.query)}" />
+        <input id="q" type="text" autocomplete="off" aria-label="Search" placeholder="Airline tag, voucher, truck, driver, seal or SGS officer" value="${esc(filters.query)}" />
         <select id="state" aria-label="State"><option value="">All states</option>${VOUCHER_FILTERS.map((f) => option(f, filters.filter)).join('')}</select>
         <select id="flight" aria-label="Flight"><option value="">All flights</option>${flights.map((f) => option(f, filters.flightId)).join('')}</select></div>
         <p class="fs-sm muted" id="shown" aria-live="polite"></p><section class="card" id="records"></section>`

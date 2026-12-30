@@ -3,7 +3,7 @@
  * roles, exception types and rule numbers. Never hard-code these elsewhere.
  */
 
-/** The 13 forward-only departure bag statuses, in order. */
+/** The 12 forward-only departure bag statuses, in order. */
 export const BAG_STATUSES = Object.freeze([
   'Declared',
   'Data Verified',
@@ -16,14 +16,13 @@ export const BAG_STATUSES = Object.freeze([
   'In Transit to Airport',
   'Received at Airport',
   'Handed to Airport Authority',
-  'SGS Voucher Accepted',
   'Loaded on Aircraft',
 ]);
 
 /**
- * What the Traveler sees instead of the 13 statuses: three stages, each a run of
+ * What the Traveler sees instead of the 12 statuses: three stages, each a run of
  * consecutive statuses (`from`..`to`, inclusive). Display only — the bag still
- * moves through all 13 and every service keeps using BAG_STATUSES.
+ * moves through all 12 and every service keeps using BAG_STATUSES.
  */
 export const TRAVELER_STAGES = Object.freeze([
   Object.freeze({ key: 'preparing', label: 'Preparing', from: 'Declared', to: 'Tag Assigned' }),
@@ -90,7 +89,7 @@ export const TRIP_STATUSES = Object.freeze(['Dispatched', 'Loaded', 'En Route', 
 export const SCAN_METHODS = Object.freeze(['HANDHELD', 'CAMERA', 'MANUAL']);
 export const SCAN_RESULTS = Object.freeze(['OK', 'DUPLICATE', 'UNKNOWN', 'WRONG_FLIGHT', 'WRONG_STEP', 'INVALID_FORMAT']);
 
-/** Exception types added in v7 (existing types are kept as-is by each app). */
+/** Exception types added in v7 (existing types are kept as-is by each app). `SGS Voucher Mismatch` is only on old records. */
 export const EXCEPTION_TYPES_V7 = Object.freeze([
   'Traveler Absent', 'Data Mismatch', 'Over Airline Limit', 'Count Mismatch', 'Pickup Skipped',
   'Invalid Tag Format', 'Duplicate Tag', 'Tag Not Released', 'Wrong Flight Tag', 'Damaged Tag',

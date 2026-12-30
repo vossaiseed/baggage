@@ -3,6 +3,7 @@
  * copy, shown only to the printer, then removed. The browser writes the voucher number and "Page 2 of 3" on each page.
  */
 import { esc, fmtDateTime, fmtWeight } from './format.js';
+import { signaturesHtml } from './sgsSignature.js';
 import { voucherNo } from '../transportVoucher.js';
 import { flightLabel } from '../flight.js';
 
@@ -33,6 +34,8 @@ export function voucherHtml(trip, voucher = trip.transport_voucher, changes = []
   const v = voucher;
   const no = voucherNo(trip, v);
   const row = (a, b, c, d) => `<tr><th>${a}</th><td>${b}</td><th>${c}</th><td>${d}</td></tr>`;
+  const refused = (trip.sgs_refused || []).filter((r) => !r.cleared_at);
+  const signed = !v.cancelled_at && trip.sgs_signatures?.length ? `<h2>Signed by SGS</h2>${signaturesHtml(trip, { photo: false })}${refused.length ? `<p>Refused by SGS: ${refused.map((r) => `${esc(r.tag)} (${esc(r.reason)})`).join(', ')}</p>` : ''}` : '';
   const or = (x) => esc(x || '—');
   return `${v.cancelled_at ? '<div class="v-cancelled">CANCELLED</div>' : ''}
     <div class="v-head"><div><strong>Check In · Hajj Baggage Logistics</strong><h1>Transport voucher</h1></div><div class="v-no">${esc(no)}</div></div>
@@ -49,7 +52,8 @@ export function voucherHtml(trip, voucher = trip.transport_voucher, changes = []
       <tbody>${v.flights.map((f) => `<tr><td>${or(flightLabel(f))}</td><td>${f.cut_off_at ? esc(fmtDateTime(f.cut_off_at)) : '—'}</td><td class="n">${f.bags.length}</td><td class="n">${esc(fmtWeight(f.weight_kg))}</td></tr>`).join('')}
       <tr><th>Total</th><td></td><th class="n">${v.bag_count}</th><th class="n">${esc(fmtWeight(v.weight_kg))}</th></tr></tbody></table>
     <p>Weights are from check-in.${v.not_weighed ? ` ${v.not_weighed} bag(s) not weighed.` : ''}</p>
-    <div class="v-sign"><div>Warehouse: name, signature</div><div>Driver: name, signature</div><div>Airport: name, signature, time</div></div>
+    <div class="v-sign"><div>Warehouse: name, signature</div><div>Driver: name, signature</div>${signed ? '' : '<div>SGS officer: name, signature, time</div>'}</div>
+    ${signed}
     ${v.flights.map((f) => `<h2>${or(flightLabel(f))}: ${f.bags.length} airline tag(s)</h2><div class="v-tags">${f.bags.map((b) => `<span>${or(b.tag)}</span>`).join('')}</div>`).join('')}`;
 }
 
