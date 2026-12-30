@@ -81,7 +81,7 @@ separate window of another browser or a private window, not another tab.
 
 Paste each into the matching import box (they are tiny, so no file picker is needed).
 
-**Airline policy** — Admin → Airline policy → **Import policy file**
+**Airline policy** — Admin → Airlines → **Import policy file**
 ```csv
 code,name,btic_codes,bags_allowed,extra_bags_max,max_bag_weight_kg,data_feed_status
 SV,Saudia,065,2,2,23,Connected
@@ -130,7 +130,7 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 
 | # | Role | Do | You should see |
 | --- | --- | --- | --- |
-| 1 | Admin | Airline policy → **Import policy file** → paste → **Import** | "Airline policy: 2 added, 0 updated." SV and GA listed |
+| 1 | Admin | Airlines → **Import policy file** → paste → **Import** | "Airline policy: 2 added, 0 updated." SV and GA listed |
 | 1b | Ops | Flights → **Import flight schedule** → paste → **Import** | "Flight schedule: 2 new, 0 updated." SV 1821 and GA 981 appear, cut-off 12:00 on that date. Backend's bell: "Flight schedule uploaded" |
 | 2 | Backend | Data collection → import **Nusuk**, then **airline**, then **Hajj Mission** | "Nusuk: 2 rows (2 new)." · "Airline data: 2 rows (0 new)." · "Hajj Mission: 2 rows, 2 new." Both travelers **matched · To verify**. (Had the schedule not been uploaded, the message would add "Not in the flight schedule yet: SV 1821, GA 981" and the rows would read **Flight not in the schedule**) |
 | 3 | Ops | Flights → card **⋯ → Edit** on SV 1821: set the cut-off (Riyadh time) to **now + 10 h** → Save. GA 981 → **now + 14 h** | "Saved." SV is **P1**, GA **P2**. Do this before verifying: verifying opens the collections, and they close 4 h before the cut-off |
@@ -170,7 +170,7 @@ nothing red in the browser console.
 
 Run these after Part B (or on a fresh empty start with the files below). Each is independent.
 
-### C1 · Bad files — Admin → Airline policy → Import policy file
+### C1 · Bad files — Admin → Airlines → Import policy file
 | Paste | You should see |
 | --- | --- |
 | a row with a 2-digit BTIC (`SV,Saudia,65`) | "Airline policy file, line 2: Every BTIC issuer code is exactly 3 digits (the first 3 digits of the airline tag)." |

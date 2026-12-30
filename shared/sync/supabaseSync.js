@@ -21,6 +21,12 @@ const UNVERSIONED = 3;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const KEY_OF_TABLE = new Map(TABLES.map(([key, table]) => [table, key]));
 
+/**
+ * Does this copy of the app know the record? A tab left open from before a table was added does not: it must leave such
+ * rows alone. Counting them as "agreed" while its own state lacks them would send them back as deletions.
+ */
+const isKnown = (t, id) => (t === META_TABLE ? META_KEYS.includes(id) || id === '*' : KEY_OF_TABLE.has(t));
+
 /** The state as `table/id -> record`: what is compared with the database. */
 function records(state) {
   const out = new Map();
@@ -137,7 +143,7 @@ export function createSync(o) {
    *  keeping what I have not sent yet. */
   async function join() {
     const res = await call('app_pull', { since: 0 });
-    const rows = [...res.rows].sort((a, b) => a.s - b.s); // the order the records were created in
+    const rows = res.rows.filter((c) => isKnown(c.t, c.id)).sort((a, b) => a.s - b.s); // the order the records were created in
     for (const c of [...res.gone, ...res.rows]) since = Math.max(since, c.v);
     for (const c of rows) known.set(`${c.t}/${c.id}`, { v: c.v, data: clone(c.data) });
     joined = true;
@@ -178,6 +184,7 @@ export function createSync(o) {
     const mine = records(next);
     const slots = new Set();
     for (const c of changes) {
+      if (!isKnown(c.t, c.id)) { since = Math.max(since, c.v); continue; }
       const k = `${c.t}/${c.id}`;
       const was = known.get(k);
       if (c.id === '*') { // the whole table was emptied in Supabase

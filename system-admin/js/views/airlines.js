@@ -1,5 +1,6 @@
 /**
- * Airline policy — bags allowed, extra bags, maximum weight, the BTIC issuer codes that make an
+ * Airlines — each airline's baggage rules and its login for the airline portal, in one row. System Admin is the only role
+ * that makes, resets or disables an airline login. The rules: bags allowed, extra bags, maximum weight, the BTIC issuer codes that make an
  * airline tag valid, and whether the airline's data feed is connected. These are the numbers the
  * traveler's booking, the residence weigh-in and the tag validator all read.
  *
@@ -8,32 +9,48 @@
  * desk's "By airline" grouping (collectionDataService), so the two can never disagree — and they
  * are counts only: a System Admin holds no `traveler:read`, and this screen names no traveler.
  */
-import { run, read, chip } from '../data.js';
+import { S, run, read, chip } from '../data.js';
+import { toast } from '../ui.js';
 import * as adm from '../../../shared/services/adminService.js';
-import { esc, openDrawer, closeDrawer, emptyState } from '../ui.js';
+import * as staff from '../../../shared/services/staffService.js';
+import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
+import { esc, fmtDateTime, openDrawer, closeDrawer, emptyState } from '../ui.js';
 
 let el = null;
 
 export function render(params, app) { el = app; draw(); return { destroy, refresh: draw }; }
 export function destroy() { el = null; }
 
+/** The airline's login: its username, and the one thing worth knowing about it. */
+function loginCell(l, code) {
+  if (!l) return `<button type="button" class="btn btn-secondary" data-login="${esc(code)}">Create login</button>`;
+  const state = l.status === 'Disabled' ? chip('Disabled', 'red') : l.must_change ? chip('Password not changed', 'amber') : chip('Active', 'green');
+  return `<span class="mono">${esc(l.username)}</span> ${state}<div class="fs-xs muted">${l.last_sign_in_at ? `Last sign-in ${esc(fmtDateTime(l.last_sign_in_at))}` : 'Never signed in'}</div>`;
+}
+
+function actions(a, l) {
+  const items = [{ label: 'Edit baggage rules', data: { edit: a.code }, iconName: 'pencil' }];
+  if (l?.status === 'Disabled') items.push({ label: 'Enable login', data: { enable: l.id }, iconName: 'power' });
+  else if (l) items.push({ label: 'Reset password', data: { reset: l.id }, iconName: 'key-round' }, { label: 'Disable login', data: { disable: l.id }, iconName: 'power', danger: true });
+  return `<span class="row-actions">${overflowHtml({ label: `More actions for ${a.name || a.code}`, items })}</span>`;
+}
+
 function row(r) {
   const a = r.airline;
   return `<tr>
     <td class="mono">${esc(a.code)}</td>
     <td>${esc(a.name)}</td>
-    <td class="num">${a.bags_allowed}</td>
-    <td class="num">${a.extra_bags_max}</td>
-    <td class="num">${a.max_bag_weight_kg} kg</td>
+    <td>${loginCell(r.login, a.code)}</td>
+    <td>${a.bags_allowed} + ${a.extra_bags_max} extra · ${a.max_bag_weight_kg} kg</td>
     <td class="mono">${(a.btic_codes || []).map(esc).join(', ') || '—'}</td>
     <td>${chip(a.data_feed_status, a.data_feed_status === 'Connected' ? 'green' : 'grey')}</td>
     <td class="num">${r.flights}</td>
     <td class="num">${r.travelers}</td>
     <td class="num">${r.travelers
-    ? `${r.verified}/${r.travelers}${r.airlineOnlyVerified ? ` ${chip(`${r.airlineOnlyVerified} flight data only`, 'amber')}` : ''}`
+    ? `${r.verified}/${r.travelers}${r.airlineOnlyVerified ? `<br>${chip(`${r.airlineOnlyVerified} flight data only`, 'amber')}` : ''}`
     : '—'}</td>
     <td class="num">${r.bags}</td>
-    <td><button type="button" class="btn btn-ghost" data-edit="${esc(a.code)}">Edit</button></td>
+    <td>${actions(a, r.login)}</td>
   </tr>`;
 }
 
@@ -59,23 +76,83 @@ function draw() {
   const gaps = read((s, u) => adm.unknownAirlines(s, u), []) || [];
   el.innerHTML = `
     <div class="page-header">
-      <div><h1 class="page-title">Airline policy</h1>
-        <p class="page-subtitle">What each airline allows, and which issuer codes its tags must start with</p></div>
+      <div><h1 class="page-title">Airlines</h1>
+        <p class="page-subtitle">Each airline's login for the airline portal, what it allows, and which issuer codes its tags must start with</p></div>
       <div class="row gap-2 wrap"><button type="button" class="btn btn-secondary" id="import">Import policy file</button>
         <button type="button" class="btn btn-primary" id="new">Add airline</button></div>
     </div>
     ${gapCard(gaps)}
     <div class="table-wrap"><table><thead><tr>
-        <th>Code</th><th>Airline</th><th class="num">Bags</th><th class="num">Extra</th><th class="num">Max weight</th>
-        <th>BTIC codes</th><th>Data feed</th><th class="num">Flights</th><th class="num">Travelers</th>
-        <th class="num">Verified</th><th class="num">Bags declared</th><th></th></tr></thead>
-      <tbody>${rows.map(row).join('') || `<tr><td colspan="12">${emptyState({ message: 'No airlines yet.' })}</td></tr>`}</tbody></table></div>
+        <th>Code</th><th>Airline</th><th>Portal login</th><th>Bags allowed</th>
+        <th>BTIC</th><th>Data feed</th><th class="num">Flights</th><th class="num">Travelers</th>
+        <th class="num">Verified</th><th class="num">Bags</th><th></th></tr></thead>
+      <tbody>${rows.map(row).join('') || `<tr><td colspan="11">${emptyState({ message: 'No airlines yet.' })}</td></tr>`}</tbody></table></div>
     <p class="fs-sm muted mt">A change applies to what happens next — bookings and weigh-ins from now on. A bag already weighed at a
     residence keeps the verdict it was given there.</p>`;
 
   el.querySelector('#new').addEventListener('click', openCreate);
   el.querySelector('#import').addEventListener('click', openImport);
   el.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(b.getAttribute('data-edit'), rows)));
+  el.querySelectorAll('[data-login]').forEach((b) => b.addEventListener('click', () => openLogin(rows.find((r) => r.airline.code === b.getAttribute('data-login')).airline)));
+  el.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', () => openReset(rows.find((r) => r.login?.id === b.getAttribute('data-reset')).login)));
+  el.querySelectorAll('[data-disable]').forEach((b) => b.addEventListener('click', () => openDisable(b.getAttribute('data-disable'))));
+  el.querySelectorAll('[data-enable]').forEach((b) => b.addEventListener('click', () => run((s, c) => staff.enableStaff(s, b.getAttribute('data-enable'), c), 'Login enabled.', draw)));
+  mountOverflows(el);
+  window.lucide?.createIcons?.();
+}
+
+const passwordField = () => `<div class="field"><label for="l-pass">First password <span class="req">*</span></label>
+    <input id="l-pass" class="mono" autocomplete="off" spellcheck="false" value="${esc(staff.newPassword())}" />
+    <div class="fs-xs muted">Made up for you; type another if you prefer (${staff.PASSWORD_MIN} characters or more, no spaces). The airline must change it at its first sign-in.</div></div>`;
+const val = (d, id) => /** @type {HTMLInputElement} */ (d.el.querySelector(id)).value;
+
+function openLogin(a) {
+  const d = openDrawer({
+    title: `Create login — ${a.code}`,
+    bodyHtml: `
+      <p class="fs-sm muted">${esc(a.name || a.code)} will sign in to the airline portal and see only its own flights and uploads.</p>
+      <div class="field"><span class="label">Username</span><div class="mono" id="l-user">${esc(staff.nextEmployeeId(S(), 'airline', a.code))}</div></div>
+      <div class="field"><label for="l-name">Name <span class="req">*</span></label><input id="l-name" value="${esc(`${a.name || a.code} baggage desk`)}" /></div>
+      <div class="field"><label for="l-phone">Phone</label><input id="l-phone" /></div>${passwordField()}`,
+    footerHtml: '<button type="button" class="btn btn-primary" id="l-go">Create login</button>',
+  });
+  d.el.querySelector('#l-go').addEventListener('click', () => run((s, c) => staff.createStaff(s, {
+    role: 'airline', airline_code: a.code, name: val(d, '#l-name'), phone: val(d, '#l-phone'), pin: val(d, '#l-pass').trim(),
+  }, c), (u) => `Login ${u.employee_id} created.`, (u) => { draw(); showLogin(u); }));
+}
+
+function openReset(l) {
+  const d = openDrawer({
+    title: `Reset password — ${l.username}`,
+    bodyHtml: `<p class="fs-sm muted">The old password stops working at once.</p>${passwordField()}`,
+    footerHtml: '<button type="button" class="btn btn-primary" id="l-go">Reset password</button>',
+  });
+  d.el.querySelector('#l-go').addEventListener('click', () => run((s, c) => staff.resetPin(s, l.id, val(d, '#l-pass').trim(), c), 'Password reset.', (u) => { draw(); showLogin(u); }));
+}
+
+/** The only time the password is shown: what Admin passes on to the airline. */
+function showLogin(u) {
+  closeDrawer();
+  const address = new URL('../airline-portal/', location.href.split('#')[0]).href;
+  const text = `Check In airline portal\nAddress: ${address}\nUsername: ${u.employee_id}\nPassword: ${u.pin}\nYou will choose your own password when you first sign in.`;
+  const d = openDrawer({
+    title: `Give this to ${u.name}`,
+    bodyHtml: `<p class="fs-sm">The password is shown only now. If it is lost, use Reset password.</p><pre class="mono" id="l-card" style="white-space:pre-wrap;user-select:all">${esc(text)}</pre>`,
+    footerHtml: '<button type="button" class="btn btn-secondary" id="l-copy">Copy</button><button type="button" class="btn btn-primary" id="l-done">Done</button>',
+  });
+  d.el.querySelector('#l-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(text); toast('Copied.', 'success'); } catch { toast('Could not copy: select the text and copy it.', 'error'); }
+  });
+  d.el.querySelector('#l-done').addEventListener('click', () => closeDrawer());
+}
+
+function openDisable(id) {
+  const d = openDrawer({
+    title: 'Disable login',
+    bodyHtml: '<p class="fs-sm muted">The airline can no longer sign in. Its flights, uploads and messages stay.</p><div class="field"><label for="d-why">Reason <span class="req">*</span></label><input id="d-why" placeholder="Contact person left" /></div>',
+    footerHtml: '<button type="button" class="btn btn-danger" id="d-go">Disable login</button>',
+  });
+  d.el.querySelector('#d-go').addEventListener('click', () => run((s, c) => staff.disableStaff(s, id, val(d, '#d-why'), c), 'Login disabled.', () => { closeDrawer(); draw(); }));
 }
 
 const fields = (a = {}) => `

@@ -581,7 +581,7 @@ FS_PEOPLE = [
     ("MH 151", A + 2, "Amirul Hakim", "Al Hidaya Residence", "Al Hidaya St", SH, "12", "linked to MH 151 by the second schedule"),
 ]
 FS_STEPS = [
-    ("Admin (ADM-001)", "Airline policy -> Import policy file", "01-airline-policy.csv", "Airline policy: 4 added, 0 updated. (SV, GA, PK, MH)"),
+    ("Admin (ADM-001)", "Airlines -> Import policy file", "01-airline-policy.csv", "Airline policy: 4 added, 0 updated. (SV, GA, PK, MH)"),
     ("Ops (OPS-001)", "Flights -> Import flight schedule", "07-schedule-refused-unknown-airline.csv", "Flight schedule, line 3: airline EK is not in the airline policy. Ask System Admin to add it first. Nothing is saved: no flight appears (line 2 was good)"),
     ("Ops (OPS-001)", "Import flight schedule", "08-schedule-refused-cutoff-passed.csv", "Flight schedule, line 2: the baggage cut-off of SV 1899 on <today> has already passed."),
     ("Ops (OPS-001)", "Import flight schedule", "09-schedule-refused-bad-date.csv", "Flight schedule, line 2: \"31/12/2027\" is not a flight date. Write it as YYYY-MM-DD."),
@@ -645,7 +645,7 @@ def flight_schedule():
 
 
 # ───────────── the airline portal (`airline-portal/`): two airlines send their own files ─────────────
-# Admin makes one portal account per airline (AIR-001 Saudia, AIR-002 Garuda). Each airline sends its flight schedule
+# Admin makes one portal login per airline (AIR-SV Saudia, AIR-GA Garuda) on its Airlines page. Each airline sends its flight schedule
 # (it waits for Ops: accept or refuse), its passenger list and its documents file (both checked and imported at once).
 # A line for another airline's flight is refused. Backend still imports Nusuk and the Hajj Mission and verifies.
 PORTAL = os.path.join(HERE, "airline-portal")
@@ -659,40 +659,46 @@ AP_PEOPLE = [
     ("GA 981", "Putri Ayu", "Shisha Garden Hotel", "Shisha Rd", SH, "23", "GA"),
 ]
 AP_STEPS = [
-    ("Admin (ADM-001)", "Airline policy -> Import policy file", "01-airline-policy.csv", "Airline policy: 2 added (SV, GA)"),
-    ("Admin (ADM-001)", "Accounts -> New account -> role Airline, airline SV, name Saudia baggage desk", "", "Saudia baggage desk created as AIR-001 (PIN 1234). Scope: Airline SV"),
-    ("Admin (ADM-001)", "New account -> role Airline, airline GA, name Garuda baggage desk", "", "created as AIR-002"),
-    ("Admin (ADM-001)", "New account -> role Airline, airline SV again", "", "Refused: Airline SV already has an active account (AIR-001)"),
-    ("Airline SV (AIR-001)", "airline-portal -> Uploads -> Upload flight schedule", "03-sv-schedule-refused-other-airline.csv", "Refused: Flight schedule, line 3: GA 981 is not a SV flight: send only your own flights. History: Not accepted"),
-    ("Airline SV (AIR-001)", "Upload flight schedule", "02-sv-schedule.csv", "Flight schedule sent (1 line(s)). History: Waiting for Check In. No flight exists yet"),
+    ("Admin (ADM-001)", "Airlines -> Import policy file", "01-airline-policy.csv", "Airline policy: 2 added, 0 updated. SV and GA are listed, each with a Create login button"),
+    ("Admin (ADM-001)", "Airlines -> Saudia -> Create login -> Create login", "", "Username AIR-SV and a made-up first password, on a card with Copy. It is shown only now: copy it, then Done. The row: Password not changed, Never signed in"),
+    ("Admin (ADM-001)", "Airlines -> Garuda Indonesia -> Create login -> Create login", "", "Username AIR-GA with its own password: copy it too. Neither row has a Create login button any more (one login per airline)"),
+    ("Airline SV (AIR-SV)", "airline-portal -> sign in with the first password", "", "Choose your own password. Nothing else opens, also not by typing another address"),
+    ("Airline SV (AIR-SV)", "Type the first password, then a new one twice -> Save password", "new password, for example: saudia-desk-1", "My flights opens. Fewer than 8 characters, a space, two different passwords or the first password again: refused with why"),
+    ("Airline GA (AIR-GA)", "The same first sign-in, in another browser or a private window", "new password, for example: garuda-desk-1", "My flights opens"),
+    ("Admin (ADM-001)", "Airlines (reload)", "", "Both logins: Active, Last sign-in <time>. The password is shown nowhere"),
+    ("Airline SV (AIR-SV)", "airline-portal -> Uploads -> Upload flight schedule", "03-sv-schedule-refused-other-airline.csv", "Refused: Flight schedule, line 3: GA 981 is not a SV flight: send only your own flights. History: Not accepted"),
+    ("Airline SV (AIR-SV)", "Upload flight schedule", "02-sv-schedule.csv", "Flight schedule sent (1 line(s)). History: Waiting for Check In. No flight exists yet"),
     ("Ops (OPS-001)", "Flights", "", "Do this next: SV sent a flight schedule: accept or refuse it. Card Schedules from airlines: SV, 1 line, 1 new"),
     ("Ops (OPS-001)", "Review -> Accept and import", "", "Schedule from SV accepted: 1 new, 0 updated. SV 1821 appears; the SV portal's bell: Flight schedule accepted"),
-    ("Airline SV (AIR-001)", "the bell", "", "SV 1821 · <date>: documents due <date - 2 days> 12:00 (the schedule notice, sent once)"),
-    ("Airline GA (AIR-002)", "Upload flight schedule", "04-ga-schedule.csv", "Waiting for Check In"),
+    ("Airline SV (AIR-SV)", "the bell", "", "SV 1821 · <date>: documents due <date - 2 days> 12:00 (the schedule notice, sent once)"),
+    ("Airline GA (AIR-GA)", "Upload flight schedule", "04-ga-schedule.csv", "Waiting for Check In"),
     ("Ops (OPS-001)", "Review -> type a reason -> Refuse", "reason: The cut-off must be 6 h before departure: send 10:00", "Refused. GA's history shows Refused with that reason; GA's bell tells them. No GA flight"),
-    ("Airline GA (AIR-002)", "Upload flight schedule", "05-ga-schedule-fixed.csv", "Waiting for Check In"),
+    ("Airline GA (AIR-GA)", "Upload flight schedule", "05-ga-schedule-fixed.csv", "Waiting for Check In"),
     ("Ops (OPS-001)", "Review -> Accept and import", "", "GA 981 appears, cut-off 10:00"),
     ("Backend (BE-001)", "Data collection -> Import Nusuk file", "06-nusuk.csv", "Nusuk: 6 rows (6 new)"),
-    ("Airline SV (AIR-001)", "Upload passenger list", "07-sv-passengers.csv", "Passenger list imported: 0 new, 3 updated, 1 line(s) refused (line 5: GA 981 is not a SV flight). Backend's bell: SV sent a passenger list (3 passengers)"),
-    ("Airline GA (AIR-002)", "Upload passenger list", "08-ga-passengers.csv", "Passenger list imported: 0 new, 3 updated"),
+    ("Airline SV (AIR-SV)", "Upload passenger list", "07-sv-passengers.csv", "Passenger list imported: 0 new, 3 updated, 1 line(s) refused (line 5: GA 981 is not a SV flight). Backend's bell: SV sent a passenger list (3 passengers)"),
+    ("Airline GA (AIR-GA)", "Upload passenger list", "08-ga-passengers.csv", "Passenger list imported: 0 new, 3 updated"),
     ("Backend (BE-001)", "Import Hajj Mission file, then Verify all 6 matched", "09-hajj-mission.csv", "6 verified; 12 bags wait at Data Verified for the airline's tags"),
-    ("Airline SV (AIR-001)", "the bell, within a minute", "", "Documents due in N h: SV 1821 · <date>. Still missing: 3 boarding pass(es), 6 tag(s), the printed pack. Sent once the cut-off is less than 72 h away (3 days out at 12:00 is 60-84 h from now: re-run generate.py on the day)"),
-    ("Airline SV (AIR-001)", "My flights", "", "only SV 1821 (never GA 981): 3 passengers, boarding passes 0 of 3, bag tags 0 of 6, Printed pack: Not sent, Due in ..."),
-    ("Airline SV (AIR-001)", "Upload boarding passes + tags", "10-sv-documents-part1.csv", "Documents: 4 tag(s) accepted, 2 line(s) refused: line 6 (GA 981 is not a SV flight), line 7 (not a 10-digit tag number)"),
-    ("Airline SV (AIR-001)", "My flights -> SV 1821", "", "Some still missing. Huda Mansour (SV8002): 0 of 2 tag(s); no boarding pass. Names and booking refs only: no Nusuk ID, address or phone"),
+    ("Airline SV (AIR-SV)", "the bell, within a minute", "", "Documents due in N h: SV 1821 · <date>. Still missing: 3 boarding pass(es), 6 tag(s), the printed pack. Sent once the cut-off is less than 72 h away (3 days out at 12:00 is 60-84 h from now: re-run generate.py on the day)"),
+    ("Airline SV (AIR-SV)", "My flights", "", "only SV 1821 (never GA 981): 3 passengers, boarding passes 0 of 3, bag tags 0 of 6, Printed pack: Not sent, Due in ..."),
+    ("Airline SV (AIR-SV)", "Upload boarding passes + tags", "10-sv-documents-part1.csv", "Documents: 4 tag(s) accepted, 2 line(s) refused: line 6 (GA 981 is not a SV flight), line 7 (not a 10-digit tag number)"),
+    ("Airline SV (AIR-SV)", "My flights -> SV 1821", "", "Some still missing. Huda Mansour (SV8002): 0 of 2 tag(s); no boarding pass. Names and booking refs only: no Nusuk ID, address or phone"),
     ("Backend (BE-001)", "Tags & boarding pass -> From the airline", "", "SV 1821: 2 of 3 boarding passes, 4 of 6 tags, Some still missing"),
     ("Ops (OPS-001)", "Flights -> SV 1821 -> Edit -> cut-off 20 h from now", "", "within a minute, Ops's bell: Call the airline: SV 1821 · <date> documents 28 h overdue; SV's bell: Urgent: your documents are 28 h overdue: SV 1821 · <date>. Forecast: SV 1821 At risk - airline documents missing: 1 boarding pass(es), 2 tag(s), the printed pack"),
-    ("Airline SV (AIR-001)", "Upload boarding passes + tags", "11-sv-documents-part2.csv", "Documents: 2 tag(s) accepted. My flights: Printed pack overdue; the bell: All numbers received, now the printed pack"),
-    ("Airline SV (AIR-001)", "My flights -> SV 1821 -> Mark pack sent", "", "Printed pack: Sent <time>. Backend's bell: SV sent the printed pack: SV 1821 · <date>"),
+    ("Airline SV (AIR-SV)", "Upload boarding passes + tags", "11-sv-documents-part2.csv", "Documents: 2 tag(s) accepted. My flights: Printed pack overdue; the bell: All numbers received, now the printed pack"),
+    ("Airline SV (AIR-SV)", "My flights -> SV 1821 -> Mark pack sent", "", "Printed pack: Sent <time>. Backend's bell: SV sent the printed pack: SV 1821 · <date>"),
     ("Backend (BE-001)", "Tags & boarding pass -> From the airline -> SV 1821 -> Mark received -> Pack received", "", "SV 1821: Received late (completed after the deadline). SV's bell: Printed pack received; its flight says Check In has it"),
     ("Ops (OPS-001)", "Forecast", "", "SV 1821 is no longer At risk for the documents"),
-    ("Airline SV (AIR-001)", "Upload boarding passes + tags (the first file again)", "10-sv-documents-part1.csv", "0 tag(s) accepted, 4 already on file, 2 line(s) refused: nothing is counted twice"),
-    ("Airline GA (AIR-002)", "Upload boarding passes + tags", "12-ga-documents.csv", "Documents: 6 tag(s) accepted. My flights: Printed pack to come"),
+    ("Airline SV (AIR-SV)", "Upload boarding passes + tags (the first file again)", "10-sv-documents-part1.csv", "0 tag(s) accepted, 4 already on file, 2 line(s) refused: nothing is counted twice"),
+    ("Airline GA (AIR-GA)", "Upload boarding passes + tags", "12-ga-documents.csv", "Documents: 6 tag(s) accepted. My flights: Printed pack to come"),
     ("Backend (BE-001)", "From the airline -> GA 981 -> Mark received -> Pack received (GA never marked it sent)", "", "GA 981: Received on time. GA's bell: Printed pack received"),
     ("Backend (BE-001)", "Tags & boarding pass -> Tags", "", "12 bags at Tag Assigned, each with its airline's tag (065... for SV, 126... for GA)"),
-    ("Airline SV (AIR-001)", "My flights -> SV 1821 -> Messages -> Send", "When is the last moment for Huda's tags?", "Your message, under the reminders Check In sent. Backend's and Ops's bells: SV wrote about SV 1821 · <date>. GA's portal shows nothing"),
+    ("Airline SV (AIR-SV)", "My flights -> SV 1821 -> Messages -> Send", "When is the last moment for Huda's tags?", "Your message, under the reminders Check In sent. Backend's and Ops's bells: SV wrote about SV 1821 · <date>. GA's portal shows nothing"),
     ("Backend (BE-001)", "the bell -> SV wrote about SV 1821 -> answer -> Send", "By 18:00 today, please.", "The conversation opens and the bell message is read. SV's bell: Check In wrote about SV 1821 · <date>; Messages in SV's menu shows 1"),
     ("Ops (OPS-001)", "Flights -> Airline messages -> SV 1821", "", "Both messages and the reminders; nothing new, because Backend answered"),
+    ("Airline SV (AIR-SV)", "account menu (your name) -> Change password", "a new password, twice", "Password changed. The old one no longer signs in: Wrong username or password."),
+    ("Admin (ADM-001)", "Airlines -> Saudia -> ... -> Reset password -> Reset password", "", "A new first password, shown once. The row: Password not changed. SV's own password no longer signs in; the new one opens Choose your own password"),
+    ("Admin (ADM-001)", "Airlines -> Garuda Indonesia -> ... -> Disable login, with a reason", "reason: Contact person left", "Disabled. GA cannot sign in: Account disabled: Contact person left. Its flight, uploads and messages stay. ... -> Enable login brings it back with the same password"),
 ]
 
 

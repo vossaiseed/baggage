@@ -1,5 +1,5 @@
 step,who,do,file_or_type,you_should_see
-1,Admin (ADM-001),Airline policy -> Import policy file,01-airline-policy.csv,"Airline policy: 4 added, 0 updated. (SV, GA, PK, MH)"
+1,Admin (ADM-001),Airlines -> Import policy file,01-airline-policy.csv,"Airline policy: 4 added, 0 updated. (SV, GA, PK, MH)"
 2,Ops (OPS-001),Flights -> Import flight schedule,07-schedule-refused-unknown-airline.csv,"Flight schedule, line 3: airline EK is not in the airline policy. Ask System Admin to add it first. Nothing is saved: no flight appears (line 2 was good)"
 3,Ops (OPS-001),Import flight schedule,08-schedule-refused-cutoff-passed.csv,"Flight schedule, line 2: the baggage cut-off of SV 1899 on <today> has already passed."
 4,Ops (OPS-001),Import flight schedule,09-schedule-refused-bad-date.csv,"Flight schedule, line 2: ""31/12/2027"" is not a flight date. Write it as YYYY-MM-DD."

@@ -1045,8 +1045,8 @@ test.describe('the shared store', () => {
     });
     const sv = page.locator('tbody tr', { has: page.locator('td', { hasText: /^SV$/ }) });
     const cells = await sv.locator('td').allInnerTexts();
-    expect(cells[8]).toBe(String(expected));                        // travelers behind SV, the same number Backend grouped
-    expect(cells[9]).toMatch(new RegExp(`^\\d+/${expected}$`));      // verified / travelers
+    expect(cells[7]).toBe(String(expected));                        // travelers behind SV, the same number Backend grouped
+    expect(cells[8]).toMatch(new RegExp(`^\\d+/${expected}$`));      // verified / travelers
   });
 
   test('the brand lockup stays readable in both themes', async ({ page }) => {

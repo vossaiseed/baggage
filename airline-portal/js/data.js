@@ -3,7 +3,7 @@
  * inside), persists the store, shows a toast and re-renders. All portal data goes through airlinePortalService.
  */
 import { getStore } from '../../shared/store.js';
-import { authenticate } from '../../shared/services/staffService.js';
+import { authenticate, noteSignIn } from '../../shared/services/staffService.js';
 import { getSession, setSession } from './session.js';
 import { toast } from './ui.js';
 
@@ -19,8 +19,10 @@ export function user() {
 
 export function login(employeeId, pin) {
   const u = authenticate(S(), employeeId, pin);
-  if (!u) throw new Error('Invalid account ID or PIN.');
-  if (u.role !== 'airline') throw new Error('This portal is for airline accounts (AIR-xxx).');
+  if (!u) throw new Error('Wrong username or password.');
+  if (u.role !== 'airline') throw new Error('This portal is for airline accounts (AIR-…).');
+  noteSignIn(S(), u.id);
+  save();
   setSession({ id: u.id, name: u.name });
   return u;
 }

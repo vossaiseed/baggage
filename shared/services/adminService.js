@@ -14,6 +14,7 @@
  */
 import { sampleRecordsOn } from '../sample.js';
 import { assertCan } from '../rbac.js';
+import { ROLE } from '../constants.js';
 import { makeAirline } from '../models.js';
 import { getConfig } from '../config.js';
 import { integrations } from '../integrations/index.js';
@@ -134,6 +135,14 @@ export function setIntegrationOutage(state, id, offline, ctx) {
 
 /* ───────────────────────── airline policy ───────────────────────── */
 
+/** The airline's portal login, without its password: the active one, else the newest disabled one, else null. */
+function loginOf(state, code) {
+  const all = (state.users || []).filter((u) => u.role === ROLE.AIRLINE && u.airline_code === code);
+  const u = all.find((x) => x.status !== 'Disabled') || all.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  return u ? { id: u.id, username: u.employee_id, name: u.name, phone: u.phone || null, status: u.status, disabled_reason: u.disabled_reason || null,
+    must_change: !!u.must_change_pin, last_sign_in_at: u.last_sign_in_at || null } : null;
+}
+
 /**
  * One row per airline: its policy, how many flights and travelers sit behind it, and where its
  * travelers' data stands. The standing comes from `collectionDataService.airlineBreakdown`, so
@@ -149,6 +158,7 @@ export function listAirlines(state, user) {
       const d = data.get(a.code) || null;
       return {
         airline: a,
+        login: loginOf(state, a.code),
         // Pre-v7 (legacy) flights are excluded, as they are from every other count: they cannot
         // move through the v7 line, and counting one here beside travelers that exclude it reads
         // as a flight with nobody on it.

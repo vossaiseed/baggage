@@ -16,7 +16,7 @@ flight departing at 18:00 with its bag cut-off at 12:00. A schedule with a past 
 
 | # | Who | Screen | File |
 | --- | --- | --- | --- |
-| 1 | Admin | Airline policy → **Import policy file** | `main/01-airline-policy.csv` |
+| 1 | Admin | Airlines → **Import policy file** | `main/01-airline-policy.csv` |
 | 1b | Ops | Flights → **Import flight schedule** | `main/01b-flight-schedule.csv` |
 | 2 | Backend | Data collection → **Import Nusuk file** | `main/02-nusuk.csv` |
 | 3 | Backend | **Import airline file** | `main/03-airline.csv` |
@@ -202,7 +202,7 @@ boarding pass on every line but Tariq's). `06-airline-documents-part2.csv` = Mon
 
 **Run it** (start from empty; run `generate.py` first if the schedule's date has passed):
 
-1. Admin → Airline policy → import `01-airline-policy.csv` → "2 added, 0 updated" (SV 2 + 2 bags, GA 2 + 1).
+1. Admin → Airlines → import `01-airline-policy.csv` → "2 added, 0 updated" (SV 2 + 2 bags, GA 2 + 1).
 2. Ops → Flights → **Import flight schedule** → `01b-flight-schedule.csv` → "2 new" (SV 1821, GA 981, cut-off 12:00
    three days out).
 3. Backend → Data collection → import `02-nusuk.csv` (11 rows, 11 new), `03-airline.csv` (11 rows, 0 new, 11 updated),
@@ -267,7 +267,7 @@ proof that place asks for, the witness, and how the bag ends. Signed in as `WM-0
 
 **Run it** (start from empty):
 
-1. Admin → Airline policy → import `01-airline-policy.csv` → "2 added" (SV, PK).
+1. Admin → Airlines → import `01-airline-policy.csv` → "2 added" (SV, PK).
 2. Ops → Flights → **Import flight schedule** → `01b-flight-schedule.csv` → "2 new" (SV 1821, PK 760).
 3. Backend → Data collection → import `02-nusuk.csv` (10 new), `03-airline.csv` (10 updated),
    `04-hajj-mission.csv` (10 new, 0 unmatched) → **Verify all 10 matched** → 20 bags at Data Verified; then
@@ -303,7 +303,7 @@ number (it depends on how many collection trips ran before), `-2` for the second
 
 **Run it** (start from empty):
 
-1. Admin → Airline policy → import `01-airline-policy.csv` → "2 added" (SV, GA).
+1. Admin → Airlines → import `01-airline-policy.csv` → "2 added" (SV, GA).
 2. Ops → Flights → **Import flight schedule** → `01b-flight-schedule.csv` → "2 new" (SV 1821, GA 981).
 3. Backend → Data collection → import `02-nusuk.csv` (10 new), `03-airline.csv` (10 updated),
    `04-hajj-mission.csv` (10 new, 0 unmatched) → **Verify all 10 matched** → 20 bags at Data Verified; then
@@ -374,9 +374,11 @@ so import one set per run.
 ## The airline portal (`airline-portal/`): 2 airlines × 3 travelers
 
 For testing the **airline portal** (`/airline-portal/`, `docs/airline-portal-plan.md` Phase 1): System Admin makes one
-account per airline (AIR-001 Saudia, AIR-002 Garuda); each airline sends its own flight schedule (it waits for Ops),
+login per airline on **Airlines** (`AIR-SV` Saudia, `AIR-GA` Garuda; the first password is shown once, and the airline
+chooses its own at its first sign-in); each airline sends its own flight schedule (it waits for Ops),
 passenger list and documents file (both checked by Backend's own rules and imported at once). A line naming another
-airline's flight is refused. The dates are 3 days from the day `generate.py` ran. **`cases.csv` is the script**: 34 steps,
+airline's flight is refused. The dates are 3 days from the day `generate.py` ran. **`cases.csv` is the script**: 40 steps
+(1–7 are the logins, 38–40 changing, resetting and disabling them),
 with the follow-up messages (Phase 2): the schedule notice, the 72 h reminder, and — after Ops moves SV 1821's cut-off
 to 20 h from now — "Call the airline" and **At risk** on the Forecast.
 
@@ -402,7 +404,7 @@ to 20 h from now — "Call the airline" and **At risk** on the Forecast.
 | `11-sv-documents-part2.csv` | SV | Huda's 2 tags: every number for SV 1821 is in (the printed pack is still to come) |
 | `12-ga-documents.csv` | GA | GA's 6 tags |
 
-Expected (checked against the services on an empty store): AIR-001 / AIR-002, a second SV account refused; the SV
+Expected (checked against the services on an empty store): `AIR-SV` / `AIR-GA`, no second SV login; the SV
 schedule Pending then "1 new"; GA's refused, then GA 981 at 10:00; passenger lists "0 new, 3 updated" (SV: line 5
 refused); 6 verified, 12 bags at Data Verified; SV part 1: 4 accepted, lines 6 and 7 refused, Huda "0 of 2 tag(s); no
 boarding pass", Backend's board "2 of 3 boarding passes, 4 of 6 tags, Some still missing"; part 2 → **Printed pack to come**,
@@ -410,5 +412,8 @@ and **Received on time** once Backend presses **Mark received**;
 part 1 again: 0 accepted, 4 already; GA: 6 accepted. With SV's cut-off moved to now + 20 h after part 1: Ops and
 SV get "Call the airline: SV 1821 · … documents 28 h overdue", the Forecast reads At risk "airline documents missing: 1
 boarding pass(es), 2 tag(s), the printed pack", and after part 2 and the pack it is no longer At risk for the documents. All 12 bags at Tag Assigned with `0658…` (SV) or `1268…` (GA) tags.
+
+**Logins from before this change** (`AIR-001`, `AIR-002`, PIN `1234`) keep working. To follow `cases.csv` from step 1, start with
+**Reset demo data** (it empties the data for everyone on the shared database).
 
 Nusuk IDs `2800000001`–`2800000006`, passports `S1…` (SV), `G2…` (GA), booking refs `SV8001`…, tags `0658…` / `1268…`.
