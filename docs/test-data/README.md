@@ -1,16 +1,78 @@
 # Test data: airline policy, flight schedule, Nusuk, airline, Hajj Mission and airline documents files
 
-A bigger data set than the two-traveler files in [`testing-guide.md`](../testing-guide.md) A5. It has 8 airlines,
+`main/` is the big set: 8 airlines,
 9 flights and 43 travelers across all three collection areas. Each traveler is there to test one thing.
 The names, passports, Nusuk IDs, phone numbers and booking refs are all made up.
 
 The files are built by [`generate.py`](generate.py). To add or change travelers, edit its `TRAVELERS` list and
-run `python3 docs/test-data/generate.py`. Nusuk IDs start at `2100000001`, so they never collide with the
-seeded demo (`20000000xx`).
+run `python3 docs/test-data/generate.py`. Nusuk IDs start at `2100000001`, so they never collide with
+`basic/` (`20000000xx`, the travelers of [`testing-guide.md`](../testing-guide.md)).
 
 **The flight schedule files carry dates.** `generate.py` writes them three days after the day it runs (Riyadh), every
 flight departing at 18:00 with its bag cut-off at 12:00. A schedule with a past date is refused, so **run
 `python3 docs/test-data/generate.py` on the day you test** (it changes only the dates). The other files have no dates.
+
+## What you need for a manual test
+
+**One full run needs 6 files and 4 kinds of paper.** Every set below has both.
+
+| # | File | Who imports it |
+| --- | --- | --- |
+| 1 | Airline policy | System Admin |
+| 2 | Flight schedule | Ops (or the airline, through its portal) |
+| 3 | Nusuk list | Backend |
+| 4 | Airline passenger list | Backend (or the airline) |
+| 5 | Hajj Mission list | Backend |
+| 6 | Airline documents: boarding pass and tag numbers | Backend (or the airline) |
+
+| Paper, in [`printouts/`](printouts/) | Scanned by |
+| --- | --- |
+| ID card (QR) · boarding pass (Code 128) · bag tags (ITF) — `<set>.pdf` | Check-in Staff at the door, in that order |
+| Truck codes (QR) — `trucks.pdf`, the same for every set | Check-in, Warehouse, Airport |
+
+No printer? Open the PDF on a second screen or a phone and scan it there, or type the numbers with **Manual entry**.
+The app makes the rest itself: baggage receipt, Transport voucher, SGS voucher, CSV reports.
+
+| To test | Set | Travelers |
+| --- | --- | --- |
+| **Start here**: the whole line once, then the small failure cases | `basic/` | 2 (+ 4 in `extra/`) |
+| The airline portal | `airline-portal/` | 6 |
+| Boarding passes and tags at the door | `airline-docs/` | 11 |
+| Ops' flight schedule | `flight-schedule/` | 11 |
+| The same flight on two dates | `repeat-flight/` | 4 |
+| Prohibited items | `prohibited-items/` | 10 |
+| Transport voucher and seal | `transport-voucher/` | 10 |
+| Every data problem at once | `main/` | 43 |
+| A bigger run with no data problems | `three-flights/` · `five-flights/` | 36 · 50 |
+| Files that must be refused | `edge/` | — |
+
+**On the day you test:** run `python3 docs/test-data/generate.py` (new flight dates). The paper carries no dates, so print it
+once. Import **one set per run**, each time from empty.
+
+## The basic set (`basic/`): 2 flights × 1 traveler
+
+`01` to `06` are the six files, in import order, for `testing-guide.md` Part B: Siti Rahayu on SV 1821 and Dewi Lestari on
+GA 981, 2 bags each. `extra/` has the files for the cases that need their own. Each case starts from empty with `01` and `02`,
+unless it says otherwise.
+
+| Case | Files in `extra/` | Expect |
+| --- | --- | --- |
+| A wrong line in the documents file (C2c) | `documents-wrong-boarding-pass.csv` instead of `06` | 3 accepted, line 2 refused: "Boarding pass BP0981001 is not Siti Rahayu's (the airline file gave BP1821001)." One of Siti's bags waits at Data Verified |
+| Mismatch and missing (C3) | `mismatch-1-nusuk.csv`, `mismatch-2-airline.csv`, `mismatch-3-hajj-mission.csv` instead of `03`–`05` | Ahmad **mismatch · name**, Khalid **missing · not in Hajj Mission**, Siti and Dewi matched |
+| An address in no collection area (Part D) | `no-area-1-nusuk.csv`, `-2-airline`, `-3-hajj-mission`, `-4-airline-documents` | Omar Farooq is **Verified**, "No bags yet — The address is not linked to a collection area." **Link area** makes his 2 bags and they are tagged at once |
+| Nusuk is down (B13) | Admin → Integrations → Nusuk → **Simulate outage**; `nusuk-down-1-airline.csv`; after **End simulated outage**, `nusuk-down-2-nusuk-is-back.csv` | Zara Malik is **Flight data only**; **Verify from flight data** asks for a reason. The second file has the same passport as "Zahra Malik": still one traveler, **Re-check against Nusuk** |
+| A damaged tag | after `06`: `damaged-tag-spare.csv` | 1 tag on file, no bag tagged. When Check-in reports Siti's tag damaged, Backend → Tags → **Void & replace** gives the bag `0651000009` |
+| Cancel and rebook (O16) | with Siti's bags at the warehouse: `rebook-1-flight-schedule.csv` (Ops). Cancel SV 1821, move the bags to holding, rebook them to SV 1823, **then** `rebook-2-airline-documents.csv` (Backend) | "2 tag(s) accepted"; Tags → **Issue new tag(s)** gives the bags `0651000011` and `0651000012`. Imported before the rebooking, both lines are refused: Siti is not on SV 1823 yet |
+
+Two limits of the app, not of the files: a traveler known only from the airline's list has no address, so no collector can be
+sent (C5c, the passport check at the door, is covered by the automated tests only); and after a rebooking a **new** boarding
+pass number is refused, because the airline's list still has the old one, so `rebook-2` leaves it empty.
+
+## Printing the paper (`printouts/`)
+
+`node docs/test-data/print-documents.mjs [set…]` builds the PDFs from the CSV files; run it again only after changing
+travelers or tags. `--check` also reads every code back with the scanner library the apps use. Print at 100 %. Everything is
+made up and every piece says TEST ONLY.
 
 ## Run order (start from empty: `/system-admin/index.html?seed=departure`)
 
@@ -117,6 +179,9 @@ files are meant for a store that already has the main policy.
 | `airline-missing-column.csv` | must have the columns: … (missing flight) |
 | `mission-header-only.csv` | header line but no rows |
 | `mission-blank-name.csv` | line 2: "name" is empty. |
+| `documents-missing-column.csv` | The airline documents file needs the columns: … (tag_no is missing) |
+| `documents-header-only.csv` | The file has no rows. |
+| `policy-semicolons.csv` | **accepted**: a good file as Excel saves it, with semicolons (2 added) |
 | `schedule-unknown-airline.csv` | line 3: airline EK is not in the airline policy. SV 1821 on line 2 is **not** saved either (all or nothing) |
 | `schedule-bad-time.csv` | line 2: "25:00" is not a baggage cut-off time. Write it as HH:MM (24 h, Riyadh time). |
 | `schedule-past-date.csv` | line 2: SV 1821 on 2025-05-20 is in the past. |
@@ -381,6 +446,15 @@ airline's flight is refused. The dates are 3 days from the day `generate.py` ran
 (1–7 are the logins, 38–40 changing, resetting and disabling them),
 with the follow-up messages (Phase 2): the schedule notice, the 72 h reminder, and — after Ops moves SV 1821's cut-off
 to 20 h from now — "Call the airline" and **At risk** on the Forecast.
+
+**The quickest try: `airline-portal/three-files/`**, one file per upload card, every line good (Saudia, SV 1821, 3 passengers,
+6 tags). First, System Admin imports `01-airline-policy.csv` and makes the SV login. Then, in this order:
+
+| File | Airline → Uploads | Expect |
+| --- | --- | --- |
+| `1-flight-schedule.csv` | **Upload flight schedule** | **Waiting for Check In**. Ops → Flights → **Review** → **Accept and import**: SV 1821 appears. Do this before the next two |
+| `2-passenger-list.csv` | **Upload passenger list** | "Passenger list imported: 3 new, 0 updated." Backend's bell, and 3 rows in Data collection |
+| `3-boarding-passes-and-tags.csv` | **Upload boarding passes + tags** | "Documents: 6 tag(s) accepted." My flights: 3 of 3 boarding passes, 6 of 6 bag tags. The tags go on the bags when Backend has verified the travelers (`06-nusuk.csv`, `09-hajj-mission.csv`) |
 
 | # | Traveler | Flight | Tests |
 | --- | --- | --- | --- |

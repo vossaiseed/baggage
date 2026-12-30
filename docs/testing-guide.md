@@ -79,7 +79,9 @@ separate window of another browser or a private window, not another tab.
 
 ### A5 · The six files
 
-Paste each into the matching import box (they are tiny, so no file picker is needed).
+**Ready-made:** `docs/test-data/basic/`, files `01` to `06` in import order (run `python3 docs/test-data/generate.py` first for the
+dates). The ID cards, boarding passes and bag tags to scan are in `docs/test-data/printouts/basic.pdf`, the truck codes in
+`trucks.pdf`. What each test needs: `docs/test-data/README.md`. Or paste each of these into its import box:
 
 **Airline policy** — Admin → Airlines → **Import policy file**
 ```csv
@@ -191,11 +193,13 @@ and **Match & verify** is refused ("Cannot verify: Siti Rahayu's flight is not i
 "… 2 waiting pilgrim(s) linked to their flight." and the rows read **To verify**.
 
 ### C2c · A wrong line in the airline documents file
-Import the A5 documents file with one line changed: `SV7K2M,A1234567,SV 1821,,BP0981001,0651000003` (Dewi's boarding
+File: `docs/test-data/basic/extra/documents-wrong-boarding-pass.csv`. Import the A5 documents file with one line changed: `SV7K2M,A1234567,SV 1821,,BP0981001,0651000003` (Dewi's boarding
 pass on Siti's line). → "… 1 line(s) refused" and a box: line 2, "Boarding pass BP0981001 is not Siti Rahayu's (the
 airline file gave BP1821001)." The other lines go in. More refusals: `docs/test-data/airline-docs/07-airline-documents-refused.csv`.
 
 ### C3 · Mismatch, missing, and the filters — Backend → Data collection
+Files: `docs/test-data/basic/extra/mismatch-1…3`, instead of `03` to `05`; or paste:
+
 Use these instead of the A5 airline and Hajj Mission files. Add two lines to the end of the A5 Nusuk file:
 ```csv
 2000000003,Ahmad Yusuf,C3456789,SV 1821,Al Safwa,7,Olaya St,Aziziyah,+966500000003,near the mosque
@@ -258,6 +262,7 @@ Files: `docs/test-data/repeat-flight/`, from an empty database.
 2. Import 05 as a Nusuk file. **Expect** it is refused: line 2 has no date and SV 1821 flies on two.
 3. Ops → a flight's ⋯ → **Add another date**. **Expect** the form one week later; saving makes a third flight with no pilgrims.
 4. Cancel one date. **Expect** the others unchanged.
+5. To go on to the door: verify all 4, then Backend → From the airline → `06-airline-documents.csv`. **Expect** 8 tags accepted, 8 bags tagged. (Do this before step 4, or the cancelled date's 4 lines are refused.)
 
 ### The airline's boarding passes and tags
 Files: `docs/test-data/airline-docs/`, from an empty database (SV 1821 with 7 travelers, GA 981 with 4; the list of
@@ -367,7 +372,7 @@ that day). SV 1821 on two dates (A and B, a week apart), GA 981, PK 760 (a night
 
 ## Part D · Verified, but no bags (2 minutes)
 
-Verifying opens the collection, unless something stops it. Import one more traveler whose district is not a
+Files: `docs/test-data/basic/extra/no-area-1…4` (Omar Farooq). Verifying opens the collection, unless something stops it. Import one more traveler whose district is not a
 collection area (for example `Nowhere`) in all three files, then **Match & verify**:
 1. The row is **Verified** and shows **"No bags yet — The address is not linked to a collection area."**
 2. In the **Unmapped address** card pick an area → **Link area**. The bags are created at once; they wait at Data

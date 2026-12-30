@@ -1,0 +1,7 @@
+nusuk_id,passport,name,flight,building,flat_no,booking_ref,boarding_pass_no,tests
+2000000001,A1234567,Siti Rahayu,SV 1821,Burj Al Noor,402,SV7K2M,BP1821001,the main run; damaged tag; rebooked to SV 1823
+2000000002,B2345678,Dewi Lestari,GA 981,Dar Al Salam,11,GA9P4R,BP0981001,the main run
+2000000003,C3456789,Ahmad Yusuf,SV 1821,Al Safwa,7,SVAH01,BP1821003,extra/mismatch: the airline spells the name differently
+2000000004,D4567890,Khalid Rahman,SV 1821,Al Safwa,9,SVKH01,BP1821004,extra/mismatch: not in the Hajj Mission file
+2000000005,D5678901,Omar Farooq,SV 1821,Mina Rest House,3,SVOF05,BP1821005,extra/no-area: the address is in no collection area
+2000000006,E6789012,Zara Malik,SV 1821,Al Safwa,12,SVZM06,BP1821006,extra/nusuk-down: only the airline knows this traveler

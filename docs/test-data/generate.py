@@ -745,13 +745,85 @@ def airline_portal():
     write(os.path.join(PORTAL, "10-sv-documents-part1.csv"), DOCS_COLS, part1)
     write(os.path.join(PORTAL, "11-sv-documents-part2.csv"), DOCS_COLS, rows_for([d for d in sv if d[0] == 2]))
     write(os.path.join(PORTAL, "12-ga-documents.csv"), DOCS_COLS, rows_for(ga))
+    # the three uploads of the portal, one per card, with no wrong line in them: the quickest try of the dashboard
+    three = lambda name, cols, rows: write(os.path.join(PORTAL, "three-files", name), cols, rows)
+    three("1-flight-schedule.csv", SCHEDULE_COLS, [sv_line])
+    three("2-passenger-list.csv", pax_cols, [a for a in air if a[3].startswith("SV")])
+    three("3-boarding-passes-and-tags.csv", DOCS_COLS, rows_for(sv))
     write(os.path.join(PORTAL, "travelers.csv"), ["nusuk_id", "passport", "name", "flight", "flight_date", "area", "building", "flat_no", "booking_ref", "boarding_pass_no", "tests"], cheat)
     write(os.path.join(PORTAL, "cases.csv"), ["step", "who", "do", "file_or_type", "you_should_see"],
           [[i, *row] for i, row in enumerate(AP_STEPS, start=1)])
 
 
+# ───────────── the basic set (`basic/`): the two travelers of testing-guide.md Part B, and the cases around them ─────────────
+# 01-06 are the six files of one full run. extra/ holds the files of the cases that need a file of their own.
+BASIC = os.path.join(HERE, "basic")
+NUSUK_COLS = ["nusuk_id", "name", "passport", "flight", "building", "flat_no", "street", "district", "phone", "landmark"]
+AIRLINE_COLS = ["booking_ref", "passport", "name", "flight", "boarding_pass_no"]
+MISSION_COLS = ["passport", "name", "group_no"]
+BASIC_NUSUK = [
+    ["2000000001", "Siti Rahayu", "A1234567", "SV 1821", "Burj Al Noor", "402", "King Fahd Rd", "Aziziyah", "+966500000001", "next to the pharmacy"],
+    ["2000000002", "Dewi Lestari", "B2345678", "GA 981", "Dar Al Salam", "11", "Al Hijrah Rd", "Aziziyah", "+966500000002", "opposite the clinic"],
+]
+BASIC_AIR = [["SV7K2M", "A1234567", "Siti Rahayu", "SV 1821", "BP1821001"], ["GA9P4R", "B2345678", "Dewi Lestari", "GA 981", "BP0981001"]]
+BASIC_MISSION = [["A1234567", "Siti Rahayu", "G-12"], ["B2345678", "Dewi Lestari", "G-12"]]
+
+
+def basic():
+    w = lambda name, cols, rows: write(os.path.join(BASIC, name), cols, rows)
+    docs = [[ref, passport, flight, "", bp, f"{btic(flight[:2])}100000{bag}"] for ref, passport, _, flight, bp in BASIC_AIR for bag in (1, 2)]
+    w("01-airline-policy.csv", POLICY_COLS, [["SV", "Saudia", "065", 2, 2, 23, "Connected"], ["GA", "Garuda Indonesia", "126", 2, 1, 20, "Connected"]])
+    w("02-flight-schedule.csv", SCHEDULE_COLS, [[f, flight_day(), "18:00", "12:00", "JED"] for f in ("SV 1821", "GA 981")])
+    w("03-nusuk.csv", NUSUK_COLS, BASIC_NUSUK)
+    w("04-airline.csv", AIRLINE_COLS, BASIC_AIR)
+    w("05-hajj-mission.csv", MISSION_COLS, BASIC_MISSION)
+    w("06-airline-documents.csv", DOCS_COLS, docs)
+
+    # C2c: Dewi's boarding pass on Siti's line. Instead of 06
+    w("extra/documents-wrong-boarding-pass.csv", DOCS_COLS, [["SV7K2M", "A1234567", "SV 1821", "", "BP0981001", "0651000003"], *docs[1:]])
+    # a spare tag for Siti, after 06: Backend replaces a damaged tag with it
+    w("extra/damaged-tag-spare.csv", DOCS_COLS, [["SV7K2M", "A1234567", "SV 1821", "", "BP1821001", "0651000009"]])
+    # C3: instead of 03, 04 and 05
+    ahmad = ["2000000003", "Ahmad Yusuf", "C3456789", "SV 1821", "Al Safwa", "7", "Olaya St", "Aziziyah", "+966500000003", "near the mosque"]
+    khalid = ["2000000004", "Khalid Rahman", "D4567890", "SV 1821", "Al Safwa", "9", "Olaya St", "Aziziyah", "+966500000004", "near the school"]
+    w("extra/mismatch-1-nusuk.csv", NUSUK_COLS, [*BASIC_NUSUK, ahmad, khalid])
+    w("extra/mismatch-2-airline.csv", AIRLINE_COLS, [*BASIC_AIR, ["SVAH01", "C3456789", "Ahmed Yusof", "SV 1821", "BP1821003"], ["SVKH01", "D4567890", "Khalid Rahman", "SV 1821", "BP1821004"]])
+    w("extra/mismatch-3-hajj-mission.csv", MISSION_COLS, [*BASIC_MISSION, ["C3456789", "Ahmad Yusuf", "G-12"]])
+    # Part D: an address in no collection area
+    w("extra/no-area-1-nusuk.csv", NUSUK_COLS, [["2000000005", "Omar Farooq", "D5678901", "SV 1821", "Mina Rest House", "3", "Mina Rd", "Mina", "+966500000005", ""]])
+    w("extra/no-area-2-airline.csv", AIRLINE_COLS, [["SVOF05", "D5678901", "Omar Farooq", "SV 1821", "BP1821005"]])
+    w("extra/no-area-3-hajj-mission.csv", MISSION_COLS, [["D5678901", "Omar Farooq", "G-12"]])
+    w("extra/no-area-4-airline-documents.csv", DOCS_COLS, [["SVOF05", "D5678901", "SV 1821", "", "BP1821005", f"065100000{n}"] for n in (5, 6)])
+    # B13: Nusuk is down, the airline's list is all there is; later Nusuk returns the same passport, spelt differently
+    w("extra/nusuk-down-1-airline.csv", AIRLINE_COLS, [["SVZM06", "E6789012", "Zara Malik", "SV 1821", "BP1821006"]])
+    w("extra/nusuk-down-2-nusuk-is-back.csv", NUSUK_COLS, [["2000000006", "Zahra Malik", "E6789012", "SV 1821", "Al Safwa", "12", "Olaya St", "Aziziyah", "+966500000006", ""]])
+    # O16: SV 1821 is cancelled, Siti's bags are rebooked to SV 1823 the day after. No boarding pass: the airline's list still has the old one
+    w("extra/rebook-1-flight-schedule.csv", SCHEDULE_COLS, [["SV 1823", flight_day(4), "18:00", "12:00", "JED"]])
+    w("extra/rebook-2-airline-documents.csv", DOCS_COLS, [["SV7K2M", "A1234567", "SV 1823", "", "", f"065100001{n}"] for n in (1, 2)])
+    w("travelers.csv", ["nusuk_id", "passport", "name", "flight", "building", "flat_no", "booking_ref", "boarding_pass_no", "tests"], [
+        ["2000000001", "A1234567", "Siti Rahayu", "SV 1821", "Burj Al Noor", "402", "SV7K2M", "BP1821001", "the main run; damaged tag; rebooked to SV 1823"],
+        ["2000000002", "B2345678", "Dewi Lestari", "GA 981", "Dar Al Salam", "11", "GA9P4R", "BP0981001", "the main run"],
+        ["2000000003", "C3456789", "Ahmad Yusuf", "SV 1821", "Al Safwa", "7", "SVAH01", "BP1821003", "extra/mismatch: the airline spells the name differently"],
+        ["2000000004", "D4567890", "Khalid Rahman", "SV 1821", "Al Safwa", "9", "SVKH01", "BP1821004", "extra/mismatch: not in the Hajj Mission file"],
+        ["2000000005", "D5678901", "Omar Farooq", "SV 1821", "Mina Rest House", "3", "SVOF05", "BP1821005", "extra/no-area: the address is in no collection area"],
+        ["2000000006", "E6789012", "Zara Malik", "SV 1821", "Al Safwa", "12", "SVZM06", "BP1821006", "extra/nusuk-down: only the airline knows this traveler"],
+    ])
+
+    # the same flight on two dates: its tags (dated May 2027, like that set's other files)
+    repeat = [("SV7001", "F1000001", "2027-05-20", "BP1821701"), ("SV7002", "F1000002", "2027-05-20", "BP1821702"),
+              ("SV7003", "F1000003", "2027-05-27", "BP1821703"), ("SV7004", "F1000004", "2027-05-27", "BP1821704")]
+    write(os.path.join(HERE, "repeat-flight", "06-airline-documents.csv"), DOCS_COLS,
+          [[ref, pp, "SV 1821", date, bp, tag_no("SV 1821", 9, n, bag)] for n, (ref, pp, date, bp) in enumerate(repeat, 1) for bag in (1, 2)])
+    # bad documents files, and a good file that Excel saved with semicolons
+    write(os.path.join(EDGE, "documents-missing-column.csv"), [c for c in DOCS_COLS if c != "tag_no"], [d[:5] for d in docs[:1]])
+    write(os.path.join(EDGE, "documents-header-only.csv"), DOCS_COLS, [])
+    with open(os.path.join(EDGE, "policy-semicolons.csv"), "w", encoding="utf-8") as f:
+        f.write(";".join(POLICY_COLS) + "\nSV;Saudia;065;2;2;23;Connected\nGA;Garuda Indonesia;126;2;1;20;Connected\n")
+
+
 if __name__ == "__main__":
     main()
+    basic()
     three_flights()
     five_flights()
     airline_docs()

@@ -25,6 +25,9 @@ If you see something else, stop and write down the role, the case number and the
   Ops' flight schedule, three imports, cut-offs, verify (which creates the bags), the airline documents file (which
   tags them), truck dispatched) and then test any role from there.
   The "Needs" column says how far along the flow a case has to be.
+* **Files and paper to scan:** `docs/test-data/README.md` → "What you need for a manual test". The files of the first run are in
+  `docs/test-data/basic/`; the ID cards, boarding passes, tags and truck codes are in `docs/test-data/printouts/`. Its `extra/` folder
+  has the files for B8 and B10 (mismatch, missing), B13 (Nusuk down), B14 (address in no area), a damaged tag, and O16 (rebooking).
 * **Boarding pass and tag cases** (B15b–B15e, C5–C5c, C7b, C10b–C10c, O2b): load `docs/test-data/airline-docs/`
   instead and follow `testing-guide.md` → "The airline's boarding passes and tags". It has a traveler for each case:
 
@@ -40,7 +43,7 @@ If you see something else, stop and write down the role, the case number and the
   | C10c (no pass from the airline) | Tariq Aziz | — |
   | C7c (one bag, one left-over tag; also B15f) | Nabil Qasim | count `1` |
   | C8 (three bags, one waits for a tag) | Huda Mansour (the airline sent a spare 3rd tag) | count `3` |
-  | C5c (no Nusuk ID) | not in the files: needs a traveler verified from flight data (B13) | passport last 4 |
+  | C5c (no Nusuk ID) | not in the files: a traveler verified from flight data (B13) has no address, so nobody can be sent: automated test only | passport last 4 |
 * **Prohibited item cases** (W5c–W5g): load `docs/test-data/prohibited-items/` instead, bring the bags to the warehouse,
   and follow `testing-guide.md` → "Prohibited items at screening" (`cases.csv` is the script). It has a traveler for each case:
 
