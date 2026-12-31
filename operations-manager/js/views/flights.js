@@ -8,6 +8,8 @@ import { S, run, read, chip, flightColor, untilText } from '../data.js';
 import * as fl from '../../../shared/services/flightService.js';
 import { esc, icon, fmtDateTime, toDateTimeInput, fromDateTimeInput, openDrawer, closeDrawer, confirmDialog, emptyState } from '../ui.js';
 import { flightManifest } from '../../../shared/services/flightManifestService.js';
+import { flightSheet } from '../../../shared/services/teamSheetService.js';
+import { printFlightSheets } from '../../../shared/ui/teamSheetPrint.js';
 import { downloadManifest, manifestLine, printManifest } from '../../../shared/ui/flightManifestPrint.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { navigate } from '../router.js';
@@ -133,6 +135,7 @@ function actionBar(r) {
         items: [
           open && { label: 'Edit cut-off', data: { edit: f.id }, iconName: 'clock' },
           f.airline_code && { label: 'Message the airline', data: { message: f.id }, iconName: 'message-square' },
+          f.status !== 'Cancelled' && { label: 'Print information sheet', data: { sheet: f.id }, iconName: 'printer' },
           { label: 'Add another date', data: { repeat: f.id }, iconName: 'calendar-plus' },
           open && { label: 'Cancel flight', data: { cancel: f.id }, iconName: 'ban', danger: true },
         ],
@@ -210,6 +213,7 @@ function draw() {
   el.querySelectorAll('[data-next-scroll]').forEach((b) => b.addEventListener('click', () => el.querySelector(b.dataset.nextScroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
   el.querySelectorAll('[data-detail]').forEach((b) => b.addEventListener('click', () => openDetail(b.dataset.detail)));
   el.querySelectorAll('[data-message]').forEach((b) => b.addEventListener('click', () => navigate(`#/messages/${encodeURIComponent(b.dataset.message)}`)));
+  el.querySelectorAll('[data-sheet]').forEach((b) => b.addEventListener('click', () => { const sheet = read((s, u) => flightSheet(s, u, b.dataset.sheet), null); if (sheet) printFlightSheets([sheet]); }));
   el.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(b.dataset.edit)));
   el.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => openCancel(b.dataset.cancel)));
   el.querySelectorAll('[data-rebook]').forEach((b) => b.addEventListener('click', () => openRebook(b.dataset.rebook)));

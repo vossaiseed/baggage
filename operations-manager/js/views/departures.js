@@ -61,7 +61,7 @@ function draw() {
   const shown = JSON.stringify([list.days, update]);
   if (el.dataset.drawn === shown && el.querySelector('#dep-day')) return;
   el.dataset.drawn = shown;
-  el.innerHTML = `${head('<button type="button" class="btn btn-secondary" id="dep-csv">Download CSV</button><button type="button" class="btn btn-primary" id="dep-print">Print</button>')}
+  el.innerHTML = `${head('<a class="btn btn-secondary" id="team-schedule" href="#/teams">Team schedule</a><button type="button" class="btn btn-secondary" id="dep-csv">Download CSV</button><button type="button" class="btn btn-primary" id="dep-print">Print</button>')}
     <div class="field" style="max-width:320px"><label for="dep-day">Day</label><select id="dep-day">${list.days.map((d) => `<option value="${d.date}" ${d.date === date ? 'selected' : ''}>${esc(dayTitle(d.date))} (${d.flights} flight${d.flights === 1 ? '' : 's'})</option>`).join('')}</select></div>
     <p class="fs-sm" id="dep-totals">${t.flights} flight(s) · ${t.paxCheckedIn} of ${t.pax} passengers checked in · ${t.covered} of ${t.bags} bags on a transport voucher${t.cancelled ? ` · ${t.cancelled} cancelled` : ''}</p>
     ${update.missing.length ? `<div class="card mb level-amber fs-sm" id="dep-missing" role="status">Before you print: ${update.missing.map((m) => `<strong>${esc(m.what)}</strong> missing on ${esc(m.flights.join(', '))}`).join(' · ')}. Upload the airline's schedule again with it, or edit the flight.</div>` : ''}

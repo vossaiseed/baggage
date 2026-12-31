@@ -1,6 +1,6 @@
 # Transport voucher, departure update and flight manifest
 
-> **Status: Phases 1 (Transport voucher), 2 (Departure update) and 3 (Flight manifest) are built**, with the recommended answers of §8. Phase 4 is not. §10 to §12 say what was built differently.
+> **Status: all four phases are built** (Transport voucher, Departure update, Flight manifest, Team sheets), with the recommended answers of §8. §10 to §13 say what was built differently.
 
 **In one line:** the three papers Rabel fills in by hand today are printed by Check In from what the staff already record, in the same layout, so nobody types them.
 
@@ -193,3 +193,16 @@ These are outside the three papers, but the reference files brought them up.
 | Seat | Optional column `seat` in the airline documents file, up to 4 letters and digits. It belongs to its flight: after a rebooking it is blank |
 | Gender | Optional column `gender` in the passenger list: M, F or X |
 | Cancelled flight | Has no manifest |
+
+## 13 · Phase 4 as built
+
+| Point | What was built |
+| --- | --- |
+| Where | Ops → Flights → **Departure update** → **Team schedule**: the schedule of a day, and the information sheets of its flights. One flight's sheet also from its ⋯ on Flights |
+| Day | The day collection **opens**, not the flight date: a flight at 02:00 is collected the day before |
+| Group | One per flight and building, numbered in the order collection opens. The number is worked out, not stored: print again after a change |
+| Written by hand | Group leader, mobile, group staff; check-in supervisor and staff; the signature |
+| Loading instruction | The warehouse of the collection area. The sample's "Direct to JMC Terminal" is not used: Check In always goes through the warehouse (§8, question 3) |
+| Left out | Cancelled flights, and passengers rebooked after their check-in: nothing is left to collect. An address that is not known is named above the list |
+| Information sheet | Every hotel with its passengers instead of Location 1 and 2; the drivers whose truck carries the flight's bags (or was sent to its hotels), with mobile and truck, and empty lines up to three |
+| Who opens it | Ops, with the permission of the departure update |

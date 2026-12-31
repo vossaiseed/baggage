@@ -17,14 +17,14 @@ const HOUR = 3600e3;
 const ms = (at) => new Date(at).getTime();
 
 /** The buildings the passengers stay in, most passengers first. A map link searches the written address: imported map positions are only the centre of the area. */
-function placesOf(state, travelers) {
-  /** @type {Map<string, { name: string, pax: number, mapsUrl: string|null }>} */ const places = new Map();
+export function placesOf(state, travelers) {
+  /** @type {Map<string, { name: string, pax: number, residence: any, mapsUrl: string|null }>} */ const places = new Map();
   let unknown = 0;
   for (const t of travelers) {
     const r = state.residences.find((x) => x.id === t.residence_id);
     const key = r && addressKey(r);
     if (!key) { unknown++; continue; }
-    const place = places.get(key) || { name: r.building, pax: 0, mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([r.building, r.street, r.district, 'Makkah'].filter(Boolean).join(', '))}` };
+    const place = places.get(key) || { name: r.building, pax: 0, residence: r, mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([r.building, r.street, r.district, 'Makkah'].filter(Boolean).join(', '))}` };
     place.pax++;
     places.set(key, place);
   }
