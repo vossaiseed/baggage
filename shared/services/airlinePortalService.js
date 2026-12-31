@@ -19,9 +19,9 @@ import { countedBags } from '../time/window.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
-import { docsDueAt, docsRow, importAirlineDocsFile } from './airlineDocsService.js';
-import { importAirlineFile, pilgrimWith } from './backendService.js';
-import { airlineHolding } from './travelerService.js';
+import { DOCS_COLUMNS, docsDueAt, docsRow, importAirlineDocsFile } from './airlineDocsService.js';
+import { BAD_GENDER, importAirlineFile, PASSENGER_COLUMNS, pilgrimWith } from './backendService.js';
+import { airlineHolding, readGender } from './travelerService.js';
 import { importFlightSchedule, SCHEDULE_COLUMNS } from './flightService.js';
 
 /** @typedef {'schedule'|'passengers'|'documents'} SubmissionKind */
@@ -30,8 +30,8 @@ export const SUBMISSION_KINDS = Object.freeze({ schedule: 'Flight schedule', pas
 export const SUBMISSION_STATUSES = Object.freeze(['Pending', 'Accepted', 'Refused', 'Replaced', 'Imported', 'Not accepted']);
 export const PORTAL_COLUMNS = Object.freeze({
   schedule: SCHEDULE_COLUMNS,
-  passengers: ['booking_ref', 'passport', 'name', 'flight', 'flight_date', 'boarding_pass_no'],
-  documents: ['booking_ref', 'passport', 'flight', 'flight_date', 'boarding_pass_no', 'tag_no'],
+  passengers: PASSENGER_COLUMNS,
+  documents: DOCS_COLUMNS,
 });
 
 const ms = (at) => new Date(at).getTime();
@@ -309,6 +309,7 @@ export function submitAirlineFile(state, csv, ctx, { fileName = '' } = {}) {
     split = ownLines(csv, code, (cells) => {
       const empty = ['booking_ref', 'passport', 'name', 'flight'].find((c) => c in cells && !cells[c]);
       if (empty) return `"${empty}" is empty.`;
+      if (readGender(cells.gender) === null) return BAD_GENDER;
       const t = pilgrimWith(state, cells);
       const holder = t && airlineHolding(state, t);
       if (!holder || holder === code) return null;

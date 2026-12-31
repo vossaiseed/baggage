@@ -100,6 +100,12 @@ function freeTravelerId(state, ref, code) {
   return id;
 }
 
+/** "Male", "m" → "M"; empty → ''; anything that is not M, F or X (as on a passport) → null. */
+export function readGender(value) {
+  const v = String(value ?? '').trim().toUpperCase();
+  return v === '' ? '' : { M: 'M', MALE: 'M', F: 'F', FEMALE: 'F', X: 'X' }[v] ?? null;
+}
+
 /** Attach an airline reservation to a traveler (matched by passport), or create an Airline-only traveler. */
 export function upsertFromAirline(state, rec, ctx = {}) {
   const { flight } = findDeparture(state, rec, nowIso(ctx));
@@ -123,6 +129,7 @@ export function upsertFromAirline(state, rec, ctx = {}) {
   }
   t.booking_ref = rec.booking_ref;
   t.airline = { name: rec.name, passport: rec.passport, ...flightOfRecord(rec, t.airline), booking_ref: rec.booking_ref, boarding_pass_no: rec.boarding_pass_no };
+  if (rec.gender) t.gender = rec.gender; // optional: an empty cell never removes it
   if (!t.boarding_pass_no) t.boarding_pass_no = rec.boarding_pass_no;
   if (!t.flight_id && flight) { t.flight_id = flight.id; t.airline_code = flight.airline_code; }
   return { traveler: t, created };

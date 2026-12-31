@@ -333,8 +333,8 @@ const UPLOADS = {
     done: (r) => `Nusuk: ${r.rows} rows (${r.created} new).${flightNote(r)}`,
   },
   airline: {
-    title: 'Import airline file', columns: ['booking_ref', 'passport', 'name', 'flight', 'flight_date', 'boarding_pass_no'],
-    note: 'flight_date (YYYY-MM-DD) is the day the flight leaves; it is needed when the same flight number flies on more than one date.',
+    title: 'Import airline file', columns: be.PASSENGER_COLUMNS,
+    note: 'flight_date (YYYY-MM-DD) is the day the flight leaves; it is needed when the same flight number flies on more than one date. gender (M or F) is optional and is printed on the flight manifest.',
     send: (s, csv, c) => be.importAirlineFile(s, csv, c),
     done: (r) => `Airline data: ${r.rows} rows (${r.created} new).${flightNote(r)}`,
   },

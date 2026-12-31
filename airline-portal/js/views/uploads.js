@@ -18,13 +18,13 @@ const CARDS = {
     send: submitSchedule, ok: (r) => `Flight schedule sent (${r.rows} line(s)). Check In will accept or refuse it.`,
   },
   passengers: {
-    note: 'The passengers on each flight: booking ref, passport, name, boarding pass number. Imported at once.',
-    help: 'One line per passenger. flight_date is needed when the flight number flies on more than one date.',
+    note: 'The passengers on each flight: booking ref, passport, name, boarding pass number and gender. Imported at once.',
+    help: 'One line per passenger. flight_date is needed when the flight number flies on more than one date. gender is optional: M or F.',
     send: submitAirlineFile, ok: (r) => `Passenger list imported: ${r.result.created} new, ${r.result.updated} updated${r.refused.length ? `, ${r.refused.length} line(s) refused` : ''}.`,
   },
   documents: {
     note: 'The boarding passes and bag tags you printed: one line per tag. Every line is checked and imported at once.',
-    help: 'One line per bag tag: a passenger with 2 bags has 2 lines, with the same boarding pass. booking_ref or passport finds the passenger. tag_no is the 10-digit tag number.',
+    help: 'One line per bag tag: a passenger with 2 bags has 2 lines, with the same boarding pass. booking_ref or passport finds the passenger. tag_no is the 10-digit tag number. seat is optional.',
     send: submitDocuments, ok: (r) => `Documents: ${r.result.accepted} tag(s) accepted${r.result.already ? `, ${r.result.already} already on file` : ''}${r.refused.length ? `, ${r.refused.length} line(s) refused` : ''}.`,
   },
 };

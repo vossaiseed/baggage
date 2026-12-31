@@ -7,6 +7,8 @@
 import { S, run, read, chip, flightColor, untilText } from '../data.js';
 import * as fl from '../../../shared/services/flightService.js';
 import { esc, icon, fmtDateTime, toDateTimeInput, fromDateTimeInput, openDrawer, closeDrawer, confirmDialog, emptyState } from '../ui.js';
+import { flightManifest } from '../../../shared/services/flightManifestService.js';
+import { downloadManifest, manifestLine, printManifest } from '../../../shared/ui/flightManifestPrint.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { navigate } from '../router.js';
 import { exceptionSummary } from '../../../shared/services/exceptionService.js';
@@ -433,7 +435,8 @@ function openDetail(id) {
   const d = read((s, u) => fl.flightDetail(s, id, u, { now: Date.now() }), null);
   if (!d) return;
   const f = d.flight;
-  openDrawer({
+  const list = f.status === 'Cancelled' ? null : read((s, u) => flightManifest(s, u, id), null);
+  const drawer = openDrawer({
     title: `${flightLabel(f)} — ${d.counts.total} bag(s)`,
     large: true,
     bodyHtml: `
@@ -443,6 +446,7 @@ function openDetail(id) {
         ${d.rebookedTo ? `<div class="fs-sm">${chip(`Rebooked to ${flightLabel(d.rebookedTo)}`, 'amber')}</div>` : ''}
         ${d.alerts.map((a) => `<div class="fs-sm level-${a.level}">${esc(a.message)}</div>`).join('')}
         ${d.exceptions.length ? `<div class="fs-sm">${chip(`${d.exceptions.length} open exception(s)`, 'red')} <a href="#/exceptions">Work them</a></div>` : ''}
+        ${list?.rows.length ? `<div class="fs-sm" id="manifest-line">${chip(list.draft ? 'Draft manifest' : 'Final manifest', list.draft ? 'amber' : 'green')} ${esc(manifestLine(list))}${list.draft ? `<div class="fs-xs muted">Draft: ${esc(list.waiting.join(' · '))}</div>` : ''}</div>` : ''}
       </div>
       <div class="table-wrap mt"><table><thead><tr><th>Airline tag</th><th>Traveler</th><th>Area</th><th>Status</th></tr></thead>
         <tbody>${d.bags.map((b) => `<tr>
@@ -450,7 +454,11 @@ function openDetail(id) {
           <td>${esc(b.traveler?.name || '—')}</td>
           <td>${esc(b.area?.name || '—')}</td>
           <td>${esc(b.bag.status)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No bags declared yet.</td></tr>'}</tbody></table></div>`,
-    footerHtml: `<a class="btn btn-secondary" href="#/closure/${esc(f.id)}">Closure checklist</a>`,
+    footerHtml: `<a class="btn btn-secondary" href="#/closure/${esc(f.id)}">Closure checklist</a>${list?.rows.length ? '<button type="button" class="btn btn-secondary" id="manifest-csv">Manifest CSV</button><button type="button" class="btn btn-primary" id="manifest-print-go">Print flight manifest</button>' : ''}`,
     onClose: () => { if ((location.hash || '').startsWith('#/flights/')) navigate('#/'); return true; },
   });
+  // Read again on the tap: someone may have been checked in since the panel opened.
+  const withManifest = (use) => () => { const m = read((s, u) => flightManifest(s, u, id), null); if (m) use(m); };
+  drawer.el.querySelector('#manifest-print-go')?.addEventListener('click', withManifest((m) => printManifest(m)));
+  drawer.el.querySelector('#manifest-csv')?.addEventListener('click', withManifest(downloadManifest));
 }

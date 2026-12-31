@@ -1,6 +1,6 @@
 # Transport voucher, departure update and flight manifest
 
-> **Status: Phases 1 (Transport voucher) and 2 (Departure update) are built**, with the recommended answers of §8. Phases 3–4 are not. §10 and §11 say what was built differently.
+> **Status: Phases 1 (Transport voucher), 2 (Departure update) and 3 (Flight manifest) are built**, with the recommended answers of §8. Phase 4 is not. §10 to §12 say what was built differently.
 
 **In one line:** the three papers Rabel fills in by hand today are printed by Check In from what the staff already record, in the same layout, so nobody types them.
 
@@ -181,3 +181,15 @@ These are outside the three papers, but the reference files brought them up.
 | Collection | The collection hours. Once no visit is left, the real first and last collection, marked done |
 | Missing values | Destination, departure time and an unconfirmed cut-off are named above the list. The destination can be added from the row |
 | Who opens it | Ops only for now. Backend and Transport can be added when they need it |
+
+## 12 · Phase 3 as built
+
+| Point | What was built |
+| --- | --- |
+| Where | Backend → **Manifest**, on each flight; Ops → Flights → **Bags & details**. The page keeps its name: the old comparison is now the part **Airline manifest check** on each flight |
+| Draft | Also while an **absent** passenger can still be visited, a collector is still at the door, the cut-off is not confirmed, or a rebooked bag has no new tag. The paper says which. From the cut-off it is Final, unless a new tag is still missing |
+| Rebooked passengers | On the new flight's manifest as checked in. A bag rebooked without its passenger is listed under the totals. The departure update counts the same people |
+| Bags not travelling | Refused at screening, returned, missing at the airport, not taken by SGS. They stay in the pieces checked in; **Pieces travelling** is the number without them |
+| Seat | Optional column `seat` in the airline documents file, up to 4 letters and digits. It belongs to its flight: after a rebooking it is blank |
+| Gender | Optional column `gender` in the passenger list: M, F or X |
+| Cancelled flight | Has no manifest |

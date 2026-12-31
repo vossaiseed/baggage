@@ -12,7 +12,7 @@ import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
 import { findFlight, tagVerifiedTraveler } from './tagService.js';
 import { notifyPickupVerified } from './transportService.js';
-import { upsertFromNusuk, upsertFromAirline, upsertFromMission, areaForDistrict, collectionBlock, openCollection } from './travelerService.js';
+import { upsertFromNusuk, upsertFromAirline, upsertFromMission, areaForDistrict, collectionBlock, openCollection, readGender } from './travelerService.js';
 import { parseCsv } from '../tags/csv.js';
 import { createFlightsNamedByImport, moveToDeparture, readFlightCells } from './flightService.js';
 import { findDeparture, flightLabel, sameDeparture, sourceFlightLabel } from '../flight.js';
@@ -48,8 +48,11 @@ export function syncNusuk(state, ctx) {
 export const pilgrimWith = (state, row) => liveTravelers(state).find((t) => (row.nusuk_id && t.nusuk_id === row.nusuk_id)
   || [t.passport, t.nusuk?.passport, t.airline?.passport].some((p) => p && norm(p) === norm(row.passport))) || null;
 
+export const PASSENGER_COLUMNS = Object.freeze(['booking_ref', 'passport', 'name', 'flight', 'flight_date', 'boarding_pass_no', 'gender']);
+export const BAD_GENDER = '"gender" must be M, F or X, or empty.';
+
 /**
- * "Import airline file" (CSV: booking_ref, passport, name, flight, flight_date, boarding_pass_no). With no file, the
+ * "Import airline file" (CSV: PASSENGER_COLUMNS; flight_date, boarding_pass_no and gender are optional). With no file, the
  * simulated airline feed is used.
  */
 export function importAirlineFile(state, csv, ctx) {
@@ -59,13 +62,14 @@ export function importAirlineFile(state, csv, ctx) {
     const { header, rows } = parseCsv(csv);
     const required = ['booking_ref', 'passport', 'name', 'flight'];
     const missing = required.filter((c) => !header.includes(c));
-    if (missing.length) throw new ServiceError('BAD_HEADER', `The airline file must have the columns: ${required.join(', ')} (missing ${missing.join(', ')}). flight_date and boarding_pass_no are optional.`);
+    if (missing.length) throw new ServiceError('BAD_HEADER', `The airline file must have the columns: ${required.join(', ')} (missing ${missing.join(', ')}). flight_date, boarding_pass_no and gender are optional.`);
     for (const { line, cells } of rows) {
       const empty = required.find((c) => !cells[c]);
       if (empty) throw new ServiceError('BAD_ROW', `Airline file, line ${line}: "${empty}" is empty.`);
+      if (readGender(cells.gender) === null) throw new ServiceError('BAD_ROW', `Airline file, line ${line}: ${BAD_GENDER}`);
     }
     const refs = readFlightCells(state, rows.map(({ line, cells }) => ({ line, flight: cells.flight, flight_date: cells.flight_date, pilgrim: pilgrimWith(state, cells) })), 'Airline', ctx);
-    records = rows.map(({ cells }, i) => ({ booking_ref: cells.booking_ref, passport: cells.passport, name: cells.name, ...refs[i], boarding_pass_no: cells.boarding_pass_no || null }));
+    records = rows.map(({ cells }, i) => ({ booking_ref: cells.booking_ref, passport: cells.passport, name: cells.name, ...refs[i], boarding_pass_no: cells.boarding_pass_no || null, gender: readGender(cells.gender) }));
   } else records = integrations().airlineFeed.fetchReservations();
   const fromFile = csv != null && !!String(csv).trim();
   const flights = fromFile ? createFlightsNamedByImport(state, records.map((r) => ({ ...r, pilgrim: pilgrimWith(state, r) })), ctx) : { created: [], unscheduled: [], unknownAirlines: [] };

@@ -336,7 +336,7 @@ describe('flights made from imported files (the schedule switched off)', () => {
   it('the airline file header names only the required columns that are missing', () => {
     const s = fresh();
     expect(() => importAirlineFile(s, 'booking_ref,passport\nSVD1,PA1', as(s, 'BE-001')))
-      .toThrow('The airline file must have the columns: booking_ref, passport, name, flight (missing name, flight). flight_date and boarding_pass_no are optional.');
+      .toThrow('The airline file must have the columns: booking_ref, passport, name, flight (missing name, flight). flight_date, boarding_pass_no and gender are optional.');
     expect(importAirlineFile(s, 'booking_ref,passport,name,flight\nSVD1,PA1,One,SV 1821', as(s, 'BE-001')).rows).toBe(1); // no boarding_pass_no column is fine
   });
 

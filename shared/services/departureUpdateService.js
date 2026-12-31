@@ -11,6 +11,7 @@ import { countedBags, windowFor } from '../time/window.js';
 import { PRE_COLLECTION_ASSIGNMENT_STATUSES } from '../constants.js';
 import { voucherNo } from '../transportVoucher.js';
 import { listFlights } from './flightService.js';
+import { passengersOf } from './flightManifestService.js';
 
 const HOUR = 3600e3;
 const ms = (at) => new Date(at).getTime();
@@ -68,8 +69,8 @@ export function departureUpdate(state, user, date, { now = Date.now() } = {}) {
   assertCan(user, 'departure_update:read');
   const rows = listFlights(state, user, { now }).filter((r) => r.flight.flight_date === date).map((r) => {
     const f = r.flight;
-    const travelers = (state.travelers || []).filter((t) => !t.legacy && !t.data_rejected && t.flight_id === f.id);
-    const collected = new Set((state.collectionAssignments || []).filter((a) => a.flight_id === f.id && a.collected_at).map((a) => a.traveler_id));
+    const people = passengersOf(state, f.id); // the flight manifest counts the same people
+    const travelers = people.map((p) => p.traveler);
     const bags = countedBags(state.bags.filter((b) => b.flight_id === f.id));
     const cancelled = f.status === 'Cancelled';
     const missing = cancelled ? [] : [
@@ -78,7 +79,7 @@ export function departureUpdate(state, user, date, { now = Date.now() } = {}) {
     return {
       flight: f, departureAt: f.departure_at || null, destination: airportInfo(destinationOf(f)),
       origin: state.airports.find((a) => a.id === f.airport_id)?.code || String(f.route || '').match(/^([A-Z]{3})\b.+/)?.[1] || null,
-      pax: travelers.length, paxCheckedIn: travelers.filter((t) => collected.has(t.id)).length, bags: bags.length, ...vouchersOf(state, f.id, bags),
+      pax: travelers.length, paxCheckedIn: people.filter((p) => p.checkedIn).length, bags: bags.length, ...vouchersOf(state, f.id, bags),
       collection: cancelled ? null : collectionOf(state, f), ...placesOf(state, travelers),
       dutyManager: f.duty_manager || '', remarks: f.remarks || '',
       state: cancelled ? { word: 'Cancelled', tone: 'red' } : f.status === 'Completed' ? { word: 'Completed', tone: 'green' }

@@ -6,7 +6,7 @@
  * (shared/services/airlineDocsService.js).
  */
 import { S, run, user } from '../data.js';
-import { docsBoard, leadHours, importAirlineDocsFile, receivePack, undoPackReceived } from '../../../shared/services/airlineDocsService.js';
+import { DOCS_COLUMNS, docsBoard, leadHours, importAirlineDocsFile, receivePack, undoPackReceived } from '../../../shared/services/airlineDocsService.js';
 import { submissionsFor } from '../../../shared/services/airlinePortalService.js';
 import { uploadsTableHtml, wireUploadsTable } from '../../../shared/ui/airlineUploads.js';
 import { unreadMessages } from '../../../shared/services/airlineMessageService.js';
@@ -21,7 +21,6 @@ export function destroy() { el = null; }
 
 /** The latest uploads shown under the flights. */
 const UPLOADS_SHOWN = 50;
-const COLUMNS = ['booking_ref', 'passport', 'flight', 'flight_date', 'boarding_pass_no', 'tag_no'];
 
 function draw() {
   if (!el) return;
@@ -63,9 +62,9 @@ async function takePack(r) {
 
 /** The airline's file: one row per bag tag. A wrong line is refused with its reason; the rest are kept. */
 function openImport() {
-  const blank = `data:text/csv;charset=utf-8,${encodeURIComponent(`${COLUMNS.join(',')}\r\n`)}`;
+  const blank = `data:text/csv;charset=utf-8,${encodeURIComponent(`${DOCS_COLUMNS.join(',')}\r\n`)}`;
   const d = openDrawer({ title: 'Import airline documents file', bodyHtml: `
-    <p class="fs-sm muted">CSV columns: <span class="mono">${COLUMNS.join(', ')}</span>. One row per bag tag: a traveler with 2 bags has 2 rows, with the same boarding pass. booking_ref or passport finds the traveler; flight_date (YYYY-MM-DD) is needed when the flight number flies on more than one date. Leave boarding_pass_no empty when the airline gave none.</p>
+    <p class="fs-sm muted">CSV columns: <span class="mono">${DOCS_COLUMNS.join(', ')}</span>. One row per bag tag: a traveler with 2 bags has 2 rows, with the same boarding pass. booking_ref or passport finds the traveler; flight_date (YYYY-MM-DD) is needed when the flight number flies on more than one date. Leave boarding_pass_no empty when the airline gave none. seat is optional and is printed on the flight manifest.</p>
     <p class="fs-sm"><a href="${blank}" download="airline-documents.csv">Download a blank file</a>, fill it in (Excel can save it as CSV) and choose it below.</p>
     <div class="field"><label for="f">File</label><input id="f" type="file" accept=".csv,text/csv" /></div>
     <div class="field"><label for="t">…or paste CSV</label><textarea id="t" class="mono-area"></textarea></div>`,

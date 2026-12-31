@@ -48,7 +48,7 @@ export const ROLE_PRESETS = Object.freeze({
     permissions: [
       'traveler:read', 'traveler:verify', 'traveler:fix', 'nusuk:sync', 'airline_file:import', 'hajj_mission:sync',
       'tag:read', 'tag:import', 'tag:assign', 'tag:release', 'tag:void', 'tag:print_labels',
-      'boarding_pass:verify', 'manifest:read', 'manifest:confirm', 'manifest:notify_ops',
+      'boarding_pass:verify', 'flight_manifest:read', 'manifest:read', 'manifest:confirm', 'manifest:notify_ops',
       'flight:read', 'bag:read', 'exception:create', 'exception:read', 'residence:read', 'assignment:read', 'assignment:create',
       'assignment:manage', // send a collector back / tell Ops — never `assignment:update`, which opens every step at the door
       ...adv('Data Verified', 'Tag Assigned', 'Loaded on Aircraft'),
@@ -110,7 +110,7 @@ export const ROLE_PRESETS = Object.freeze({
       'flight:*', 'staff:manage', 'collectionArea:*', 'exception:*', 'report:read', 'demo:reset',
       'bag:read', 'trip:read', 'traveler:read', 'assignment:read', 'tag:read', 'audit:read', 'seal:release',
       'notification:send', 'security:read', 'transport_voucher:read', 'airline_docs:read',
-      'airline_upload:read', 'airline_thread:read', 'airline_thread:write', 'departure_update:read', 'airline_schedule:review', // the schedules airlines send through their portal wait for Ops
+      'airline_upload:read', 'airline_thread:read', 'airline_thread:write', 'departure_update:read', 'flight_manifest:read', 'airline_schedule:review', // the schedules airlines send through their portal wait for Ops
     ],
     manages: [ROLE.CHECKIN, ROLE.WAREHOUSE_MANAGER, ROLE.BACKEND, ROLE.WINDOW_MONITOR],
   },
