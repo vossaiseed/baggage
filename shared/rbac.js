@@ -110,7 +110,7 @@ export const ROLE_PRESETS = Object.freeze({
       'flight:*', 'staff:manage', 'collectionArea:*', 'exception:*', 'report:read', 'demo:reset',
       'bag:read', 'trip:read', 'traveler:read', 'assignment:read', 'tag:read', 'audit:read', 'seal:release',
       'notification:send', 'security:read', 'transport_voucher:read', 'airline_docs:read',
-      'airline_upload:read', 'airline_thread:read', 'airline_thread:write', 'airline_schedule:review', // the schedules airlines send through their portal wait for Ops
+      'airline_upload:read', 'airline_thread:read', 'airline_thread:write', 'departure_update:read', 'airline_schedule:review', // the schedules airlines send through their portal wait for Ops
     ],
     manages: [ROLE.CHECKIN, ROLE.WAREHOUSE_MANAGER, ROLE.BACKEND, ROLE.WINDOW_MONITOR],
   },

@@ -70,9 +70,15 @@ export function destinationOf(flight) {
   return String(flight?.route || '').trim().match(/(?:^|[^A-Za-z])([A-Za-z]{3})$/)?.[1].toUpperCase() || null;
 }
 
+/** City and country; a code that is not listed comes back with neither. @param {string|null|undefined} code @returns {{ code: string, city: string, country: string }|null} */
+export function airportInfo(code) {
+  if (!code) return null;
+  const c = String(code).toUpperCase();
+  return AIRPORTS.get(c) || { code: c, city: '', country: '' };
+}
+
 /** "Jeddah (JED)"; an unlisted code as it is; '' without one. @param {string|null|undefined} code */
 export function airportLabel(code) {
-  if (!code) return '';
-  const a = AIRPORTS.get(String(code).toUpperCase());
-  return a ? `${a.city} (${a.code})` : String(code).toUpperCase();
+  const a = airportInfo(code);
+  return !a ? '' : a.city ? `${a.city} (${a.code})` : a.code;
 }

@@ -18,7 +18,7 @@ async function onPaper(page, pdf) {
   await expect(page.locator('#voucher-print table').first()).toBeVisible();
   await expect(page.locator('#voucher-print [data-qr] canvas, #voucher-print [data-qr] img').first()).toBeAttached();
   expect(await page.locator('#voucher-print .v-logo').first().evaluate((i) => /** @type {HTMLImageElement} */ (i).naturalWidth)).toBeGreaterThan(0);
-  expect(await page.evaluate(() => document.fonts.check('700 12px Voucher', 'س'))).toBe(true);
+  expect(await page.evaluate(() => document.fonts.check('700 12px Paper', 'س'))).toBe(true);
   await expect(page.locator('#app-shell')).toBeHidden();
   if (pdf && process.env.SHOTS) await page.pdf({ path: `${process.env.SHOTS}/${pdf}.pdf`, preferCSSPageSize: true });
   await page.emulateMedia({ media: 'screen' });

@@ -588,6 +588,22 @@ export function updateFlight(state, flightId, patch, ctx) {
   return { flight, collectionsPastWindow: pastWindow };
 }
 
+/**
+ * The two typed boxes of the departure update. They decide nothing, so a cancelled or closed flight takes them too.
+ * @param {object} state @param {string} flightId @param {{ dutyManager?: string, remarks?: string }} notes @param {object} ctx
+ */
+export function setFlightNotes(state, flightId, notes, ctx) {
+  assertCan(ctx.user, 'flight:update');
+  const flight = findFlight(state, flightId);
+  const clean = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max) || null;
+  const before = { duty_manager: flight.duty_manager ?? null, remarks: flight.remarks ?? null };
+  const after = { duty_manager: clean(notes?.dutyManager, 60), remarks: clean(notes?.remarks, 200) };
+  if (after.duty_manager === before.duty_manager && after.remarks === before.remarks) return flight;
+  Object.assign(flight, after);
+  audit(state, ctx, { action: 'flight.notes', entity: 'Flight', entityId: flight.id, before, after });
+  return flight;
+}
+
 /* ───────────────────────── cancel ───────────────────────── */
 
 /**

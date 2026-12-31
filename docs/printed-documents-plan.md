@@ -1,6 +1,6 @@
 # Transport voucher, departure update and flight manifest
 
-> **Status: Phase 1 (the Transport voucher) is built**, with the recommended answers of §8. Phases 2–4 are not. §10 says what was built differently.
+> **Status: Phases 1 (Transport voucher) and 2 (Departure update) are built**, with the recommended answers of §8. Phases 3–4 are not. §10 and §11 say what was built differently.
 
 **In one line:** the three papers Rabel fills in by hand today are printed by Check In from what the staff already record, in the same layout, so nobody types them.
 
@@ -171,3 +171,13 @@ These are outside the three papers, but the reference files brought them up.
 | Tags | On the sheets after the form, with the cut-off, the weight and the driver's licence, which the form has no place for |
 | Copies | Both print at once, each with its tag list. A cancelled voucher prints once |
 | Logo | Cut out of the sample image, so it is a little soft on paper. Replace `shared/brand/rabel-international.png` with the original |
+
+## 11 · Phase 2 as built
+
+| Point | What was built |
+| --- | --- |
+| Day | The page opens on today, or on the next day that has flights |
+| Location 1, Location 2 | One **Hotels** column with the passengers in each. On screen a hotel name opens Google Maps with its written address, and three hotels are shown per flight; the paper and the CSV name all of them |
+| Collection | The collection hours. Once no visit is left, the real first and last collection, marked done |
+| Missing values | Destination, departure time and an unconfirmed cut-off are named above the list. The destination can be added from the row |
+| Who opens it | Ops only for now. Backend and Transport can be added when they need it |

@@ -4,26 +4,16 @@
  * then removed. Colours and paper size are fixed: it is a paper, not a screen, so it ignores the theme.
  */
 import { esc, fmtDate, fmtDateTime, fmtTime, fmtWeight } from './format.js';
+import { printPaper } from './printPaper.js';
 import { signaturesHtml } from './sgsSignature.js';
 import { paperNotes, voucherNo } from '../transportVoucher.js';
 import { flightLabel } from '../flight.js';
 import { airportLabel } from '../airports.js';
 import { COMPANY } from '../company.js';
 
-const font = (file) => new URL(`../vendor/plex-arabic/${file}.woff2`, import.meta.url).href;
-const face = (weight) => `
-  @font-face{font-family:"Voucher";font-weight:${weight};src:url("${font(`latin-${weight}`)}") format("woff2")}
-  @font-face{font-family:"Voucher";font-weight:${weight};src:url("${font(`arabic-${weight}`)}") format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFC}`;
-
-const CSS = (no) => `${face(400)}${face(700)}
-  #voucher-print{display:none}
+const CSS = (no) => `
   @page{size:A4;margin:9mm 12mm 13mm;@bottom-left{content:"Transport voucher ${no}";font:8pt sans-serif}@bottom-right{content:"Sheet " counter(page) " of " counter(pages);font:8pt sans-serif}}
   @media print{
-    body>*:not(#voucher-print){display:none!important}
-    html,body{background:#fff!important;margin:0!important;padding:0!important}
-    #voucher-print,#voucher-print *{visibility:visible;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    #voucher-print{display:block;color:#0b3b40;background:#fff;font:10.5pt/1.35 "Voucher",sans-serif;direction:ltr}
-    #voucher-print h1,#voucher-print h2,#voucher-print p{margin:0;color:inherit;font-family:inherit;letter-spacing:0}
     #voucher-print .v-form{display:flex;flex-direction:column;gap:2.6mm;min-height:270mm;break-after:page}
     #voucher-print .v-copy+.v-copy{break-before:page}
     #voucher-print .v-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding-bottom:2mm;border-bottom:.6mm solid #9acd32}
@@ -155,29 +145,17 @@ export function voucherHtml(trip, voucher = trip.transport_voucher, notes = {}, 
   </div></section>`;
 }
 
-/** The fonts and pictures must be there before the print window opens; a slow one is not waited for longer than this. */
-const READY_MS = 1500;
-
 /**
  * Two copies, the company's and the receiver's; a cancelled one is only for the file, so one, with CANCELLED across it.
  * @param {any} state @param {any} trip @param {any} [voucher]
  */
 export function printVoucher(state, trip, voucher = trip.transport_voucher) {
-  document.getElementById('voucher-print')?.remove();
   const no = voucherNo(trip, voucher);
   const notes = paperNotes(state, trip, voucher);
-  const root = document.createElement('div');
-  root.id = 'voucher-print';
-  root.innerHTML = `<style>${CSS(esc(no))}</style>${(voucher.cancelled_at ? ['original'] : ['original', 'receiver']).map((copy) => voucherHtml(trip, voucher, notes, /** @type {any} */ (copy))).join('')}`;
-  document.body.appendChild(root);
-  // The code holds the voucher number and nothing else. No step in the app asks for it to be scanned.
-  const QRCode = /** @type {any} */ (window).QRCode;
-  if (QRCode) root.querySelectorAll('[data-qr]').forEach((el) => new QRCode(el, { text: no, width: 160, height: 160, colorDark: '#0b3b40' }));
-  const cleanup = () => { root.remove(); window.removeEventListener('afterprint', cleanup); };
-  window.addEventListener('afterprint', cleanup);
-  const ready = Promise.allSettled([
-    ...['400', '700'].flatMap((w) => [document.fonts.load(`${w} 12px Voucher`, 'A'), document.fonts.load(`${w} 12px Voucher`, 'س')]),
-    ...Array.from(root.querySelectorAll('img[src]')).map((img) => /** @type {HTMLImageElement} */ (img).decode()),
-  ]);
-  Promise.race([ready, new Promise((done) => { setTimeout(done, READY_MS); })]).then(() => { if (root.isConnected) window.print(); });
+  /** @type {(keyof typeof COPIES)[]} */ const copies = voucher.cancelled_at ? ['original'] : ['original', 'receiver'];
+  printPaper('voucher-print', CSS(esc(no)), copies.map((copy) => voucherHtml(trip, voucher, notes, copy)).join(''), (root) => {
+    // The code holds the voucher number and nothing else. No step in the app asks for it to be scanned.
+    const QRCode = /** @type {any} */ (window).QRCode;
+    if (QRCode) root.querySelectorAll('[data-qr]').forEach((el) => new QRCode(el, { text: no, width: 160, height: 160, colorDark: '#0b3b40' }));
+  });
 }
