@@ -135,6 +135,7 @@ Seal numbers: Saudia `SEAL-101` · Garuda `SEAL-102` · PIA `SEAL-103` · Turkis
 | 4.20 | Airport | **Seal check** → type the same seal number → **Record the seal check** | Seal SEAL-101 matches — start the offload. |
 | 4.21 | Airport | **Offload** → scan the truck code → count `20` → **Receive the bags at the airport** | 20 bag(s) received at the airport. |
 | 4.22 | Airport | **SGS signature** → officer's name → sign in the box → **Sign for 20 bag(s)** | SGS signed for 20 bag(s). |
+| 4.22b | Backend | **Manifest** → the flight → **Print flight manifest** | Final · 10 passengers with seat and gender, 20 pieces, no "No show". |
 | 4.23 | Backend | **Manifest** → the flight → **Confirm loaded** | 20 bag(s) → Loaded on Aircraft. |
 
 ### Close the flight

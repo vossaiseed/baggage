@@ -7,7 +7,7 @@ import { PermissionError } from '../../shared/rbac.js';
 import { validateState } from '../../shared/seed/validate.js';
 import { mergeStates } from '../../shared/sync/merge.js';
 import { cancelFlight } from '../../shared/services/flightService.js';
-import { roadChanges, voucherNo, voucherProblem, voucherStatus } from '../../shared/transportVoucher.js';
+import { paperNotes, roadChanges, voucherNo, voucherProblem, voucherStatus } from '../../shared/transportVoucher.js';
 import { voucherHtml } from '../../shared/ui/transportVoucherPrint.js';
 import * as tv from '../../shared/services/transportVoucherService.js';
 import * as rec from '../../shared/services/transportVoucherRecords.js';
@@ -74,6 +74,37 @@ describe('issuing', () => {
     ids.forEach((id) => expect(html).toContain(bag(id).airline_tag_no));
     expect(html).toContain('1 bag(s) not weighed');
     expect(html + JSON.stringify(v)).not.toContain(who.name);
+  });
+
+  it('fills the owner\'s form: truck size, departure, destination and who sent the truck; the airport\'s part follows later', () => {
+    const f = s.flights.find((x) => x.id === who.flight_id);
+    Object.assign(f, { departure_at: '2026-06-01T15:00:00.000Z', route: 'JED → NDJ' });
+    load(ids[0]);
+    const v = issue().transport_voucher;
+    expect(v).toMatchObject({ transport_manager: TM.name, truck: { capacity_bags: 80 }, flights: [{ departure_at: f.departure_at, destination: 'NDJ' }] });
+    const html = voucherHtml(run());
+    for (const x of ['سند نقل', '80 bags', "N&#39;Djamena (NDJ)", 'Jeddah (JED)', TM.name, WM.name, 'SEAL-4471']) expect(html).toContain(x);
+    expect(html).not.toContain('<table><thead><tr><th>Flight No.');
+    expect(paperNotes(s, run())).toEqual({ changes: [], departures: [], coordinator: null });
+
+    f.departure_at = '2026-06-01T16:00:00.000Z'; // a delay does not cancel the voucher, the next print says so
+    expect(voucherProblem(run())).toBeNull();
+    expect(voucherHtml(run())).toBe(html);
+    expect(voucherHtml(run(), run().transport_voucher, paperNotes(s, run()))).toContain('is now');
+
+    run().offload = { completed_at: '2026-06-01T12:00:00.000Z', completed_by: 'APC-001' };
+    expect(paperNotes(s, run()).coordinator).toBe(s.users.find((u) => u.id === 'APC-001').name);
+  });
+
+  it('gives each flight its own line when the truck carries several, and still prints a voucher saved before the new form', () => {
+    load(...ids);
+    const v = issue().transport_voucher;
+    expect(voucherHtml(run())).toContain('<table><thead><tr><th>Flight No.');
+    delete v.transport_manager; delete v.truck.capacity_bags;
+    v.flights.forEach((f) => { delete f.departure_at; delete f.destination; });
+    const old = voucherHtml(run(), v, paperNotes(s, run()));
+    expect(old).toContain(voucherNo(run()));
+    expect(old).not.toMatch(/undefined|null|NaN/);
   });
 
   it('is a fixed copy: a plate, phone or tag changed later does not rewrite it', () => {
@@ -326,7 +357,7 @@ describe('on the road and at the airport', () => {
     expect(more).toEqual([]);
     expect(note.text).toMatch(/^Changed on the road to truck TRK-003 and driver .+: Driver is ill\.$/);
     expect(note.seal).toBe('SEAL-9');
-    expect(voucherHtml(run(), run().transport_voucher, roadChanges(s, run()))).toContain('Changed on the road to truck TRK-003');
+    expect(voucherHtml(run(), run().transport_voucher, paperNotes(s, run()))).toContain('Changed on the road to truck TRK-003');
     const told = toRole('airport_coordinator').filter((n) => /instead of TRK-002/.test(n.title));
     expect(told).toHaveLength(1);
     expect(told[0].body).toContain(voucherNo(run()));

@@ -37,6 +37,8 @@ AIRLINES = [
       "Dina Farouk", "Ashraf Salem", "Nadia Helmy", "Walid Shawky", "Yasmin Adel"]),
 ]
 
+# Garuda's list starts with a woman, the others with a man; they alternate.
+FIRST = {"GA": "F"}
 DESTINATIONS = {"SV 1821": "CGK", "GA 981": "CGK", "PK 760": "LHE", "TK 93": "IST", "MS 662": "CAI"}
 
 
@@ -60,17 +62,19 @@ for a, (code, airline, issuer, kg, folder, flight, departs, cutoff, group, distr
     for n, name in enumerate(names, 1):
         nusuk_id, passport, ref = f"28{a}{n:07d}", f"{code}{a}{n:06d}", f"{code}8{n:03d}"
         boarding = f"BP{int(flight[3:]):04d}{n:03d}"
+        gender = "MF"[(n + (FIRST.get(code) != "F")) % 2]
+        seat = f"{20 + n}{'AC'[n % 2]}"
         tags = [f"{issuer}80{n:03d}{bag:02d}" for bag in (1, 2)]
         building, flat = buildings[(n - 1) // 5], f"{(n - 1) % 5 + 1}01"
         nusuk.append([nusuk_id, name, passport, flight, DAY, building, flat, street, district, f"+9665008{a}{n:04d}", ""])
         mission.append([passport, name, group])
-        passengers.append([ref, passport, name, flight, DAY, boarding])
-        documents += [[ref, passport, flight, DAY, boarding, tag] for tag in tags]
+        passengers.append([ref, passport, name, flight, DAY, boarding, gender])
+        documents += [[ref, passport, flight, DAY, boarding, tag, seat] for tag in tags]
         listing.append(f"| {n} | {name} | {building}, {flat} | {nusuk_id} | {passport} | {boarding} | {tags[0]} | {tags[1]} |")
     listing.append("")
     write(OUT / folder / "1-flight-schedule.csv", ["flight", "flight_date", "departure_time", "baggage_cutoff_time", "airport", "destination"], [[flight, DAY, departs, cutoff, "JED", DESTINATIONS[flight]]])
-    write(OUT / folder / "2-passenger-list.csv", ["booking_ref", "passport", "name", "flight", "flight_date", "boarding_pass_no"], passengers)
-    write(OUT / folder / "3-boarding-passes-and-tags.csv", ["booking_ref", "passport", "flight", "flight_date", "boarding_pass_no", "tag_no"], documents)
+    write(OUT / folder / "2-passenger-list.csv", ["booking_ref", "passport", "name", "flight", "flight_date", "boarding_pass_no", "gender"], passengers)
+    write(OUT / folder / "3-boarding-passes-and-tags.csv", ["booking_ref", "passport", "flight", "flight_date", "boarding_pass_no", "tag_no", "seat"], documents)
 write(OUT / "admin-airline-policy.csv", ["code", "name", "btic_codes", "bags_allowed", "extra_bags_max", "max_bag_weight_kg", "data_feed_status"], policy)
 write(OUT / "backend-1-nusuk.csv", ["nusuk_id", "name", "passport", "flight", "flight_date", "building", "flat_no", "street", "district", "phone", "landmark"], nusuk)
 write(OUT / "backend-2-hajj-mission.csv", ["passport", "name", "group_no"], mission)

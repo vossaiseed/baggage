@@ -7,6 +7,10 @@
 import { S, run, read, chip, flightColor, untilText } from '../data.js';
 import * as fl from '../../../shared/services/flightService.js';
 import { esc, icon, fmtDateTime, toDateTimeInput, fromDateTimeInput, openDrawer, closeDrawer, confirmDialog, emptyState } from '../ui.js';
+import { flightManifest } from '../../../shared/services/flightManifestService.js';
+import { flightSheet } from '../../../shared/services/teamSheetService.js';
+import { printFlightSheets } from '../../../shared/ui/teamSheetPrint.js';
+import { downloadManifest, manifestLine, printManifest } from '../../../shared/ui/flightManifestPrint.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 import { navigate } from '../router.js';
 import { exceptionSummary } from '../../../shared/services/exceptionService.js';
@@ -131,6 +135,7 @@ function actionBar(r) {
         items: [
           open && { label: 'Edit cut-off', data: { edit: f.id }, iconName: 'clock' },
           f.airline_code && { label: 'Message the airline', data: { message: f.id }, iconName: 'message-square' },
+          f.status !== 'Cancelled' && { label: 'Print information sheet', data: { sheet: f.id }, iconName: 'printer' },
           { label: 'Add another date', data: { repeat: f.id }, iconName: 'calendar-plus' },
           open && { label: 'Cancel flight', data: { cancel: f.id }, iconName: 'ban', danger: true },
         ],
@@ -176,7 +181,7 @@ function draw() {
   el.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Flights</h1><p class="page-subtitle">Every flight against its 12-hour window — the last 2 hours are the drive to the airport</p></div>
-      <div class="page-actions"><a class="btn btn-secondary" id="airline-messages" href="#/messages">${unread.count ? messageLinkText(unread.count) : 'Airline messages'}</a>${read((s, u) => submissionsFor(s, u), [])?.length ? '<button type="button" class="btn btn-secondary" id="airline-uploads-open">Airline uploads</button>' : ''}<button type="button" class="btn btn-secondary" id="new-flight">New flight</button><button type="button" class="btn btn-primary" id="schedule-import">Import flight schedule</button></div>
+      <div class="page-actions"><a class="btn btn-secondary" id="departure-update" href="#/departures">Departure update</a><a class="btn btn-secondary" id="airline-messages" href="#/messages">${unread.count ? messageLinkText(unread.count) : 'Airline messages'}</a>${read((s, u) => submissionsFor(s, u), [])?.length ? '<button type="button" class="btn btn-secondary" id="airline-uploads-open">Airline uploads</button>' : ''}<button type="button" class="btn btn-secondary" id="new-flight">New flight</button><button type="button" class="btn btn-primary" id="schedule-import">Import flight schedule</button></div>
     </div>
     ${nextCardHtml([
     { count: aside.length, headline: (n) => (n === 1 ? `Bag ${aside[0].bag.airline_tag_no || aside[0].bag.id} may miss ${flightLabel(aside[0].flight)}` : `${n} bags set aside at screening may miss their flight`), detail: 'Set aside at screening, with 30 minutes or less until the last truck. Call the warehouse.', href: `#/flights/${aside[0]?.flight.id}`, label: 'Open flight' },
@@ -208,6 +213,7 @@ function draw() {
   el.querySelectorAll('[data-next-scroll]').forEach((b) => b.addEventListener('click', () => el.querySelector(b.dataset.nextScroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
   el.querySelectorAll('[data-detail]').forEach((b) => b.addEventListener('click', () => openDetail(b.dataset.detail)));
   el.querySelectorAll('[data-message]').forEach((b) => b.addEventListener('click', () => navigate(`#/messages/${encodeURIComponent(b.dataset.message)}`)));
+  el.querySelectorAll('[data-sheet]').forEach((b) => b.addEventListener('click', () => { const sheet = read((s, u) => flightSheet(s, u, b.dataset.sheet), null); if (sheet) printFlightSheets([sheet]); }));
   el.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(b.dataset.edit)));
   el.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => openCancel(b.dataset.cancel)));
   el.querySelectorAll('[data-rebook]').forEach((b) => b.addEventListener('click', () => openRebook(b.dataset.rebook)));
@@ -217,13 +223,12 @@ function draw() {
 
 /* ───────────────────────── the airline's flight schedule ───────────────────────── */
 
-const SCHEDULE_COLUMNS = ['flight', 'flight_date', 'departure_time', 'baggage_cutoff_time', 'airport'];
 
 /** Ops takes the schedule from the airline and uploads it: new flights are made, known ones updated, waiting pilgrims linked. */
 function openSchedule() {
-  const blank = `data:text/csv;charset=utf-8,${encodeURIComponent(`${SCHEDULE_COLUMNS.join(',')}\r\n`)}`;
+  const blank = `data:text/csv;charset=utf-8,${encodeURIComponent(`${fl.SCHEDULE_COLUMNS.join(',')}\r\n`)}`;
   const d = openDrawer({ title: 'Import flight schedule', bodyHtml: `
-    <p class="fs-sm muted">CSV columns: <span class="mono">${SCHEDULE_COLUMNS.join(', ')}</span>. One row per departure. Times are Riyadh time, HH:MM (24 h); a cut-off later than the departure is the day before. airport is optional (JED or MED). A flight already here is updated; one wrong line refuses the whole file.</p>
+    <p class="fs-sm muted">CSV columns: <span class="mono">${fl.SCHEDULE_COLUMNS.join(', ')}</span>. One row per departure. Times are Riyadh time, HH:MM (24 h); a cut-off later than the departure is the day before. airport (JED or MED) and destination (three letters, like CGK) are optional. A flight already here is updated; one wrong line refuses the whole file.</p>
     <p class="fs-sm"><a href="${blank}" download="flight-schedule.csv">Download a blank file</a>, fill it in (Excel can save it as CSV) and choose it below.</p>
     <div class="field"><label for="sched-file">File</label><input id="sched-file" type="file" accept=".csv,text/csv" /></div>
     <div class="field"><label for="sched-csv">…or paste CSV</label><textarea id="sched-csv" class="mono-area"></textarea></div>`,
@@ -302,7 +307,7 @@ function openCreate(like = null) {
         <input id="f-code" placeholder="SV 1821" autocomplete="off" value="${esc(like?.code || '')}" /><div class="fs-xs muted">Two letters or digits, then the number.</div></div>
       <div class="field"><label for="f-airline">Airline <span class="req">*</span></label>
         <select id="f-airline">${airlines.map((a) => `<option value="${esc(a.code)}" ${like?.airline_code === a.code ? 'selected' : ''}>${esc(a.code)} — ${esc(a.name)}</option>`).join('')}</select></div>
-      <div class="field"><label for="f-route">Route</label><input id="f-route" placeholder="JED → CGK" value="${esc(like?.route || '')}" /></div>
+      <div class="field"><label for="f-route">Route</label><input id="f-route" placeholder="JED → CGK" value="${esc(like?.route || '')}" /><div class="fs-xs muted">The last three letters are the destination printed on the transport voucher.</div></div>
       <div class="field"><label for="f-cut">Baggage cut-off (Riyadh time) <span class="req">*</span></label>
         <input id="f-cut" type="datetime-local" value="${esc(cutAt)}" />
         <div class="fs-xs muted">The 12-hour window ends here: 8 h collection, 2 h warehouse, 2 h drive.</div></div>
@@ -337,7 +342,7 @@ export function openEdit(id, after = draw) {
   const d = openDrawer({
     title: `Edit ${flightLabel(f)}`,
     bodyHtml: `
-      <div class="field"><label for="e-route">Route</label><input id="e-route" value="${esc(f.route || '')}" /></div>
+      <div class="field"><label for="e-route">Route</label><input id="e-route" placeholder="JED → CGK" value="${esc(f.route || '')}" /><div class="fs-xs muted">The last three letters are the destination printed on the transport voucher.</div></div>
       <div class="field"><label for="e-cut">Baggage cut-off (Riyadh time)</label><input id="e-cut" type="datetime-local" value="${esc(local)}" />
         <div class="fs-xs muted">Moving this moves the whole 12 h window.</div></div>
       <div class="field"><label for="e-date">Flight date</label><input id="e-date" type="date" value="${esc(f.flight_date || '')}" />
@@ -434,7 +439,8 @@ function openDetail(id) {
   const d = read((s, u) => fl.flightDetail(s, id, u, { now: Date.now() }), null);
   if (!d) return;
   const f = d.flight;
-  openDrawer({
+  const list = f.status === 'Cancelled' ? null : read((s, u) => flightManifest(s, u, id), null);
+  const drawer = openDrawer({
     title: `${flightLabel(f)} — ${d.counts.total} bag(s)`,
     large: true,
     bodyHtml: `
@@ -444,6 +450,7 @@ function openDetail(id) {
         ${d.rebookedTo ? `<div class="fs-sm">${chip(`Rebooked to ${flightLabel(d.rebookedTo)}`, 'amber')}</div>` : ''}
         ${d.alerts.map((a) => `<div class="fs-sm level-${a.level}">${esc(a.message)}</div>`).join('')}
         ${d.exceptions.length ? `<div class="fs-sm">${chip(`${d.exceptions.length} open exception(s)`, 'red')} <a href="#/exceptions">Work them</a></div>` : ''}
+        ${list?.rows.length ? `<div class="fs-sm" id="manifest-line">${chip(list.draft ? 'Draft manifest' : 'Final manifest', list.draft ? 'amber' : 'green')} ${esc(manifestLine(list))}${list.draft ? `<div class="fs-xs muted">Draft: ${esc(list.waiting.join(' · '))}</div>` : ''}</div>` : ''}
       </div>
       <div class="table-wrap mt"><table><thead><tr><th>Airline tag</th><th>Traveler</th><th>Area</th><th>Status</th></tr></thead>
         <tbody>${d.bags.map((b) => `<tr>
@@ -451,7 +458,11 @@ function openDetail(id) {
           <td>${esc(b.traveler?.name || '—')}</td>
           <td>${esc(b.area?.name || '—')}</td>
           <td>${esc(b.bag.status)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No bags declared yet.</td></tr>'}</tbody></table></div>`,
-    footerHtml: `<a class="btn btn-secondary" href="#/closure/${esc(f.id)}">Closure checklist</a>`,
+    footerHtml: `<a class="btn btn-secondary" href="#/closure/${esc(f.id)}">Closure checklist</a>${list?.rows.length ? '<button type="button" class="btn btn-secondary" id="manifest-csv">Manifest CSV</button><button type="button" class="btn btn-primary" id="manifest-print-go">Print flight manifest</button>' : ''}`,
     onClose: () => { if ((location.hash || '').startsWith('#/flights/')) navigate('#/'); return true; },
   });
+  // Read again on the tap: someone may have been checked in since the panel opened.
+  const withManifest = (use) => () => { const m = read((s, u) => flightManifest(s, u, id), null); if (m) use(m); };
+  drawer.el.querySelector('#manifest-print-go')?.addEventListener('click', withManifest((m) => printManifest(m)));
+  drawer.el.querySelector('#manifest-csv')?.addEventListener('click', withManifest(downloadManifest));
 }

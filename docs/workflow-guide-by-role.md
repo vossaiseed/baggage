@@ -121,9 +121,9 @@ GA,Garuda Indonesia,126,2,1,20,Connected
 **Flight schedule** — Ops → Flights → **Import flight schedule**. Replace `YYYY-MM-DD` with the date **three days
 from today** (a past date is refused)
 ```csv
-flight,flight_date,departure_time,baggage_cutoff_time,airport
-SV 1821,YYYY-MM-DD,18:00,12:00,JED
-GA 981,YYYY-MM-DD,18:00,12:00,JED
+flight,flight_date,departure_time,baggage_cutoff_time,airport,destination
+SV 1821,YYYY-MM-DD,18:00,12:00,JED,CGK
+GA 981,YYYY-MM-DD,18:00,12:00,JED,CGK
 ```
 **Nusuk** — Backend → Data collection → **Import Nusuk file**
 ```csv
@@ -324,7 +324,7 @@ to load (the airport truck) and a typed count — no bag is scanned.
 | WH-1e | **When a bag may not travel at all:** open the set-aside bag → ⋯ → **Refuse bag** → reason and where it is kept. Later: **Prohibited items** → **Refused bags here** → **Return to traveler** (ID and signature) or **Handed to the authorities** (officer and reference) | Ops, Backend and the traveler are told, and the flight can close without the bag. With a dangerous item the traveler is not told |
 | WH-2 | **Screening** → **Select all** per flight → **Mark screened** *(flow 18)*. With the truck there, the page says it is at the screening area | 4 bags `Screened` |
 | WH-3 | **Loading** → scan the airport truck QR (`TRK-002`, Manual entry), tick the 4 screened bags, type `4`, **Load the picked bags** *(flow 19)*. There is nothing to request | "4 bag(s) loaded (4 on board)." A wrong count loads nothing and opens **Find the difference** — a checklist, not a scanner: tick the bags really on the truck (as many as you counted) → **Load the ticked bags** |
-| WH-4 | Close and seal the doors → **Issue transport voucher (4)** → type `SEAL-4471`, tick the driver's ID → **Issue voucher** → **Print voucher**, two copies, the driver signs both *(flow 20)* | "Transport voucher TRV-000002 issued. Print it for the driver." Transport **and** the Airport Coordinator are told |
+| WH-4 | Close and seal the doors → **Issue transport voucher (4)** → type `SEAL-4471`, tick the driver's ID → **Issue voucher** → **Print voucher** (both copies print at once) → sign as Loading supervisor *(flow 20)* | "Transport voucher TRV-000002 issued. Print it for the driver." Transport **and** the Airport Coordinator are told |
 | WH-4b | **Only when something is wrong and the truck is still here:** ⋯ → **Cancel voucher** → reason. Take a bag off with ⋯ → **Take off the truck**, or load more, then issue again | the load is open again. The new voucher is TRV-000002-2. If the bags changed, a new seal is needed. The old one stays in the list with its reason |
 | WH-4c | **When someone asks which truck carried a bag:** **All transport vouchers** → type the airline tag. The same page is in Transport → Airport trips, Airport → Incoming trucks and Ops → Reports | the voucher, truck, driver, seal and where the bag is now. **Print** and **Download CSV** are there too |
 

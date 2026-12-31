@@ -3,7 +3,7 @@
  *
  * Check In prints neither and makes no tag number. The airline prints them, hands them to Backend, and sends their
  * numbers in the **airline documents file** (one row per tag: booking_ref, passport, flight, flight_date,
- * boarding_pass_no, tag_no), which Backend imports and verifies (`importAirlineDocsFile`) — it must arrive
+ * boarding_pass_no, tag_no and, optionally, seat), which Backend imports and verifies (`importAirlineDocsFile`) — it must arrive
  * `getConfig().airlineDocsLeadHours` (48) hours before the flight's cut-off. The tags it brings tag the verified
  * travelers' bags at once. Ops is told at once (Backend too when something is short), and Ops and Backend are warned
  * once per cut-off when the deadline passes with nothing received (`warnMissingAirlineDocs`). The Check-in Staff then
@@ -101,7 +101,9 @@ export function docsSummary(state, user, now = Date.now()) {
 }
 
 const keyOf = (v) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-const COLUMNS = ['booking_ref', 'passport', 'flight', 'flight_date', 'boarding_pass_no', 'tag_no'];
+export const DOCS_COLUMNS = Object.freeze(['booking_ref', 'passport', 'flight', 'flight_date', 'boarding_pass_no', 'tag_no', 'seat']);
+/** "12a", "12-A" → "12A"; only letters and digits, 4 at most ("INF" is a seat too). Null when it cannot be one. */
+const readSeat = (v) => { const s = String(v ?? '').toUpperCase().replace(/[\s-]/g, ''); return /^[A-Z0-9]{0,4}$/.test(s) ? s : null; };
 
 /** The documents now on file for one flight: who has a boarding pass, how many airline tags are on file. */
 function onFile(state, flight) {
@@ -128,7 +130,7 @@ export function importAirlineDocsFile(state, csv, ctx) {
   if (!rows.length) throw new ServiceError('EMPTY_FILE', 'The file has no rows.');
   const missing = ['flight', 'tag_no'].filter((c) => !header.includes(c));
   if (missing.length || !(header.includes('booking_ref') || header.includes('passport'))) {
-    throw new ServiceError('BAD_HEADER', `The airline documents file needs the columns: ${COLUMNS.join(', ')} (booking_ref or passport).`);
+    throw new ServiceError('BAD_HEADER', `The airline documents file needs the columns: ${DOCS_COLUMNS.join(', ')} (booking_ref or passport; seat is optional).`);
   }
   const now = nowIso(ctx);
   const rejected = [];
@@ -150,10 +152,14 @@ export function importAirlineDocsFile(state, csv, ctx) {
     const bp = keyOf(cells.boarding_pass_no);
     const own = keyOf(t.airline?.boarding_pass_no || t.boarding_pass_no);
     if (bp && own && bp !== own) { no(`Boarding pass ${cells.boarding_pass_no} is not ${t.name}'s (the airline file gave ${t.airline?.boarding_pass_no || t.boarding_pass_no}).`); continue; }
+    const seat = readSeat(cells.seat);
+    if (seat === null) { no(`"${cells.seat}" is not a seat number. Write it like 12A, or leave it empty.`); continue; }
+    const otherSeat = seat && good.find((g) => g.t === t && g.seat && g.seat !== seat)?.seat;
+    if (otherSeat) { no(`${t.name} has seat ${otherSeat} on another line of this file and ${seat} here.`); continue; }
     const lpn = String(cells.tag_no ?? '').trim();
     const airline = state.airlines.find((a) => a.code === flight.airline_code);
     const onRecord = state.bagTags.find((x) => x.lpn === lpn);
-    if (onRecord && onRecord.traveler_id === t.id && onRecord.flight_id === flight.id) { already++; good.push({ t, flight, bp, lpn: null }); continue; }
+    if (onRecord && onRecord.traveler_id === t.id && onRecord.flight_id === flight.id) { already++; good.push({ t, flight, bp, seat, lpn: null }); continue; }
     const v = validateLpn(lpn, { mode: 'import', airline, tags: state.bagTags });
     if (!v.ok) { no(v.code === 'DUPLICATE' ? `Tag ${lpn} is already on file for another bag.` : v.message); continue; }
     if (seenInFile.has(lpn)) { no(`Tag ${lpn} is on two lines of this file.`); continue; }
@@ -163,12 +169,13 @@ export function importAirlineDocsFile(state, csv, ctx) {
       + good.filter((g) => g.t === t && g.lpn).length;
     if (has >= max) { no(`${t.name} may check in ${max} bag(s) on ${flight.airline_code} (${pol.bags_allowed} + ${pol.extra_bags_max} extra): this tag is one too many.`); continue; }
     seenInFile.add(lpn);
-    good.push({ t, flight, bp, lpn });
+    good.push({ t, flight, bp, seat, lpn });
   }
 
   const flights = new Map();
   for (const g of good) {
     flights.set(g.flight.id, g.flight);
+    if (g.seat) Object.assign(g.t, { seat: g.seat, seat_flight_id: g.flight.id }); // a seat counts on its own flight only: not after a rebooking
     if (g.bp && !g.t.boarding_pass_received_at) {
       if (!g.t.airline?.boarding_pass_no && !g.t.boarding_pass_no) g.t.boarding_pass_no = g.bp;
       g.t.boarding_pass_received_at = now;

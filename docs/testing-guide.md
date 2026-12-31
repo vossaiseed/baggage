@@ -95,9 +95,9 @@ GA,Garuda Indonesia,126,2,1,20,Connected
 **Flight schedule** — Ops → Flights → **Import flight schedule**. Replace `YYYY-MM-DD` with the date **three days
 from today** (a past date is refused)
 ```csv
-flight,flight_date,departure_time,baggage_cutoff_time,airport
-SV 1821,YYYY-MM-DD,18:00,12:00,JED
-GA 981,YYYY-MM-DD,18:00,12:00,JED
+flight,flight_date,departure_time,baggage_cutoff_time,airport,destination
+SV 1821,YYYY-MM-DD,18:00,12:00,JED,CGK
+GA 981,YYYY-MM-DD,18:00,12:00,JED,CGK
 ```
 **Nusuk** — Backend → Data collection → **Import Nusuk file**
 ```csv
@@ -156,7 +156,7 @@ Siti is on **SV 1821**, Dewi on **GA 981**, both in the same building area (Aziz
 | 17 | Transport | Dispatch → Airport runs ("4 bag(s) waiting… 4 to screen, 0 screened") → pick driver and truck → **Dispatch airport truck**. No request from the warehouse; Transport is notified when the load is received | "Airport truck dispatched to the warehouse." (TRIP-000002) |
 | 18 | Warehouse | Screening → it says the airport truck is at the screening area → **Select all** per flight → **Mark screened** | 4 bags Screened |
 | 19 | Warehouse | Loading → scan the airport truck's QR (`TRK-002`, Manual entry) → tick the 4 screened bags → type `4` → **Load the picked bags**. No bag tag is scanned (unscreened bags are refused) | "4 bag(s) loaded (4 on board)." |
-| 20 | Warehouse | **Issue transport voucher (4)** → type the seal `SEAL-4471` → tick the driver's ID → **Issue voucher** → **Print voucher** (two copies). With bags still waiting it first asks before leaving them behind | "Transport voucher TRV-000002 issued. Print it for the driver." |
+| 20 | Warehouse | **Issue transport voucher (4)** → type the seal `SEAL-4471` → tick the driver's ID → **Issue voucher** → **Print voucher** (both copies print at once, on the Rabel form in Arabic and English). With bags still waiting it first asks before leaving them behind | "Transport voucher TRV-000002 issued. Print it for the driver." |
 | 21 | Transport | Airport trips → open the run (it shows the voucher and seal `SEAL-4471`) → **Depart** → **Arrived at the airport** | "TRV-000002 is on the road — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." |
 | 22 | Airport | Seal check (it shows the Transport voucher number, not the seal) → type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." |
 | 23 | Airport | Offload → **Offload this truck** → scan the truck QR (`TRK-002`, Manual entry) → type `4` → **Receive the bags at the airport** | 4 bags Received at Airport (no bag is scanned) |

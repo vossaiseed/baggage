@@ -28,6 +28,7 @@ import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
 import { getConfig } from '../config.js';
 import { parseCsv } from '../tags/csv.js';
+import { destinationOf } from '../airports.js';
 import {
   canonicalFlightCode, daysBetween, departureId, departuresOf, findDeparture, flightLabel, parseFlightDate, riyadhDate, riyadhInstant,
   sameDeparture, shortDate,
@@ -408,7 +409,10 @@ export function createFlightsNamedByImport(state, refs, ctx) {
 /** Flights come only from the schedule Ops uploads (`getConfig().flightsFromSchedule`, on by default). */
 export const scheduleRequired = () => /** @type {any} */ (getConfig()).flightsFromSchedule !== false;
 
-const SCHEDULE_COLUMNS = ['flight', 'flight_date', 'departure_time', 'baggage_cutoff_time', 'airport'];
+export const SCHEDULE_COLUMNS = Object.freeze(['flight', 'flight_date', 'departure_time', 'baggage_cutoff_time', 'airport', 'destination']);
+const SCHEDULE_OPTIONAL = ['airport', 'destination'];
+/** The route as every screen shows it: "JED → CGK", or only "CGK" when the file names no airport. */
+const routeTo = (from, to) => (from ? `${from} → ${to}` : to);
 const HHMM = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 
 /** "HH:MM" on the flight date, or "YYYY-MM-DD HH:MM". A cut-off later than the departure on the same day is the day before. */
@@ -421,7 +425,7 @@ function scheduleTime(raw, date) {
 }
 
 /**
- * Ops uploads the airline's flight schedule (CSV: flight, flight_date, departure_time, baggage_cutoff_time, airport):
+ * Ops uploads the airline's flight schedule (CSV: flight, flight_date, departure_time, baggage_cutoff_time, airport, destination):
  * the only way flights are made from a file. Every line is checked before anything is saved; one wrong line refuses
  * the file, naming it. A departure that exists (code + date) is updated: its cut-off through `updateFlight`, so the
  * window and its notices follow; a cancelled or closed one is left alone. A departure an older import guessed the date
@@ -434,8 +438,8 @@ export function importFlightSchedule(state, csv, ctx) {
   assertCan(ctx.user, 'flight:update');
   const { header, rows } = parseCsv(String(csv || ''));
   if (!rows.length) throw new ServiceError('EMPTY_FILE', 'The file has no rows.');
-  const need = SCHEDULE_COLUMNS.filter((c) => c !== 'airport' && !header.includes(c));
-  if (need.length) throw new ServiceError('BAD_HEADER', `The flight schedule needs the columns: ${SCHEDULE_COLUMNS.join(', ')} (airport is optional). Missing: ${need.join(', ')}.`);
+  const need = SCHEDULE_COLUMNS.filter((c) => !SCHEDULE_OPTIONAL.includes(c) && !header.includes(c));
+  if (need.length) throw new ServiceError('BAD_HEADER', `The flight schedule needs the columns: ${SCHEDULE_COLUMNS.join(', ')} (airport and destination are optional). Missing: ${need.join(', ')}.`);
   const now = nowIso(ctx);
   const today = riyadhDate(now);
   const seen = new Set();
@@ -460,11 +464,14 @@ export function importFlightSchedule(state, csv, ctx) {
     const raw = String(cells.airport || '').trim().toUpperCase();
     const airport = raw ? (state.airports || []).find((a) => a.id === raw || String(a.code).toUpperCase() === raw) : null;
     if (raw && !airport) bad(`airport ${raw} is not known. Use ${(state.airports || []).map((a) => a.code).join(' or ')}.`);
+    const to = String(cells.destination || '').trim().toUpperCase();
+    if (to && !/^[A-Z]{3}$/.test(to)) bad(`"${cells.destination}" is not a destination. Write the airport's three letters, like CGK.`);
+    if (to && to === String(airport?.code || '').toUpperCase()) bad(`the destination ${to} is the airport it leaves from.`);
     const { flight } = findDeparture(state, { flight_code: code, flight_date: date }, now);
     const guessed = flight ? null : departuresOf(state, code).find((f) => f.flight_date_provisional && !['Cancelled', 'Completed'].includes(f.status)) || null;
     const target = flight || guessed;
     if (!target && ms(cutOff) <= ms(now)) bad(`the baggage cut-off of ${code} on ${date} has already passed.`);
-    return { code, date, airline, departure, cutOff, airport, flight: target };
+    return { code, date, airline, departure, cutOff, airport, to, flight: target };
   });
 
   const out = { rows: rows.length, created: [], updated: [], unchanged: [], skipped: [], linked: 0 };
@@ -475,16 +482,20 @@ export function importFlightSchedule(state, csv, ctx) {
       const patch = {};
       if (f.flight_date !== p.date) patch.flight_date = p.date;
       if (f.cut_off_at !== p.cutOff || f.cut_off_provisional) patch.cut_off_at = p.cutOff;
-      const changed = Object.keys(patch).length || f.departure_at !== p.departure || (p.airport && f.airport_id !== p.airport.id);
+      // The destination alone never goes through updateFlight: a file without one leaves the route as it is.
+      const from = p.airport?.code || (state.airports || []).find((a) => a.id === f.airport_id)?.code;
+      const route = p.to && destinationOf(f) !== p.to ? routeTo(from, p.to) : f.route;
+      const changed = Object.keys(patch).length || f.route !== route || f.departure_at !== p.departure || (p.airport && f.airport_id !== p.airport.id);
       if (Object.keys(patch).length && ms(p.cutOff) > ms(now)) updateFlight(state, f.id, patch, { ...ctx, note: 'Flight schedule upload' });
       f.departure_at = p.departure;
+      f.route = route;
       if (p.airport) f.airport_id = p.airport.id;
       f.from_schedule = true;
       (changed ? out.updated : out.unchanged).push(flightLabel(f));
       continue;
     }
     const { flight } = addFlight(state, {
-      id: departureId(state, p.code, p.date), code: p.code, airline_code: p.airline.code, route: null, flight_date: p.date, cut_off_at: p.cutOff,
+      id: departureId(state, p.code, p.date), code: p.code, airline_code: p.airline.code, route: p.to ? routeTo(p.airport?.code, p.to) : null, flight_date: p.date, cut_off_at: p.cutOff,
     }, (f) => `From the airline's flight schedule. Departure ${p.departure}, baggage cut-off ${f.cut_off_at}.`, ctx);
     Object.assign(flight, { departure_at: p.departure, airport_id: p.airport?.id ?? null, from_schedule: true });
     out.created.push(flightLabel(flight));
@@ -575,6 +586,22 @@ export function updateFlight(state, flightId, patch, ctx) {
   }
   audit(state, ctx, { action: 'flight.update', entity: 'Flight', entityId: flight.id, before, after: { route: flight.route, flight_date: flight.flight_date, cut_off_at: flight.cut_off_at }, note: ctx.note });
   return { flight, collectionsPastWindow: pastWindow };
+}
+
+/**
+ * The two typed boxes of the departure update. They decide nothing, so a cancelled or closed flight takes them too.
+ * @param {object} state @param {string} flightId @param {{ dutyManager?: string, remarks?: string }} notes @param {object} ctx
+ */
+export function setFlightNotes(state, flightId, notes, ctx) {
+  assertCan(ctx.user, 'flight:update');
+  const flight = findFlight(state, flightId);
+  const clean = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max) || null;
+  const before = { duty_manager: flight.duty_manager ?? null, remarks: flight.remarks ?? null };
+  const after = { duty_manager: clean(notes?.dutyManager, 60), remarks: clean(notes?.remarks, 200) };
+  if (after.duty_manager === before.duty_manager && after.remarks === before.remarks) return flight;
+  Object.assign(flight, after);
+  audit(state, ctx, { action: 'flight.notes', entity: 'Flight', entityId: flight.id, before, after });
+  return flight;
 }
 
 /* ───────────────────────── cancel ───────────────────────── */

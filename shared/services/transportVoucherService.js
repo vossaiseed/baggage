@@ -12,6 +12,7 @@ import { assertLoadClear } from './securityCheckService.js';
 import { sealOpened, voucherNo, voucherProblem, withdrawVoucher } from '../transportVoucher.js';
 import { ServiceError } from './errors.js';
 import { flightLabel } from '../flight.js';
+import { destinationOf } from '../airports.js';
 
 const norm = (v) => String(v ?? '').trim().toUpperCase();
 const round = (n) => Math.round(n * 10) / 10;
@@ -27,18 +28,20 @@ function findRun(state, tripId, ctx) {
 /** Everything printed on it, copied. */
 function makeVoucher(state, trip, sealNo, ctx) {
   const by = (list, id) => (state[list] || []).find((x) => x.id === id) || {};
-  const [warehouse, airport, truck, driver] = [by('warehouses', trip.warehouse_id), by('airports', trip.airport_id), by('trucks', trip.truck_id), by('drivers', trip.driver_id)];
+  const [warehouse, airport, truck, driver, sender] = [by('warehouses', trip.warehouse_id), by('airports', trip.airport_id), by('trucks', trip.truck_id), by('drivers', trip.driver_id), by('users', trip.dispatched_by)];
   const onBoard = state.bags.filter((b) => trip.bag_ids.includes(b.id));
   const weigh = (bags) => round(bags.reduce((n, b) => n + (Number(b.weight_kg) || 0), 0));
   const flights = [...new Set(onBoard.map((b) => b.flight_id))].map((id) => {
     const flight = by('flights', id);
     const bags = onBoard.filter((b) => b.flight_id === id).sort((a, b) => String(a.airline_tag_no).localeCompare(String(b.airline_tag_no)));
-    return { flight_id: id, code: flight.code || null, flight_date: flight.flight_date || null, cut_off_at: flight.cut_off_at || null, weight_kg: weigh(bags), bags: bags.map((b) => ({ id: b.id, tag: b.airline_tag_no || null })) };
+    return { flight_id: id, code: flight.code || null, flight_date: flight.flight_date || null, cut_off_at: flight.cut_off_at || null,
+      departure_at: flight.departure_at || null, destination: destinationOf(flight), weight_kg: weigh(bags), bags: bags.map((b) => ({ id: b.id, tag: b.airline_tag_no || null })) };
   }).sort((a, b) => String(a.cut_off_at).localeCompare(String(b.cut_off_at)));
   return {
     seq: (trip.cancelled_vouchers || []).length + 1, issued_at: nowIso(ctx), issued_by: ctx.user.id, issued_by_name: ctx.user.name || ctx.user.id,
     warehouse: { id: trip.warehouse_id, name: warehouse.name || null }, airport: { id: trip.airport_id, code: airport.code || null, name: airport.name || null },
-    truck: { id: trip.truck_id, plate_no: truck.plate_no || null },
+    transport_manager: sender.name || null,
+    truck: { id: trip.truck_id, plate_no: truck.plate_no || null, capacity_bags: truck.capacity_bags ?? null },
     driver: { id: trip.driver_id, name: driver.name || null, phone: driver.phone || null, license_no: driver.license_no || null, id_checked: true },
     seal_no: sealNo, flights, bag_count: onBoard.length, weight_kg: weigh(onBoard), not_weighed: onBoard.filter((b) => !Number(b.weight_kg)).length,
   };

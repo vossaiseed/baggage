@@ -8,6 +8,7 @@ import { seedDeparture, SAMPLE_TAG_FILES } from '../../shared/seed/departure.js'
 import * as be from '../../shared/services/backendService.js';
 import * as tags from '../../shared/services/tagService.js';
 import * as ck from '../../shared/services/checkinService.js';
+import { airportLabel, destinationOf } from '../../shared/airports.js';
 import * as fl from '../../shared/services/flightService.js';
 import * as wh from '../../shared/services/warehouseService.js';
 import { retagRebooked } from '../../shared/services/bagService.js';
@@ -335,7 +336,7 @@ describe('flights made from imported files (the schedule switched off)', () => {
   it('the airline file header names only the required columns that are missing', () => {
     const s = fresh();
     expect(() => importAirlineFile(s, 'booking_ref,passport\nSVD1,PA1', as(s, 'BE-001')))
-      .toThrow('The airline file must have the columns: booking_ref, passport, name, flight (missing name, flight). flight_date and boarding_pass_no are optional.');
+      .toThrow('The airline file must have the columns: booking_ref, passport, name, flight (missing name, flight). flight_date, boarding_pass_no and gender are optional.');
     expect(importAirlineFile(s, 'booking_ref,passport,name,flight\nSVD1,PA1,One,SV 1821', as(s, 'BE-001')).rows).toBe(1); // no boarding_pass_no column is fine
   });
 
@@ -394,6 +395,21 @@ describe("the airline's flight schedule (Ops)", () => {
     bad('SV 1,2026-06-01,10:00,08:00,', /line 3: the baggage cut-off of SV 1 on 2026-06-01 has already passed/);
     expect(st.flights).toHaveLength(0);
     expect(() => fl.importFlightSchedule(st, 'flight,flight_date\nSV 1,2026-06-03', as(OPSU))).toThrowError(/Missing: departure_time, baggage_cutoff_time/);
+  });
+
+  it('takes an optional destination; a file without one leaves the route as it is', () => {
+    const TO = `${HEAD},destination`;
+    fl.importFlightSchedule(st, `${TO}\nSV 1821,2026-06-03,14:30,08:30,JED,cgk\nGA 981,2026-06-04,14:00,08:00,,XQZ`, as(OPSU));
+    const sv = st.flights.find((f) => f.code === 'SV 1821');
+    expect(sv.route).toBe('JED → CGK');
+    expect(destinationOf(st.flights.find((f) => f.code === 'GA 981'))).toBe('XQZ');
+    expect(fl.importFlightSchedule(st, `${HEAD}\nSV 1821,2026-06-03,14:30,08:30,JED`, as(OPSU)).unchanged).toHaveLength(1);
+    expect(sv.route).toBe('JED → CGK');
+    expect(fl.importFlightSchedule(st, `${TO}\nSV 1821,2026-06-03,14:30,08:30,JED,KNO`, as(OPSU)).updated).toHaveLength(1);
+    expect(sv.route).toBe('JED → KNO');
+    for (const bad of ['Jakarta', 'JED']) expect(() => fl.importFlightSchedule(st, `${TO}\nSV 1821,2026-06-03,14:30,08:30,JED,${bad}`, as(OPSU))).toThrowError(/line 2: .*destination/);
+    expect(['JED → NDJ', 'ndj', 'Jeddah to Cairo', '', null].map((route) => destinationOf({ route }))).toEqual(['NDJ', 'NDJ', null, null, null]);
+    expect([airportLabel('NDJ'), airportLabel('XQZ'), airportLabel(null)]).toEqual(["N'Djamena (NDJ)", 'XQZ', '']);
   });
 
   it('is Ops’ alone', () => {

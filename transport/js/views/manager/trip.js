@@ -210,6 +210,6 @@ function airportBody(trip) {
 
 function wireAirport(trip) {
   el.querySelector('#depart-airport')?.addEventListener('click', () => run((s, c) => tr.departForAirport(s, trip.id, c), (t) => `${voucherNo(t)} is on the road — ${t.bag_ids.length} bag(s) in transit.`, draw));
-  el.querySelectorAll('#print-voucher').forEach((b) => b.addEventListener('click', () => printVoucher(trip, trip.transport_voucher, roadChanges(S(), trip))));
+  el.querySelectorAll('#print-voucher').forEach((b) => b.addEventListener('click', () => printVoucher(S(), trip)));
   el.querySelector('#arrive-airport')?.addEventListener('click', () => run((s, c) => tr.arriveAtAirport(s, trip.id, c), 'Arrived — the Coordinator has been told.', draw));
 }

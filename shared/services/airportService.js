@@ -308,6 +308,7 @@ function receiveOffloaded(state, trip, scanned, ctx) {
   }
   trip.offload = trip.offload || { started_at: at, completed_at: null };
   trip.offload.completed_at = at;
+  trip.offload.completed_by = ctx.user.id;
   releaseTripResources(state, trip);
 
   const cancelled = scanned.filter((b) => isCancelled(state, b)).length;
