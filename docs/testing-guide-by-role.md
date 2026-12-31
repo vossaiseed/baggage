@@ -1,7 +1,7 @@
 # Testing guide — by role
 
-> **The test folders named in this guide were removed**, except `docs/test-data/airline-portal/` (start with
-> `docs/test-data/README.md`). To bring them back: `git checkout 04fe078 -- docs/test-data`
+> **The test folders named in this guide were removed.** The current test is `docs/test-data/TEST-PLAN.md` (5 airlines,
+> 50 travelers, the normal route). To bring the old folders back: `git checkout 04fe078 -- docs/test-data`
 
 For testers who are each given **one role** (or one console) to sign off. The flow guide
 [`testing-guide.md`](testing-guide.md) walks one bag through every role in order; this guide goes the other
@@ -448,7 +448,7 @@ traveler or bag permission by design. **Menu:** Accounts · Roles · Integration
 
 **Owns:** sending its own flight schedule, passenger list and boarding passes + tags. It sees **only its own** flights
 and uploads, passengers by name and booking ref, counts of what has arrived — never Nusuk or Hajj Mission data,
-addresses, phones, or where the bags are. **Menu:** My flights · Uploads · Messages. Test data: `docs/test-data/airline-portal/`.
+addresses, phones, or where the bags are. **Menu:** My flights · Uploads · Messages. Test data: `docs/test-data/five-airlines/`.
 
 | # | Do | You should see | |
 | --- | --- | --- | --- |
