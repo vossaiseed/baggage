@@ -162,8 +162,8 @@ async function askVoucher(trip) {
 
 function wireVoucher(trip) {
   el.querySelector('#issue-voucher')?.addEventListener('click', () => askVoucher(trip));
-  el.querySelector('#print-voucher')?.addEventListener('click', () => printVoucher(trip));
-  el.querySelectorAll('[data-print-old]').forEach((b) => b.addEventListener('click', () => printVoucher(trip, trip.cancelled_vouchers[Number(/** @type {HTMLElement} */ (b).dataset.printOld)])));
+  el.querySelector('#print-voucher')?.addEventListener('click', () => printVoucher(S(), trip));
+  el.querySelectorAll('[data-print-old]').forEach((b) => b.addEventListener('click', () => printVoucher(S(), trip, trip.cancelled_vouchers[Number(/** @type {HTMLElement} */ (b).dataset.printOld)])));
   el.querySelector('[data-void]')?.addEventListener('click', () => ask({
     title: `Cancel ${voucherNo(trip)}`,
     submit: 'Cancel this voucher',

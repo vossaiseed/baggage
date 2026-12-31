@@ -447,7 +447,7 @@ describe('SGS signs the Transport voucher', () => {
 
   it('the records and the paper show the signature, and are found by the officer\'s name', () => {
     const trip = arrived();
-    expect(voucherHtml(trip)).toContain('SGS officer: name, signature, time');
+    expect(voucherHtml(trip)).not.toContain('data-sgs-signature');
     expect(voucherRecords(s, OPS, { filter: 'to_sign' })).toHaveLength(1);
     ap.refuseForSgs(s, trip.id, trip.bag_ids[0], { reason: 'Tag unreadable' }, ctx(APC));
     sign(trip);
@@ -455,7 +455,6 @@ describe('SGS signs the Transport voucher', () => {
     expect(html).toContain(SIG);
     expect(html).toContain('A. Officer (SGS)');
     expect(html).toContain('Tag unreadable');
-    expect(html).not.toContain('SGS officer: name, signature, time');
     expect(voucherRecords(s, OPS, { filter: 'refused', query: 'a. officer' })).toHaveLength(1);
     const [line] = voucherLedger(s, OPS);
     expect(line).toMatchObject({ sgs: 'Signed by SGS: 1, 1 refused', sgs_officer: 'A. Officer', sgs_bags: 1, sgs_refused_tags: bagById(trip.bag_ids[0]).airline_tag_no });

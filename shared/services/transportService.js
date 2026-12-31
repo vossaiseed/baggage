@@ -594,7 +594,7 @@ export function dispatchAirportTrip(state, input, ctx) {
   const trip = makeTrip({
     id: `TRIP-${String(nextCounter(state, 'trip')).padStart(6, '0')}`, type: 'Airport', status: 'Dispatched',
     warehouse_id: warehouseId, airport_id: input.airportId || state.airports[0]?.id || null,
-    driver_id: driver.id, truck_id: truck.id, expected_count: waiting + coming, dispatched_at: at,
+    driver_id: driver.id, truck_id: truck.id, expected_count: waiting + coming, dispatched_at: at, dispatched_by: ctx.user.id,
   });
   state.trips.push(trip);
   driver.status = 'Busy'; driver.truck_id = truck.id;

@@ -52,4 +52,4 @@ stay saved but no screen shows them. **After the update, refresh every open page
 
 ## 6 · Not built
 
-An official SGS form or Arabic text on the voucher, and a login for the SGS officer (they sign on the Coordinator's screen).
+An official SGS form, and a login for the SGS officer (they sign on the Coordinator's screen).

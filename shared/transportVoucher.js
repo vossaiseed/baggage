@@ -6,6 +6,7 @@
  */
 import { audit, nowIso } from './services/audit.js';
 import { notify } from './services/notify.js';
+import { flightLabel } from './flight.js';
 
 /**
  * The number comes from the run (TRIP-000012 → TRV-000012, the second one TRV-000012-2). It is never stored, so a run
@@ -91,6 +92,20 @@ export function roadChanges(state, trip) {
     ].filter(Boolean).join(' and ');
     return { at: r.at, text: `Changed on the road to ${to}: ${String(r.reason).replace(/[.\s]+$/, '')}.`, seal: r.new_seal_no || null };
   });
+}
+
+/**
+ * What the paper shows beside the fixed copy, read from the truck run each time it is printed: the changes on the road,
+ * a departure time moved since (it does not cancel the voucher), and who counted the bags at the airport.
+ * @returns {{ changes: { at: string, text: string, seal: string|null }[], departures: { flight: string, at: string }[], coordinator: string|null }}
+ */
+export function paperNotes(state, trip, voucher = trip.transport_voucher) {
+  if (!voucher || voucher.cancelled_at) return { changes: [], departures: [], coordinator: null };
+  const departures = voucher.flights.flatMap((f) => {
+    const now = (state.flights || []).find((x) => x.id === f.flight_id)?.departure_at;
+    return now && f.departure_at && now !== f.departure_at ? [{ flight: flightLabel(f), at: now }] : [];
+  });
+  return { changes: roadChanges(state, trip), departures, coordinator: (state.users || []).find((u) => u.id === trip.offload?.completed_by)?.name || null };
 }
 
 /**

@@ -217,13 +217,12 @@ function draw() {
 
 /* ───────────────────────── the airline's flight schedule ───────────────────────── */
 
-const SCHEDULE_COLUMNS = ['flight', 'flight_date', 'departure_time', 'baggage_cutoff_time', 'airport'];
 
 /** Ops takes the schedule from the airline and uploads it: new flights are made, known ones updated, waiting pilgrims linked. */
 function openSchedule() {
-  const blank = `data:text/csv;charset=utf-8,${encodeURIComponent(`${SCHEDULE_COLUMNS.join(',')}\r\n`)}`;
+  const blank = `data:text/csv;charset=utf-8,${encodeURIComponent(`${fl.SCHEDULE_COLUMNS.join(',')}\r\n`)}`;
   const d = openDrawer({ title: 'Import flight schedule', bodyHtml: `
-    <p class="fs-sm muted">CSV columns: <span class="mono">${SCHEDULE_COLUMNS.join(', ')}</span>. One row per departure. Times are Riyadh time, HH:MM (24 h); a cut-off later than the departure is the day before. airport is optional (JED or MED). A flight already here is updated; one wrong line refuses the whole file.</p>
+    <p class="fs-sm muted">CSV columns: <span class="mono">${fl.SCHEDULE_COLUMNS.join(', ')}</span>. One row per departure. Times are Riyadh time, HH:MM (24 h); a cut-off later than the departure is the day before. airport (JED or MED) and destination (three letters, like CGK) are optional. A flight already here is updated; one wrong line refuses the whole file.</p>
     <p class="fs-sm"><a href="${blank}" download="flight-schedule.csv">Download a blank file</a>, fill it in (Excel can save it as CSV) and choose it below.</p>
     <div class="field"><label for="sched-file">File</label><input id="sched-file" type="file" accept=".csv,text/csv" /></div>
     <div class="field"><label for="sched-csv">…or paste CSV</label><textarea id="sched-csv" class="mono-area"></textarea></div>`,
@@ -302,7 +301,7 @@ function openCreate(like = null) {
         <input id="f-code" placeholder="SV 1821" autocomplete="off" value="${esc(like?.code || '')}" /><div class="fs-xs muted">Two letters or digits, then the number.</div></div>
       <div class="field"><label for="f-airline">Airline <span class="req">*</span></label>
         <select id="f-airline">${airlines.map((a) => `<option value="${esc(a.code)}" ${like?.airline_code === a.code ? 'selected' : ''}>${esc(a.code)} — ${esc(a.name)}</option>`).join('')}</select></div>
-      <div class="field"><label for="f-route">Route</label><input id="f-route" placeholder="JED → CGK" value="${esc(like?.route || '')}" /></div>
+      <div class="field"><label for="f-route">Route</label><input id="f-route" placeholder="JED → CGK" value="${esc(like?.route || '')}" /><div class="fs-xs muted">The last three letters are the destination printed on the transport voucher.</div></div>
       <div class="field"><label for="f-cut">Baggage cut-off (Riyadh time) <span class="req">*</span></label>
         <input id="f-cut" type="datetime-local" value="${esc(cutAt)}" />
         <div class="fs-xs muted">The 12-hour window ends here: 8 h collection, 2 h warehouse, 2 h drive.</div></div>
@@ -337,7 +336,7 @@ export function openEdit(id, after = draw) {
   const d = openDrawer({
     title: `Edit ${flightLabel(f)}`,
     bodyHtml: `
-      <div class="field"><label for="e-route">Route</label><input id="e-route" value="${esc(f.route || '')}" /></div>
+      <div class="field"><label for="e-route">Route</label><input id="e-route" placeholder="JED → CGK" value="${esc(f.route || '')}" /><div class="fs-xs muted">The last three letters are the destination printed on the transport voucher.</div></div>
       <div class="field"><label for="e-cut">Baggage cut-off (Riyadh time)</label><input id="e-cut" type="datetime-local" value="${esc(local)}" />
         <div class="fs-xs muted">Moving this moves the whole 12 h window.</div></div>
       <div class="field"><label for="e-date">Flight date</label><input id="e-date" type="date" value="${esc(f.flight_date || '')}" />

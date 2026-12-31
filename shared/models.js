@@ -91,7 +91,7 @@ export function makeTruck(p = {}) {
  * loaded, which were skipped and what was counted at each door.
  * `sgs_signatures`: the SGS officer signed this truck's Transport voucher (again for bags first refused); `sgs_refused`:
  * the bags they would not take. Both beside the voucher, which stays the copy that was printed.
- * @param {{id?:string,type?:string,status?:string,area_from?:string|null,area_to?:string|null,residence_ids?:string[],stops?:object[],warehouse_id?:string|null,airport_id?:string|null,driver_id?:string|null,truck_id?:string|null,staff_id?:string|null,bag_ids?:string[],expected_count?:number|null,dispatched_at?:string,loaded_at?:string|null,departed_at?:string|null,arrived_at?:string|null,seal_no?:string|null,note?:string|null}} [p]
+ * @param {{id?:string,type?:string,status?:string,area_from?:string|null,area_to?:string|null,residence_ids?:string[],stops?:object[],warehouse_id?:string|null,airport_id?:string|null,driver_id?:string|null,truck_id?:string|null,staff_id?:string|null,bag_ids?:string[],expected_count?:number|null,dispatched_at?:string,dispatched_by?:string|null,loaded_at?:string|null,departed_at?:string|null,arrived_at?:string|null,seal_no?:string|null,note?:string|null}} [p]
  */
 export function makeTrip(p = {}) {
   return {
@@ -102,7 +102,7 @@ export function makeTrip(p = {}) {
     warehouse_id: p.warehouse_id ?? null, airport_id: p.airport_id ?? null,
     driver_id: p.driver_id ?? null, truck_id: p.truck_id ?? null, staff_id: p.staff_id ?? null,
     bag_ids: p.bag_ids || [], expected_count: p.expected_count ?? null,
-    dispatched_at: p.dispatched_at || new Date().toISOString(),
+    dispatched_at: p.dispatched_at || new Date().toISOString(), dispatched_by: p.dispatched_by ?? null,
     loaded_at: p.loaded_at ?? null, departed_at: p.departed_at ?? null, arrived_at: p.arrived_at ?? null,
     transport_voucher: null, cancelled_vouchers: [], sgs_signatures: [], sgs_refused: [],
     seal_no: p.seal_no ?? null, seal_check: null, offload: null,

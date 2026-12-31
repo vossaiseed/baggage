@@ -52,7 +52,7 @@ export function voucherPage({ getState, getUser, back, tripHref }) {
     host.innerHTML = rows.length ? rows.slice(0, SHOWN).map((r, i) => rowHtml(r, i, tripHref)).join('') : '<p class="fs-sm muted">No voucher matches.</p>';
     el.querySelector('#shown').textContent = rows.length > SHOWN ? `The newest ${SHOWN} of ${rows.length}. Search to find an older one.` : `${rows.length} voucher(s)`;
     el.querySelector('#csv').disabled = !rows.length;
-    host.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => { const r = rows[Number(b.dataset.print)]; printVoucher(r.trip, r.voucher, r.changes); }));
+    host.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => { const r = rows[Number(b.dataset.print)]; printVoucher(getState(), r.trip, r.voucher); }));
   }
 
   function draw() {

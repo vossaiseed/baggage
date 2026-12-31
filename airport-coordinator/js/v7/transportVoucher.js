@@ -25,5 +25,5 @@ export function voucherLines(trip) {
 export const printButtonHtml = (trip) => (trip.transport_voucher && trip.seal_check ? '<button type="button" class="btn btn-ghost" data-print-tv>Print transport voucher</button>' : '');
 
 export function wirePrint(root, trip) {
-  root.querySelector('[data-print-tv]')?.addEventListener('click', () => printVoucher(trip, trip.transport_voucher, roadChanges(S(), trip)));
+  root.querySelector('[data-print-tv]')?.addEventListener('click', () => printVoucher(S(), trip));
 }

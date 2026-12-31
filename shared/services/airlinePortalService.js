@@ -22,14 +22,14 @@ import { ServiceError } from './errors.js';
 import { docsDueAt, docsRow, importAirlineDocsFile } from './airlineDocsService.js';
 import { importAirlineFile, pilgrimWith } from './backendService.js';
 import { airlineHolding } from './travelerService.js';
-import { importFlightSchedule } from './flightService.js';
+import { importFlightSchedule, SCHEDULE_COLUMNS } from './flightService.js';
 
 /** @typedef {'schedule'|'passengers'|'documents'} SubmissionKind */
 export const SUBMISSION_KINDS = Object.freeze({ schedule: 'Flight schedule', passengers: 'Passenger list', documents: 'Boarding passes + tags' });
 /** Pending = waiting for Ops (schedules only) · Accepted / Refused by Ops · Replaced = the airline sent a newer schedule before Ops looked · Imported = went in at once · Not accepted = the whole file was refused. */
 export const SUBMISSION_STATUSES = Object.freeze(['Pending', 'Accepted', 'Refused', 'Replaced', 'Imported', 'Not accepted']);
 export const PORTAL_COLUMNS = Object.freeze({
-  schedule: ['flight', 'flight_date', 'departure_time', 'baggage_cutoff_time', 'airport'],
+  schedule: SCHEDULE_COLUMNS,
   passengers: ['booking_ref', 'passport', 'name', 'flight', 'flight_date', 'boarding_pass_no'],
   documents: ['booking_ref', 'passport', 'flight', 'flight_date', 'boarding_pass_no', 'tag_no'],
 });

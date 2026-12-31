@@ -1,6 +1,6 @@
 # Transport voucher for the airport truck
 
-> **Status: all three phases are built** (questions 1–3 of §9 as recommended). Question 4, an official form or Arabic, still needs the owner's answer; it changes only the print page. §10–§12 say what was built differently.
+> **Status: all three phases are built** (questions 1–3 of §9 as recommended). Question 4 is answered: the owner sent the official form, in Arabic and English, and the voucher prints on it (`docs/printed-documents-plan.md`, Phase 1). §10–§12 say what was built differently.
 
 **In one line:** when the airport truck is loaded, the Warehouse Manager issues one numbered voucher that says which truck, driver, seal
 and bags are leaving. The truck cannot leave without it, and the airport checks the truck against it.
