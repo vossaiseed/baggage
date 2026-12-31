@@ -25,7 +25,7 @@ Finish the test before the flight day. To start again, repeat steps 1 and 3.
 | Role | Open | Sign in |
 | --- | --- | --- |
 | System Admin | `/system-admin/` | `ADM-001` · `1234` · code `123456` |
-| Airline | `/airline-portal/` | `AIR-SV`, `AIR-GA`, `AIR-PK`, `AIR-TK`, `AIR-MS` · the password you choose in Part 1 |
+| Airline | `/airline-portal/` | `AIR-SV`, `AIR-GA`, `AIR-PK`, `AIR-TK`, `AIR-MS` · the password from step 1.2 |
 | Ops Manager | `/operations-manager/` | `OPS-001` · `1234` |
 | Backend Team | `/backend-team/` | `BE-001` · `1234` |
 | Transport Manager | `/transport/` | `TM-001` · `1234` |
@@ -46,8 +46,8 @@ All files are in `docs/test-data/five-airlines/`.
 | Step | Who | Do this | You should see |
 | --- | --- | --- | --- |
 | 1.1 | Admin | **Airlines** → **Import policy file** → `admin-airline-policy.csv` | Airline policy: 5 added, 0 updated. |
-| 1.2 | Admin | **Create login** on each of the 5 airlines. **Write down each first password**: it is shown once | Login AIR-SV created. (then GA, PK, TK, MS) |
-| 1.3 | Airline | Sign in with the first password and choose your own (8 or more characters, no spaces) | Password changed. |
+| 1.2 | Admin | **Create login** on each of the 5 airlines. **Write down each password**: it is shown once | Login AIR-SV created. (then GA, PK, TK, MS) |
+| 1.3 | Airline | Sign in with the username and password from step 1.2 | **My flights** opens. |
 | 1.4 | Airline | **Uploads** → **Upload flight schedule** → `1-flight-schedule.csv` from that airline's folder. Sign out | Flight schedule sent (1 line(s)). Check In will accept or refuse it. |
 | | | *Repeat 1.3 and 1.4 for all 5 airlines* | |
 | 1.5 | Ops | **Flights** → Schedules from airlines → **Review** → **Accept and import**, 5 times | Schedule from SV accepted: 1 new, 0 updated. |

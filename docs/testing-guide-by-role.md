@@ -441,13 +441,13 @@ traveler or bag permission by design. **Menu:** Accounts · Roles · Integration
 | D10b | **Prohibited items** → **Add type**; a row ⋯ → **Mark as dangerous**, **Hide from the list** | the warehouse's **Add item** list changes at once; saved records stay as they were. The four dangerous starting types and *Other* have no ⋯ | 🤖 auto (`refused-bags.spec.js`, `refusedBags.test.js`) |
 | D11 | Admin looks for travelers or bags anywhere | no screen shows them | 🤖 auto (preset has no `traveler:read`) |
 | D12 | The bell, about the airline's documents | nothing: these messages go to Ops and Backend only (O2b) | 🤖 auto (`airline-docs.spec.js`) |
-| D13 | **Airlines** → the Saudia row → **Create login** → keep or change the made-up password → **Create login** | "Login AIR-SV created." and a card with the address, username and password, **Copy** and **Done**. It is the only time the password is shown. The row then says **Password not changed**, *Never signed in* | ✅ run (`airline-portal.spec.js`) |
+| D13 | **Airlines** → the Saudia row → **Create login** → keep or change the made-up password → **Create login** | "Login AIR-SV created." and a card with the address, username and password, **Copy** and **Done**. It is the only time the password is shown. The row then says **Active**, *Never signed in* | ✅ run (`airline-portal.spec.js`) |
 | D13b | A second login for the same airline | not possible: the row has no **Create login** button any more. Another airline's (GA → `AIR-GA`) is fine | 🤖 auto (`airlinePortal.test.js`) |
-| D13c | **Airlines**, after the airline has signed in and chosen its password | **Active**, "Last sign-in <time>"; the password is shown nowhere, also not in Audit | ✅ run (`airline-portal.spec.js`) |
-| D13d | The row's ⋯ → **Reset password** | a new first password on the same card, shown once; **Password not changed** again. The old password stops working at once | ✅ run (`airline-portal.spec.js`) |
+| D13c | **Airlines**, after the airline has signed in | **Active**, "Last sign-in <time>"; the password is shown nowhere, also not in Audit | ✅ run (`airline-portal.spec.js`) |
+| D13d | The row's ⋯ → **Reset password** | a new password on the same card, shown once. The old password stops working at once | ✅ run (`airline-portal.spec.js`) |
 | D13e | ⋯ → **Disable login** → reason | **Disabled**; an airline that is signed in is sent to the sign-in page. Its flights, uploads and messages stay. ⋯ → **Enable login** brings it back with the same password | ✅ run (`airline-portal.spec.js`) |
 | D13f | Accounts → an airline's row | listed, with **Manage on Airlines** instead of buttons | 📖 code |
-| D13g | A login made before this change (`AIR-001`, PIN `1234`) | still signs in, with no forced change; **Reset password** gives it a password. **Reset demo data** removes it, then **Create login** makes `AIR-SV` | 🤖 auto (`airlinePortal.test.js`) |
+| D13g | A login made before this change (`AIR-001`, PIN `1234`) | still signs in; **Reset password** gives it a password. **Reset demo data** removes it, then **Create login** makes `AIR-SV` | 🤖 auto (`airlinePortal.test.js`) |
 
 ## 9b · Airline (`/airline-portal/`, `AIR-SV` once System Admin has made it)
 
@@ -458,9 +458,8 @@ addresses, phones, or where the bags are. **Menu:** My flights · Uploads · Mes
 | # | Do | You should see | |
 | --- | --- | --- | --- |
 | AL1 | Sign in with `BE-001` | "This portal is for airline accounts (AIR-…)." A wrong password: "Wrong username or password." | 📖 code |
-| AL1b | First sign-in: `AIR-SV` + the password System Admin gave | **Choose your own password**. No other page opens until it is done | ✅ run (`airline-portal.spec.js`) |
-| AL1c | Type the given password, then your own twice → **Save password** | My flights opens. Refused: fewer than 8 characters · a space · two that differ ("The two new passwords are not the same.") · the same one again · a wrong current password | ✅ run (`airline-portal.spec.js`); 🤖 auto (`airlinePortal.test.js`) |
-| AL1d | Account menu (your name) → **Change password** | the same page, with **Cancel**; "Password changed." | 🤖 auto (`airline-portal.spec.js`, opened and cancelled; `airlinePortal.test.js`) |
+| AL1b | First sign-in: `AIR-SV` + the password System Admin gave | **My flights** opens at once; no new password is asked for | ✅ run (`airline-portal.spec.js`) |
+| AL1d | Account menu (your name) → **Change password** | optional: current password, then the new one twice; "Password changed." Refused: fewer than 8 characters · a space · two that differ · the same one again · a wrong current password | 🤖 auto (`airline-portal.spec.js`, opened and cancelled; `airlinePortal.test.js`) |
 | AL2 | Sign in `AIR-SV` → **My flights** | only SV flights (never GA 981): passengers, boarding passes and bag tags as *received of expected*, a status chip (*Due in …* · **Overdue** · **Some still missing** · **Printed pack to come / on its way / overdue** · **Received on time** · **Received late**), the printed pack (*Not sent · Sent · Received*) and **Do this next** | ✅ run (`airline-portal.spec.js`) |
 | AL3 | Uploads → **Upload flight schedule** → `02-sv-schedule.csv` | "Flight schedule sent (1 line(s)). Check In will accept or refuse it." History: **Waiting for Check In**. No flight changes until Ops accepts (O0f); then **Accepted** and the bell says "Flight schedule accepted" (or **Refused** with Ops' reason) | ✅ run (`airline-portal.spec.js`) |
 | AL4 | A schedule with another airline's line (`03-…-other-airline.csv`) or a bad line | refused whole: "Flight schedule, line 3: GA 981 is not a SV flight: send only your own flights." History: **Not accepted** with that reason | 🤖 auto (`airlinePortal.test.js`) |

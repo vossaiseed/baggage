@@ -62,8 +62,9 @@ T = the flight's baggage cut-off. A **provisional** cut-off never starts the clo
   `flights` leaves `GLOBAL_READ` for this scope (an airline must not read other airlines' flights).
 * Managed by System Admin on **Airlines**, beside the airline's baggage rules (*changed after the first build, which used
   Accounts → New account*): **Create login**, **Reset password**, **Disable / Enable login**, and per airline whether it has
-  signed in. It signs in with a **password** (8 characters or more). The first one is made up and shown once; the airline must
-  choose its own at its first sign-in and can change it later. Accounts only lists airline logins.
+  signed in. It signs in with a **password** (8 characters or more). It is made up (or typed by Admin) and shown once.
+  The airline keeps using it; changing it is optional, from the account menu (*the forced change at the first sign-in was
+  removed at the owner's request*). Accounts only lists airline logins.
 * Permissions (a new preset `ROLE.AIRLINE`):
   `airline_portal:read` · `airline_schedule:submit` · `airline_file:submit` · `airline_docs:submit` ·
   `airline_thread:write`. **Not** `flight:create`, `tag:import`, `airline_docs:receive`: the portal service checks

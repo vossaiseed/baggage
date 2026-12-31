@@ -44,7 +44,7 @@ test('Admin makes the airline account; the airline uploads its documents and a s
   await page.screenshot({ path: test.info().outputPath('admin-login-card.png') });
   await page.click('#l-done');
   await expect(page.locator('#l-card')).toHaveCount(0);
-  await expect(sv).toContainText('Password not changed');
+  await expect(sv).toContainText('Active');
   await expect(sv).toContainText('Never signed in');
   await expect(sv.locator('[data-login]')).toHaveCount(0);
   await expect(sv.locator('.overflow-btn svg')).toBeVisible(); // the ⋯ is drawn again after the page redraws
@@ -52,21 +52,17 @@ test('Admin makes the airline account; the airline uploads its documents and a s
   expect(await page.locator('.table-wrap').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: test.info().outputPath('admin-airlines.png') });
 
-  // the airline's first sign-in: nothing opens until it has chosen its own password
+  // the airline signs in with that password and goes straight to its flights, also on a login
+  // made before, which still carries the old "must change" mark
+  await page.evaluate(async () => {
+    const { getStore } = await import('/shared/store.js');
+    const store = getStore();
+    store.get().users.find((u) => u.id === 'AIR-SV').must_change_pin = true;
+    store.save();
+  });
   await page.goto('/airline-portal/index.html#/login');
   await page.fill('#employeeId', 'AIR-SV');
   await page.fill('#pin', first);
-  await page.click('button[type="submit"]');
-  await expect(page.locator('h1')).toHaveText('Choose your own password');
-  await page.goto('/airline-portal/index.html#/uploads');
-  await expect(page.locator('h1')).toHaveText('Choose your own password');
-  await page.screenshot({ path: test.info().outputPath('first-password.png') });
-  await page.fill('#current', first);
-  await page.fill('#next', PASSWORD);
-  await page.fill('#repeat', 'something-else');
-  await page.click('button[type="submit"]');
-  await expect(page.locator('#toast-root')).toContainText('not the same');
-  await page.fill('#repeat', PASSWORD);
   await page.click('button[type="submit"]');
 
   // in: only SV flights, counts only
@@ -136,14 +132,14 @@ test('Admin makes the airline account; the airline uploads its documents and a s
   await page.goto('/airline-portal/index.html#/uploads');
   await expect(page.locator('#history')).toContainText('Accepted');
 
-  // it may change its password again from the account menu, or change its mind
+  // it may change its password from the account menu, or change its mind
   await page.click('#user-chip');
   await page.click('[data-act="password"]');
   await expect(page.locator('h1')).toHaveText('Change password');
   await page.click('#back');
   await expect(page.locator('#my-flights')).toBeVisible();
 
-  // Admin: signed in and active; a reset makes a new first password, Disable shuts the airline out
+  // Admin: signed in and active; a reset makes a new password, Disable shuts the airline out
   await page.goto('/system-admin/index.html#/airlines');
   await expect(sv).toContainText('Active');
   await expect(sv).toContainText('Last sign-in');
@@ -152,7 +148,7 @@ test('Admin makes the airline account; the airline uploads its documents and a s
   await page.click('#l-go');
   await expect(page.locator('#l-card')).toContainText('Password: ');
   await page.click('#l-done');
-  await expect(sv).toContainText('Password not changed');
+  await expect(sv).toContainText('Active');
   await sv.locator('[aria-label^="More actions"]').click();
   await page.locator('[data-disable]:visible').click();
   await page.fill('#d-why', 'Contact left');
@@ -172,7 +168,7 @@ test('the follow-up reaches the airline: signing in to the portal sends its own 
     const { getStore } = await import('/shared/store.js');
     const { createStaff } = await import('/shared/services/staffService.js');
     const s = getStore().get();
-    createStaff(s, { role: 'airline', name: 'Saudia desk', airline_code: 'SV', pin: 'saudia-desk-1' }, { user: s.users.find((u) => u.id === 'ADM-001'), now: Date.now() }).must_change_pin = false;
+    createStaff(s, { role: 'airline', name: 'Saudia desk', airline_code: 'SV', pin: 'saudia-desk-1' }, { user: s.users.find((u) => u.id === 'ADM-001'), now: Date.now() });
     getStore().save();
   });
   await signIn(page, 'airline-portal', 'AIR-SV');
@@ -191,7 +187,7 @@ test('messages: the airline writes about a flight, Backend answers, Ops sees the
     const { getStore } = await import('/shared/store.js');
     const { createStaff } = await import('/shared/services/staffService.js');
     const s = getStore().get();
-    createStaff(s, { role: 'airline', name: 'Saudia desk', airline_code: 'SV', pin: 'saudia-desk-1' }, { user: s.users.find((u) => u.id === 'ADM-001'), now: Date.now() }).must_change_pin = false;
+    createStaff(s, { role: 'airline', name: 'Saudia desk', airline_code: 'SV', pin: 'saudia-desk-1' }, { user: s.users.find((u) => u.id === 'ADM-001'), now: Date.now() });
     getStore().save();
   });
   // the airline: from the flight, write
@@ -266,7 +262,7 @@ test('the printed pack: the airline marks it sent, Backend marks it received, an
     const { getStore } = await import('/shared/store.js');
     const { createStaff } = await import('/shared/services/staffService.js');
     const s = getStore().get();
-    createStaff(s, { role: 'airline', name: 'Saudia desk', airline_code: 'SV', pin: 'saudia-desk-1' }, { user: s.users.find((u) => u.id === 'ADM-001'), now: Date.now() }).must_change_pin = false;
+    createStaff(s, { role: 'airline', name: 'Saudia desk', airline_code: 'SV', pin: 'saudia-desk-1' }, { user: s.users.find((u) => u.id === 'ADM-001'), now: Date.now() });
     getStore().save();
   });
   await signIn(page, 'airline-portal', 'AIR-SV');

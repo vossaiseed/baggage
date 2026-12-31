@@ -83,7 +83,6 @@ setNotFound((app) => { mountShell(); app.innerHTML = '<div class="state-block"><
 setGuard((p) => {
   if (p !== '/login' && (!isAuthed() || !user())) return '#/login';
   if (p === '/login' && isAuthed() && user()) return '#/';
-  if (p !== '/login' && p !== '/password' && user().must_change_pin) return '#/password'; // a password Admin gave is only for getting in
   return true;
 });
 startRouter();
