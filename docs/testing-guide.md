@@ -1,7 +1,7 @@
 # Testing guide — the revised workflow, from an empty database to "Loaded on Aircraft"
 
-> **The test folders named in this guide were removed**, except `docs/test-data/airline-portal/` (start with
-> `docs/test-data/README.md`). To bring them back: `git checkout 04fe078 -- docs/test-data`
+> **The test folders named in this guide were removed.** The current test is `docs/test-data/TEST-PLAN.md` (5 airlines,
+> 50 travelers, the normal route). To bring the old folders back: `git checkout 04fe078 -- docs/test-data`
 
 **This is the current guide.** It replaces `docs/import-workflow-testing.md` and the first half of
 `docs/demo-testing-guide.md`, which describe the older seeded demo. Every step, button name and message

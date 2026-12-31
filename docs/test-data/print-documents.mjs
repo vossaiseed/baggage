@@ -1,15 +1,15 @@
 /**
- * Prints the paper a tester scans, one PDF per test set, into docs/test-data/printouts/:
+ * Prints the paper a tester scans into docs/test-data/printouts/, one PDF per airline and one with the truck codes:
  *
- *     node docs/test-data/print-documents.mjs            every set, and the truck codes
- *     node docs/test-data/print-documents.mjs trucks     only one of them
+ *     node docs/test-data/print-documents.mjs            all of them
+ *     node docs/test-data/print-documents.mjs 1-saudia   only one airline (or: trucks)
  *     node docs/test-data/print-documents.mjs --check    also read every code back, with the scanner library the apps use
  *
- * Per traveler: an ID card (QR), the boarding pass (Code 128) and the bag tags (ITF), with the numbers in that set's CSV
- * files. No dates are printed, so running generate.py again does not make the paper wrong.
+ * Per traveler: an ID card (QR), the boarding pass (Code 128) and the bag tags (ITF), with the numbers in the CSV
+ * files of five-airlines/. No dates are printed, so running generate.py again does not make the paper wrong.
  * Everything is made up and every piece says TEST ONLY: no real card, airline or authority design is copied.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
@@ -22,40 +22,24 @@ const VENDOR = join(HERE, '../../shared/vendor');
 const args = process.argv.slice(2);
 const check = args.includes('--check');
 const only = args.filter((a) => !a.startsWith('--'));
-const sets = readdirSync(HERE, { withFileTypes: true }).filter((d) => d.isDirectory() && !['edge', 'printouts'].includes(d.name)).map((d) => d.name);
+const DATA = join(HERE, 'five-airlines');
+const airlines = readdirSync(DATA, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-/** Everyone in a set with their numbers, from its good files (the ones made to be refused are left out). */
-function people(set) {
-  const files = ['', 'three-files'].flatMap((sub) => {
-    const dir = join(HERE, set, sub);
-    return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.csv') && !/refused|wrong|cases/.test(f)).sort().map((f) => join(dir, f)) : [];
+const rowsOf = (...path) => parseCsv(readFileSync(join(DATA, ...path), 'utf8')).rows.map((r) => r.cells);
+
+/** Everyone on one airline's passenger list, with the address from the Nusuk file and the airline's own numbers. */
+function people(airline) {
+  const nusuk = rowsOf('backend-1-nusuk.csv');
+  const docs = rowsOf(airline, '3-boarding-passes-and-tags.csv');
+  return rowsOf(airline, '2-passenger-list.csv').map((c) => {
+    const own = docs.filter((d) => d.booking_ref === c.booking_ref);
+    return {
+      ...nusuk.find((n) => n.passport === c.passport), ...c,
+      boarding_pass_no: own[0]?.boarding_pass_no, tags: own.map((d) => ({ no: d.tag_no, flight: d.flight })),
+    };
   });
-  const read = files.map((f) => ({ own: /-(sv|ga)-/.exec(f)?.[1]?.toUpperCase(), ...parseCsv(readFileSync(f, 'utf8')) }));
-  const all = [];
-  const find = (c) => all.find((p) => c.passport && p.passport === c.passport) || all.find((p) => c.name && p.name.toLowerCase() === c.name.toLowerCase());
-  for (const { header, rows } of read.filter((r) => r.header.includes('nusuk_id'))) {
-    for (const { cells: c } of rows) if (header.includes('building') && c.nusuk_id && !find(c)) all.push({ ...c, tags: [] });
-  }
-  for (const { header, rows, own } of read.filter((r) => r.header.includes('booking_ref') && r.header.includes('name'))) {
-    if (header.includes('nusuk_id')) continue;
-    for (const { cells: c } of rows) {
-      if (own && !c.flight.startsWith(own)) continue; // another airline's line: refused
-      let p = find(c);
-      if (!p) all.push(p = { ...c, tags: [] });
-      p.booking_ref ||= c.booking_ref;
-      p.boarding_pass_no ||= c.boarding_pass_no;
-    }
-  }
-  for (const { rows, own } of read.filter((r) => r.header.includes('tag_no'))) {
-    for (const { cells: c } of rows) {
-      const p = all.find((x) => x.booking_ref === c.booking_ref);
-      if (!p || !/^\d{10}$/.test(c.tag_no) || (own && !c.flight.startsWith(own))) continue;
-      if (!p.tags.some((t) => t.no === c.tag_no)) p.tags.push({ no: c.tag_no, flight: c.flight });
-    }
-  }
-  return all;
 }
 
 const TEST = '<span class="test">TEST ONLY · not a real document</span>';
@@ -125,14 +109,13 @@ async function readBack(page, name) {
   return wrong;
 }
 
-for (const set of sets.filter((s) => !only.length || only.includes(s))) {
-  const who = people(set);
-  await print(set, `Test documents — ${set}`, `${who.length} travelers. Print at 100 %, one piece per dashed box. Scan these at the door: ID card, then boarding pass, then each bag's tag.`, who.map(strip).join(''));
+for (const airline of airlines.filter((s) => !only.length || only.includes(s))) {
+  const who = people(airline);
+  await print(airline, `Test documents — ${who[0].flight}`, `${who.length} travelers. Print at 100 %, one piece per dashed box. Scan these at the door: ID card, then boarding pass, then each bag's tag.`, who.map(strip).join(''));
 }
 if (!only.length || only.includes('trucks')) {
-  const card = (id, note) => `<div class="piece">${code('qr', id)}<b>${esc(id)}</b><span>${esc(note)}</span>${TEST}</div>`;
-  await print('trucks', 'Test documents — truck codes', 'The three trucks every empty start has, and one that does not exist (to see it refused).',
-    `<div class="trucks">${BASE_TRUCKS.map((t) => card(t.id, t.plate_no)).join('')}${card('TRK-999', 'No such truck: must be refused')}</div>`);
+  await print('trucks', 'Test documents — truck codes', 'The three trucks every empty start has. Scan the code of the truck the app shows.',
+    `<div class="trucks">${BASE_TRUCKS.map((t) => `<div class="piece">${code('qr', t.id)}<b>${esc(t.id)}</b><span>${esc(t.plate_no)}</span>${TEST}</div>`).join('')}</div>`);
 }
 await browser.close();
 if (bad) { console.error(`${bad} code(s) could not be read back`); process.exitCode = 1; }

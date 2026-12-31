@@ -186,7 +186,7 @@ may use.
 **Phase 1 is built** (see CLAUDE.md "The airline portal"): role `airline` + scope, Admin → Accounts makes one account
 per airline, the app `airline-portal/` (My flights · a flight's gaps by passenger · Uploads with history), the three
 submit functions, Ops → Flights → **Schedules from airlines** (Review → Accept and import / Refuse with a reason), and
-`notify({ airline_code })` so a message reaches one airline only. Test data: `docs/test-data/airline-portal/`.
+`notify({ airline_code })` so a message reaches one airline only. Test data: `docs/test-data/five-airlines/`.
 
 **Phase 2 is built**: `airlineDocsTimeline` (the schedule notice, 72 h reminder, 48 h warnings — nothing received or
 short — and the 36 h escalation, each once per flight and cut-off; a flight first seen late gets only the latest), the
@@ -215,7 +215,7 @@ Each phase ends with `npm run check` and the browser tests green, CLAUDE.md and 
 | **5 · Real security** (§9) | real sign-in, row-level security, server-side import | to be planned with the database work |
 | Later | the airline's API pushing the same data (the `airlineFeed` adapter), Arabic | — |
 
-Test data: a `docs/test-data/airline-portal/` set (two airlines, so the scope can be seen), made by `generate.py`.
+Test data: `docs/test-data/five-airlines/` (five airlines, so the scope can be seen), made by `generate.py`.
 
 ## 11 · Open questions for the owner
 

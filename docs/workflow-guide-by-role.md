@@ -1,7 +1,7 @@
 # Workflow guide — each role's part, step by step
 
-> **The test folders named in this guide were removed**, except `docs/test-data/airline-portal/` (start with
-> `docs/test-data/README.md`). To bring them back: `git checkout 04fe078 -- docs/test-data`
+> **The test folders named in this guide were removed.** The current test is `docs/test-data/TEST-PLAN.md` (5 airlines,
+> 50 travelers, the normal route). To bring the old folders back: `git checkout 04fe078 -- docs/test-data`
 
 The whole departure workflow, cut up by **who does it**. Every role gets its own numbered steps, what it must
 wait for before it can start, what it should see, and **what it hands to the next role**.
@@ -474,7 +474,10 @@ the first schedule. `cases.csv` is the script, 19 steps in order.
 
 The full list with every expected message is `testing-guide.md` → "The airline's flight schedule (Ops)".
 
-## 17 · Rehearsing the airline portal (`docs/test-data/airline-portal/`)
+## 17 · Rehearsing the airline portal
+
+> This rehearsal, with its refused lines, uses the removed `airline-portal/` set (see the top of this guide). For the normal
+> route use `docs/test-data/TEST-PLAN.md`.
 
 The airline can send its own files through the **airline portal** (`/airline-portal/`). Backend stays the receiver:
 the passenger list and the documents go through Backend's own checks; the schedule waits for Ops. Start from empty and
