@@ -124,7 +124,7 @@ Do steps 4.1 to 4.25 for **Saudia** first, then again for Garuda, PIA, Turkish a
 | 4.16 | Warehouse | **Screening** → **Start screening 20 bag(s)** → **Select all 20** → **Mark screened** | 20 bag(s) screened. |
 | 4.17 | Warehouse | **Loading** → scan the truck code → pick all 20 bags of the flight → count `20` → **Load the picked bags** | 20 bag(s) loaded (20 on board). |
 | 4.18 | Warehouse | **Issue transport voucher** → type the seal number (table below) → tick the driver's ID → **Issue voucher** → print | Transport voucher TRV-… issued. |
-| 4.19 | Transport | **Airport trips** → open the trip → **Depart**, then **Arrived at the airport** | TRV-… is on the road — 20 bag(s) in transit. |
+| 4.19 | Transport | **Airport trips** → open the trip → **Depart** | TRV-… is on the road — 20 bag(s) in transit. |
 
 Seal numbers: Saudia `SEAL-101` · Garuda `SEAL-102` · PIA `SEAL-103` · Turkish `SEAL-104` · EgyptAir `SEAL-105`
 
@@ -132,8 +132,8 @@ Seal numbers: Saudia `SEAL-101` · Garuda `SEAL-102` · PIA `SEAL-103` · Turkis
 
 | Step | Who | Do this | You should see |
 | --- | --- | --- | --- |
-| 4.20 | Airport | **Seal check** → type the same seal number → **Record the seal check** | Seal SEAL-101 matches — start the offload. |
-| 4.21 | Airport | **Offload** → scan the truck code → count `20` → **Receive the bags at the airport** | 20 bag(s) received at the airport. |
+| 4.20 | Airport | **Incoming trucks** → **Truck arrived: scan …** → scan the truck code (the trip turns **Arrived**). Then **Seal check** → type the same seal number → **Record the seal check** | Seal SEAL-101 matches — start the offload. |
+| 4.21 | Airport | **Offload** → **Offload this truck** → count `20` → **Receive the bags at the airport** | 20 bag(s) received at the airport. |
 | 4.22 | Airport | **SGS signature** → officer's name → sign in the box → **Sign for 20 bag(s)** | SGS signed for 20 bag(s). |
 | 4.22b | Backend | **Manifest** → the flight → **Print flight manifest** | Final · 10 passengers with seat and gender, 20 pieces, no "No show". |
 | 4.23 | Backend | **Manifest** → the flight → **Confirm loaded** | 20 bag(s) → Loaded on Aircraft. |

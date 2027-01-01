@@ -1,11 +1,12 @@
 /**
  * Departure — Incoming: every airport truck on its way here or standing at the gate, most urgent
- * flight first, plus the open exceptions on bags at this airport. Read-only; the work starts on
- * the Seal and Offload screens.
+ * flight first, plus the open exceptions on bags at this airport. The Coordinator scans a truck here when
+ * it arrives (`truckArrival.js`); the work then goes on at the Seal and Offload screens.
  */
 import { S, user, chip, esc, blockedHtml } from './data.js';
 import * as ap from '../../../shared/services/airportService.js';
 import { flightsText, voucherLines } from './transportVoucher.js';
+import { arrivalButtonHtml, wireArrival } from './truckArrival.js';
 import { vouchersLink } from '../../../shared/ui/transportVoucherPage.js';
 import { fmtDateTime, fmtRelative, icon } from '../ui.js';
 import { kpiTile } from '../components/kpi-tile.js';
@@ -18,14 +19,14 @@ const STAGE = {
   Dispatched: ['Loading at the warehouse', 'grey'],
   Loaded: ['Loaded — waiting to depart', 'blue'],
   'En Route': ['En route', 'amber'],
-  Arrived: ['At the gate', 'amber'],
+  Arrived: ['Arrived', 'green'],
 };
 
 function truckCard(r) {
   const [label, colour] = STAGE[r.trip.status] || [r.trip.status, 'grey'];
   const next = r.trip.status === 'Arrived'
     ? (r.sealChecked ? '<a class="btn btn-secondary" href="#/dep/offload">Offload</a>' : '<a class="btn btn-secondary" href="#/dep/seal">Check the seal</a>')
-    : '';
+    : arrivalButtonHtml(r.trip);
   return `<div class="card stack gap-2 ${r.alertLevel ? `alert-${r.alertLevel}` : ''}">
     <div class="row gap-2 wrap" style="align-items:center">
       <strong class="fs-md">${esc(r.truck?.id || r.trip.truck_id)}</strong>
@@ -38,7 +39,7 @@ function truckCard(r) {
     ${voucherLines(r.trip)}
     <div class="fs-xs muted">${esc(r.driver?.name || '')}${r.trip.seal_check && r.trip.seal_no ? ` · seal ${esc(r.trip.seal_no)}` : ''}
       ${r.trip.departed_at ? ` · left the warehouse ${esc(fmtRelative(r.trip.departed_at))}` : ''}
-      ${r.trip.arrived_at ? ` · at the gate since ${esc(fmtDateTime(r.trip.arrived_at))}` : ''}</div>
+      ${r.trip.arrived_at ? ` · arrived ${esc(fmtDateTime(r.trip.arrived_at))}` : ''}</div>
     ${next ? `<div class="row gap-2">${next}</div>` : ''}
   </div>`;
 }
@@ -72,4 +73,5 @@ function draw() {
     </div>` : ''}
     ${rows.length ? `<div class="grid grid-cols-2 gap-3">${rows.map(truckCard).join('')}</div>`
     : `<div class="state-block"><p>Nothing inbound. Trucks appear here as soon as a warehouse closes a load for ${esc(S().airports.find((a) => a.id === user().airport_id)?.code || 'this airport')}.</p></div>`}`;
+  wireArrival(el);
 }

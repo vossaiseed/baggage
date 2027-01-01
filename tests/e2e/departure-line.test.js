@@ -86,11 +86,10 @@ function runTheLine() {
 
   // 6 · Transport drives it → In Transit to Airport
   tr.departForAirport(s, run.id, ctx(U['TM-001']));
-  tr.arriveAtAirport(s, run.id, ctx(U['TM-001']));
 
-  // 7 · Airport Coordinator: seal → offload → the SGS officer signs the Transport voucher
-  ap.checkSeal(s, run.id, { sealNo: SEAL, intact: true }, ctx(U['APC-001']));
+  // 7 · Airport Coordinator: scan the truck (it has arrived) → seal → offload → the SGS officer signs the Transport voucher
   ap.scanTruckAtAirport(s, run.id, { value: run.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(U['APC-001']));
+  ap.checkSeal(s, run.id, { sealNo: SEAL, intact: true }, ctx(U['APC-001']));
   ap.confirmOffloadCount(s, run.id, bagIds.length, ctx(U['APC-001']));
   const flightId = bagById(bagIds[0]).flight_id;
   ap.signTransportVoucher(s, run.id, { officer: 'A. Officer', signature: 'data:image/png;base64,AAAA' }, ctx(U['APC-001']));

@@ -28,6 +28,7 @@ import { isSetAside } from '../securityBlock.js';
 import { onVoucher, voucherNo, voucherProblem, withdrawVoucher } from '../transportVoucher.js';
 import { ServiceError } from './errors.js';
 import { flightLabel } from '../flight.js';
+import { truckIsAt } from '../tripStatus.js';
 
 const ACTIVE_TRIP_STATUSES = ['Dispatched', 'Loaded', 'En Route'];
 /** The truck has not left the area: it can still load. */
@@ -864,19 +865,22 @@ export function departForAirport(state, tripId, ctx) {
   return trip;
 }
 
-/** Arrival at the airport gate. The Coordinator checks the seal and offloads; the truck stays Busy until then. */
-export function arriveAtAirport(state, tripId, ctx) {
-  const trip = findTrip(state, tripId, ctx.user);
-  assertCan(ctx.user, 'trip:update', trip);
-  if (trip.type !== 'Airport') throw new ServiceError('INVALID_STATE', 'This is not an airport run.');
+/**
+ * The airport truck is at the airport: En Route -> Arrived. Called only by `airportService.scanTruckAtAirport`, which
+ * checks the permission: the Airport Coordinator's scan of the truck IS its arrival (owner's request), and the
+ * Transport Manager is told. The truck stays Busy until it is empty.
+ * @param {object} state @param {any} trip @param {object} ctx
+ */
+export function markAtAirport(state, trip, ctx) {
   if (trip.status !== 'En Route') throw new ServiceError('INVALID_STATE', 'Depart the warehouse before arriving at the airport.');
   trip.status = 'Arrived';
   trip.arrived_at = nowIso(ctx);
+  trip.arrived_by = ctx.user?.id ?? null;
   notify(state, {
-    role: 'airport_coordinator', title: `${trip.truck_id} at the gate`,
-    body: `${trip.bag_ids.length} bag(s)${onVoucher(trip)}. Check the seal before offloading.`, severity: 'warning', link: '#/dep/seal',
+    role: 'transport_manager', title: `${trip.truck_id} arrived at the airport`,
+    body: `${ctx.user?.name || 'The Coordinator'} (Airport) scanned it at ${riyadhTime(trip.arrived_at)}${onVoucher(trip)}. It is free again once it is offloaded.`, link: `#/trips/${trip.id}`,
   }, ctx);
-  audit(state, ctx, { action: 'trip.arrive_airport', entity: 'Trip', entityId: trip.id, after: { bags: trip.bag_ids.length } });
+  audit(state, ctx, { action: 'trip.arrive_airport', entity: 'Trip', entityId: trip.id, after: { bags: trip.bag_ids.length, confirmed_by: trip.arrived_by } });
   return trip;
 }
 
@@ -933,6 +937,10 @@ export function rerouteTrip(state, tripId, input, ctx) {
 
   trip.driver_id = toDriverId;
   trip.truck_id = toTruckId;
+  if (trip.type === 'Collection' && toTruckId !== fromTruckId) {
+    // The scan at the door was of the old truck: the new one has not arrived until Check-in scans it too.
+    for (const stop of (trip.stops || []).filter(truckIsAt)) Object.assign(stop, { arrived_at: null, arrived_marked: false, arrived_by: null });
+  }
   const onRoad = trip.type === 'Airport' && trip.status === 'En Route';
   const newSeal = onRoad && toTruckId !== fromTruckId ? String(input.newSealNo || '').trim() : '';
   const log = {

@@ -10,6 +10,7 @@ import * as be from '../../shared/services/backendService.js';
 import * as ck from '../../shared/services/checkinService.js';
 import * as tr from '../../shared/services/transportService.js';
 import * as tt from '../../shared/services/truckTimingService.js';
+import { shownTripStatus } from '../../shared/tripStatus.js';
 import * as wh from '../../shared/services/warehouseService.js';
 
 const DAY = '2026-06-01T';
@@ -176,6 +177,37 @@ describe('the truck on its way', () => {
     expect(tr.confirmTruckArrival(s, as[0].residence_id, qr('TRK-001'), ctx(CHK, '11:29'))).toMatchObject({ ok: false, result: 'DUPLICATE' });
     expect(scans().map((e) => [e.result, e.method, e.user_id])).toEqual([['UNKNOWN', 'HANDHELD', 'CHK-001'], ['OK', 'HANDHELD', 'CHK-001'], ['DUPLICATE', 'HANDHELD', 'CHK-001']]);
     expect(tr.trucksToConfirm(s, CHK, as[0].residence_id)).toEqual([{ truckId: 'TRK-001', tripId: trip.id, confirmed: true, at: trip.stops[0].arrived_at }]);
+  });
+
+  it('reads "Arrived at building" from the scan until it is loaded; the stored status is untouched', () => {
+    const as = hotel(1);
+    const scan = (truck, time) => tr.confirmTruckArrival(s, as[0].residence_id, { value: truck, method: 'HANDHELD' }, ctx(CHK, time));
+    arrive(as, '10:00');
+    const trip = send(as, '10:00');
+    expect(shownTripStatus(trip)).toBe('Dispatched');
+    scan('TRK-002', '10:25'); // not the truck sent here
+    expect(shownTripStatus(trip)).toBe('Dispatched');
+    scan('TRK-001', '10:26');
+    expect([shownTripStatus(trip), trip.status]).toEqual(['Arrived at building', 'Dispatched']);
+    expect(() => wh.startReceiving(s, trip.id, { value: 'TRK-001', method: 'CAMERA' }, ctx(WM, '10:27'))).toThrow(/not arrived at the warehouse/);
+
+    // another driver is still the same truck at the door; another truck has to arrive and be scanned itself
+    tr.rerouteTrip(s, trip.id, { reason: 'Driver ill', newDriverId: 'DRV-003' }, ctx(TM, '10:28'));
+    expect(shownTripStatus(trip)).toBe('Arrived at building');
+    tr.rerouteTrip(s, trip.id, { reason: 'Flat tyre', newTruckId: 'TRK-002' }, ctx(TM, '10:29'));
+    expect(shownTripStatus(trip)).toBe('Dispatched');
+    expect(scan('TRK-002', '10:50')).toMatchObject({ ok: true });
+    expect(shownTripStatus(trip)).toBe('Arrived at building');
+
+    checkIn(as[0], '10:51');
+    ck.handToTransport(s, as[0].id, ctx(CHK, '10:52'));
+    const n = as[0].handed_bag_ids.length;
+    expect(tr.loadStop(s, trip.id, as[0].residence_id, { presented: n }, ctx(TM, '10:55')).ok).toBe(true);
+    expect(shownTripStatus(trip)).toBe('Loaded');
+    tr.departTrip(s, trip.id, ctx(TM, '10:56'));
+    expect(shownTripStatus(trip)).toBe('En Route');
+    tr.arriveAtWarehouse(s, trip.id, ctx(TM, '11:20'));
+    expect(shownTripStatus(trip)).toBe('Arrived');
   });
 
   it('two buildings on one truck: the second is due after the first is ready, loaded and driven from', () => {

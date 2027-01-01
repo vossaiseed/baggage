@@ -18,7 +18,7 @@ function truckCard(r) {
   const t = r.trip;
   return `<div class="card stack gap-3">
     <div class="row gap-2 wrap" style="align-items:center">
-      <strong class="fs-md">${esc(t.truck_id)}</strong>${chip('At the gate', 'amber')}
+      <strong class="fs-md">${esc(t.truck_id)}</strong>${chip('Arrived', 'green')}
       ${r.priority <= 3 ? chip(`P${r.priority}`, 'blue') : ''}
     </div>
     <div class="fs-sm">${esc(r.warehouse?.name || 'Warehouse')} · <strong>${t.bag_ids.length}</strong> bag(s) · ${esc(flightsText(t, r.flights))}</div>
@@ -64,7 +64,7 @@ function draw() {
     <div class="page-header"><div><h1 class="page-title">Seal check</h1>
       <p class="page-subtitle">${queue.length} truck(s) waiting to be opened</p></div></div>
     ${queue.length ? `<div class="grid grid-cols-2 gap-3">${queue.map(truckCard).join('')}</div>`
-    : '<div class="state-block"><p>No sealed truck is waiting. Trucks appear here once Transport marks them arrived at the gate — see <a href="#/dep/incoming">Incoming trucks</a>.</p></div>'}
+    : '<div class="state-block"><p>No sealed truck is waiting. A truck appears here once you have scanned it on <a href="#/dep/incoming">Incoming trucks</a>.</p></div>'}
     ${checked.length ? `<h2 class="section-title" style="margin-block-start:var(--s6)">Checked, ready to offload</h2>
       <div class="grid grid-cols-2 gap-3">${checked.map(checkedCard).join('')}</div>` : ''}`;
 

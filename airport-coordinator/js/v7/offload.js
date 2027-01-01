@@ -1,5 +1,5 @@
 /**
- * Departure — Offload: the TRUCK is scanned once (its QR label), the person counts the bags that came
+ * Departure — Offload: the truck was scanned once when it arrived (Incoming trucks) and its seal checked; the person counts the bags that came
  * off and types the number. It has to equal what the warehouse loaded; then every bag is received in one
  * step. A wrong count raises a High Count Mismatch, receives nothing and opens "find the difference":
  * a checklist of the loaded bags where the ones that did come off are ticked; the rest are reported missing
@@ -127,12 +127,12 @@ function drawTruck() {
           <strong>Seal problem recorded${t.seal_check.exception_id ? ` (${esc(t.seal_check.exception_id)})` : ''}</strong>
           <span class="fs-sm">Ops has been told. Unload anyway, keep these bags together and do not mix them with another truck.</span></div>` : ''}
       ${!t.offload?.truck_scan_at ? `<div class="card stack gap-3">
-        <h2 class="section-title">1 · Scan the truck</h2>
+        <h2 class="section-title">Scan the truck</h2>
         <p class="fs-sm muted">Scan the QR label on ${esc(t.truck_id)} once. Bags are not scanned here — you count them.</p>
         <div id="scanner-host"></div>
       </div>`
     : !t.offload?.mismatch ? `<div class="card stack gap-3">
-        <h2 class="section-title">2 · Count the bags, then receive them</h2>
+        <h2 class="section-title">Count the bags, then receive them</h2>
         <p class="fs-sm muted">${chip(`${t.truck_id} confirmed`, 'green')} Count the bags that came off the truck and type the number. It has to match what the warehouse loaded (${t.bag_ids.length}).</p>
         <form class="form-row" id="count-form">
           <input type="number" inputmode="numeric" min="0" id="counted" placeholder="Bags counted off the truck" aria-label="Bags counted off the truck" autocomplete="off" />

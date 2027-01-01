@@ -67,9 +67,9 @@ Do the steps in order. Each role's own steps, with more detail, are in sections 
 | 18 | Warehouse | screens the bags | bags `Screened` |
 | 19 | Warehouse | scans the airport truck QR once, ticks the screened bags, types the count | bags `Loaded to Airport Truck` |
 | 20 | Warehouse | seals the truck and issues the Transport voucher, which closes the load | Transport **and** the Airport Coordinator are told |
-| 21 | Transport | departs (refused without a Transport voucher), arrives at the airport | Airport Seal check lists the truck |
-| 22 | Airport | records the seal check | offload may start |
-| 23 | Airport | offloads (scans the truck QR once, types the count) | bags `Received at Airport` |
+| 21 | Transport | departs (refused without a Transport voucher) | Airport Incoming trucks lists the truck, En route |
+| 22 | Airport | scans the truck QR once when it arrives (trip → **Arrived**, Transport is told), records the seal check | offload may start |
+| 23 | Airport | offloads (types the count) | bags `Received at Airport` |
 | 24–25 | Airport | the SGS officer checks the bags and signs the Transport voucher, once per truck | bags `Handed to Airport Authority`; Backend is told |
 | 26 | Backend | confirms loaded per flight | bags `Loaded on Aircraft` |
 | 27 | Ops | closes the flight | all operational roles get "Flight SV 1821 closed" |
@@ -265,13 +265,13 @@ truck to the airport. You dispatch **and** run the trip — there is no separate
 | TM-0 | *(once)* **Trucks** → **Change size** → how many bags each truck really holds | Dispatch suggests trucks and limits loading by this number |
 | TM-1b | **Send each truck when Dispatch says so.** Every building shows *Ready · drive · send* times and **Later**, **Get ready**, **Send now** or **Late**. The list is in sending order | a truck sent at **Send now** is there 10–15 minutes before loading. The times move by themselves when check-in is faster or slower |
 | TM-1d | **Take the suggested truck**: each building names a truck and a driver. Tap **Send TRK-00x** beside it. For several buildings on one truck, tick them and use **Send truck to N buildings** | the smallest free truck that takes all the bags. A hotel with more bags than one truck holds gets two: send the first, then the second. Ticked buildings are visited in the order their bags are ready |
-| TM-1c | Wait for Check-in to confirm the truck at the building (CI-6c) | a message "Truck TRK-001 is at Al-Safwa Hotel"; the trip's building shows **Confirmed by Check-in** |
+| TM-1c | Wait for Check-in to confirm the truck at the building (CI-6c) | a message "Truck TRK-001 is at Al-Safwa Hotel"; the trip changes from **Dispatched** to **Arrived at building** (Dispatch, Collection trips, the trip itself), and its building shows **Arrived** and **Confirmed by Check-in** |
 | TM-2 | Wait for Check-in to hand the bags over (CI-6 / CI-7). A stop then reads **Ready — 2 bag(s) handed over** | — |
 | TM-3 | **Collection trips** → open the trip card → per building type the counted number (the box starts empty) → **Confirm count & load** *(flow 14)* | "2 bag(s) loaded." twice. A count that does not match Check-in's hand-over is refused for that stop only |
 | TM-3b | *(only when several travelers share a building)* it is **one stop**: count the whole pile once and type the total. If more is handed over before you leave, the card asks again for the new bags only | the card names whose bags are in the pile and who is still with check-in. Whoever is not ready when you leave goes back on **Dispatch** for another truck, and Ops is told |
 | TM-4 | **Depart for warehouse** → **Arrived at warehouse** *(flow 15)* | "Trip complete — 4 bag(s) from 2 building(s)". The Warehouse Manager is told |
 | TM-5 | As soon as the Warehouse has received the load (you are told "Airport truck can go to …"): **Dispatch** → Airport runs → **Dispatch airport truck** *(flow 17)*. Do not wait for screening. Even better: send it while the load is still on the road, when the row says **Send now** | "Airport truck dispatched to the warehouse." (TRIP-000002) |
-| TM-6 | After the Warehouse issues the Transport voucher: **Airport trips** → open the run → check that the driver has the signed paper → **Depart** → **Arrived at the airport** *(flow 21)* | "TRV-000002 is on the road — 4 bag(s) in transit." → "Arrived — the Coordinator has been told." Before that the page says "Waiting for the transport voucher" |
+| TM-6 | After the Warehouse issues the Transport voucher: **Airport trips** → open the run → check that the driver has the signed paper → **Depart** *(flow 21)*. The Airport Coordinator marks the arrival by scanning the truck (AP-0) | "TRV-000002 is on the road — 4 bag(s) in transit." After the scan the trip reads **Arrived** and you get a message. Before that the page says "Waiting for the transport voucher" |
 | TM-6b | **Only when the truck breaks down or the driver changes on the road:** Dispatch → **Reroute** → the new truck or driver, the seal fitted to the new truck, the reason | the voucher stays valid and gets a note; the airport is told. Tell the driver to write the change on the paper by hand |
 | TM-7 | *(any time)* **Reports** → 24 h / 3 days / All | how many trucks were on time, too early or late, how long bags waited, and the real drive times. **Check-in must scan the truck** (CI-6c): without it a truck cannot be judged and its drive out is not measured |
 
@@ -336,13 +336,14 @@ bags of a cancelled flight; releasing a rebooked bag; exceptions list (read-only
 
 ## 10 · Airport Coordinator (`/airport-coordinator/`, `APC-001`)
 
-**Your part:** check the seal, offload, and get the SGS officer's signature on the Transport voucher.
-**You can start when:** Transport has arrived at the airport (TM-6). You see only your own airport.
+**Your part:** scan the truck when it arrives, check the seal, offload, and get the SGS officer's signature on the Transport voucher.
+**You can start when:** Transport has departed for the airport (TM-6). You see only your own airport.
 
 | Step | Do | You should see |
 | --- | --- | --- |
+| AP-0 | When the truck is here: **Incoming trucks** → **Truck arrived: scan TRK-002** → scan its QR label (or **Manual entry**: `TRK-002` or the plate) | the trip changes from **En route** to **Arrived**, Transport is told, and the Seal check opens. Another truck's code is refused |
 | AP-1 | Take the paper from the driver and check the Transport voucher number. **Seal check** → read the seal off the door → type `SEAL-4471` → **Record the seal check** *(flow 22)* | "Seal SEAL-4471 matches — start the offload." |
-| AP-2 | **Offload** → **Offload this truck** → scan the truck QR (`TRK-002`, Manual entry) → type `4` → **Receive the bags at the airport** *(flow 23)* | 4 bags `Received at Airport` — no bag is scanned |
+| AP-2 | **Offload** → **Offload this truck** → type `4` → **Receive the bags at the airport** *(flow 23)* | 4 bags `Received at Airport` — no bag is scanned |
 | AP-3 | **SGS signature** → **Open the voucher** → check the bags with the SGS officer. A bag they do not take: **SGS refuses it** → reason *(flow 24)* | the bags of both flights on one page |
 | AP-4 | Same page: the officer's name → the officer signs in the box with a finger → (optional) photo of the paper → **Sign for 4 bag(s)** *(flow 25)* | "SGS signed for 4 bag(s)." Bags are `Handed to Airport Authority`; Backend is told |
 

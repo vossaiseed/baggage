@@ -272,7 +272,7 @@ Transport tab. Open **Airport trips** and open the trip.
 | # | Do | Expect |
 | --- | --- | --- |
 | 11.1 | **Depart** (only with a valid transport voucher) | "TRV-… is on the road — 2 bag(s) in transit." Bags **Loaded to Airport Truck → In Transit to Airport**. The seal was typed by the warehouse; Transport types nothing. |
-| 11.2 | **Arrived at the airport** | "Arrived — the Coordinator has been told." The trip waits for the seal check. |
+| 11.2 | Nothing more: the Airport Coordinator scans the truck when it arrives (12.1) | The trip turns **Arrived** and Transport gets a message. |
 
 ### Stop 12 · Airport Coordinator — offload, hand over, voucher
 
@@ -281,9 +281,9 @@ Transport tab. Open **Airport trips** and open the trip.
 
 | # | Do | Expect |
 | --- | --- | --- |
-| 12.1 | **Incoming trucks** | The run from Makkah with its transport voucher number, bag count and flight. The seal number is not shown before the check. |
+| 12.1 | **Incoming trucks** → **Truck arrived: scan TRK-002** | The trip turns **Arrived** and the Seal check opens. Before the scan: the run from Makkah with its transport voucher number, bag count and flight. The seal number is not shown before the check. |
 | 12.2 | **Seal check** → read the seal off the door, type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." A wrong or broken seal raises a High **Seal Broken** and tells Ops. The offload is **not** blocked, but the flight cannot close while that exception is open. |
-| 12.3 | **Offload** → scan the **truck** (`TRK-002`) | "TRK-002 confirmed". No bag is scanned. |
+| 12.3 | **Offload** → **Offload this truck** | The count box. The truck was scanned in 12.1; no bag is scanned. |
 | 12.4 | Count the bags, type `2` → **Receive the bags at the airport** | "2 bag(s) received at the airport." **In Transit to Airport → Received at Airport**; driver and truck free. A wrong count receives nothing, raises a High **Count Mismatch** and opens the checklist. |
 | 12.5 | **SGS signature** → **Open the voucher** | The truck's Transport voucher with its bags, by airline tag. Nothing to scan. |
 | 12.6 | Officer `A. Officer` → sign in the box with the mouse or a finger → **Sign for 2 bag(s)** | "SGS signed for 2 bag(s)." Bags **Received at Airport → Handed to Airport Authority**. |

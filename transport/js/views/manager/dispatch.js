@@ -16,6 +16,7 @@ import { SEND_LABELS } from '../../../../shared/time/truckTiming.js';
 import { esc, fmtTime, openDrawer, closeDrawer, toast } from '../../ui.js';
 import { nextCardHtml, wireNextCard } from '../../../../shared/ui/dashboard.js';
 import { outlookChipHtml } from '../../../../shared/ui/windowBar.js';
+import { ARRIVED_AT_BUILDING, shownTripStatus } from '../../../../shared/tripStatus.js';
 import { flightLabel } from '../../../../shared/flight.js';
 
 let el = null;
@@ -26,8 +27,9 @@ export function destroy() { el = null; }
 function tripLine(t) {
   const driver = S().drivers.find((d) => d.id === t.driver_id);
   const truck = S().trucks.find((x) => x.id === t.truck_id);
+  const status = shownTripStatus(t);
   return `<li class="row gap-2 wrap fs-sm" style="justify-content:space-between">
-    <span><a class="mono" href="#/trips/${esc(t.id)}">${esc(t.id)}</a> · ${chip(t.status, t.status === 'En Route' ? 'blue' : 'amber')} · ${esc(truck?.id || '')} / ${esc(driver?.name || '')}</span>
+    <span><a class="mono" href="#/trips/${esc(t.id)}">${esc(t.id)}</a> · ${chip(status, status === ARRIVED_AT_BUILDING ? 'green' : status === 'En Route' ? 'blue' : 'amber')} · ${esc(truck?.id || '')} / ${esc(driver?.name || '')}</span>
     <span class="row gap-2">
       <a class="btn btn-ghost" href="#/trips/${esc(t.id)}">Open</a>
       <button type="button" class="btn btn-ghost" data-reroute="${esc(t.id)}">Reroute</button>
