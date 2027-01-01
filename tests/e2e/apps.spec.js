@@ -828,9 +828,10 @@ test('the flight cut-off field reads and writes Riyadh time, whatever the device
 
   // and a time typed into it is read as Riyadh, not as New York
   await clickInOverflow(page, '[data-edit]');
-  await page.fill('#e-cut', '2026-12-31T18:00');
+  const day = new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10); // always ahead: a past cut-off is not saved
+  await page.fill('#e-cut', `${day}T18:00`);
   await page.click('#e-go');
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).flights[0].cut_off_at)).toBe('2026-12-31T15:00:00.000Z');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).flights[0].cut_off_at)).toBe(`${day}T15:00:00.000Z`);
   expect(errors).toEqual([]);
   await context.close();
 });
