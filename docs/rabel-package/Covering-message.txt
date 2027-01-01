@@ -1,0 +1,49 @@
+Subject: Airline data master for your review / سجل بيانات شركة الطيران للمراجعة
+
+Dear Rabel International team,
+
+Please find the airline data master, prepared in your company's design, in Arabic and English. One file is filled in for each airline. It collects the travelers, flights, boarding passes, bag tags and Hajj groups in one place and marks what is missing.
+
+Attached:
+1. Rabel-Airline-Data-Master-Preview.pdf: a quick look at every sheet. Start here.
+2. Rabel-Airline-Data-Master-Example.xlsx: a filled example. All the data in it is invented.
+3. Rabel-Airline-Data-Master.xlsx: the empty file to use.
+4. Rabel-Arabic-Words-to-Check.xlsx: every Arabic word we used.
+
+We need four answers from you:
+1. Is the Arabic correct? Please write any change in the last column of file 4.
+2. We used the teal and lime of your website and voucher form. Your flight manifest still has a red and gold logo. Is teal and lime right?
+3. Can you send the original logo (SVG or a large PNG)?
+4. Should the file also hold the departure time, seat and gender, as your own sheets do?
+
+Please do not send the empty file to airlines until we have your answers. Once filled in, it holds passport numbers, so share it securely and never send one airline's file to another.
+
+Kind regards,
+[Your name]
+[Phone]
+
+----------------------------------------
+
+السادة فريق ربل الدولية المحترمين،
+
+السلام عليكم ورحمة الله وبركاته،
+
+نرفق لكم سجل بيانات شركة الطيران بتصميم شركتكم، باللغتين العربية والإنجليزية. يُعبأ ملف واحد لكل شركة طيران، ويجمع بيانات المسافرين والرحلات وبطاقات الصعود وملصقات الأمتعة ومجموعات الحج في مكان واحد، ويوضح البيانات الناقصة.
+
+المرفقات:
+1. ملف المعاينة (PDF): نظرة سريعة على جميع الأوراق. نقترح البدء به.
+2. ملف المثال (Example): ملف معبأ، وجميع بياناته غير حقيقية.
+3. الملف الفارغ المخصص للاستخدام.
+4. ملف الكلمات العربية (Arabic Words): جميع الكلمات العربية المستخدمة.
+
+نرجو إفادتنا بما يلي:
+1. هل النصوص العربية صحيحة؟ يرجى كتابة أي تعديل في العمود الأخير من الملف الرابع.
+2. استخدمنا اللونين الأخضر الداكن والليموني كما في موقعكم ونموذج سند النقل، بينما يظهر الشعار في بيان الرحلة لديكم بالأحمر والذهبي. هل اختيارنا صحيح؟
+3. هل يمكنكم إرسال الشعار الأصلي (SVG أو PNG بحجم كبير)؟
+4. هل تودون إضافة وقت المغادرة ورقم المقعد والجنس كما في ملفاتكم؟
+
+نرجو عدم إرسال الملف الفارغ إلى شركات الطيران قبل وصول إجاباتكم. يحتوي الملف بعد تعبئته على أرقام جوازات السفر، لذا نرجو مشاركته بطريقة آمنة وعدم إرسال ملف شركة طيران إلى شركة أخرى.
+
+مع خالص التحية،
+[الاسم]
+[الهاتف]
