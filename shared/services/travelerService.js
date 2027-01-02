@@ -12,6 +12,7 @@ import { makeBag } from '../models.js';
 import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { shownStatus, takenFrom } from './securityCheckService.js';
+import { joinAssignment } from '../visitOwner.js';
 import { ServiceError } from './errors.js';
 import { canonicalFlightCode, findDeparture, flightLabel, sameDeparture } from '../flight.js';
 
@@ -315,10 +316,11 @@ export function openCollection(state, travelerId, input = {}, ctx = {}) {
     state.bags.push(bag);
     bags.push(bag);
   }
-  const assignment = {
+  /** @type {any} */ const assignment = {
     id: `ASG-${pad(nextCounter(state, 'assignment'), 6)}`, traveler_id: t.id, residence_id: res.id, flight_id: flight.id,
     collection_area_id: area.id, check_in_staff_id: staff?.id ?? null, route_order: null, status: 'Assigned', bags_declared: n, count_assumed: assumed,
     extra_bags: extraCount, extra_approval: extraCount ? 'Pending' : null, eta: null, arrived_at: null, collected_at: null, gps: null, created_at: nowIso(ctx),
+    ...joinAssignment(state, flight.id, res), // Ops already gave this building to someone
   };
   state.collectionAssignments.push(assignment);
 

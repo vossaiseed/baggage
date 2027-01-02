@@ -21,6 +21,7 @@ import { validateLpn } from '../tags/validateLpn.js';
 import { integrations } from '../integrations/index.js';
 import { airlinePolicyFor, collectionOpenFor } from './travelerService.js';
 import { alertAddressNeedsTruck } from './transportService.js';
+import { visitHolder, whoseVisit } from '../visitOwner.js';
 
 const ms = (d) => new Date(d).getTime();
 const norm = (s) => String(s || '').trim().toUpperCase();
@@ -156,6 +157,8 @@ export function listAssignments(state, user, { now = Date.now(), includeDone = f
       boardingPass: traveler?.boarding_pass_verified ? 'Verified' : (traveler?.boarding_pass_flag ? 'Flagged' : 'Not verified'),
       mapsUrl: residence?.lat != null ? `https://www.google.com/maps?q=${residence.lat},${residence.lng}` : null,
       routeOrder: a.route_order,
+      /** `mine` · `open` (Ops chose nobody) · `other`, and who has it (docs/ops-assign-checkin-plan.md) */
+      whose: whoseVisit(state, a, user), holder: visitHolder(state, a),
     };
   });
   // route order per flight (nearest neighbour from the area centre) — computed, persisted when the route starts
@@ -184,7 +187,8 @@ export function listAssignments(state, user, { now = Date.now(), includeDone = f
  * My area's flights for the Assignments home, most urgent first: the same order and numbers Backend → Check-in shows
  * (`flightPriorities`). A flight I have finished — every bag handed to Transport — drops below the rest and reads
  * `done`, even while another area still works on it. Cancelled collections are left out. Read-only.
- * @returns {{ flight: any, priority: number|null, band: string, closesAt: string|null, customers: number, toCollect: number, toHandOver: number, done: number, absent: number, bags: number }[]}
+ * The numbers are my own work: residences Ops gave to a colleague are only counted in `others`.
+ * @returns {{ flight: any, priority: number|null, band: string, closesAt: string|null, customers: number, toCollect: number, toHandOver: number, done: number, absent: number, bags: number, others: number }[]}
  */
 export function listFlights(state, user, { now = Date.now() } = {}) {
   const order = flightPriorities(state, { now });
@@ -193,14 +197,15 @@ export function listFlights(state, user, { now = Date.now() } = {}) {
     .filter((i) => i.flight && i.assignment.status !== 'Cancelled');
   const rows = new Map();
   for (const it of items) {
-    const r = rows.get(it.flight.id) || { flight: it.flight, priority: it.priority, band: 'done', closesAt: null, customers: 0, toCollect: 0, toHandOver: 0, done: 0, absent: 0, bags: 0 };
+    const r = rows.get(it.flight.id) || { flight: it.flight, priority: it.priority, band: 'done', closesAt: null, customers: 0, toCollect: 0, toHandOver: 0, done: 0, absent: 0, bags: 0, others: 0 };
+    rows.set(it.flight.id, r);
+    if (it.whose === 'other') { r.others++; continue; }
     r.customers++;
     r.bags += it.bags.length;
     const st = it.assignment.status;
     if (TO_COLLECT.includes(st)) r.toCollect++;
     else if (DONE.includes(st)) { r.done++; if (st === 'Collected') r.toHandOver++; }
     else if (st === 'Traveler Absent') r.absent++;
-    rows.set(it.flight.id, r);
   }
   for (const r of rows.values()) {
     const rank = order[place.get(r.flight.id)];
@@ -215,7 +220,7 @@ export function listFlights(state, user, { now = Date.now() } = {}) {
 /**
  * One flight's customers in my area. The ones still to collect come first, in route order; collected ones follow.
  * Same item shape as `listAssignments`. Read-only.
- * @returns {{ flight: any, priority: number|null, band: string, closesAt: string|null, customers: number, toCollect: number, toHandOver: number, done: number, absent: number, bags: number, items: any[] } | null}
+ * @returns {{ flight: any, priority: number|null, band: string, closesAt: string|null, customers: number, toCollect: number, toHandOver: number, done: number, absent: number, bags: number, others: number, items: any[] } | null}
  *   null when I have no collections for that flight
  */
 export function flightCustomers(state, user, flightId, { now = Date.now() } = {}) {
@@ -237,6 +242,7 @@ export function flightCustomers(state, user, flightId, { now = Date.now() } = {}
 export function startRoute(state, id, { etaMinutes = 20, announce = true, sms = true } = {}, ctx) {
   const a = getAssignment(state, id, ctx.user);
   if (!['Assigned', 'Rescheduled'].includes(a.status)) throw new ServiceError('INVALID_STATE', `A collection that is "${a.status}" cannot start a route.`);
+  if (whoseVisit(state, a, ctx.user) === 'other') throw new ServiceError('NOT_YOURS', `Assigned to ${visitHolder(state, a).name}. Ask Operations to change it.`);
   const area = state.collectionAreas.find((x) => x.id === a.collection_area_id);
   const res = state.residences.find((r) => r.id === a.residence_id);
   const peers = state.collectionAssignments.filter((x) => x.flight_id === a.flight_id && x.collection_area_id === a.collection_area_id && OPEN_STATUSES.includes(x.status));

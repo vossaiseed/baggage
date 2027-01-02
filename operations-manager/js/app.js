@@ -28,6 +28,7 @@ import { messagesPage } from '../../shared/ui/airlineMessages.js';
 import * as itemsView from './views/items.js';
 import * as departuresView from './views/departures.js';
 import * as teamsView from './views/teams.js';
+import * as assignView from './views/assign.js';
 
 const NAV = [
   { hash: '#/', match: '/', label: 'Flights', iconName: 'plane' },
@@ -164,6 +165,8 @@ route('/', wrap(flightsView));
 route('/flights/:id', wrap(flightsView));
 route('/departures', wrap(departuresView));
 route('/teams', wrap(teamsView));
+route('/assign', wrap(assignView));
+route('/assign/:id', wrap(assignView));
 const messagesView = messagesPage({ base: '#/messages', airline: false, getState: S, getUser: user, save, run,
   headerHtml: () => '<div class="page-header"><div><h1 class="page-title">Messages with airlines</h1><p class="page-subtitle">One conversation per flight. The Backend Team sees and answers the same ones.</p></div><a class="btn btn-secondary" href="#/">Back to flights</a></div>' });
 route('/messages', wrap(messagesView));

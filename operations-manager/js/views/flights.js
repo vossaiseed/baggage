@@ -20,6 +20,7 @@ import { FLIGHT_GROUP_LABELS } from '../../../shared/constants.js';
 import { flightLabel, riyadhDate } from '../../../shared/flight.js';
 import { uploadsTableHtml, wireUploadsTable } from '../../../shared/ui/airlineUploads.js';
 import { pendingSchedules, acceptSchedule, refuseSchedule, submissionsFor } from '../../../shared/services/airlinePortalService.js';
+import { flightsToAssign } from '../../../shared/services/checkinAssignService.js';
 import { unreadMessages } from '../../../shared/services/airlineMessageService.js';
 import { messageLinkText } from '../../../shared/ui/airlineMessages.js';
 import { parseCsv } from '../../../shared/tags/csv.js';
@@ -134,6 +135,7 @@ function actionBar(r) {
         label: `More actions for ${flightLabel(f) || f.id}`,
         items: [
           open && { label: 'Edit cut-off', data: { edit: f.id }, iconName: 'clock' },
+          open && { label: 'Assign check-in staff', data: { assign: f.id }, iconName: 'user-check' },
           { label: 'Flight summary', data: { summary: f.id }, iconName: 'truck' },
           f.airline_code && { label: 'Message the airline', data: { message: f.id }, iconName: 'message-square' },
           f.status !== 'Cancelled' && { label: 'Print information sheet', data: { sheet: f.id }, iconName: 'printer' },
@@ -178,6 +180,7 @@ function draw() {
   const ready = groups[2].rows.filter((r) => r.group.needsAction);
   const shown = only ? groups.filter((g) => g.key === only) : groups;
   unread = read((s, u) => unreadMessages(s, u), unread);
+  const toAssign = read((s, u) => flightsToAssign(s, u), []) || [];
   const fromAirlines = read((s, u) => pendingSchedules(s, u), []) || [];
   el.innerHTML = `
     <div class="page-header">
@@ -188,6 +191,7 @@ function draw() {
     { count: aside.length, headline: (n) => (n === 1 ? `Bag ${aside[0].bag.airline_tag_no || aside[0].bag.id} may miss ${flightLabel(aside[0].flight)}` : `${n} bags set aside at screening may miss their flight`), detail: 'Set aside at screening, with 30 minutes or less until the last truck. Call the warehouse.', href: `#/flights/${aside[0]?.flight.id}`, label: 'Open flight' },
     { count: fromAirlines.length, headline: (n) => (n === 1 ? `${fromAirlines[0].airline_code} sent a flight schedule: accept or refuse it` : `${n} flight schedules from airlines wait for you`), detail: 'No flight changes until you accept it.', scroll: '#airline-schedules', label: 'Review schedules' },
     { count: unread.count, headline: (n) => (n === 1 ? `${unread.first.airline_code} wrote about ${unread.first.label}` : `${n} new messages from the airlines`), detail: 'You and the Backend Team share these conversations.', href: unread.first ? `#/messages/${encodeURIComponent(unread.first.flightId)}` : '#/messages', label: 'Read and answer' },
+    { count: toAssign.length, headline: () => `${flightLabel(toAssign[0].flight)}: ${toAssign[0].residences} residence${toAssign[0].residences === 1 ? '' : 's'} not assigned`, detail: `Collection has opened and nobody has been chosen to go there.${toAssign.length > 1 ? ` ${toAssign.length - 1} more flight${toAssign.length === 2 ? '' : 's'} after this one.` : ''}`, href: `#/assign/${toAssign[0]?.flight.id}`, label: 'Assign staff' },
     { count: delayed.length, headline: (n) => (n === 1 ? `${flightLabel(delayed[0].flight)} is delayed: ${delayed[0].group.label.toLowerCase()}` : `${n} flights are delayed: ${flightLabel(delayed[0].flight)} ${delayed[0].group.label.toLowerCase()}`), detail: delayed[0]?.group.reason, scroll: '[data-group="delayed"]', label: 'Show delayed flights' },
     { count: open, headline: (n) => `${n} open exception${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} an owner`, detail: 'Only Operations can work an exception off.', href: '#/exceptions', label: 'Open Exceptions' },
     { count: ready.length, headline: (n) => (n === 1 ? `${flightLabel(ready[0].flight)} is ready to close` : `${n} flights are ready to close`), detail: 'Every bag is accounted for.', href: `#/closure/${ready[0]?.flight.id}`, label: 'Open Closure' },
@@ -214,6 +218,7 @@ function draw() {
   el.querySelectorAll('[data-next-scroll]').forEach((b) => b.addEventListener('click', () => el.querySelector(b.dataset.nextScroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
   el.querySelectorAll('[data-summary]').forEach((b) => b.addEventListener('click', () => navigate(`#/reports/flights/${encodeURIComponent(b.dataset.summary)}`)));
   el.querySelectorAll('[data-detail]').forEach((b) => b.addEventListener('click', () => openDetail(b.dataset.detail)));
+  el.querySelectorAll('[data-assign]').forEach((b) => b.addEventListener('click', () => navigate(`#/assign/${encodeURIComponent(b.dataset.assign)}`)));
   el.querySelectorAll('[data-message]').forEach((b) => b.addEventListener('click', () => navigate(`#/messages/${encodeURIComponent(b.dataset.message)}`)));
   el.querySelectorAll('[data-sheet]').forEach((b) => b.addEventListener('click', () => { const sheet = read((s, u) => flightSheet(s, u, b.dataset.sheet), null); if (sheet) printFlightSheets([sheet]); }));
   el.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEdit(b.dataset.edit)));

@@ -11,6 +11,7 @@ import { truckConfirmHtml, wireTruckConfirm } from './truckArrival.js';
 import { esc, icon, fmtTime, fmtCountdown } from '../ui.js';
 import { navigate } from '../router.js';
 import { bandChip, provisionalChip, closesText, priorityBadge } from '../../../shared/ui/collectionBand.js';
+import { visitWord } from '../../../shared/visitOwner.js';
 import { flightLabel } from '../../../shared/flight.js';
 
 let el = null;
@@ -46,7 +47,7 @@ function customerRow(it, stop) {
   return `<li><div class="cust tone-${STATUS_TONE[a.status] || 'grey'}${collected ? ' is-done' : ''}" role="button" tabindex="0" data-open="${esc(a.id)}">
     <span class="cust-stop" aria-hidden="true">${collected ? icon('check', 16) : shared ? '•' : stop.number}</span>
     <div class="cust-main">
-      <div class="cust-name"><strong>${esc(it.traveler?.name || '')}</strong><span class="cust-status">${esc(a.status)}</span></div>
+      <div class="cust-name"><strong>${esc(it.traveler?.name || '')}</strong><span class="cust-status">${esc(it.whose === 'other' && it.holder ? `${it.holder.name} · ${visitWord(a.status)}` : visitWord(a.status))}</span></div>
       <div class="cust-addr">${esc(shared ? `Flat ${r.flat_no || '—'}` : r ? `${r.building}, flat ${r.flat_no}${r.street ? `, ${r.street}` : ''}${r.district ? `, ${r.district}` : ''}` : 'no residence')}${r?.landmark ? ` · ${esc(r.landmark)}` : ''}</div>
       <div class="cust-meta">
         <span>${icon('briefcase', 14)} ${plural(it.bags.length, 'bag')}</span>
@@ -68,6 +69,7 @@ function customerRow(it, stop) {
  * @returns {{ label: string, step?: string, id?: string, href?: string }[]}
  */
 function stopActions(s) {
+  if (s.items.every((i) => i.whose === 'other')) return []; // a colleague's: open a traveler to help out at the door
   const out = [];
   const visit = (...st) => s.items.find((i) => st.includes(i.assignment.status))?.assignment.id;
   if (s.atDoor) {
@@ -114,8 +116,8 @@ function sharedStop(s, primary) {
 }
 
 /** Stops in order. Single customers next to each other stay one plain list, as before. */
-function stopsHtml(stops) {
-  const first = stops.find((s) => s.items.length > 1 && stopActions(s).length);
+function stopsHtml(stops, primary = true) {
+  const first = primary && stops.find((s) => s.items.length > 1 && stopActions(s).length);
   let html = ''; let singles = '';
   const flush = () => { if (singles) html += `<ul class="cust-list">${singles}</ul>`; singles = ''; };
   for (const s of stops) {
@@ -123,6 +125,24 @@ function stopsHtml(stops) {
   }
   flush();
   return html;
+}
+
+/**
+ * Mine first, then the ones Ops gave to nobody, then my colleagues' (folded). While Ops has assigned nothing on this
+ * flight there is one plain list, as before.
+ */
+let othersOpen = false;
+function groupsHtml(items) {
+  const of = (whose) => items.filter((i) => i.whose === whose);
+  const order = getOrder();
+  let from = 0;
+  const stops = (list) => { const rows = addressStops(list, { order }).map((s) => ({ ...s, number: s.number + from })); from += rows.length; return rows; };
+  const [mine, open, other] = ['mine', 'open', 'other'].map(of);
+  if (!mine.length && !other.length) return stopsHtml(stops(open));
+  const section = (key, title, note, list, primary) => (list.length ? `<section data-whose="${key}"><h2 class="whose-title">${title} <span class="muted fs-sm">${plural(list.length, 'customer')}</span></h2>${note ? `<p class="fs-sm muted">${note}</p>` : ''}${stopsHtml(stops(list), primary)}</section>` : '');
+  const names = [...new Set(other.map((i) => i.holder?.name).filter(Boolean))].join(', ');
+  return `${section('mine', 'Assigned to you', '', mine, true)}${section('open', 'Not assigned', 'Anyone in the area can take these.', open, !mine.length)}
+    ${other.length ? `<details class="whose-other" data-whose="other" ${othersOpen ? 'open' : ''}><summary>Other staff <span class="muted fs-sm">${plural(other.length, 'customer')} · ${esc(names)}</span></summary>${stopsHtml(stops(other), false)}</details>` : ''}`;
 }
 
 function draw() {
@@ -148,10 +168,11 @@ function draw() {
       </div>
     </div>
     ${orderHtml(getOrder())}
-    ${stopsHtml(addressStops(data.items, { order: getOrder() }))}
+    ${groupsHtml(data.items)}
     </div>`;
   el.querySelectorAll('[data-order]').forEach((b) => b.addEventListener('click', () => { setOrder(b.dataset.order); draw(); el?.querySelector(`[data-order="${b.dataset.order}"]`)?.focus(); }));
   wireTruckConfirm(el, draw);
+  el.querySelector('details.whose-other')?.addEventListener('toggle', (e) => { othersOpen = /** @type {HTMLDetailsElement} */ (e.target).open; });
   el.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => openAddressSheet({ assignmentId: b.dataset.visit, step: b.dataset.step, after: draw })));
   el.querySelectorAll('[data-open]').forEach((c) => {
     const open = () => navigate(`#/a/${c.dataset.open}`);

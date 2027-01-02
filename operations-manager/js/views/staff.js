@@ -2,11 +2,13 @@
  * Staff — the accounts Ops manages: Check-in Staff, Warehouse Managers, Backend Team and
  * Window Monitors (Transport accounts belong to the Transport Manager; admins to System Admin).
  */
-import { S, run, chip } from '../data.js';
+import { S, run, read, chip } from '../data.js';
+import { workLeftBehind } from '../../../shared/services/checkinAssignService.js';
+import { flightLabel } from '../../../shared/flight.js';
 import * as staff from '../../../shared/services/staffService.js';
 import { ROLE_PRESETS, canManageRole } from '../../../shared/rbac.js';
 import { user } from '../data.js';
-import { esc, openDrawer, closeDrawer, emptyState } from '../ui.js';
+import { esc, openDrawer, closeDrawer, confirmDialog, emptyState } from '../ui.js';
 import { overflowHtml, mountOverflows } from '../../../shared/ui/overflow.js';
 
 let el = null;
@@ -72,8 +74,13 @@ function draw() {
   el.querySelector('#f-role').addEventListener('change', (e) => { roleFilter = /** @type {HTMLSelectElement} */ (e.target).value; draw(); });
   el.querySelector('#f-disabled')?.addEventListener('change', (e) => { showDisabled = /** @type {HTMLInputElement} */ (e.target).checked; draw(); });
   el.querySelector('#new').addEventListener('click', openCreate);
-  el.querySelectorAll('[data-move]').forEach((sel) => sel.addEventListener('change', (e) => run(
-    (s, c) => staff.moveArea(s, sel.getAttribute('data-move'), /** @type {HTMLSelectElement} */ (e.target).value, c), 'Area updated.', draw)));
+  el.querySelectorAll('[data-move]').forEach((sel) => sel.addEventListener('change', async (e) => {
+    const id = sel.getAttribute('data-move');
+    const area = /** @type {HTMLSelectElement} */ (e.target).value;
+    const left = leftText(id, area);
+    if (left && !await confirmDialog({ title: 'Move to another area?', body: left, confirmLabel: 'Move anyway' })) { draw(); return; }
+    run((s, c) => staff.moveArea(s, id, area, c), 'Area updated.', draw);
+  }));
   el.querySelectorAll('[data-pin]').forEach((b) => b.addEventListener('click', () => run(
     (s, c) => staff.resetPin(s, b.getAttribute('data-pin'), '1234', c), 'PIN reset to 1234.', draw)));
   el.querySelectorAll('[data-enable]').forEach((b) => b.addEventListener('click', () => run(
@@ -113,12 +120,23 @@ function openCreate() {
   }, c), (u) => `${u.name} created as ${u.employee_id} (PIN 1234).`, () => { closeDrawer(); draw(); }));
 }
 
+/** What a Check-in account would leave behind, in words; '' when nothing. `area` left out = the account is disabled. */
+function leftText(id, area = null) {
+  const u = S().users.find((x) => x.id === id);
+  if (u?.role !== 'checkin') return '';
+  const w = read((s, me) => workLeftBehind(s, me, id, area), null);
+  if (!w?.residences) return '';
+  return `${u.name} still has ${w.residences} residence${w.residences === 1 ? '' : 's'}${area ? ' in other areas' : ''}: ${w.flights.map((f) => `${f.residences} on ${flightLabel(f.flight)}`).join(', ')}.${w.started ? ` ${u.name} is already on the way to, or with, ${w.started} traveler${w.started === 1 ? '' : 's'}.` : ''} Give them to someone else in Assign check-in staff, or anyone in the area can take them.`;
+}
+
 function openDisable(id) {
+  const left = leftText(id);
   const d = openDrawer({
     title: 'Disable account',
-    bodyHtml: '<div class="field"><label for="d-why">Reason <span class="req">*</span></label><input id="d-why" placeholder="End of season" /></div>',
+    bodyHtml: `${left ? `<p class="card fs-sm level-amber" id="d-left" role="status">${esc(left)} <a href="#/assign">Open the page</a></p>` : ''}<div class="field"><label for="d-why">Reason <span class="req">*</span></label><input id="d-why" placeholder="End of season" /></div>`,
     footerHtml: '<button type="button" class="btn btn-danger" id="d-go">Disable</button>',
   });
+  d.el.querySelector('#d-left a')?.addEventListener('click', () => closeDrawer());
   d.el.querySelector('#d-go').addEventListener('click', () => run(
     (s, c) => staff.disableStaff(s, id, /** @type {HTMLInputElement} */ (d.el.querySelector('#d-why')).value, c),
     'Account disabled.', () => { closeDrawer(); draw(); }));

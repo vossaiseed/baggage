@@ -109,6 +109,7 @@ export const ROLE_PRESETS = Object.freeze({
     permissions: [
       'flight:*', 'staff:manage', 'collectionArea:*', 'exception:*', 'report:read', 'demo:reset',
       'bag:read', 'trip:read', 'traveler:read', 'assignment:read', 'tag:read', 'audit:read', 'seal:release',
+      'assignment:assign', // who goes to which residence — never `assignment:update`, which opens every step at the door
       'notification:send', 'security:read', 'transport_voucher:read', 'airline_docs:read',
       'airline_upload:read', 'airline_thread:read', 'airline_thread:write', 'departure_update:read', 'flight_manifest:read', 'flight_summary:read', 'airline_schedule:review', // the schedules airlines send through their portal wait for Ops
     ],

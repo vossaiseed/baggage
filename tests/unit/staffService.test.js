@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { validateState } from '../../shared/seed/validate.js';
 import { createStaff, disableStaff, enableStaff, resetPin, moveArea, nextEmployeeId, authenticate, StaffError, ALL_AREAS } from '../../shared/services/staffService.js';
 import { PermissionError } from '../../shared/rbac.js';
 import { freshState, users, withConfig } from './helpers.js';
@@ -89,11 +90,21 @@ describe('base accounts', () => {
   describe('one account per role (singleAccountPerRole, on by default)', () => {
     it('refuses a second ACTIVE account in a role and names the one that exists', () => {
       const s = freshState();
+      createStaff(s, { role: 'backend', name: 'Khalid' }, { user: users.ops });
+      expect(() => createStaff(s, { role: 'backend', name: 'Second' }, { user: users.ops }))
+        .toThrowError(expect.objectContaining({ code: 'ONE_PER_ROLE', message: expect.stringContaining('BE-001') }));
+      expect(s.users).toHaveLength(1);
+    });
+    it('Check-in Staff may be several: Ops shares the residences out between them', () => {
+      const s = freshState();
       s.collectionAreas.push({ id: 'AREA-A' });
       createStaff(s, { role: 'checkin', name: 'Omar', area_id: 'AREA-A' }, { user: users.ops });
-      expect(() => createStaff(s, { role: 'checkin', name: 'Yusuf', area_id: 'AREA-A' }, { user: users.ops }))
-        .toThrowError(expect.objectContaining({ code: 'ONE_PER_ROLE', message: expect.stringContaining('CHK-001') }));
-      expect(s.users).toHaveLength(1);
+      expect(createStaff(s, { role: 'checkin', name: 'Yusuf', area_id: 'AREA-A' }, { user: users.ops }).employee_id).toBe('CHK-002');
+      expect(validateState(s).filter((x) => /active accounts/.test(x))).toEqual([]);
+      withConfig({ severalAccountsFor: [] }, () => {
+        expect(validateState(s).join()).toMatch(/role checkin has 2 active accounts/);
+        expect(() => createStaff(s, { role: 'checkin', name: 'Bilal', area_id: 'AREA-A' }, { user: users.ops })).toThrow(/already has an active account/);
+      });
     });
     it('a Disabled account does not count, but switching it back on is refused while another is active', () => {
       const s = freshState();

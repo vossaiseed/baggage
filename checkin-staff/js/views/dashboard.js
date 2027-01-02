@@ -24,13 +24,14 @@ function flightCard(r) {
     <div class="asg-top">${priorityBadge(r.priority)}<strong class="fs-lg">${esc(flightLabel(f))}</strong><span class="asg-meta">${esc(f.route || '')}</span><span class="go">${icon('chevron-right', 18)}</span></div>
     ${cutOff ? `<div class="asg-meta">${esc(cutOff)}${r.band === 'done' ? '' : ` · ${esc(closesText(r.closesAt))}`}</div>` : ''}
     <div class="chips">
-      ${bandChip(r.band)}${r.band === 'done' ? '' : provisionalChip(f)}
-      <span class="chip chip-blue">${plural(r.customers, 'customer')}</span>
+      ${r.customers ? `${bandChip(r.band)}${r.band === 'done' ? '' : provisionalChip(f)}
+      <span class="chip chip-blue">${plural(r.customers, 'customer')}</span>` : ''}
       ${r.toCollect ? `<span class="chip chip-amber">${r.toCollect} to collect</span>` : ''}
       ${r.absent ? `<span class="chip chip-red">${r.absent} absent</span>` : ''}
       ${r.toHandOver ? `<span class="chip chip-amber">${r.toHandOver} to hand to Transport</span>` : ''}
       ${r.done ? `<span class="chip chip-green">${r.done} done</span>` : ''}
-      <span class="chip chip-grey">${plural(r.bags, 'bag')}</span>
+      ${r.customers ? `<span class="chip chip-grey">${plural(r.bags, 'bag')}</span>` : ''}
+      ${r.others ? `<span class="chip chip-grey">${r.others} with other staff</span>` : ''}
     </div>
     <div class="flt-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Collected"><span style="width:${pct}%"></span></div>
   </div>`;

@@ -221,6 +221,9 @@ end. You are the only role that may work an exception off.
 | OP-1c | *(any time)* **Flights**: look at the four tiles | **Delayed** first (*Will miss cut-off* or *Behind*, with why), then **On time**, **Completed** (*Ready to close* has the **Closure** button), **Cancelled**. Tap a tile to see only that group |
 | OP-1e | *(any time)* **Reports** → **Flight summary** → open a flight | its bags and where they are, and the truck and driver of each part of the journey. **Print** and **Download CSV** are there |
 | OP-1f | *(end of the shift)* **Reports** → **Today**, **Yesterday**, **Last 7 days** or **All** | *Right now* shows what still needs you; *What was done* shows the bags of each step, the times and the problems of that period. **Print** gives one page; **Download** gives the files |
+| OP-1g | *(once, when more than one person collects)* **Staff** → **New account** → Check-in Staff, a name and an area | "… created as CHK-002 (PIN 1234)." (the next free number) Only Check-in Staff may have several accounts |
+| OP-1h | *(after Backend verifies)* **Flights** → a flight's **⋯ → Assign check-in staff** → tick the residences → **Assign N residences** → choose a person → **Assign to …** | the residence shows the name. That person gets one message and sees it first; nobody else can start it. Residences you leave **Not assigned** stay open to everyone in the area. Use the row's ⋯ to change or remove a person. If that person is already on the way you must say why; they are told not to go. At the door it cannot be changed |
+| OP-1i | **When Do this next says residences are not assigned:** **Assign staff** | it appears once collection has opened and there are two or more Check-in accounts |
 | OP-2 | *(any time)* **Exceptions** | everything the other roles raised; empty on a clean run |
 | OP-2d | *(any time)* the bell | "Flight not in the schedule: …" when Backend imports a pilgrim whose flight your schedule does not have: ask the airline and upload it |
 | OP-2c | *(any time)* the bell | "Airline documents received: …" when Backend imports the airline's documents file ("Airline documents short" when some are missing, also sent to Backend); **"No airline documents yet: …"** (also to Backend) once per flight when they are still missing 48 h before a confirmed cut-off. Call the airline |
@@ -288,12 +291,13 @@ traveler is absent; retired Transport Staff login → by-role section 4 (X1–X1
 **Your part:** go to the traveler's residence and do the whole check-in there: confirm who they are, give
 them their boarding pass, count the bags, tag and weigh each one, hand the bags to the truck. There is no
 check-in counter.
-**You can start when:** Backend has verified the traveler (that creates the collection and the tagged bags). `CHK-001` is the one Check-in account and works every collection area, so you see the whole list.
+**You can start when:** Backend has verified the traveler (that creates the collection and the tagged bags). `CHK-001` works every collection area, so you see the whole list. Ops can add more people and give each their own residences.
 
 | Step | Do | You should see |
 | --- | --- | --- |
 | CI-1 | **Assignments** home: flight cards in priority order *(flow 10)* | **P1 SV 1821**, **P2 GA 981**, each with customers, bags to collect |
 | CI-2 | Open **SV 1821** → **Siti** → **Start route** → **Arrived — capture location** | "On the way — the traveler has your ETA." → "Arrived — location captured." |
+| CI-2b | *(only when Ops has assigned residences)* look at the headings on the flight | **Assigned to you** comes first, then **Not assigned** (anyone may take them), then **Other staff**, folded. A colleague's residence has no Start button: "Assigned to … Ask Operations if you should go instead." |
 | CI-3 | Tick **Photo / ID matches the traveler** → scan Siti's **Nusuk ID card**. It will not scan (no card in a demo): **Manual entry** → type `2000000001` → Enter *(flow 11)* | "Nusuk ID matches." → "Identity confirmed." **Show code (demo)** reveals the number |
 | CI-4 | **2 · Give the boarding pass**: scan the airline's pass, or **Manual entry** → type `BP1821001` → Enter. Give it to the traveler *(flow 11)* | "✓ BP1821001 given to Siti Rahayu". The Bags card opens only now |
 | CI-4b | **3 · Bags**: type **2** in the (empty) count → **Check count**. Then bag by bag: **Manual entry** → the **airline tag** → Enter (**Show code (demo)** reveals it), then its weight `19` → Enter *(flow 12)* | after a scan the cursor is in that bag's weight; after Enter the scanner waits for the next bag. Each row says "Meets the airline’s limit ✓"; Finish says "All counts match ✓" |

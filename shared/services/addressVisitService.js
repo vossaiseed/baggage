@@ -16,6 +16,7 @@ import { activeBags, handToTransport, markArrived, startRoute } from './checkinS
 import { nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
+import { visitHolder, whoseVisit } from '../visitOwner.js';
 
 const TO_START = ['Assigned', 'Rescheduled'];
 /** Which statuses each tap moves. Arriving also takes a visit whose route was never started: one tap records both. */
@@ -24,6 +25,8 @@ export const ADDRESS_STEPS = Object.freeze({
   arrive: Object.freeze([...TO_START, 'En Route']),
   handover: Object.freeze(['Collected']),
 });
+/** Can I take this step for the visit? One Ops gave to a colleague cannot be started (arriving starts it too). */
+export const canStep = (v, step) => ADDRESS_STEPS[step].includes(v.assignment.status) && !(v.whose === 'other' && TO_START.includes(v.assignment.status));
 
 const flatOrder = (a, b) => String(a.residence?.flat_no ?? '').localeCompare(String(b.residence?.flat_no ?? ''), undefined, { numeric: true })
   || String(a.traveler?.name).localeCompare(String(b.traveler?.name));
@@ -62,7 +65,7 @@ export function addressStops(items, { order = 'route' } = {}) {
 
 /**
  * Everyone at this visit's address I may work on: the same flight, and other live flights of the same airline.
- * @returns {{ residence: any, flight: any, visits: { assignment: any, traveler: any, residence: any, flight: any, bags: any[], sameFlight: boolean, by: any }[] }}
+ * @returns {{ residence: any, flight: any, visits: { assignment: any, traveler: any, residence: any, flight: any, bags: any[], sameFlight: boolean, by: any, whose: string, holder: any }[] }}
  *   the visit asked for is first
  */
 export function addressGroup(state, user, assignmentId) {
@@ -83,6 +86,7 @@ export function addressGroup(state, user, assignmentId) {
     assignment: a, traveler: travelers.get(a.traveler_id), residence: residences.get(a.residence_id) || null, flight: flights.get(a.flight_id) || null,
     bags: activeBags(state, a), sameFlight: a.flight_id === own.flight_id,
     by: ['En Route', 'Arrived'].includes(a.status) ? state.users.find((u) => u.id === a.check_in_staff_id) || null : null,
+    whose: whoseVisit(state, a, user), holder: visitHolder(state, a),
   })).sort((x, y) => Number(y.assignment.id === own.id) - Number(x.assignment.id === own.id) || Number(y.sameFlight) - Number(x.sameFlight)
     || String(x.flight?.cut_off_at).localeCompare(String(y.flight?.cut_off_at)) || flatOrder(x, y));
   return { residence: residences.get(own.residence_id) || null, flight, visits };
@@ -90,7 +94,7 @@ export function addressGroup(state, user, assignmentId) {
 
 /** The next person waiting at the same address: my flight's first, then by flat. Null when nobody is. */
 export function nextAtAddress(state, user, assignmentId) {
-  return addressGroup(state, user, assignmentId).visits.find((v) => v.assignment.id !== assignmentId && v.assignment.status === 'Arrived') || null;
+  return addressGroup(state, user, assignmentId).visits.find((v) => v.assignment.id !== assignmentId && v.assignment.status === 'Arrived' && v.whose !== 'other') || null;
 }
 
 /* ───────────────────────── one tap for several ───────────────────────── */
@@ -106,8 +110,9 @@ function pick(state, ids, step, ctx) {
   const rows = wanted.map((id) => visits.find((v) => v.assignment.id === id));
   if (rows.some((r) => !r)) throw new ServiceError('NOT_SAME_ADDRESS', 'Only travelers at the same address, on the same airline, can be confirmed together.');
   for (const r of rows) assertCan(ctx.user, 'assignment:update', r.assignment);
-  const ready = rows.filter((r) => ADDRESS_STEPS[step].includes(r.assignment.status));
-  const skipped = rows.filter((r) => !ready.includes(r)).map((r) => ({ id: r.assignment.id, name: r.traveler.name, status: r.assignment.status, by: r.by && r.by.id !== ctx.user.id ? r.by.name : null }));
+  const ready = rows.filter((r) => canStep(r, step));
+  const skipped = rows.filter((r) => !ready.includes(r)).map((r) => ({ id: r.assignment.id, name: r.traveler.name, status: ADDRESS_STEPS[step].includes(r.assignment.status) ? `assigned to ${r.holder.name}` : r.assignment.status, by: r.by && r.by.id !== ctx.user.id ? r.by.name : null }));
+  if (rows.every((r) => ADDRESS_STEPS[step].includes(r.assignment.status)) && !ready.length) throw new ServiceError('NOT_YOURS', `Assigned to ${rows[0].holder.name}. Ask Operations to change it.`);
   if (!ready.length) throw new ServiceError('ALREADY_DONE', `Already done: ${skipped.map((x) => `${x.name} is "${x.status}"`).join(', ')}.`);
   return { ready, skipped };
 }
