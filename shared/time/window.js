@@ -131,7 +131,7 @@ export const COLLECTION_BANDS = Object.freeze(['overdue', 'at_risk', 'open', 'up
  *
  * Inside a band: earliest cut-off, most visits left, flight code. Every flight with work left gets a number.
  *
- * Time needed is worked out area by area with the collectors who may work there. A collector shared by two flights is
+ * Time needed is worked out for all areas together (`shareAreas`), so the order of the areas changes nothing. A collector shared by two flights is
  * given to the earlier cut-off first, so the later flight is not shown as safe when nobody is free for it. A flight
  * past its cut-off takes nobody's time: those visits cannot make the flight. Visits Ops gave to one person (`staffId`)
  * take only that person's time, even when a colleague is free; `heldBy` = who cannot finish theirs in time, and their minutes.
@@ -154,7 +154,7 @@ export function collectionPriority(rows, collectors, { now, minutesPerVisit }) {
     const closesAt = w ? w.collection.end : null;
     const minutesLeft = closesAt ? (ms(closesAt) - t) / M : Infinity;
     const team = new Set();
-    const alone = new Map(); // assigned visits: each person's minutes for this flight only
+    const alone = new Map(); // each person's minutes if this were the only flight
     let heldBy = null;
     let finish = 0; // minutes from now until the last visit is done; Infinity when an area has nobody
     if (cut(r) > t) {
@@ -167,16 +167,14 @@ export function collectionPriority(rows, collectors, { now, minutesPerVisit }) {
         if (done > minutesLeft && done > (heldBy?.minutes || 0)) heldBy = { id: v.staffId, minutes: done };
         finish = Math.max(finish, done);
       }
-      for (const v of todo.filter((x) => !x.staffId)) {
-        const able = collectors.filter((c) => c.areaId === null || c.areaId === v.areaId);
-        able.forEach((c) => team.add(c.id));
-        const done = shareWork(busy, able.map((c) => c.id), v.count * minutesPerVisit);
-        if (alone.size) shareWork(alone, able.map((c) => c.id), v.count * minutesPerVisit);
-        finish = Math.max(finish, done);
-      }
+      const open = new Map();
+      for (const v of todo.filter((x) => !x.staffId)) open.set(v.areaId, (open.get(v.areaId) || 0) + v.count * minutesPerVisit);
+      for (const c of collectors) if (open.size && (c.areaId === null || open.has(c.areaId))) team.add(c.id);
+      finish = Math.max(finish, shareAreas(busy, open, collectors));
+      shareAreas(alone, open, collectors);
     }
     const visitsLeft = left(r);
-    const needed = alone.size ? Math.max(...alone.values()) : team.size ? (visitsLeft * minutesPerVisit) / team.size : 0;
+    const needed = Number.isFinite(finish) ? Math.max(0, ...alone.values()) : team.size ? (visitsLeft * minutesPerVisit) / team.size : 0;
     let band = 'upcoming';
     if (r.pending <= 0) band = 'done';
     else if (minutesLeft <= 0) band = 'overdue';
@@ -194,6 +192,33 @@ export function collectionPriority(rows, collectors, { now, minutesPerVisit }) {
   return out
     .sort((a, b) => COLLECTION_BANDS.indexOf(a.band) - COLLECTION_BANDS.indexOf(b.band) || byUrgency(a, b))
     .map((r) => ({ ...r, priority: r.band === 'done' ? null : (n += 1) }));
+}
+
+/**
+ * Share the open work of several areas so that the last visit is done as early as possible: each area's own people
+ * first, and whoever works everywhere takes what they cannot finish by then.
+ * @param {Map<string, number>} busy changed @param {Map<string|null, number>} open minutes of work per area
+ * @returns {number} minutes until all of it is done; Infinity when an area has nobody
+ */
+function shareAreas(busy, open, collectors) {
+  const at = (id) => busy.get(id) || 0;
+  const everywhere = collectors.filter((c) => c.areaId === null).map((c) => c.id);
+  const areas = [...open].map(([areaId, work]) => ({ work, own: collectors.filter((c) => c.areaId !== null && c.areaId === areaId).map((c) => c.id) }));
+  const able = areas.filter((a) => a.own.length || everywhere.length);
+  if (!able.length) return areas.length ? Infinity : 0;
+  const room = (ids, t) => ids.reduce((n, id) => n + Math.max(0, t - at(id)), 0);
+  const over = (a, t) => Math.max(0, a.work - room(a.own, t));
+  const missing = (t) => able.reduce((n, a) => n + over(a, t), 0) - room(everywhere, t);
+  // `missing` falls in straight lines between these times; the answer is where it reaches zero.
+  const ownDone = able.map((a) => shareWork(new Map(busy), a.own, a.work));
+  const times = [...new Set([0, ...everywhere.map(at), ...able.flatMap((a) => a.own.map(at)), ...ownDone.filter(Number.isFinite)])].sort((x, y) => x - y);
+  let t = times.filter((x) => missing(x) > 1e-6).at(-1) ?? 0;
+  const helping = everywhere.filter((id) => at(id) <= t).length + able.reduce((n, a) => n + (over(a, t) > 1e-6 ? a.own.filter((id) => at(id) <= t).length : 0), 0);
+  if (helping) t += Math.max(0, missing(t)) / helping;
+  const rest = able.reduce((n, a) => n + over(a, t), 0);
+  const done = able.map((a) => (a.own.length ? shareWork(busy, a.own, Math.min(a.work, room(a.own, t))) : 0));
+  if (rest > 1e-6) done.push(shareWork(busy, everywhere, rest));
+  return able.length < areas.length ? Infinity : Math.max(...done);
 }
 
 /** Give `work` minutes to these people, evening out who finishes when. @returns {number} minutes until it is done */
