@@ -9,6 +9,8 @@ const DEFAULTS = Object.freeze({
   demoData: false,
   // One active staff account per login role (testing). Off = Admin/Ops may add more, e.g. one Check-in staff per area.
   singleAccountPerRole: true,
+  // …except these: Ops shares the residences out between several Check-in Staff (docs/ops-assign-checkin-plan.md).
+  severalAccountsFor: ['checkin'],
   // How long one residence visit takes, until a day has enough finished visits to measure it (checkinService.visitMinutes).
   minutesPerVisit: 30,
   // The airline's pre-printed boarding passes and bag tags must reach Backend this many hours before the cut-off

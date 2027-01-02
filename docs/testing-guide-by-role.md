@@ -98,7 +98,7 @@ If you see something else, stop and write down the role, the case number and the
 | --- | --- | --- | --- |
 | Traveler | `/pilgrim/` | Nusuk ID + passport → OTP | its own collection, bags and receipt only |
 | Backend Team | `/backend-team/` | `BE-001` | everything |
-| Check-in Staff | `/checkin-staff/` | `CHK-001` | **every collection area** (one account) |
+| Check-in Staff | `/checkin-staff/` | `CHK-001` | **every collection area** (Ops may add more accounts, O11) |
 | Transport Manager | `/transport/` | `TM-001` | everything (every area's trips) |
 | Warehouse Manager | `/warehouse-staff/` | `WM-001` | **its own warehouse** (Makkah) |
 | Airport Coordinator | `/airport-coordinator/` | `APC-001` | **its own airport** (JED) |
@@ -107,7 +107,7 @@ If you see something else, stop and write down the role, the case number and the
 | System Admin | `/system-admin/` | `ADM-001` (+ 2FA) | accounts, airline policy, integrations, audit — **no traveler data** |
 | Airline | `/airline-portal/` | `AIR-SV`, `AIR-GA`… and a **password** (not a PIN) — **made by System Admin** on **Airlines** (D13), one per airline | **its own airline's flights and uploads**; passengers by name and booking ref only, no bag places |
 
-There is **one active account per role**. `CHK-002`, `CHK-003`, `WM-002` and `APC-002` existed before and are now Disabled (Ops → Staff → **Show disabled**); a second active account in a role is refused. Area, warehouse and airport scoping still exist in the code and are covered by unit tests, but a manual tester cannot see them without a second account.
+There is **one active account per role**, except Check-in Staff, who may be several. `CHK-002`, `CHK-003`, `WM-002` and `APC-002` existed before and are now Disabled (Ops → Staff → **Show disabled**); a second active account in any other role is refused. Area, warehouse and airport scoping still exist in the code and are covered by unit tests, but a manual tester cannot see them without a second account.
 
 `TS-001`/`TS-002` (old Transport Staff) are Disabled: **"Moved to Transport Manager."** There is no Driver login.
 
@@ -216,6 +216,7 @@ Loaded on Aircraft. **Menu:** Dashboard · Data collection · Check-in · **Tags
 | # | Do | You should see | |
 | --- | --- | --- | --- |
 | C1 | Home | **Flight-first**: flight cards, most urgent first (the order Backend → Check-in shows: overdue, at risk, open, coming up, then earliest cut-off; a flight nobody has a visit on yet keeps its number, so yours can skip one) with customers / to collect / done / absent / bags | ✅ run |
+| C1a | After Ops assigned residences (O11c): open the flight as that person, then as a colleague | the person: **Assigned to you** first. The colleague: **Other staff**, folded, with the name and no Start button; the home card says "N with other staff" | 🤖 auto (`assign-checkin.spec.js`) |
 | C2 | Open a flight → customer | that flight's customers, still-to-collect first, with address (district included), bags, tags ready, Maps + phone. **Order: Residence** (default) lists them by district, building, then flat (flat 2 before flat 10); **Route** puts the nearest stop next; the choice stays after a reload | ✅ run |
 | C2b | A flight with several travelers in one building (names typed `Al-Safwa Hotel`, `AL SAFWA HOTEL`… still match) | one stop with one button: **Start route for N** → a tick list (this flight ticked; another flight of the same airline listed, not ticked) → **Arrived: confirm N** → **Next traveler** | 🤖 auto (`same-address.spec.js`, `addressVisit.test.js`) |
 | C2c | …then check each traveler | passport, bag count, weights, scans and receipt are still one person at a time. The receipt offers **Next traveler here** | 🤖 auto |
@@ -404,6 +405,13 @@ exception**, reports, closure. **Menu:** Flights · Forecast · Exceptions · Ar
 | O7 | Closure: a flight with an open High/Critical exception | **Close flight** is disabled; the checklist reads "1 High/Critical exception(s) are still open." | ✅ run (guide C6) |
 | O10 | Staff → **New account** — role list | **Backend Team (BE-), Check-in Staff (CHK-), Warehouse Manager (WM-), Window Monitor (MON-)** only. Not Transport, Ops or Admin | ✅ run |
 | O11 | Create a Check-in account | "Test Collector created as CHK-004 (PIN 1234)." Needs an area | ✅ run |
+| O11b | Flights → a flight's **⋯ → Assign check-in staff** (also a button on **Areas**) | one row per residence with its travelers and bags, who goes, progress; not assigned first. With one Check-in account the page says there is nobody else to choose | 🤖 auto (`assign-checkin.spec.js`) |
+| O11c | Tick a residence → **Assign 1 residence** → choose a person → **Assign to …** | the name is on the row; that person gets one message. Someone who works in another area cannot be chosen. A warning appears when the work may not fit before collection closes | 🤖 auto (`checkinAssign.test.js`, `assign-checkin.spec.js`) |
+| O11d | Row ⋯ → **Change person** / **Remove assignment** | the person who loses it is told; after Remove anyone in the area can go. A visit that has started is not changed, and is named | 🤖 auto (`checkinAssign.test.js`) |
+| O11e | Backend verifies another traveler of the same flight and building | joins the same person; when two people share the building the traveler shows **Not assigned** | 🤖 auto (`checkinAssign.test.js`) |
+| O11f | The person is **on the way**: row ⋯ → **Change person** → someone else | the button says "Say why first" until a reason is typed. Then the visit is **To visit** again, the first person gets "Do not go to …" with the reason, the traveler "Another collector will come". At the door it cannot be changed | 🤖 auto (`checkinAssign.test.js`, `assign-checkin.spec.js`) |
+| O11g | Staff → move or disable someone who still has residences | a warning first: "… still has N residence(s): …". Moving can be cancelled. Afterwards those residences show **Not assigned** | 🤖 auto (`checkinAssign.test.js`, `assign-checkin.spec.js`) |
+| O11h | Flights, collection open, two Check-in accounts, a residence with nobody | **Do this next**: "SV 1821: N residences not assigned" → **Assign staff** | 🤖 auto (`assign-checkin.spec.js`) |
 | O12 | Row ⋯ → **Disable account**; empty reason | "A reason is required to disable an account." | ✅ run |
 | O13 | Disable with a reason | "Account disabled." Signing in as it: **"Account disabled: End of test."** | ✅ run |
 | O14 | Row ⋯ → **Reset PIN** | "PIN reset to 1234." (always 1234 — there is no screen to choose one); audit `staff.reset_pin` names the account and the actor, never the PIN | ✅ run |

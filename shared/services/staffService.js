@@ -64,10 +64,11 @@ function mustManage(actor, role) {
 
 /**
  * With `singleAccountPerRole` on (the default), a role may have only one ACTIVE account. Disabled ones do not count.
+ * The roles in `severalAccountsFor` (Check-in Staff) may have more.
  * @param {object} state @param {string} role @param {string} [exceptId] the account being switched on
  */
 function mustBeOnlyActive(state, role, exceptId, airlineCode = null) {
-  if (!getConfig().singleAccountPerRole) return;
+  if (!getConfig().singleAccountPerRole || getConfig().severalAccountsFor.includes(role)) return;
   // Airline accounts count per airline: one for SV and one for GA is still one each.
   const perAirline = role === ROLE.AIRLINE;
   const other = (state.users || []).find((x) => x.role === role && x.status !== 'Disabled' && x.id !== exceptId && (!perAirline || x.airline_code === airlineCode));

@@ -222,3 +222,13 @@
   .fs-cards td[data-label]{display:grid;grid-template-columns:96px minmax(0,1fr);gap:var(--s2)}
   .fs-cards td[data-label]::before{content:attr(data-label);color:var(--muted);font-family:var(--font);font-size:var(--fs-sm)}
 }
+
+/* Assign check-in staff */
+.as-people{border:0;padding:0;margin:0;display:grid;gap:var(--s2)}
+.as-person{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s3);border:1px solid var(--border);border-radius:var(--r-lg);cursor:pointer}
+.as-person:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.as-person input{margin-block-start:4px;width:auto}
+.as-person.is-off{opacity:.6;cursor:default}
+#as-why-box{margin-block-start:var(--s4)}
+.as-travelers{margin-block-start:var(--s4)}
+.as-travelers>summary{cursor:pointer;padding-block:var(--s2)}

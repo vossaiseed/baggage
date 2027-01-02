@@ -167,6 +167,9 @@
 .stop-people{list-style:none;margin:0;padding:0;border-top:1px solid var(--border)}
 .stop-people>li:last-child .cust{border-bottom:0}
 .stop.is-done{opacity:.8}
+.whose-title{font-size:var(--fs-lg);margin-block:var(--s5) var(--s2)}
+.whose-other{margin-block-start:var(--s5)}
+.whose-other>summary{cursor:pointer;font-weight:var(--fw-semibold);padding-block:var(--s3);min-height:44px}
 .sheet-list{max-height:46vh;overflow-y:auto;margin-block:var(--s3)}
 .sheet-flight{border:0;padding:0;margin:0 0 var(--s3)}
 .sheet-flight legend{font-weight:var(--fw-semibold);padding:0 0 var(--s1)}

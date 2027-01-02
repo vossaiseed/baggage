@@ -90,6 +90,7 @@ function draw() {
     <div class="page-header">
       <div><h1 class="page-title">Areas</h1><p class="page-subtitle">Residence pickup points</p></div>
       <div class="row gap-2">
+        <a class="btn btn-secondary" href="#/assign">Assign check-in staff</a>
         <button type="button" class="btn btn-primary" id="new">New area</button>
       </div>
     </div>

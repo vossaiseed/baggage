@@ -42,7 +42,8 @@ const STEP = {
 export function openAddressSheet({ assignmentId, step, after }) {
   const cfg = STEP[step];
   const { residence, visits } = av.addressGroup(S(), me(), assignmentId);
-  const can = visits.filter((v) => av.ADDRESS_STEPS[step].includes(v.assignment.status));
+  const can = visits.filter((v) => av.canStep(v, step));
+  const notMine = visits.filter((v) => av.ADDRESS_STEPS[step].includes(v.assignment.status) && !can.includes(v)); // Ops gave them to a colleague
   const unfinished = step === 'handover' ? visits.filter((v) => v.sameFlight && ['Assigned', 'Rescheduled', 'En Route', 'Arrived'].includes(v.assignment.status)) : [];
   // Someone else is already on the way to this one: offered, but not taken over by accident.
   const others = (v) => v.assignment.status === 'En Route' && v.by && v.by.id !== me().id;
@@ -60,6 +61,7 @@ export function openAddressSheet({ assignmentId, step, after }) {
     title: cfg.title(residence?.building || 'this address'),
     bodyHtml: `<p class="fs-sm muted">${esc(cfg.note)}</p>
       ${unfinished.length ? `<p class="fs-sm">Not finished yet: ${esc(unfinished.map((v) => v.traveler.name).join(', '))}</p>` : ''}
+      ${notMine.length ? `<p class="fs-sm muted" data-not-mine>${plural(notMine.length, 'traveler')} here ${notMine.length === 1 ? 'is' : 'are'} assigned to ${esc([...new Set(notMine.map((v) => v.holder.name))].join(', '))}.</p>` : ''}
       <div class="sheet-list">${body}</div>
       <div class="action-bar"><button type="button" class="btn btn-primary big-btn" data-act="go"></button>
         <span class="action-alt"><button type="button" class="btn" data-act="toggle"></button></span></div>`,

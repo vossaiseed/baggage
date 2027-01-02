@@ -10,7 +10,8 @@ import { truckText } from './flight.js';
 import { truckConfirmHtml, wireTruckConfirm } from './truckArrival.js';
 import * as ck from '../../../shared/services/checkinService.js';
 import { airlinePolicyFor } from '../../../shared/services/travelerService.js';
-import { addressGroup, nextAtAddress, ADDRESS_STEPS } from '../../../shared/services/addressVisitService.js';
+import { visitHolder, visitWord, whoseVisit } from '../../../shared/visitOwner.js';
+import { addressGroup, canStep, nextAtAddress } from '../../../shared/services/addressVisitService.js';
 import { openAddressSheet, gps } from './addressSheet.js';
 import { createScanner, getDeviceId } from '../../../shared/ui/scanner.js';
 import { inferSymbology } from '../../../shared/scan/readFilter.js';
@@ -37,7 +38,7 @@ export function destroy() { scanner?.destroy(); scanner = null; el = null; }
 const asg = () => S().collectionAssignments.find((a) => a.id === id);
 
 /** Others at this address who can take the same step (same flight, or another flight of this airline). */
-const othersFor = (a, step) => addressGroup(S(), me(), a.id).visits.filter((v) => v.assignment.id !== a.id && ADDRESS_STEPS[step].includes(v.assignment.status));
+const othersFor = (a, step) => addressGroup(S(), me(), a.id).visits.filter((v) => v.assignment.id !== a.id && canStep(v, step));
 /** "Next traveler" once this one is finished, or '' when nobody else is waiting here. `alt` = not the screen's main action. */
 function nextButton(a) {
   const next = nextAtAddress(S(), me(), a.id);
@@ -84,7 +85,7 @@ function draw({ next = false } = {}) {
   el.innerHTML = `<div class="page-wrap">
     <a href="#/f/${esc(a.flight_id)}" class="btn btn-ghost" style="margin-block-end:var(--s3)">${icon('arrow-left', 16)} ${esc(flightLabel(flight) || 'Assignments')}</a>
     <div class="step-card">
-      <div class="asg-top"><strong class="fs-lg">${esc(t.name)}</strong><span class="chip chip-blue">${esc(a.status)}</span>
+      <div class="asg-top"><strong class="fs-lg">${esc(t.name)}</strong><span class="chip chip-blue">${esc(visitWord(a.status))}</span>
         ${res?.lat != null ? `<span class="row-actions"><a class="btn overflow-btn" href="https://www.google.com/maps?q=${res.lat},${res.lng}" target="_blank" rel="noopener" aria-label="Open this residence in Maps" title="Open in Maps">${icon('map-pin', 18)}</a></span>` : ''}</div>
       <div class="asg-meta">${esc(flightLabel(flight) || '')} · ${esc(flight?.route || '')}</div>
       <div class="asg-meta" style="margin-block-start:var(--s2)"><strong>${esc(res?.building || '')}</strong>, flat ${esc(res?.flat_no || '')} · ${esc(res?.street || '')}, ${esc(res?.district || '')}${res?.landmark ? ` · ${esc(res.landmark)}` : ''}<br>${icon('phone', 14)} ${esc(res?.contact_phone || '')}</div>
@@ -115,6 +116,8 @@ function draw({ next = false } = {}) {
 /* ───────── route / arrival / identity ───────── */
 function routeSection(a, t) {
   if (a.status === 'Assigned' || a.status === 'Rescheduled') {
+    if (whoseVisit(S(), a, me()) === 'other') return `<div class="step-card" data-not-yours><h2>${icon('user-check', 18)} Assigned to ${esc(visitHolder(S(), a).name)}</h2>
+      <p class="fs-sm muted">Ask Operations if you should go instead.</p></div>`;
     return `<div class="step-card is-current"><span class="step-hint">${icon('navigation', 14)} Do this now</span><h2>${icon('navigation', 18)} Route</h2>
       <p class="fs-sm muted">Travelers get an ETA when you start. Stops are ordered by flight priority, then distance.</p>
       ${alsoHere(a, 'start')}

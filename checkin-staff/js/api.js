@@ -998,7 +998,8 @@ export async function getNotifications() { return ok(v7Notifications()); }
 
 export async function markRead(id) {
   const state = getV7();
-  for (const n of state.notifications) if (id === 'all' ? n.roles?.includes('checkin') : n.id === id) n.unread = false;
+  const me = getSession();
+  for (const n of state.notifications) if (id === 'all' ? n.roles?.includes('checkin') || n.user_id === me?.employeeId : n.id === id) n.unread = false;
   getV7Store().save();
   return ok(v7Notifications());
 }
