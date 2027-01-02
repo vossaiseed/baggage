@@ -109,6 +109,22 @@ describe('collection priority (Backend → Check-in and the Check-in Staff home)
   it('a flight past its cut-off takes no collector time from the live ones', () => {
     expect(show([row('GONE', -1, 50), row('LIVE', 5, 2)])).toEqual([['GONE', 'overdue', 1], ['LIVE', 'open', 2]]);
   });
+  it('shares several areas out together: the order of the areas changes nothing', () => {
+    const mixed = [{ id: 'ALL', areaId: null }, { id: 'AZ', areaId: 'AZ' }];
+    const areas = [{ areaId: 'AZ', count: 4 }, { areaId: 'AW', count: 1 }, { areaId: 'SH', count: 1 }]; // 3 h for two people
+    for (const visits of [areas, [...areas].reverse(), [areas[1], areas[0], areas[2]]]) {
+      expect(rank([{ ...row('F', 5.75, 6), visits }], mixed)[0]).toMatchObject({ band: 'open', minutesToFinish: 90, minutesNeeded: 90, waitsForOthers: false });
+    }
+  });
+  it('still at risk when one area alone is too much, and that is not called waiting for other flights', () => {
+    const visits = [{ areaId: 'AZ', count: 1 }, { areaId: 'SH', count: 5 }]; // only ALL can go to SH: 2.5 h in 2 h
+    expect(rank([{ ...row('F', 6, 6), visits }], [{ id: 'ALL', areaId: null }, { id: 'AZ', areaId: 'AZ' }])[0]).toMatchObject({ band: 'at_risk', minutesToFinish: 150, minutesNeeded: 150, waitsForOthers: false });
+  });
+  it('an area’s own people go first, so whoever works everywhere stays free for the next flight', () => {
+    const team = [{ id: 'ALL', areaId: null }, { id: 'AZ1', areaId: 'AZ' }];
+    const first = { ...row('FIRST', 6, 3), visits: [{ areaId: 'AZ', count: 1 }, { areaId: 'SH', count: 2 }] };
+    expect(rank([first, row('NEXT', 6, 2, { area: 'SH' })], team).map((r) => [r.flight.code, r.minutesToFinish])).toEqual([['FIRST', 60], ['NEXT', 120]]);
+  });
   describe('visits Ops gave to one person', () => {
     const two = [...one, { id: 'C2', areaId: null }];
     const given = (code, cut, ...parts) => ({ ...row(code, cut, 1), visits: parts.map(([staffId, count]) => ({ areaId: 'A', staffId, count })), pending: 1 });
