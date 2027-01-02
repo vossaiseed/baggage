@@ -32,7 +32,7 @@ const TEAM_CSS = (date) => `
     #${TEAM} .t-team td{height:11mm}
     #${TEAM} .t-load{text-align:end;margin-top:.8mm}
   }`;
-/** Heading and width of each column; the last three are filled in by hand. The owner's form calls a team a group. */
+/** Heading and width of each column; leader and mobile are filled in by hand, the staff too where Ops assigned nobody. The owner's form calls a team a group. */
 const TEAM_COLUMNS = [['Flight no.', 7], ['Flight date', 6.5], ['Flight time', 6.5], ['Destination', 11], ['Collection time', 12.5], ['Location', 9], ['Building', 13], ['Total Hajis', 7], ['Group leader', 9.5], ['Mobile no.', 8.5], ['Group staff', 9.5]];
 
 /** @param {any} s from `teamSchedule` @param {number} now */
@@ -42,7 +42,7 @@ export function teamScheduleHtml(s, now) {
     ${s.teams.map((t) => `<section class="t-team"><h2>Group No. ${two(t.no)}</h2>
       <table><colgroup>${TEAM_COLUMNS.map(([, w]) => `<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${TEAM_COLUMNS.map(([h]) => `<th>${h}</th>`).join('')}</tr></thead>
       <tbody><tr><td><strong>${esc(t.flight.code)}</strong></td><td>${esc(t.flight.flight_date ? shortDate(t.flight.flight_date) : '')}</td><td>${t.flight.departure_at ? esc(fmtTime(t.flight.departure_at)) : ''}</td><td>${esc(airportLabel(t.destination?.code))}</td>
-        <td>${esc(hoursText(t.from, t.to))}${t.flight.cut_off_provisional ? '<br><strong>not confirmed</strong>' : ''}</td><td>${esc(t.location)}</td><td>${esc(t.building)}</td><td class="n">${t.pax}</td><td></td><td></td><td></td></tr></tbody></table>
+        <td>${esc(hoursText(t.from, t.to))}${t.flight.cut_off_provisional ? '<br><strong>not confirmed</strong>' : ''}</td><td>${esc(t.location)}</td><td>${esc(t.building)}</td><td class="n">${t.pax}</td><td></td><td></td><td>${t.staff.map(esc).join('<br>')}</td></tr></tbody></table>
       ${t.warehouse ? `<p class="t-load">Loading instruction: direct to ${esc(t.warehouse)}</p>` : ''}</section>`).join('')}`;
 }
 export const printTeamSchedule = (s, now = Date.now()) => printPaper(TEAM, TEAM_CSS(s.date), teamScheduleHtml(s, now));
@@ -78,7 +78,7 @@ export function flightSheetHtml(s, now) {
     <table><thead><tr><th style="width:52%">Hotel or building</th><th>Location</th><th class="n" style="width:18%">Passengers</th></tr></thead><tbody>
       ${s.places.map((p) => `<tr><td>${esc(p.building)}</td><td>${esc(p.location)}</td><td class="n">${p.pax}</td></tr>`).join('')}${s.unknown ? `<tr><td>Address not known</td><td></td><td class="n">${s.unknown}</td></tr>` : ''}${s.places.length || s.unknown ? '' : '<tr><td>&nbsp;</td><td></td><td></td></tr>'}</tbody></table>
     <h2>Check-in team</h2>
-    <div class="f-two">${line('Supervisor')}${line('Mobile no.')}</div><div class="f-stack">${line('Staff names')}${line('')}${line('')}</div>
+    <div class="f-two">${line('Supervisor')}${line('Mobile no.')}</div><div class="f-stack">${line('Staff names', s.staff[0])}${line('', s.staff[1])}${line('', s.staff.slice(2).join(', '))}</div>
     <h2>Drivers</h2>
     <table class="f-drivers"><thead><tr><th style="width:32%">Driver</th><th>Mobile no.</th><th>Truck</th><th>Run</th></tr></thead><tbody>
       ${[...s.drivers, ...blank].map((d) => `<tr><td>${esc(d.name)}</td><td>${esc(d.phone)}</td><td>${esc(d.truck)}</td><td>${esc(d.run)}</td></tr>`).join('')}</tbody></table>

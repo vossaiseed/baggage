@@ -21,7 +21,7 @@ import { validateLpn } from '../tags/validateLpn.js';
 import { integrations } from '../integrations/index.js';
 import { airlinePolicyFor, collectionOpenFor } from './travelerService.js';
 import { alertAddressNeedsTruck } from './transportService.js';
-import { visitHolder, whoseVisit } from '../visitOwner.js';
+import { plannedFor, visitHolder, whoseVisit } from '../visitOwner.js';
 
 const ms = (d) => new Date(d).getTime();
 const norm = (s) => String(s || '').trim().toUpperCase();
@@ -107,7 +107,8 @@ export const bagsPastTheDoor = (bags) => bags.some((b) => !['Declared', 'Data Ve
 /**
  * Every live flight with collections, in the order to work them (`collectionPriority` in time/window.js). Counts all
  * areas, so every screen and every person sees the same number for a flight. A traveler who has no visit yet counts as
- * a visit still to make — unless they were rejected, or their bags have already left the residence (a rebooked one).
+ * a visit still to make — unless they were rejected, or their bags have already left the residence (a rebooked one). A
+ * visit Ops gave to someone counts as that person's work only.
  */
 export function flightPriorities(state, { now = Date.now() } = {}) {
   const live = new Map(state.flights.filter((f) => !f.legacy && !['Cancelled', 'Completed'].includes(f.status))
@@ -124,14 +125,17 @@ export function flightPriorities(state, { now = Date.now() } = {}) {
     if (a || none) row.any = true;
     if (none || TO_COLLECT.includes(st) || st === 'Traveler Absent') {
       const areaId = a?.collection_area_id ?? t.collection_area_id ?? null;
-      row.visits.set(areaId, (row.visits.get(areaId) || 0) + 1);
+      const staffId = a ? plannedFor(state, a)?.id ?? null : null;
+      const key = `${areaId}|${staffId}`;
+      if (!row.visits.has(key)) row.visits.set(key, { areaId, staffId, count: 0 });
+      row.visits.get(key).count++;
       row.pending++;
     } else if (st === 'Collected') row.pending++; // no visit left, but the bags are not with Transport yet
   }
   const collectors = (state.users || []).filter((u) => u.role === ROLE.CHECKIN && u.status !== 'Disabled')
     .map((u) => ({ id: u.id, areaId: u.all_areas ? null : u.area_id }));
   return collectionPriority([...live.values()].filter((r) => r.any)
-    .map((r) => ({ flight: r.flight, pending: r.pending, visits: [...r.visits].map(([areaId, count]) => ({ areaId, count })) })),
+    .map((r) => ({ flight: r.flight, pending: r.pending, visits: [...r.visits.values()] })),
   collectors, { now, minutesPerVisit: visitMinutes(state, now).minutes });
 }
 

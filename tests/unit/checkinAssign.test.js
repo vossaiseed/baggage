@@ -7,6 +7,7 @@ import * as as from '../../shared/services/checkinAssignService.js';
 import * as av from '../../shared/services/addressVisitService.js';
 import * as ck from '../../shared/services/checkinService.js';
 import * as be from '../../shared/services/backendService.js';
+import { deskFlight } from '../../shared/services/checkinDeskService.js';
 import { cancelFlight } from '../../shared/services/flightService.js';
 import { createStaff, disableStaff, moveArea } from '../../shared/services/staffService.js';
 import { notificationsFor } from '../../shared/services/notify.js';
@@ -199,6 +200,37 @@ describe('what happens later', () => {
     Object.assign(a, { assigned_staff_id: YUSUF.id, assigned_by: OPS.id }); // merged in from Ops' device
     expect([whoseVisit(s, a, OMAR), whoseVisit(s, a, YUSUF)]).toEqual(['mine', 'other']);
     expect(row('Hilton').crossed).toEqual({ startedBy: 'Omar', assignedTo: 'Yusuf' });
+  });
+});
+
+describe('planning (Phase 3)', () => {
+  const flight = () => s.flights.find((f) => f.id === SV);
+  const before = (min) => new Date(flight().cut_off_at).getTime() - 4 * 3600e3 - min * 60e3; // minutes before collection closes
+  const priority = (now) => ck.flightPriorities(s, { now }).find((r) => r.flight.id === SV);
+
+  it('too many visits for one person turns the flight At risk; sharing them out puts it right', () => {
+    s.collectionAssignments.forEach((a) => { a.status = 'Cancelled'; });
+    s.travelers.forEach((t) => { t.legacy = true; });
+    const list = guests(['Hilton', 'Hilton', 'Al Noor', 'Al Noor', 'Safa', 'Safa']);
+    const now = before(100); // 6 × 30 min: 90 for two people, 180 for one
+    expect(priority(now)).toMatchObject({ band: 'open', heldBy: null });
+    give(list, YUSUF);
+    expect(priority(now)).toMatchObject({ band: 'at_risk', visitsLeft: 6, heldBy: { id: YUSUF.id, minutes: 180 } });
+    give(list.slice(3), OMAR);
+    expect(priority(now)).toMatchObject({ band: 'open', visitsLeft: 6, heldBy: null });
+    give(list, YUSUF);
+    disableStaff(s, YUSUF.id, 'Ill', ctx(OPS));
+    expect(priority(now)).toMatchObject({ band: 'at_risk', collectors: 1, heldBy: null }); // open to Omar again, who is alone
+  });
+
+  it('Backend → Check-in shows who was chosen, until someone is on the way', () => {
+    const [a] = guests(['Hilton']);
+    const item = () => deskFlight(s, BE, SV, { now: NOW }).groups.flatMap((g) => g.items).find((i) => i.assignment?.id === a.id);
+    expect(item().assigned).toBeNull();
+    give([a], YUSUF);
+    expect(item()).toMatchObject({ assigned: { id: YUSUF.id }, collector: null });
+    ck.startRoute(s, a.id, {}, ctx(YUSUF, 2));
+    expect(item()).toMatchObject({ assigned: null, collector: { id: YUSUF.id } });
   });
 });
 

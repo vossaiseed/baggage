@@ -72,6 +72,24 @@ for (const [name, size, scheme] of /** @type {[string, {width:number,height:numb
     await expect(hilton).not.toContainText('Not assigned');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
+    // The team schedule names him on his building; Backend sees the name too, read only.
+    await page.goto('/operations-manager/index.html#/teams');
+    const day = page.locator('#team-day');
+    await expect(day).toBeVisible();
+    for (const value of await day.locator('option').evaluateAll((o) => o.map((x) => /** @type {HTMLOptionElement} */ (x).value))) {
+      await day.selectOption(value);
+      if (await page.locator('tr[data-team]', { hasText: 'Hilton' }).count()) break;
+    }
+    await expect(page.locator('tr[data-team]', { hasText: 'Hilton' }).locator('[data-staff]')).toHaveText('Yusuf');
+    await expect(page.locator('tr[data-team]', { hasText: 'Al Noor' }).getByRole('link', { name: 'Not assigned' })).toHaveAttribute('href', '#/assign/FLT-SV-1821');
+    await page.evaluate(() => { window.print = () => {}; });
+    await shot(page, `teams-${name}`);
+    await signIn(page, 'backend-team', 'BE-001');
+    await page.goto('/backend-team/index.html#/checkin/f/FLT-SV-1821');
+    await expect(page.locator('.desk-row', { hasText: 'Guest 0' })).toContainText('Assigned to Yusuf');
+    await expect(page.locator('.desk-row', { hasText: 'Guest 2' })).not.toContainText('Assigned to');
+    await shot(page, `desk-${name}`);
+
     // Yusuf: the message (with the role's own ones), his residence first, and he can start it.
     await signIn(page, 'checkin-staff', yusuf);
     await expect(page.locator('#bell-badge-count')).toHaveText(/\d/);

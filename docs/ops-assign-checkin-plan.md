@@ -1,7 +1,7 @@
 # Operations Manager: assign Check-in Staff to a residence
 
-Status: **Phases 1 and 2 built (2 January 2027)** with the recommended answers of §9. Phase 3 is not built. §1 describes the
-app as it was before Phase 1.
+Status: **all three phases built (2 January 2027)** with the recommended answers of §9. §1 describes the app as it was
+before Phase 1.
 
 **In one line:** Ops opens a flight, sees its residences (buildings), and chooses which Check-in Staff member goes to each
 one. That person gets a message and sees the residence first on their list; nobody else can start it by mistake.
@@ -146,7 +146,10 @@ One owner avoids two people giving different orders.
 | **2 · Changes during the day** | Change a person who is on the way; the warning when disabling or moving someone; "Do this next"; the two-device case | A person on the way can be replaced with a reason, and no residence is left with a disabled person unnoticed |
 | **3 · Planning and papers** | Truck times and "At risk" use the assigned person; names in Backend → Check-in and on the team schedule | Giving one person too many visits turns the flight **At risk**, and the truck time moves |
 
-Until Phase 3, truck times and "At risk" are worked out as they are today.
+**How Phase 3 counts.** A visit Ops gave to someone takes only that person's time, even when a colleague is free; the
+other visits are shared out as before. A building is ready when the last person there is done. Visits at the same door
+that belong to a colleague who has not set off keep the time an estimate, so the truck never reads *Send now* too early.
+With nothing assigned, or one Check-in account, every time and word is as it was.
 
 ### Tests
 

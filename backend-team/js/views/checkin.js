@@ -28,6 +28,8 @@ export function about(minutes) {
 export function paceText(f) {
   if (!f.visitsLeft || f.band === 'overdue' || f.band === 'done') return '';
   if (!f.collectors) return 'no collector works these areas';
+  const person = f.heldBy && S().users.find((u) => u.id === f.heldBy.id);
+  if (person) return `${person.name} has more visits than time: needs ${about(f.heldBy.minutes)}. Ops can share them out`;
   const own = `needs ${about(f.minutesNeeded)} with ${plural(f.collectors, 'collector')}`;
   return f.band === 'at_risk' && f.waitsForOthers ? `${own}, busy on more urgent flights first` : own;
 }

@@ -5,6 +5,8 @@ import { seedDeparture } from '../../shared/seed/departure.js';
 import { PermissionError } from '../../shared/rbac.js';
 import { sendWindow } from '../../shared/time/truckTiming.js';
 import { updateArea } from '../../shared/services/areaService.js';
+import { assignResidences } from '../../shared/services/checkinAssignService.js';
+import { createStaff } from '../../shared/services/staffService.js';
 import * as av from '../../shared/services/addressVisitService.js';
 import * as be from '../../shared/services/backendService.js';
 import * as ck from '../../shared/services/checkinService.js';
@@ -130,6 +132,61 @@ describe('the collection truck', () => {
     expect(plan(pk[0], '08:00')).toMatchObject({ ready: '11:30', basis: 'estimate', label: 'later' });
     s.users.filter((u) => u.role === 'checkin').forEach((u) => { u.status = 'Disabled'; });
     expect(plan(as[0], '10:00')).toMatchObject({ ready: null, basis: 'none' });
+  });
+
+  describe('visits Ops gave to one person', () => {
+    const second = () => createStaff(s, { role: 'checkin', name: 'Yusuf', area_id: 'AREA-AZIZIYAH' }, ctx(OPS, '08:00'));
+    const give = (as, user) => assignResidences(s, { ids: ids(as), staffId: user.id }, ctx(OPS, '08:00'));
+
+    it('wait for that person, also when a colleague is free', () => {
+      const yusuf = second();
+      const busy = hotel(3);
+      const next = hotel(1, { building: 'Other House' });
+      arrive(busy, '10:00'); // the first collector, until 10:30
+      expect(plan(next[0], '10:00').ready).toBe('10:30'); // Yusuf is free: 20 min to get there + 10
+      give(next, CHK);
+      expect(plan(next[0], '10:00')).toMatchObject({ ready: '11:00', basis: 'estimate' });
+      give(next, yusuf);
+      expect(plan(next[0], '10:00').ready).toBe('10:30');
+    });
+
+    it('a building shared by two is ready when the last one is done', () => {
+      const yusuf = second();
+      const as = hotel(6);
+      give(as.slice(0, 4), CHK);
+      give(as.slice(4), yusuf);
+      expect(plan(as[0], '10:00').ready).toBe('11:00'); // 20 + 4 × 10, not 20 + 6 × 10
+    });
+
+    it('a colleague’s visits at the same door are not counted as done by whoever is there', () => {
+      const yusuf = second();
+      const as = hotel(4);
+      give(as.slice(0, 2), CHK);
+      give(as.slice(2), yusuf);
+      arrive(as.slice(0, 2), '10:00');
+      expect(plan(as[0], '10:00')).toMatchObject({ ready: '10:40', basis: 'estimate' }); // his own two would be 10:20
+      av.arriveAtAddress(s, ids(as.slice(2)), {}, ctx(yusuf, '10:05'));
+      expect(plan(as[0], '10:05')).toMatchObject({ ready: '10:25', basis: 'firm' });
+      checkIn(as[0], '10:10'); checkIn(as[1], '10:20');
+      expect(plan(as[0], '10:20').ready).toBe('10:30'); // the one who is done does not take the other's work
+    });
+
+    it('giving everything to the only collector changes no time', () => {
+      const first = hotel(3);
+      const other = hotel(2, { building: 'Other House' });
+      const all = () => [first, other].map((x) => plan(x[0], '10:00'));
+      const before = all();
+      give([...first, ...other], CHK);
+      expect(all()).toEqual(before);
+    });
+
+    it('a person who is disabled no longer holds the building back', () => {
+      const yusuf = second();
+      const as = hotel(1);
+      give(as, yusuf);
+      s.users.find((u) => u.id === yusuf.id).status = 'Disabled';
+      expect(plan(as[0], '10:00')).toMatchObject({ ready: '10:30', basis: 'estimate' });
+    });
   });
 
   it('warns when the building is ready only after collection closes', () => {

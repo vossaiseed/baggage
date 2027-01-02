@@ -14,6 +14,7 @@
 import { assertCan } from '../rbac.js';
 import { addressKey } from '../address.js';
 import { ROLE } from '../constants.js';
+import { assignedTo, NOT_STARTED } from '../visitOwner.js';
 import { collectionRows } from './collectionDataService.js';
 import { bagsPastTheDoor, flightPriorities, visitMinutes } from './checkinService.js';
 import { collectionOpenFor } from './travelerService.js';
@@ -149,6 +150,7 @@ function deskItem(state, row, ix, now) {
   return {
     row, traveler: t, assignment: a, bags, exceptions, needs, group, since, minutes,
     residence: row.residence, areaName: row.areaName, collector,
+    assigned: a && NOT_STARTED.includes(a.status) ? assignedTo(state, a) : null, // Ops' choice, until someone is on the way
     status: a?.status || null,
     stateLabel: a ? STATE_LABEL[a.status] || a.status : row.stageLabel,
     tagged: bags.filter((b) => b.airline_tag_no).length,

@@ -56,7 +56,7 @@ function sendText(t) {
   if (!t || t.basis === 'none') return 'No collector works this area, so there is no ready time yet.';
   const drive = `drive ${t.drive} min${t.driveMeasured ? ' (measured)' : ''}`;
   if (t.basis === 'waiting') return `Bags have been waiting since ${fmtTime(t.readyAt)} · ${drive}`;
-  const ready = t.basis === 'estimate' ? `Ready about ${fmtTime(t.readyAt)} (estimate, the collector has not set off)` : `Ready ${fmtTime(t.readyAt)}`;
+  const ready = t.basis === 'estimate' ? `Ready about ${fmtTime(t.readyAt)} (estimate, a collector has not set off)` : `Ready ${fmtTime(t.readyAt)}`;
   const when = t.label === 'late' ? `leaving now, the bags wait about ${t.waitMinutes} min` : `send ${span(t.from, t.to)}`;
   return `${ready} · ${drive} · ${when}`;
 }
