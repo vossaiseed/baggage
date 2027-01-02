@@ -24,7 +24,7 @@ export function destroy() { el = null; }
 /** The airline's login: its username, and the one thing worth knowing about it. */
 function loginCell(l, code) {
   if (!l) return `<button type="button" class="btn btn-secondary" data-login="${esc(code)}">Create login</button>`;
-  const state = l.status === 'Disabled' ? chip('Disabled', 'red') : l.must_change ? chip('Password not changed', 'amber') : chip('Active', 'green');
+  const state = l.status === 'Disabled' ? chip('Disabled', 'red') : chip('Active', 'green');
   return `<span class="mono">${esc(l.username)}</span> ${state}<div class="fs-xs muted">${l.last_sign_in_at ? `Last sign-in ${esc(fmtDateTime(l.last_sign_in_at))}` : 'Never signed in'}</div>`;
 }
 
@@ -101,9 +101,9 @@ function draw() {
   window.lucide?.createIcons?.();
 }
 
-const passwordField = () => `<div class="field"><label for="l-pass">First password <span class="req">*</span></label>
+const passwordField = () => `<div class="field"><label for="l-pass">Password <span class="req">*</span></label>
     <input id="l-pass" class="mono" autocomplete="off" spellcheck="false" value="${esc(staff.newPassword())}" />
-    <div class="fs-xs muted">Made up for you; type another if you prefer (${staff.PASSWORD_MIN} characters or more, no spaces). The airline must change it at its first sign-in.</div></div>`;
+    <div class="fs-xs muted">Made up for you; type another if you prefer (${staff.PASSWORD_MIN} characters or more, no spaces).</div></div>`;
 const val = (d, id) => /** @type {HTMLInputElement} */ (d.el.querySelector(id)).value;
 
 function openLogin(a) {
@@ -134,7 +134,7 @@ function openReset(l) {
 function showLogin(u) {
   closeDrawer();
   const address = new URL('../airline-portal/', location.href.split('#')[0]).href;
-  const text = `Check In airline portal\nAddress: ${address}\nUsername: ${u.employee_id}\nPassword: ${u.pin}\nYou will choose your own password when you first sign in.`;
+  const text = `Check In airline portal\nAddress: ${address}\nUsername: ${u.employee_id}\nPassword: ${u.pin}`;
   const d = openDrawer({
     title: `Give this to ${u.name}`,
     bodyHtml: `<p class="fs-sm">The password is shown only now. If it is lost, use Reset password.</p><pre class="mono" id="l-card" style="white-space:pre-wrap;user-select:all">${esc(text)}</pre>`,

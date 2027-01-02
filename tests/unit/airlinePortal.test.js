@@ -54,8 +54,9 @@ describe('the airline account', () => {
     expect(() => enableStaff(s, SV.id, ctx(ADM))).toThrow(/ONE_PER_ROLE|already has/);
     expect(two.employee_id).toBe('AIR-SV-2');
   }));
-  it('gets a first password that must be changed: given by Admin or made up, never the shared 1234', () => {
-    expect(SV.must_change_pin).toBe(true);
+  it('gets a password that keeps working: given by Admin or made up, never the shared 1234', () => {
+    expect(authenticate(s, 'AIR-SV', 'first-pass-sv')?.id).toBe(SV.id);
+    expect(SV).not.toHaveProperty('must_change_pin'); // nothing forces a change at sign-in
     expect(GA.pin).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}$/);
     disableStaff(s, SV.id, 'Replaced', ctx(ADM));
     for (const pin of ['1234', 'has a space', 'x'.repeat(65)]) expect(() => createStaff(s, { role: ROLE.AIRLINE, name: 'X', airline_code: 'SV', pin }, ctx(ADM))).toThrow(/password/);
@@ -67,27 +68,25 @@ describe('the airline account', () => {
     expect(() => change('first-pass-sv', 'short')).toThrow(/8 to 64/);
     expect(() => change('first-pass-sv', 'my-own-pass', 'my-own-pasS')).toThrow(/not the same/);
     expect(() => change('first-pass-sv', 'first-pass-sv')).toThrow(/different/);
-    expect(SV.must_change_pin).toBe(true);
     change('first-pass-sv', 'my-own-pass');
-    expect(SV.must_change_pin).toBe(false);
     expect(authenticate(s, 'AIR-SV', 'first-pass-sv')).toBeNull();
     expect(authenticate(s, 'AIR-SV', 'my-own-pass')?.id).toBe(SV.id);
     expect(() => changeOwnPassword(s, { current: '1234', next: 'ops-password', repeat: 'ops-password' }, ctx(OPS))).toThrow(PermissionError);
-    resetPin(s, SV.id, null, ctx(ADM)); // forgotten: Admin gives a new first password
-    expect([SV.must_change_pin, authenticate(s, 'AIR-SV', 'my-own-pass')]).toEqual([true, null]);
+    resetPin(s, SV.id, null, ctx(ADM)); // forgotten: Admin gives a new one
+    expect(authenticate(s, 'AIR-SV', 'my-own-pass')).toBeNull();
     expect(() => resetPin(s, SV.id, 'another-pass', ctx(OPS))).toThrow(PermissionError);
     const log = JSON.stringify(s.auditLog);
     for (const secret of ['first-pass-sv', 'my-own-pass', SV.pin, GA.pin]) expect(log).not.toContain(secret);
   });
   it('a login made before usernames named the airline keeps working', () => {
-    Object.assign(SV, { id: 'AIR-001', employee_id: 'AIR-001', pin: '1234', must_change_pin: undefined });
+    Object.assign(SV, { id: 'AIR-001', employee_id: 'AIR-001', pin: '1234' });
     expect(authenticate(s, 'AIR-001', '1234')?.airline_code).toBe('SV');
     expect(validateState(s)).toEqual([]);
-    expect(listAirlines(s, ADM).find((r) => r.airline.code === 'SV').login).toMatchObject({ username: 'AIR-001', must_change: false });
+    expect(listAirlines(s, ADM).find((r) => r.airline.code === 'SV').login).toMatchObject({ username: 'AIR-001' });
   });
   it('Admin sees each airline beside its login, without the password', () => {
     const login = (code) => listAirlines(s, ADM).find((r) => r.airline.code === code).login;
-    expect(login('SV')).toMatchObject({ username: 'AIR-SV', status: 'Active', must_change: true, last_sign_in_at: null });
+    expect(login('SV')).toMatchObject({ username: 'AIR-SV', status: 'Active', last_sign_in_at: null });
     noteSignIn(s, SV.id, { now: NOW });
     expect(login('SV').last_sign_in_at).toBe(new Date(NOW).toISOString());
     expect(JSON.stringify(listAirlines(s, ADM))).not.toContain('first-pass-sv');

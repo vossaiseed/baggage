@@ -135,7 +135,7 @@ function loginOf(state, code) {
   const all = (state.users || []).filter((u) => u.role === ROLE.AIRLINE && u.airline_code === code);
   const u = all.find((x) => x.status !== 'Disabled') || all.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
   return u ? { id: u.id, username: u.employee_id, name: u.name, phone: u.phone || null, status: u.status, disabled_reason: u.disabled_reason || null,
-    must_change: !!u.must_change_pin, last_sign_in_at: u.last_sign_in_at || null } : null;
+    last_sign_in_at: u.last_sign_in_at || null } : null;
 }
 
 /**

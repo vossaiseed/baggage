@@ -42,7 +42,7 @@ export const PASSWORD_MIN = 8;
 const PASSWORD_MAX = 64;
 /** No 0/o, 1/l/i: it is read out on the phone or copied from paper. */
 const PASSWORD_LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
-/** @returns {string} a first password such as `k7mq-x3fp` */
+/** @returns {string} a made-up password such as `k7mq-x3fp` */
 export function newPassword() {
   const pick = [...globalThis.crypto.getRandomValues(new Uint32Array(8))].map((n) => PASSWORD_LETTERS[n % PASSWORD_LETTERS.length]);
   return `${pick.slice(0, 4).join('')}-${pick.slice(4).join('')}`;
@@ -113,7 +113,6 @@ export function createStaff(state, input, ctx) {
     area_id: allAreas ? null : (input.area_id ?? null), all_areas: allAreas, warehouse_id: input.warehouse_id ?? null, airport_id: input.airport_id ?? null,
     airline_code: airlineCode,
   });
-  if (airlineCode) user.must_change_pin = true; // the first password is only for the first sign-in
   state.users.push(user);
   nextCounter(state, 'staff');
   audit(state, ctx, { action: 'staff.create', entity: 'User', entityId: user.id, after: { role: user.role, name: user.name, area_id: user.area_id, all_areas: user.all_areas, ...(airlineCode ? { airline_code: airlineCode } : {}) } });
@@ -145,7 +144,7 @@ export function enableStaff(state, id, ctx) {
 }
 
 /**
- * A new PIN. For an airline: a new password (made up when none is given), to be changed at its next sign-in.
+ * A new PIN. For an airline: a new password (made up when none is given).
  * @param {object} state @param {string} id @param {string|null} newPin @param {{user:object, now?:any}} ctx
  */
 export function resetPin(state, id, newPin, ctx) {
@@ -153,7 +152,6 @@ export function resetPin(state, id, newPin, ctx) {
   mustManage(ctx.user, u.role);
   if (u.role === ROLE.AIRLINE) {
     u.pin = checkPassword(newPin || newPassword());
-    u.must_change_pin = true;
   } else {
     if (!/^\d{4}$/.test(String(newPin))) throw new StaffError('INVALID', 'PIN must be 4 digits.');
     u.pin = String(newPin);
@@ -163,7 +161,7 @@ export function resetPin(state, id, newPin, ctx) {
 }
 
 /**
- * The airline changes its own password (always at its first sign-in, then whenever it likes from the account menu).
+ * The airline changes its own password from the account menu, whenever it likes; never forced.
  * @param {object} state @param {{ current: string, next: string, repeat: string }} input @param {{user:object, now?:any}} ctx
  */
 export function changeOwnPassword(state, { current, next, repeat }, ctx) {
@@ -174,7 +172,6 @@ export function changeOwnPassword(state, { current, next, repeat }, ctx) {
   if (p !== String(repeat ?? '')) throw new StaffError('INVALID', 'The two new passwords are not the same.');
   if (p === u.pin) throw new StaffError('INVALID', 'Choose a password different from the current one.');
   u.pin = p;
-  u.must_change_pin = false;
   audit(state, ctx, { action: 'staff.change_password', entity: 'User', entityId: u.id }); // never log the password itself
   return u;
 }
