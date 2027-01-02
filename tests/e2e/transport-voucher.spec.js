@@ -123,7 +123,8 @@ for (const [name, size] of SIZES) {
     await noSideways(page);
     await shot(page, `${name}-5-transport`);
     await page.locator('#depart-airport').click();
-    await expect(page.locator('#arrive-airport')).toBeVisible();
+    await expect(page.locator('#app')).toContainText('The Airport Coordinator scans TRK-');
+    await expect(page.locator('#arrive-airport')).toHaveCount(0);
     await shot(page, `${name}-6-road`);
     expect(errors).toEqual([]);
   });
@@ -156,10 +157,25 @@ for (const [name, size] of SIZES) {
     await expect(page.locator('[data-road-change]')).toContainText('truck TRK-003: Truck breakdown. New seal SEAL-9000');
     await noSideways(page);
     await shot(page, `${name}-8-road`);
-    await page.click('#arrive-airport');
+
+    // the Coordinator's scan of the truck marks it arrived
+    await signIn(page, 'airport-coordinator', 'APC-001');
+    await page.goto('/airport-coordinator/index.html#/dep/incoming');
+    await page.getByRole('button', { name: 'Truck arrived: scan TRK-003' }).click();
+    const scan = page.getByRole('dialog');
+    await scan.locator('[data-rs-manual]').click();
+    await scan.locator('#truck-scan input').fill('TRK-002'); // the truck it replaced
+    await page.keyboard.press('Enter');
+    await expect(scan).toContainText("That is not TRK-003's QR code");
+    await shot(page, `${name}-8b-arrival-scan`);
+    await scan.locator('#truck-scan input').fill('TRK-003');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#\/dep\/seal$/);
+    await expect(page.locator('.overlay')).toHaveCount(0);
+    await page.goto(`/transport/index.html#/trips/${id}`); // still signed in from before
+    await expect(page.locator('.page-subtitle .chip')).toHaveText('Arrived');
     await expect(page.locator('#voucher-state')).toContainText('At the airport');
 
-    await signIn(page, 'airport-coordinator', 'APC-001');
     for (const where of ['incoming', 'seal']) { // the seal is not given away before it is typed
       await page.goto(`/airport-coordinator/index.html#/dep/${where}`);
       const line = page.locator(`[data-tv="${no}"]`);
@@ -181,13 +197,6 @@ for (const [name, size] of SIZES) {
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
     await shot(page, `${name}-10-offload`);
 
-    await page.evaluate(async (tripId) => {
-      const [{ getStore }, ap] = await Promise.all([import('/shared/store.js'), import('/shared/services/airportService.js')]);
-      const s = getStore().get(); const ctx = { user: s.users.find((x) => x.id === 'APC-001'), now: Date.now() };
-      ap.scanTruckAtAirport(s, tripId, { value: 'TRK-003', method: 'HANDHELD', symbology: 'QR' }, ctx);
-      getStore().save();
-    }, id);
-    await page.reload();
     await page.locator('#counted').pressSequentially('2');
     await page.click('#complete');
     await page.locator('[data-tick]').nth(0).check();

@@ -9,7 +9,7 @@
  */
 import { truckTiming } from '../time/truckTiming.js';
 import { truckTimes } from './truckTimesService.js';
-import { dispatchableStops, freeTrucks, inboundTrips, truckShares } from './transportService.js';
+import { dispatchableStops, freeTrucks, inboundTrips, truckHolds, truckShares } from './transportService.js';
 import { airportPlan, buildingKey, collectionPlan, sendPlan, tripTimes } from './truckTimingService.js';
 
 const M = 60e3;
@@ -53,10 +53,13 @@ export function fleetTimes(state, now, plan = collectionPlan(state, now), shares
 
 const byId = (a, b) => String(a.id).localeCompare(String(b.id));
 
-/** The smallest truck that takes them all, so the big ones stay free for the big buildings; else the biggest there is. */
+/**
+ * The smallest truck that takes them all, so the big ones stay free for the big buildings; else the one that takes most.
+ * @param {any[]} trucks @param {number} bags
+ */
 export function bestTruck(trucks, bags) {
-  const sorted = [...trucks].sort((a, b) => a.capacity_bags - b.capacity_bags || byId(a, b));
-  return sorted.find((t) => t.capacity_bags >= bags) || [...trucks].sort((a, b) => b.capacity_bags - a.capacity_bags || byId(a, b))[0] || null;
+  const smallest = (a, b) => a.capacity_bags - b.capacity_bags || byId(a, b);
+  return [...trucks].sort(smallest).find((t) => truckHolds(t) >= bags) || [...trucks].sort((a, b) => truckHolds(b) - truckHolds(a) || smallest(a, b))[0] || null;
 }
 /** The driver who last drove it, else the first one free. */
 const bestDriver = (drivers, truck) => drivers.find((d) => d.truck_id === truck?.id) || [...drivers].sort(byId)[0] || null;
@@ -104,12 +107,12 @@ export function truckPlan(state, user, now) {
       const inTime = trucks.filter((x) => x.at <= latest);
       const driversInTime = drivers.filter((x) => x.at <= latest);
       const here = bestTruck(inTime.filter(ready).map((x) => x.truck), short);
-      const truck = here && here.capacity_bags >= short ? here : bestTruck(inTime.map((x) => x.truck), short);
+      const truck = here && truckHolds(here) >= short ? here : bestTruck(inTime.map((x) => x.truck), short);
       const driver = truck && (bestDriver(driversInTime.filter(ready).map((x) => x.driver), truck) || bestDriver(driversInTime.map((x) => x.driver), truck));
       if (!truck || !driver) break;
       const a = trucks.find((x) => x.truck === truck); const b = drivers.find((x) => x.driver === driver);
       const at = Math.max(a.at, b.at);
-      const takes = Math.min(short, truck.capacity_bags);
+      const takes = Math.min(short, truckHolds(truck));
       picks.push({ truck, driver, at, free: ready(a) && ready(b) });
       a.at = job.doneAt(Math.max(at, leaveAt), takes); b.at = a.at;
       short -= takes;

@@ -11,7 +11,7 @@ import { audit, nextCounter, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
 import { findFlight, tagVerifiedTraveler } from './tagService.js';
-import { notifyPickupVerified } from './transportService.js';
+import { alertAddressNeedsTruck, notifyPickupVerified } from './transportService.js';
 import { upsertFromNusuk, upsertFromAirline, upsertFromMission, areaForDistrict, collectionBlock, openCollection, readGender } from './travelerService.js';
 import { parseCsv } from '../tags/csv.js';
 import { createFlightsNamedByImport, moveToDeparture, readFlightCells } from './flightService.js';
@@ -25,8 +25,7 @@ const liveTravelers = (state) => state.travelers.filter((t) => !t.legacy);
 
 /**
  * "Sync Nusuk" — pull every Nusuk record. When Nusuk is not answering this throws
- * NUSUK_UNAVAILABLE: the desk then works from the airline's flight data alone
- * (collectionDataService.verifyFromFlightData).
+ * NUSUK_UNAVAILABLE. Nothing waits for it: Nusuk is optional, the airline file and the Hajj Mission list verify.
  * @returns {{checked:number, created:number, updated:number}}
  */
 export function syncNusuk(state, ctx) {
@@ -36,7 +35,7 @@ export function syncNusuk(state, ctx) {
     records = integrations().nusuk.fetchAll(state);
   } catch (err) {
     if (err?.code !== 'NUSUK_UNAVAILABLE') throw err;
-    throw new ServiceError('NUSUK_UNAVAILABLE', `${err.message} Import the airline file and verify from the flight data instead.`);
+    throw new ServiceError('NUSUK_UNAVAILABLE', `${err.message} Nusuk is optional: the airline file and the Hajj Mission file are enough to verify.`);
   }
   let created = 0;
   for (const rec of records) if (upsertFromNusuk(state, rec, ctx).created) created++;
@@ -99,6 +98,8 @@ export function syncHajjMission(state, ctx) {
 
 /* ───────────────────────── uploaded files (used when there are no sample records) ───────────────────────── */
 
+export const MISSION_COLUMNS = Object.freeze(['passport', 'name', 'group_no', 'building', 'flat_no', 'street', 'district', 'phone', 'landmark']);
+
 /** An uploaded CSV: the named columns must be there and filled on every row. Nothing is saved otherwise. */
 function uploadRows(csv, required, what) {
   const { header, rows } = parseCsv(csv ?? '');
@@ -110,6 +111,16 @@ function uploadRows(csv, required, what) {
     if (empty) throw new ServiceError('BAD_ROW', `${what} file, line ${line}: "${empty}" is empty.`);
   }
   return rows;
+}
+
+/** The address columns of a Nusuk or Hajj Mission row, or null when it has none. The district gives the map point. */
+function addressCells(state, c) {
+  if (!c.building && !c.district) return null;
+  const area = areaForDistrict(state, c.district);
+  return {
+    building: c.building || '', flat_no: c.flat_no || '', street: c.street || '', district: c.district || '',
+    lat: area?.lat ?? null, lng: area?.lng ?? null, contact_phone: c.phone || '', landmark: c.landmark || '',
+  };
 }
 
 /**
@@ -127,12 +138,7 @@ export function importNusukFile(state, csv, ctx) {
   let created = 0;
   const named = [];
   for (const [i, { cells: c }] of rows.entries()) {
-    const area = areaForDistrict(state, c.district);
-    const residence = c.building || c.district ? {
-      building: c.building || '', flat_no: c.flat_no || '', street: c.street || '', district: c.district || '',
-      lat: area?.lat ?? null, lng: area?.lng ?? null, contact_phone: c.phone || '', landmark: c.landmark || '',
-    } : null;
-    const r = upsertFromNusuk(state, { nusuk_id: c.nusuk_id, name: c.name, passport: c.passport.toUpperCase(), ...refs[i], boarding_pass_no: c.boarding_pass_no || null, residence }, ctx);
+    const r = upsertFromNusuk(state, { nusuk_id: c.nusuk_id, name: c.name, passport: c.passport.toUpperCase(), ...refs[i], boarding_pass_no: c.boarding_pass_no || null, residence: addressCells(state, c) }, ctx);
     if (r.created) created++;
     named.push(r.traveler);
   }
@@ -142,7 +148,8 @@ export function importNusukFile(state, csv, ctx) {
 }
 
 /**
- * "Import Hajj Mission file" (CSV: passport, name; optional group_no).
+ * "Import Hajj Mission file" (CSV: MISSION_COLUMNS; only passport and name are required). The address columns matter for
+ * a traveler Nusuk does not give us: without an address nobody can be sent to collect the bags.
  * @returns {{rows:number, created:number, updated:number, unmatched:number}} `unmatched` = rows naming nobody in Check In
  */
 export function importHajjMissionFile(state, csv, ctx) {
@@ -151,7 +158,7 @@ export function importHajjMissionFile(state, csv, ctx) {
   let created = 0;
   let unmatched = 0;
   for (const { cells: c } of rows) {
-    const r = upsertFromMission(state, { passport: c.passport.toUpperCase(), name: c.name, group_no: c.group_no || null });
+    const r = upsertFromMission(state, { passport: c.passport.toUpperCase(), name: c.name, group_no: c.group_no || null, residence: addressCells(state, c) });
     if (!r.traveler) unmatched++; else if (r.created) created++;
   }
   audit(state, ctx, { action: 'data.hajj_mission_import', entity: 'Traveler', entityId: '*', after: { rows: rows.length, created, unmatched } });
@@ -159,23 +166,25 @@ export function importHajjMissionFile(state, csv, ctx) {
 }
 
 /**
- * A traveler is verified only when Nusuk, the airline file AND the Hajj Mission list all hold a record and agree:
- * name and passport across all three, flight between Nusuk and the airline (the mission carries no flight).
+ * A traveler is verified only when the airline file AND the Hajj Mission list both hold a record and agree on name and
+ * passport. Nusuk is optional: a traveler who is not in it is matched on those two. When Nusuk does hold them it must
+ * agree too, on name, passport and flight (the mission carries no flight).
  * @returns {{ status:'matched'|'mismatch'|'missing', fields: string[], missing_from: string|null, missing: string[] }}
- *   `missing` lists every absent source ('nusuk' | 'airline' | 'Hajj Mission'); `missing_from` is the same, joined for display.
+ *   `missing` lists every absent required source ('airline' | 'Hajj Mission'); `missing_from` is the same, joined for display.
  */
 export function matchStatus(t) {
   const missing = [];
-  if (!t.nusuk) missing.push('nusuk');
   if (!t.airline) missing.push('airline');
   if (!t.mission) missing.push('Hajj Mission');
   if (missing.length) return { status: 'missing', fields: [], missing_from: missing.join(' and '), missing };
-  const sources = [t.nusuk, t.airline, t.mission];
+  const sources = [t.nusuk, t.airline, t.mission].filter(Boolean);
   const fields = [];
   if (new Set(sources.map((s) => norm(s.name))).size > 1) fields.push('name');
   if (new Set(sources.map((s) => norm(s.passport))).size > 1) fields.push('passport');
-  if (!sameDeparture(t.nusuk, t.airline)) fields.push('flight');
-  const unresolved = fields.filter((f) => !(t.mismatch_resolved?.fields || []).includes(f));
+  if (t.nusuk && !sameDeparture(t.nusuk, t.airline)) fields.push('flight');
+  // A fix made before Nusuk held them settled the airline against the mission. If Nusuk then says a third thing, ask again.
+  const newFromNusuk = (f) => !!t.mismatch_resolved?.without_nusuk && !!t.nusuk && norm(t.nusuk[f]) !== norm(t[f]);
+  const unresolved = fields.filter((f) => !(t.mismatch_resolved?.fields || []).includes(f) || newFromNusuk(f));
   return { status: unresolved.length ? 'mismatch' : 'matched', fields: unresolved, missing_from: null, missing: [] };
 }
 
@@ -269,6 +278,7 @@ export function matchAndVerify(state, travelerId, ctx) {
     throw new ServiceError('NO_FLIGHT', `Cannot verify: ${t.name}'s flight is not in the flight schedule yet. Ops uploads it (Flights → Import flight schedule).`);
   }
   t.data_verified = true;
+  t.verified_without_nusuk = !t.nusuk; // if Nusuk names them later and disagrees, the row asks for a re-check
   // Travelers do not book: verifying is what opens the residence visit and creates the bags. Bags already in the line
   // (a rebooked traveler's, a visit opened earlier) are never doubled; a visit that cannot open yet does not undo the verdict.
   const hasBags = state.bags.some((b) => b.traveler_id === t.id && !b.legacy && !b.withdrawn);
@@ -276,42 +286,47 @@ export function matchAndVerify(state, travelerId, ctx) {
   if (!hasBags && !blocked) openCollection(state, t.id, {}, ctx);
   let advanced = 0;
   for (const bag of bagsAwaitingVerify(state, t.id)) {
-    advanceBag(state, bag.id, 'Data Verified', { user: ctx.user, now: ctx.now, note: 'Nusuk + airline + Hajj Mission data matched' });
+    advanceBag(state, bag.id, 'Data Verified', { user: ctx.user, now: ctx.now, note: `${t.nusuk ? 'Nusuk + airline' : 'Airline'} + Hajj Mission data matched` });
     advanced++;
   }
   const tagging = tagVerifiedTraveler(state, t.id, ctx);
   // Verifying is what makes a building dispatchable: the Transport Manager can send a truck to the
   // address from here, and it meets the Check-in Staff at the door.
   const res = state.residences.find((r) => r.id === t.residence_id) || null;
-  if (res && advanced) notifyPickupVerified(state, { residence: res, traveler: t, bags: advanced }, ctx);
+  if (res && advanced) {
+    notifyPickupVerified(state, { residence: res, traveler: t, bags: advanced }, ctx);
+    alertAddressNeedsTruck(state, res.id, ctx); // more bags here than the truck can take
+  }
   audit(state, ctx, { action: 'traveler.verify', entity: 'Traveler', entityId: t.id, after: { bags: advanced, tagged: tagging.tagged, tag_mode: tagging.mode } });
   return { traveler: t, bagsVerified: advanced, tagged: tagging.tagged, waiting: tagging.waiting, tagMode: tagging.mode, collectionBlocked: blocked?.message ?? null };
 }
 
+/** The sources that can be chosen for a field: those that hold it. The flight is only in Nusuk and the airline file. */
+export const sourcesFor = (t, field) => (field === 'flight' ? ['nusuk', 'airline'] : ['nusuk', 'airline', 'mission']).filter((src) => t[src]);
+
 /**
- * Fix a mismatch: choose which source is right per field. Reason required. The flight is only held by Nusuk and
- * the airline, so only those two can be chosen for it; name and passport may also take the Hajj Mission's.
+ * Fix a mismatch: choose which source is right per field (`sourcesFor`). Reason required.
  * @param {Record<string,'nusuk'|'airline'|'mission'>} choices e.g. { name: 'airline' }
  */
 export function fixMismatch(state, travelerId, choices, reason, ctx) {
   assertCan(ctx.user, 'traveler:fix');
   if (!String(reason || '').trim()) throw new ServiceError('REASON_REQUIRED', 'A reason is required to fix a mismatch.');
   const t = state.travelers.find((x) => x.id === travelerId);
-  if (!t?.nusuk || !t?.airline || !t?.mission) throw new ServiceError('NOT_FIXABLE', 'Only a traveler present in Nusuk, airline AND Hajj Mission data can be fixed.');
+  if (!t?.airline || !t?.mission) throw new ServiceError('NOT_FIXABLE', 'Only a traveler present in both the airline and the Hajj Mission data can be fixed.');
   const m = matchStatus(t);
   if (m.status !== 'mismatch') throw new ServiceError('NOT_MISMATCH', 'There is nothing to fix.');
   const before = { name: t.name, passport: t.passport };
   // The chosen flight is where the pilgrim travels: find it first, so a refusal changes nothing.
-  const flight = m.fields.includes('flight') && ['nusuk', 'airline'].includes(choices?.flight) ? findDeparture(state, t[choices.flight], nowIso(ctx)).flight : null;
+  const flight = m.fields.includes('flight') && sourcesFor(t, 'flight').includes(choices?.flight) ? findDeparture(state, t[choices.flight], nowIso(ctx)).flight : null;
   for (const f of m.fields) {
     const pick = choices?.[f];
-    if (!(f === 'flight' ? ['nusuk', 'airline'] : ['nusuk', 'airline', 'mission']).includes(pick)) throw new ServiceError('CHOICE_REQUIRED', `Choose the correct source for "${f}".`);
+    if (!sourcesFor(t, f).includes(pick)) throw new ServiceError('CHOICE_REQUIRED', `Choose the correct source for "${f}".`);
   }
   if (flight && flight.id !== t.flight_id && !moveToDeparture(state, t, flight, ctx)) {
     throw new ServiceError('ALREADY_STARTED', `${t.name}'s collection has already started on another flight, so they cannot be moved to ${flightLabel(flight)}.`);
   }
   for (const f of m.fields) if (f !== 'flight') t[f] = t[choices[f]][f];
-  t.mismatch_resolved = { fields: [...(t.mismatch_resolved?.fields || []), ...m.fields], reason: reason.trim(), by: ctx.user.id, at: nowIso(ctx) };
+  t.mismatch_resolved = { fields: [...(t.mismatch_resolved?.fields || []), ...m.fields], reason: reason.trim(), by: ctx.user.id, at: nowIso(ctx), without_nusuk: !t.nusuk };
   t.data_rejected = false;
   audit(state, ctx, { action: 'traveler.fix_mismatch', entity: 'Traveler', entityId: t.id, before, after: { name: t.name, passport: t.passport }, note: reason.trim() });
   return t;

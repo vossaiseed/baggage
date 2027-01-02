@@ -15,7 +15,7 @@ import { stageAt, windowFor } from '../time/window.js';
 import { sendWindow, truckTiming } from '../time/truckTiming.js';
 import { truckTimes } from './truckTimesService.js';
 import { flightPriorities, visitMinutes } from './checkinService.js';
-import { inboundTrips, truckAtBuilding, truckShares } from './transportService.js';
+import { inboundTrips, truckAtBuilding, truckShares, truckHolds } from './transportService.js';
 
 const M = 60e3;
 const ms = (d) => new Date(d).getTime();
@@ -194,7 +194,7 @@ export function airportPlan(state, warehouseId, now, plan = collectionPlan(state
   const cutOffs = [...new Set(bags.map((b) => b.flight_id))].map((id) => state.flights.find((f) => f.id === id)?.cut_off_at).filter(Boolean).map((c) => ms(windowFor(c).drive.start));
   const leaveBy = cutOffs.length ? Math.min(...cutOffs) : null;
   const leavesAt = Math.max(screeningAt, now) + (times.screen(first ? bags.length : unscreened.length) + times.load(bags.length)) * M;
-  const largest = Math.max(0, ...state.trucks.filter((x) => x.status !== 'Off duty').map((x) => x.capacity_bags || 0));
+  const largest = Math.max(0, ...state.trucks.filter((x) => x.status !== 'Off duty').map(truckHolds));
   return {
     truck: state.trips.find((x) => x.type === 'Airport' && x.warehouse_id === warehouseId && ['Dispatched', 'Loaded'].includes(x.status)) || null,
     screeningAt, started: startedAt.length > 0, basis, bags: bags.length,

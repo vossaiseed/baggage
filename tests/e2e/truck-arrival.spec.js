@@ -75,10 +75,16 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
     await page.goto(`/transport/index.html#/trips/${sent.tripId}`);
     await expect(page.locator('#app')).toContainText('Confirmed by Check-in');
     await expect(page.locator('[data-arrived]')).toHaveCount(0);
+    await expect(page.locator('.page-subtitle')).toContainText('Arrived at building');
+    await expect(page.locator('[data-stop] .chip').first()).toHaveText('Arrived');
     await page.locator('[data-stop]').first().scrollIntoViewIfNeeded();
     await shot(page, `${name}-transport`);
     await expect(page.locator('#truck-scan-host, [data-rs-manual]')).toHaveCount(0);
     await expect(page.locator('form[data-load]').first()).toBeVisible(); // counting and loading are still Transport's
+    await page.goto('/transport/index.html#/collection-trips');
+    await expect(page.locator(`[data-open="${sent.tripId}"] .chip`)).toHaveText('Arrived at building');
+    await page.goto('/transport/index.html#/');
+    await expect(page.locator('li', { hasText: sent.tripId })).toContainText('Arrived at building');
     expect(errors).toEqual([]);
   });
 }

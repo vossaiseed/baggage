@@ -36,7 +36,7 @@ through Supabase. So turn sharing **off** as well, or the sample records reach e
 
 **Start from clean sample data.** In the private window, open any departure app with `?seed=departure` once:
 `http://localhost:5173/pilgrim/index.html?seed=departure`. The data is rebuilt and the parameter is stripped from the
-URL. (Same as *Admin → Integrations → Reset demo data* or *Ops → Reports → Reset demo data*.) After a reset every
+URL. (Same as *Admin → Integrations → Reset demo data*.) After a reset every
 console signs you out: sign in again. Without step 1 the same address **empties the shared data for everyone**.
 
 ### A3 · Open one tab per role and sign them all in
@@ -272,7 +272,7 @@ Transport tab. Open **Airport trips** and open the trip.
 | # | Do | Expect |
 | --- | --- | --- |
 | 11.1 | **Depart** (only with a valid transport voucher) | "TRV-… is on the road — 2 bag(s) in transit." Bags **Loaded to Airport Truck → In Transit to Airport**. The seal was typed by the warehouse; Transport types nothing. |
-| 11.2 | **Arrived at the airport** | "Arrived — the Coordinator has been told." The trip waits for the seal check. |
+| 11.2 | Nothing more: the Airport Coordinator scans the truck when it arrives (12.1) | The trip turns **Arrived** and Transport gets a message. |
 
 ### Stop 12 · Airport Coordinator — offload, hand over, voucher
 
@@ -281,9 +281,9 @@ Transport tab. Open **Airport trips** and open the trip.
 
 | # | Do | Expect |
 | --- | --- | --- |
-| 12.1 | **Incoming trucks** | The run from Makkah with its transport voucher number, bag count and flight. The seal number is not shown before the check. |
+| 12.1 | **Incoming trucks** → **Truck arrived: scan TRK-002** | The trip turns **Arrived** and the Seal check opens. Before the scan: the run from Makkah with its transport voucher number, bag count and flight. The seal number is not shown before the check. |
 | 12.2 | **Seal check** → read the seal off the door, type `SEAL-4471` → **Record the seal check** | "Seal SEAL-4471 matches — start the offload." A wrong or broken seal raises a High **Seal Broken** and tells Ops. The offload is **not** blocked, but the flight cannot close while that exception is open. |
-| 12.3 | **Offload** → scan the **truck** (`TRK-002`) | "TRK-002 confirmed". No bag is scanned. |
+| 12.3 | **Offload** → **Offload this truck** | The count box. The truck was scanned in 12.1; no bag is scanned. |
 | 12.4 | Count the bags, type `2` → **Receive the bags at the airport** | "2 bag(s) received at the airport." **In Transit to Airport → Received at Airport**; driver and truck free. A wrong count receives nothing, raises a High **Count Mismatch** and opens the checklist. |
 | 12.5 | **SGS signature** → **Open the voucher** | The truck's Transport voucher with its bags, by airline tag. Nothing to scan. |
 | 12.6 | Officer `A. Officer` → sign in the box with the mouse or a finger → **Sign for 2 bag(s)** | "SGS signed for 2 bag(s)." Bags **Received at Airport → Handed to Airport Authority**. |
@@ -305,7 +305,7 @@ Backend tab.
 | 14.1 | Traveler | Siti's **Track** | Both bags **Loaded on Aircraft**, stage *At the airport*. |
 | 14.2 | Window Monitor | `window-monitor/index.html` as `MON-001` | One read-only wall board: the same flight counts as Ops, the areas, the exception totals. Full-screen button, 30 s refresh, and no action anywhere except **Raise to Ops**. |
 | 14.3 | Ops | **Flights** → SV 1821 → **Bags & details** | The counts agree with the monitor exactly — both read the same model. |
-| 14.4 | Ops | **Reports** → **Export bags CSV**, then exceptions and scans | CSVs download. The bag ledger carries the full 12-step history and every scan carries a method. |
+| 14.4 | Ops | **Reports** → **Download** → **Bags**, then **Problems** and **Scans** | CSVs download. The bag ledger carries the full 12-step history and every scan carries a method. |
 | 14.5 | Ops | **Closure** | SV 1821 is **not** ready: Asif Karim's and Fatima Noor's 4 bags have not moved. That is right, a flight closes only when every bag is accounted for. To see one close, rack all 8 bags of SV 1944 (C22), then **Closure** → SV 1944 → **Checklist** → **Close flight**. Do it after C23 and C24. |
 | 14.6 | Admin | **Audit** | The whole run: verifying, tags, check-in, every bag status, the voucher and the manifest. |
 
@@ -337,7 +337,7 @@ fresh reset — the seed deliberately leaves one traveler set up for each case.
 | C7 | Boarding-pass fix | **Boarding pass** → Ahmad Yusuf → **Fix & re-verify** with a reason | Verified, flag cleared. |
 | C8 | No airline tags | automated only: The sample airlines can all issue tags, so this cannot be shown by hand (`tests/unit/departureFlow.test.js`) | The bags wait at **Data Verified**, listed on Backend → Tags under **Waiting for an airline tag** with **Issue tag(s)**, and Ops is told once. There is no other tag to use instead. |
 | C9 | Damaged tag | After C13: **Tags** → **Void & replace** | Old tag **Void**; a spare from the same batch if there is one, else a new tag from the airline. The request closes. |
-| C10 | Nusuk outage fallback | **Admin → Integrations → Simulate outage** on Nusuk, then Backend → **Verify from flight data** with a reason | Only works while Nusuk is down and only for a traveler Nusuk never returned. Bags advance to Data Verified, Ops is notified. When Nusuk returns and disagrees, the traveler comes back as **recheck**. |
+| C10 | Nusuk is optional | **Admin → Integrations → Simulate outage** on Nusuk, then Backend: a traveler in the airline file and on the Hajj Mission list still verifies. | Banner "Nusuk is not answering … Nusuk is optional"; the row reads **Verified** |
 | C11 | Manifest gap | Set the console switch below, then **Manifest** | The gap is shown. Confirming by hand demands a reason; **Notify Ops** raises a High *Manifest Gap*. |
 | C12 | No airline feed | **Manifest** → PK 760 | PIA reads *Not connected*; a manual confirmation with a reason is the only route. |
 

@@ -94,13 +94,12 @@ function loadedAirportTruck() {
 function truckAtAirport() {
   const trip = loadedAirportTruck();
   tr.departForAirport(s, trip.id, ctx(TM));
-  tr.arriveAtAirport(s, trip.id, ctx(TM));
+  ap.scanTruckAtAirport(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(APC));
   return trip;
 }
 
 /** The truck's QR scanned once, then the number typed — receives every bag. No bag is scanned. */
 function receiveAll(trip) {
-  ap.scanTruckAtAirport(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(APC));
   return ap.confirmOffloadCount(s, trip.id, trip.bag_ids.length, ctx(APC));
 }
 
@@ -162,13 +161,20 @@ describe('driving the airport run (Transport Manager)', () => {
     expect(() => tr.departForAirport(s, trip.id, ctx(CHK1))).toThrow(PermissionError);
   });
 
-  it('arrives at the airport and tells the Coordinator, without giving the seal number away', () => {
+  it('the Coordinator\'s scan of the truck marks it Arrived, and nothing else does', () => {
     const trip = loadedAirportTruck();
-    expect(() => tr.arriveAtAirport(s, trip.id, ctx(TM))).toThrow(/Depart the warehouse/);
+    const scan = (user, value = trip.truck_id) => ap.scanTruckAtAirport(s, trip.id, { value, method: 'HANDHELD', symbology: 'QR' }, ctx(user));
+    expect(() => scan(APC)).toThrow(/not left the warehouse/);
     tr.departForAirport(s, trip.id, ctx(TM));
-    const out = tr.arriveAtAirport(s, trip.id, ctx(TM));
-    expect(out.status).toBe('Arrived');
-    expect(s.notifications.some((n) => n.roles.includes('airport_coordinator') && /gate/i.test(n.title + n.body))).toBe(true);
+    expect(() => scan(TM)).toThrow(PermissionError);
+    expect(scan(APC, 'TRK-001')).toMatchObject({ ok: false, result: 'UNKNOWN' });
+    expect(trip.status).toBe('En Route'); // another truck's code changes nothing
+    const plate = s.trucks.find((t) => t.id === trip.truck_id).plate_no;
+    expect(scan(APC, String(plate).toLowerCase())).toMatchObject({ ok: true });
+    expect(trip).toMatchObject({ status: 'Arrived', arrived_by: APC.id });
+    expect(trip.arrived_at).toBeTruthy();
+    expect(s.notifications.at(-1)).toMatchObject({ roles: ['transport_manager'], title: 'TRK-002 arrived at the airport', link: `#/trips/${trip.id}` });
+    expect(scan(APC)).toMatchObject({ ok: false, result: 'DUPLICATE' });
     expect(s.notifications.some((n) => n.roles.includes('airport_coordinator') && n.body.includes(SEAL))).toBe(false);
     // the truck is still Busy — it is not empty until the Coordinator offloads it
     expect(s.trucks.find((t) => t.id === 'TRK-002').status).toBe('Busy');
@@ -210,7 +216,7 @@ describe('incoming + seal check (Airport Coordinator)', () => {
     const trip = loadedAirportTruck();
     expect(() => ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC))).toThrow(/not at the gate/);
     tr.departForAirport(s, trip.id, ctx(TM));
-    tr.arriveAtAirport(s, trip.id, ctx(TM));
+    ap.scanTruckAtAirport(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(APC));
     expect(() => ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(WM))).toThrow(PermissionError);
     expect(() => ap.checkSeal(s, trip.id, { sealNo: '' }, ctx(APC))).toThrow(/seal number/i);
   });
@@ -219,19 +225,20 @@ describe('incoming + seal check (Airport Coordinator)', () => {
 describe('offload by truck scan + count match (bags are not scanned one by one)', () => {
   const qr = (trip, value = trip.truck_id) => ({ value, method: 'HANDHELD', symbology: 'QR' });
 
-  it('will not scan the truck before the seal is checked, and refuses another truck\'s code', () => {
+  it('a truck marked arrived before the scan did it is scanned once and keeps its arrival time', () => {
     const trip = truckAtAirport();
-    expect(() => ap.scanTruckAtAirport(s, trip.id, qr(trip), ctx(APC))).toThrow(/Check the seal/);
-    ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
-    expect(ap.scanTruckAtAirport(s, trip.id, qr(trip, 'TRK-001'), ctx(APC))).toMatchObject({ ok: false, result: 'UNKNOWN' });
-    expect(ap.scanTruckAtAirport(s, trip.id, qr(trip), ctx(APC))).toMatchObject({ ok: true });
-  });
-
-  it('needs the truck scanned and a typed number before anything is received', () => {
-    const trip = truckAtAirport();
+    trip.offload = null;
+    trip.arrived_at = '2026-06-01T01:00:00.000Z';
     ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
     expect(() => ap.confirmOffloadCount(s, trip.id, 2, ctx(APC))).toThrow(/Scan the truck/);
-    ap.scanTruckAtAirport(s, trip.id, qr(trip), ctx(APC));
+    expect(ap.scanTruckAtAirport(s, trip.id, qr(trip), ctx(APC))).toMatchObject({ ok: true });
+    expect(trip.arrived_at).toBe('2026-06-01T01:00:00.000Z');
+  });
+
+  it('needs the seal checked and a typed number before anything is received', () => {
+    const trip = truckAtAirport();
+    expect(() => ap.confirmOffloadCount(s, trip.id, 2, ctx(APC))).toThrow(/Check the seal/);
+    ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
     expect(() => ap.confirmOffloadCount(s, trip.id, '', ctx(APC))).toThrow(/type the number/);
     expect(() => ap.confirmOffloadCount(s, trip.id, 2, ctx(WM))).toThrow(PermissionError);
   });
@@ -239,7 +246,6 @@ describe('offload by truck scan + count match (bags are not scanned one by one)'
   it('a matching count receives every bag at once with ZERO bag scans and frees the driver and truck', () => {
     const trip = truckAtAirport();
     ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
-    ap.scanTruckAtAirport(s, trip.id, qr(trip), ctx(APC));
     const r = ap.confirmOffloadCount(s, trip.id, '2', ctx(APC));
     expect(r).toMatchObject({ ok: true, received: 2 });
     expect(trip.bag_ids.every((id) => bagById(id).status === 'Received at Airport')).toBe(true);
@@ -253,7 +259,6 @@ describe('offload by truck scan + count match (bags are not scanned one by one)'
   it('a wrong count receives nothing, raises a High Count Mismatch and keeps the loaded bags for the checklist', () => {
     const trip = truckAtAirport();
     ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
-    ap.scanTruckAtAirport(s, trip.id, qr(trip), ctx(APC));
     const r = ap.confirmOffloadCount(s, trip.id, 1, ctx(APC));
     expect(r).toMatchObject({ ok: false, code: 'COUNT_MISMATCH', expected: 2, counted: 1 });
     expect(trip.bag_ids.every((id) => bagById(id).status === 'In Transit to Airport')).toBe(true);
@@ -264,7 +269,6 @@ describe('offload by truck scan + count match (bags are not scanned one by one)'
   it('find the difference: tick what came off, report the rest missing — the ticked are received, the missing stay In Transit, nothing is scanned', () => {
     const trip = truckAtAirport();
     ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
-    ap.scanTruckAtAirport(s, trip.id, qr(trip), ctx(APC));
     ap.confirmOffloadCount(s, trip.id, 1, ctx(APC));
     const [came, lost] = trip.bag_ids;
     // leaving a bag behind is deliberate: it has to be reported
@@ -289,7 +293,6 @@ describe('offload by truck scan + count match (bags are not scanned one by one)'
   it('the ticked bags must equal the typed count, travel on this truck and be in transit; it needs a difference to resolve', () => {
     const trip = truckAtAirport();
     ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
-    ap.scanTruckAtAirport(s, trip.id, qr(trip), ctx(APC));
     expect(() => ap.receiveCheckedBags(s, trip.id, { bagIds: [trip.bag_ids[0]], reportMissing: true }, ctx(APC))).toThrow(/no count difference/);
     ap.confirmOffloadCount(s, trip.id, 1, ctx(APC));
     expect(() => ap.receiveCheckedBags(s, trip.id, { bagIds: [], reportMissing: true }, ctx(APC))).toThrow(/Tick the bags/);
@@ -303,7 +306,6 @@ describe('offload by truck scan + count match (bags are not scanned one by one)'
   it('counting MORE than was loaded cannot be ticked away — count again', () => {
     const trip = truckAtAirport();
     ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
-    ap.scanTruckAtAirport(s, trip.id, qr(trip), ctx(APC));
     expect(ap.confirmOffloadCount(s, trip.id, 3, ctx(APC))).toMatchObject({ ok: false, message: expect.stringMatching(/count again/) });
     expect(() => ap.receiveCheckedBags(s, trip.id, { bagIds: trip.bag_ids, reportMissing: true }, ctx(APC))).toThrow(/counted 3 bag\(s\).*ticked 2/);
   });
@@ -431,8 +433,7 @@ describe('SGS signs the Transport voucher', () => {
   it('leaves out a missing bag, a cancelled flight, and a bag that came again on a later truck', () => {
     const trip = truckAtAirport();
     ap.checkSeal(s, trip.id, { sealNo: SEAL }, ctx(APC));
-    ap.scanTruckAtAirport(s, trip.id, { value: trip.truck_id, method: 'HANDHELD', symbology: 'QR' }, ctx(APC));
-    ap.confirmOffloadCount(s, trip.id, 1, ctx(APC));
+      ap.confirmOffloadCount(s, trip.id, 1, ctx(APC));
     ap.receiveCheckedBags(s, trip.id, { bagIds: [trip.bag_ids[0]], reportMissing: true }, ctx(APC));
     expect(sgsState(s, trip).toSign.map((b) => b.id)).toEqual([trip.bag_ids[0]]);
 

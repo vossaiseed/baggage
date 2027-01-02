@@ -26,11 +26,12 @@ export function departureSectionHtml() {
   return `
     ${nextCardHtml([
     { count: sum.atGate, headline: (n) => `${n} truck${n === 1 ? ' is' : 's are'} at the gate waiting for a seal check`, href: '#/dep/seal', label: 'Check the seal' },
-    { count: sum.toOffload, headline: (n) => `${n} truck${n === 1 ? ' is' : 's are'} ready to offload`, detail: 'Scan the truck once and count the bags off.', href: '#/dep/offload', label: 'Start offload' },
+    { count: sum.toOffload, headline: (n) => `${n} truck${n === 1 ? ' is' : 's are'} ready to offload`, detail: 'Count the bags off and type the number.', href: '#/dep/offload', label: 'Start offload' },
     { count: sum.toSign, headline: (n) => `${n} truck${n === 1 ? '' : 's'} waiting for the SGS signature`, detail: 'The SGS officer signs the Transport voucher.', href: '#/dep/sgs', label: 'Open SGS signature' },
     { count: sum.refused, headline: (n) => `${n} bag${n === 1 ? '' : 's'} refused by SGS`, detail: 'Check them with the officer, then ask for the signature.', href: '#/dep/sgs', label: 'Open SGS signature' },
+    { count: sum.enRoute, headline: (n) => `${n} truck${n === 1 ? ' is' : 's are'} on the way`, detail: 'Scan the truck when it reaches the airport: that marks it arrived.', href: '#/dep/incoming', label: 'Open Incoming trucks' },
     { count: sum.openExceptions, headline: (n) => `${n} open exception${n === 1 ? '' : 's'}`, href: '#/exceptions', label: 'Open Exceptions' },
-  ], { idle: sum.enRoute ? `${sum.enRoute} truck(s) are on the way — nothing to do until one arrives.` : 'No trucks are inbound and nothing is waiting.' })}
+  ], { idle: 'No trucks are inbound and nothing is waiting.' })}
     ${tilesHtml([
     { n: sum.enRoute, label: 'En route', href: '#/dep/incoming' },
     { n: sum.atGate, label: 'Awaiting seal check', href: '#/dep/seal' },
@@ -56,7 +57,7 @@ export function departureSectionHtml() {
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:var(--s2);padding:var(--s2) 0;border-bottom:1px solid var(--border)">
           <div><strong class="mono">${esc(r.trip.truck_id)}</strong>
             <span class="fs-xs muted">&middot; ${r.bags.length || r.trip.expected_count || 0} bag${(r.bags.length || r.trip.expected_count) === 1 ? '' : 's'} &middot; ${esc(flightsText(r.trip, r.flights))}${r.trip.transport_voucher ? ` &middot; ${esc(voucherNo(r.trip))}` : ''}</span></div>
-          ${chip(r.trip.status, r.trip.status === 'Arrived' ? 'amber' : 'blue')}
+          ${chip(r.trip.status, r.trip.status === 'Arrived' ? 'green' : 'blue')}
         </div>`).join('')}</div>`
     : '<p class="fs-sm muted">No airport trucks are inbound.</p>'}
     </div>`;

@@ -69,6 +69,7 @@ test('ten finished trips give the report and the measured drive time', async ({ 
   await page.click('#e-go');
   await expect(area).toContainText('truck 60 min from the warehouse');
   await page.goto('/operations-manager/index.html#/reports');
+  await page.getByRole('tab', { name: 'All', exact: true }).click();
   await expect(page.locator('#app')).toContainText('7 of 9 (78%)');
   expect(errors).toEqual([]);
 });

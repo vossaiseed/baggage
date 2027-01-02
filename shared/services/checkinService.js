@@ -20,6 +20,7 @@ import { ServiceError } from './errors.js';
 import { validateLpn } from '../tags/validateLpn.js';
 import { integrations } from '../integrations/index.js';
 import { airlinePolicyFor, collectionOpenFor } from './travelerService.js';
+import { alertAddressNeedsTruck } from './transportService.js';
 
 const ms = (d) => new Date(d).getTime();
 const norm = (s) => String(s || '').trim().toUpperCase();
@@ -651,6 +652,7 @@ export function handToTransport(state, id, ctx, { announce = true } = {}) {
   // is no stored `area.pending_pickups` to keep in step any more.
   a.handed_bag_ids = activeBags(state, a).map((b) => b.id);
   if (announce) notify(state, { role: 'transport_manager', title: `${n} bag(s) ready at ${residence?.building || 'a residence'}`, body: `${residence?.building || 'Residence'}, ${residence?.district || area?.name || ''} — ready for the truck.`, link: '#/' }, ctx);
+  alertAddressNeedsTruck(state, a.residence_id, ctx); // an extra bag at the door can be one too many for the truck
   audit(state, ctx, { action: 'assignment.handed_to_transport', entity: 'CollectionAssignment', entityId: a.id, after: { bags: n, residence_id: a.residence_id } });
   return { assignment: a, bags: n };
 }

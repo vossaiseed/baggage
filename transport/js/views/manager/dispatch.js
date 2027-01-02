@@ -8,6 +8,7 @@
  */
 import { S, user, run, chip } from '../../data.js';
 import { voucherNo } from '../../../../shared/transportVoucher.js';
+import { getConfig } from '../../../../shared/config.js';
 import * as tr from '../../../../shared/services/transportService.js';
 import * as tt from '../../../../shared/services/truckTimingService.js';
 import * as choice from '../../../../shared/services/truckChoiceService.js';
@@ -16,6 +17,7 @@ import { SEND_LABELS } from '../../../../shared/time/truckTiming.js';
 import { esc, fmtTime, openDrawer, closeDrawer, toast } from '../../ui.js';
 import { nextCardHtml, wireNextCard } from '../../../../shared/ui/dashboard.js';
 import { outlookChipHtml } from '../../../../shared/ui/windowBar.js';
+import { ARRIVED_AT_BUILDING, shownTripStatus } from '../../../../shared/tripStatus.js';
 import { flightLabel } from '../../../../shared/flight.js';
 
 let el = null;
@@ -26,8 +28,9 @@ export function destroy() { el = null; }
 function tripLine(t) {
   const driver = S().drivers.find((d) => d.id === t.driver_id);
   const truck = S().trucks.find((x) => x.id === t.truck_id);
+  const status = shownTripStatus(t);
   return `<li class="row gap-2 wrap fs-sm" style="justify-content:space-between">
-    <span><a class="mono" href="#/trips/${esc(t.id)}">${esc(t.id)}</a> · ${chip(t.status, t.status === 'En Route' ? 'blue' : 'amber')} · ${esc(truck?.id || '')} / ${esc(driver?.name || '')}</span>
+    <span><a class="mono" href="#/trips/${esc(t.id)}">${esc(t.id)}</a> · ${chip(status, status === ARRIVED_AT_BUILDING ? 'green' : status === 'En Route' ? 'blue' : 'amber')} · ${esc(truck?.id || '')} / ${esc(driver?.name || '')}</span>
     <span class="row gap-2">
       <a class="btn btn-ghost" href="#/trips/${esc(t.id)}">Open</a>
       <button type="button" class="btn btn-ghost" data-reroute="${esc(t.id)}">Reroute</button>
@@ -61,7 +64,7 @@ function sendText(t) {
 /** Which truck to send, or when the next one is back. `c` is a row of `truckPlan`. */
 function choiceText(c) {
   if (!c) return '';
-  const name = (p) => `${p.truck.id} (${p.truck.capacity_bags} bags) · ${p.driver.name}${p.free ? '' : `, free about ${fmtTime(p.at)}`}`;
+  const name = (p) => `${p.truck.id} (${tr.truckHolds(p.truck)} bags) · ${p.driver.name}${p.free ? '' : `, free about ${fmtTime(p.at)}`}`;
   const picked = c.picks.map(name).join(' + ');
   const none = c.next ? `${c.next.truck.id} is free about ${fmtTime(c.next.at)}` : 'no truck or driver is on duty';
   if (!c.picks.length) return `No truck left for ${fmtTime(c.leaveAt)}: ${none}.`;
@@ -69,7 +72,7 @@ function choiceText(c) {
   return `${why}Suggested: ${picked}${c.short ? `. ${c.short} bag(s) must wait for another truck: ${none}` : ''}`;
 }
 const driverOptions = (fleet, chosen) => S().drivers.filter((d) => d.status === 'Available').map((d) => option(d.id, d.name, fleet.drivers.find((x) => x.driver === d)?.at, chosen)).join('') || '<option value="">No driver available</option>';
-const truckOptions = (fleet, chosen) => tr.freeTrucks(S()).map((t) => option(t.id, `${t.id} (${t.capacity_bags} bags)`, fleet.trucks.find((x) => x.truck === t)?.at, chosen)).join('') || '<option value="">No truck available</option>';
+const truckOptions = (fleet, chosen) => tr.freeTrucks(S()).map((t) => option(t.id, `${t.id} (${tr.truckHolds(t)} bags)`, fleet.trucks.find((x) => x.truck === t)?.at, chosen)).join('') || '<option value="">No truck available</option>';
 /** Emptied at the airport but still driving back: it may be chosen, and the list says so. */
 const option = (id, text, at, chosen) => `<option value="${esc(id)}" ${id === chosen ? 'selected' : ''}>${esc(text)}${at > Date.now() ? ` · back about ${esc(fmtTime(at))}` : ''}</option>`;
 
@@ -95,7 +98,7 @@ function stopRow(stop) {
       </span>
       <span class="fs-xs muted">${esc(stop.residence.street || stop.residence.district || '')}${who ? ` — ${who}` : ''}</span>
       <span class="fs-xs stop-send">${esc(sendText(stop.send))}</span>
-      ${stop.openTrip ? `<span class="fs-xs stop-send">${esc(stop.openTrip.truck_id)} is already going there and cannot take ${stop.bags.toSend} of the bags.</span>` : ''}
+      ${stop.openTrip ? `<span class="fs-xs text-danger">${esc(stop.openTrip.truck_id)} is already going there and cannot take ${stop.bags.toSend} of the bags. Send another truck.</span>` : ''}
       ${stop.choice ? `<span class="fs-xs ${stop.choice.short ? 'text-danger' : 'stop-send'}" data-choice>${esc(choiceText(stop.choice))}</span>` : ''}
       ${stop.send?.afterClose ? `<span class="fs-xs text-danger">Collection closes at ${esc(fmtTime(stop.send.closesAt))}, before everyone here is checked in. Plan to take what is ready.</span>` : ''}
       <span class="fs-xs muted">${stop.bags.handedOver} of ${stop.bags.outstanding} bag(s) handed over${stop.bags.loaded ? ` · ${stop.bags.loaded} already collected` : ''} · ${esc(READINESS_HINT[stop.readiness] || '')}</span>
@@ -198,12 +201,14 @@ function draw() {
 
   // Collection *and* airport runs (reportSummary only covers collection trips).
   const sendNow = stops.filter((x) => urgent(x.send)).length;
+  const another = stops.filter((x) => x.openTrip).length; // listed again only because its truck cannot take it all
   const airportNow = S().warehouses.filter((w) => { const p = tt.airportPlan(S(), w.id, Date.now()); return p && !p.truck && urgent(p); }).length;
   const activeTrips = S().trips.filter((t) => ['Dispatched', 'Loaded', 'En Route'].includes(t.status)).length;
   const airport = S().warehouses.map((w) => airportRow(w, fleet, picks.get(w.id))).join('');
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Dispatch</h1><p class="page-subtitle">Buildings waiting for a truck — sorted by when the truck has to leave, so it arrives 10–15 minutes before loading</p></div></div>
     ${nextCardHtml([
+    { count: another, headline: (n) => `Send another truck to ${n} building${n === 1 ? '' : 's'}`, detail: 'The truck already sent cannot take all the bags there.', scroll: '.board-row', label: 'Choose buildings' },
     { count: sendNow, headline: (n) => `Send a truck now to ${n} building${n === 1 ? '' : 's'}`, detail: 'Leaving now, the truck is there when the bags are ready. Send the suggested truck, or tick the buildings and choose one.', scroll: '.board-row', label: 'Choose buildings' },
     { count: airportNow, headline: () => 'Send the airport truck now', detail: 'It has to be at the warehouse before screening starts.', scroll: '[data-airport]', label: 'Choose the truck' },
     { count: stops.length, headline: (n) => `${n} building${n === 1 ? ' is' : 's are'} waiting for a truck`, detail: 'Tick the stops one truck should visit, pick a driver and truck, then send it.', scroll: '.board-row', label: 'Choose buildings' },
@@ -241,7 +246,7 @@ function draw() {
       btn.textContent = n ? `Send truck to ${n} building${n === 1 ? '' : 's'}` : 'Send truck';
       hint.textContent = !ready ? 'No driver or truck is available right now.' : !n ? 'Tick a building first.' : [
         n > 1 ? `Order: ${run1.stops.map((x) => `${x.name} (${fmtTime(x.eta)})`).join(' → ')}.` : '',
-        over > 0 && n > 1 ? `${truckBox.value} holds ${holds} bags and these buildings have ${run1.bags}. Choose a bigger truck, or untick one.` : '',
+        over > 0 && n > 1 ? `${truckBox.value} holds ${holds} bags and these buildings have ${run1.bags}. ${holds < getConfig().maxBagsPerTruck ? 'Choose a bigger truck, or untick one' : 'That is the most one truck may take: untick one'}.` : '',
         over > 0 && n === 1 ? `${truckBox.value} takes ${holds} of the ${run1.bags} bags. The building stays here for another truck.` : '',
         ...run1.better.map((x) => `Bags at ${x.name} would wait about ${x.minutes} min for this truck. A second truck is better there.`),
       ].filter(Boolean).join(' ');
@@ -286,7 +291,7 @@ function openReroute(tripId) {
   const d = openDrawer({ title: `Reroute ${tripId}`, bodyHtml: `
     <p class="fs-sm muted">Currently ${esc(truck?.id || '')} / ${esc(driver?.name || '')}. Swap the driver and/or truck (the replaced one goes "Off duty").${trip.transport_voucher && trip.status === 'Loaded' ? ` <strong>Transport voucher ${esc(voucherNo(trip))} will be cancelled</strong>: the warehouse must issue a new one before the truck leaves.` : ''}${trip.transport_voucher && onRoad ? ` Transport voucher ${esc(voucherNo(trip))} stays valid and gets a note. <strong>Tell the driver to write the change on the paper by hand.</strong>` : ''}</p>
     <div class="field"><label for="rr-driver">New driver</label><select id="rr-driver"><option value="">— keep current —</option>${S().drivers.filter((x) => x.status === 'Available').map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>
-    <div class="field"><label for="rr-truck">New truck</label><select id="rr-truck"><option value="">— keep current —</option>${tr.freeTrucks(S()).map((x) => `<option value="${esc(x.id)}">${esc(x.id)} (${x.capacity_bags} bags)</option>`).join('')}</select></div>
+    <div class="field"><label for="rr-truck">New truck</label><select id="rr-truck"><option value="">— keep current —</option>${tr.freeTrucks(S()).map((x) => `<option value="${esc(x.id)}">${esc(x.id)} (${tr.truckHolds(x)} bags)</option>`).join('')}</select></div>
     ${onRoad ? '<div id="rr-seal-field" hidden><div class="field"><label for="rr-seal">Seal number on the new truck</label><input id="rr-seal" autocomplete="off" /><div class="hint">Leave it empty if no seal was fitted. The airport then records a seal problem.</div></div></div>' : ''}
     <div class="field"><label for="rr-why">Reason <span class="req">*</span></label><input id="rr-why" placeholder="e.g. Truck breakdown" /></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="rr-go">Reroute</button>' });

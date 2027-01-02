@@ -21,6 +21,7 @@ import { esc, icon } from './format.js';
  * @typedef {object} OverflowItem
  * @property {string} label           Visible text.
  * @property {Record<string,string>} [data]  `data-*` attributes — how the view wires it.
+ * @property {string} [detail]         A quieter second line: what the item does or holds.
  * @property {string} [iconName]      Lucide name (verify it exists in shared/vendor/lucide.min.js).
  * @property {boolean} [danger]       Renders in the danger hue. Pair it with a confirm step.
  * @property {boolean} [disabled]
@@ -36,7 +37,7 @@ function itemHtml(it) {
     .map(([k, v]) => ` data-${esc(k)}="${esc(v)}"`)
     .join('');
   return `<button type="button" role="menuitem" class="overflow-item${it.danger ? ' danger' : ''}"${attrs}${it.disabled ? ' disabled' : ''}>`
-    + `${it.iconName ? icon(it.iconName, 16) : ''}<span>${esc(it.label)}</span></button>`;
+    + `${it.iconName ? icon(it.iconName, 16) : ''}<span>${esc(it.label)}${it.detail ? `<span class="overflow-detail">${esc(it.detail)}</span>` : ''}</span></button>`;
 }
 
 /**
@@ -48,13 +49,14 @@ function itemHtml(it) {
  * @param {object} opts
  * @param {(OverflowItem|'-'|false|null|undefined)[]} opts.items
  * @param {string} [opts.label] Accessible name of the trigger.
+ * @param {string} [opts.text] A button with this word instead of the ⋯ (a "Download" menu).
  * @returns {string}
  */
-export function overflowHtml({ items, label = 'More actions' }) {
+export function overflowHtml({ items, label = 'More actions', text = '' }) {
   const kept = (items || []).filter(Boolean);
   if (!kept.some((i) => i !== '-')) return '';
   return `<div class="overflow" data-overflow>
-    <button type="button" class="overflow-btn" aria-haspopup="true" aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}">${icon('more-horizontal', 18)}</button>
+    <button type="button" class="overflow-btn${text ? ' with-text btn btn-secondary' : ''}" aria-haspopup="true" aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}">${text ? `${esc(text)}${icon('chevron-down', 16)}` : icon('more-horizontal', 18)}</button>
     <div class="overflow-menu" role="menu" hidden>${kept.map(itemHtml).join('')}</div>
   </div>`;
 }

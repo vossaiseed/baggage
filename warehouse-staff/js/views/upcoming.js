@@ -3,6 +3,7 @@ import { S, user, chip, esc, levelColor } from '../data.js';
 import { upcomingTrucks } from '../../../shared/services/warehouseService.js';
 import { tripTimes } from '../../../shared/services/truckTimingService.js';
 import { truckTimes } from '../../../shared/services/truckTimesService.js';
+import { ARRIVED_AT_BUILDING, shownTripStatus } from '../../../shared/tripStatus.js';
 import { fmtRelative, fmtDateTime, fmtTime } from '../ui.js';
 import { navigate } from '../router.js';
 
@@ -10,7 +11,7 @@ let el = null;
 export function render(params, app) { el = app; draw(); return { destroy, poll: draw, refresh: draw }; }
 export function destroy() { el = null; }
 
-const TRIP_COLOR = { Dispatched: 'blue', Loaded: 'blue', 'En Route': 'amber', Arrived: 'green' };
+const TRIP_COLOR = { Dispatched: 'blue', [ARRIVED_AT_BUILDING]: 'blue', Loaded: 'blue', 'En Route': 'amber', Arrived: 'green' };
 
 function card(r) {
   const t = r.trip;
@@ -19,7 +20,7 @@ function card(r) {
   return `<div class="card stack gap-2">
     <div class="row gap-2 wrap" style="align-items:center">
       <strong class="fs-md">${esc(t.truck_id)}</strong>
-      ${chip(t.status, TRIP_COLOR[t.status] || 'grey')}
+      ${chip(shownTripStatus(t), TRIP_COLOR[shownTripStatus(t)] || 'grey')}
       ${r.priority <= 3 ? chip(`P${r.priority}`, 'blue') : ''}
       ${r.alertLevel ? chip(r.alertLevel === 'red' ? 'Overdue' : 'Running late', levelColor(r.alertLevel)) : ''}
     </div>

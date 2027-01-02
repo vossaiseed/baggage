@@ -58,9 +58,8 @@ async function buildLine(page, stage) {
       wh.loadBagsOntoTruck(s, run.id, { bagIds, counted: bagIds.length }, c('WM-001'));
       tv.issueVoucher(s, run.id, { sealNo: 'SEAL-4471', idChecked: true }, c('WM-001'));
       tr.departForAirport(s, run.id, c('TM-001'));
-      tr.arriveAtAirport(s, run.id, c('TM-001'));
-      ap.checkSeal(s, run.id, { sealNo: 'SEAL-4471', intact: true }, c('APC-001'));
       ap.scanTruckAtAirport(s, run.id, qr(run.truck_id), c('APC-001'));
+      ap.checkSeal(s, run.id, { sealNo: 'SEAL-4471', intact: true }, c('APC-001'));
     }
     if (upTo === 'sgs') ap.confirmOffloadCount(s, run.id, bagIds.length, c('APC-001'));
     store.save();

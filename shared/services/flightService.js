@@ -19,7 +19,7 @@ import {
 } from '../constants.js';
 import { assertCan, scopeFilter } from '../rbac.js';
 import { makeFlight } from '../models.js';
-import { statusIndex, markRebooked } from './bagService.js';
+import { canBeHeld, statusIndex, markRebooked } from './bagService.js';
 import { forecast, computeAlerts, windowFor, stageAt, collectionOpen } from '../time/window.js';
 import { integrations } from '../integrations/index.js';
 import { outlookContext, outlookFor } from './forecastService.js';
@@ -638,7 +638,7 @@ export function cancelFlight(state, flightId, input, ctx) {
   // 2. Where the bags are now decides who has to act.
   const bags = bagsOf(state, flight.id);
   const groups = bagGroups(bags);
-  const toHold = bags.filter((b) => idx(b.status) >= idx('Checked-in') && idx(b.status) <= idx('Received at Airport'));
+  const toHold = bags.filter(canBeHeld);
   const byWarehouse = [...new Set(toHold.filter((b) => idx(b.status) < idx('Received at Airport')).map((b) => b.warehouse_id).filter(Boolean))];
   const byAirport = [...new Set(toHold.filter((b) => b.status === 'Received at Airport').map((b) => b.airport_id).filter(Boolean))];
 

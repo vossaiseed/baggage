@@ -109,8 +109,8 @@ export function testIntegration(state, id, ctx) {
 
 /**
  * Take an integration down (or bring it back) for the demo. Only adapters with a `probe()` can be
- * simulated — today that is Nusuk, and taking it down is what puts the Backend desk into
- * flight-data-only mode. The switch lives on `state.simulated.outages`, outside the domain data,
+ * simulated — today that is Nusuk, and taking it down stops its sync and nothing else:
+ * Nusuk is optional. The switch lives on `state.simulated.outages`, outside the domain data,
  * so "Reset demo data" clears it.
  * @param {object} state @param {string} id @param {boolean} offline @param {object} ctx
  */
@@ -320,6 +320,11 @@ export function auditFacets(state, user) {
 }
 
 /* ───────────────────────── demo data ───────────────────────── */
+
+/** What "Reset demo data" does, in the words both pages show: with the sample records off it leaves nothing. */
+export const resetMeaning = () => (sampleRecordsOn()
+  ? 'Deletes everything done so far and puts the sample flights, travelers and bags back. The arrival apps are not touched.'
+  : 'Deletes every flight, traveler, bag, trip and exception, on every device that shares this data. Nothing is put back: only the standard sign-in accounts, areas, drivers and trucks stay. The arrival apps are not touched.');
 
 /**
  * Rebuild the v7 store from scratch: migrations (which re-import the old `rabel_ui_*` keys,

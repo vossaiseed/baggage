@@ -134,6 +134,7 @@ function actionBar(r) {
         label: `More actions for ${flightLabel(f) || f.id}`,
         items: [
           open && { label: 'Edit cut-off', data: { edit: f.id }, iconName: 'clock' },
+          { label: 'Flight summary', data: { summary: f.id }, iconName: 'truck' },
           f.airline_code && { label: 'Message the airline', data: { message: f.id }, iconName: 'message-square' },
           f.status !== 'Cancelled' && { label: 'Print information sheet', data: { sheet: f.id }, iconName: 'printer' },
           { label: 'Add another date', data: { repeat: f.id }, iconName: 'calendar-plus' },
@@ -211,6 +212,7 @@ function draw() {
     /** @type {HTMLElement|null} */ (el?.querySelector(`[data-fold="${k}"]`))?.focus();
   }));
   el.querySelectorAll('[data-next-scroll]').forEach((b) => b.addEventListener('click', () => el.querySelector(b.dataset.nextScroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
+  el.querySelectorAll('[data-summary]').forEach((b) => b.addEventListener('click', () => navigate(`#/reports/flights/${encodeURIComponent(b.dataset.summary)}`)));
   el.querySelectorAll('[data-detail]').forEach((b) => b.addEventListener('click', () => openDetail(b.dataset.detail)));
   el.querySelectorAll('[data-message]').forEach((b) => b.addEventListener('click', () => navigate(`#/messages/${encodeURIComponent(b.dataset.message)}`)));
   el.querySelectorAll('[data-sheet]').forEach((b) => b.addEventListener('click', () => { const sheet = read((s, u) => flightSheet(s, u, b.dataset.sheet), null); if (sheet) printFlightSheets([sheet]); }));

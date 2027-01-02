@@ -1,16 +1,14 @@
 /**
- * collectionDataService — the Data collection read model: what Nusuk and the airline's flight
- * data say about every traveler, grouped the three ways the desk actually works in.
+ * collectionDataService — the Data collection read model: what the airline file, the Hajj
+ * Mission list and Nusuk say about every traveler, grouped the three ways the desk actually works in.
  *
  *   nusukStatus            is the Nusuk integration answering right now?
  *   collectionRows         one row per traveler: source, match, stage, flight, airline, area
- *   byFlight / byNusuk / byArea / byAirline   the four groupings
+ *   byFlight / bySource / byArea / byAirline   the four groupings
  *   airlineBreakdown       the same airline-wise counts with no traveler identity in them
- *   travelerDetail         one traveler: Nusuk vs the airline's record, field by field, + bags
+ *   travelerDetail         one traveler: the three sources, field by field, + bags
  *   collectionSummary      the tiles above them
- *   verifyFromFlightData   the fallback: verify from the airline's flight data while Nusuk is down
- *   verifyAllFromFlightData        the same, for a whole flight
- *   verifyAllMatched               verify every unverified traveler whose three sources agree
+ *   verifyAllMatched               verify every unverified traveler whose sources agree
  *   tagLateBookedBags              tag the bags added after their traveler was verified
  *   openMissingCollections         open the visit for verified travelers who have none
  *
@@ -24,30 +22,27 @@
  * policy the collection, the residence weigh-in and `validateLpn` all read.
  *
  * The workflow it encodes:
- *   1. Nusuk answers  → sync Nusuk + import the airline file → match → verify (source "matched").
- *   2. Nusuk is down  → import the airline file only → verify from the flight data alone, with a
- *                       reason (source "airline_only"), audited, Ops notified, badged everywhere.
- *   3. Nusuk is back  → a traveler verified from flight data whose Nusuk record now disagrees
- *                       comes back as stage "recheck" instead of quietly staying verified.
+ *   1. Import the airline file, then the Hajj Mission file. Both are required → match → verify.
+ *   2. Nusuk is optional, before or after. Nobody waits for it, but a record it does hold must agree.
+ *   3. Nusuk names a traveler who is already verified, and disagrees → stage "recheck", instead of
+ *      quietly staying verified.
  */
 import { sampleRecordsOn } from '../sample.js';
 import { assertCan, can, scopeFilter } from '../rbac.js';
 import { itemRecords } from './securityCheckService.js';
-import { ROLE } from '../constants.js';
 import { integrations } from '../integrations/index.js';
 import { matchAndVerify, matchStatus } from './backendService.js';
-import { advanceBag, bagsAwaitingVerify } from './bagService.js';
+import { bagsAwaitingVerify } from './bagService.js';
 import { collectionBlock } from './travelerService.js';
-import { audit, nowIso } from './audit.js';
-import { notify } from './notify.js';
 import { ServiceError } from './errors.js';
 import { flightLabel, sameDeparture, sourceFlightLabel } from '../flight.js';
 
-/** Which sources hold a traveler. `airline_only` is the one the fallback exists for. */
+/** Which sources hold a traveler. The airline file and the Hajj Mission list are required; Nusuk is optional. */
 export const DATA_SOURCES = Object.freeze({
-  both: 'Nusuk + flight data',
-  nusuk_only: 'Nusuk only',
-  airline_only: 'Flight data only',
+  all: 'Airline + Hajj Mission + Nusuk',
+  required: 'Airline + Hajj Mission',
+  no_mission: 'No Hajj Mission record',
+  no_airline: 'No airline record',
   none: 'No source data',
 });
 
@@ -57,9 +52,8 @@ export const STAGES = Object.freeze({
   to_verify: { label: 'To verify', color: 'blue', action: 'Match & verify' },
   mismatch: { label: 'Mismatch', color: 'amber', action: 'Fix' },
   no_flight: { label: 'Flight not in the schedule', color: 'amber', action: null },
-  awaiting_airline: { label: 'Awaiting flight data', color: 'grey', action: 'Import airline file' },
-  awaiting_nusuk: { label: 'Awaiting Nusuk', color: 'grey', get action() { return sampleRecordsOn() ? 'Sync Nusuk' : 'Import Nusuk file'; } },
-  flight_data_only: { label: 'Verify from flight data', color: 'amber', action: 'Verify from flight data' },
+  awaiting_airline: { label: 'Awaiting airline data', color: 'grey', action: 'Import airline file' },
+  awaiting_mission: { label: 'Awaiting Hajj Mission', color: 'grey', get action() { return sampleRecordsOn() ? 'Sync Hajj Mission' : 'Import Hajj Mission file'; } },
   recheck: { label: 'Re-check against Nusuk', color: 'amber', action: 'Fix' },
   rejected: { label: 'Rejected', color: 'red', action: 'Fix' },
   no_data: { label: 'No source data', color: 'red', action: null },
@@ -88,35 +82,34 @@ export function nusukStatus(state) {
 
 /* ───────────────────────── rows ───────────────────────── */
 
-/** both | nusuk_only | airline_only | none */
+/** @returns {keyof typeof DATA_SOURCES} */
 function sourceOf(t) {
-  if (t.nusuk && t.airline) return 'both';
-  if (t.nusuk) return 'nusuk_only';
-  if (t.airline) return 'airline_only';
-  return 'none';
+  if (t.airline && t.mission) return t.nusuk ? 'all' : 'required';
+  if (t.airline) return 'no_mission';
+  return t.nusuk || t.mission ? 'no_airline' : 'none';
 }
 
-/** The single stage a row is in. `nusukOffline` decides whether an airline-only row is actionable. */
-function stageOf(t, source, match, nusukOffline) {
+/** The single stage a row is in. Nobody ever waits for Nusuk. */
+function stageOf(t, match) {
   if (t.data_verified) {
-    // Verified from flight data alone, and Nusuk has since answered: re-check unless all three
-    // sources now agree. `missing` counts too — a traveler still off the Hajj Mission roster has
-    // not been confirmed against it, and the point of this stage is that nothing is quietly verified.
-    return (t.verified_source === 'airline_only' && t.nusuk && match.status !== 'matched') ? 'recheck' : 'verified';
+    // Verified without Nusuk, and Nusuk has since named them and disagrees: never left quietly verified. Travelers verified
+    // from the airline's file alone (`airline_only`, no longer possible) are asked about until the required sources agree.
+    const late = t.nusuk && ((t.verified_without_nusuk && match.status === 'mismatch') || (t.verified_source === 'airline_only' && match.status !== 'matched'));
+    return late ? 'recheck' : 'verified';
   }
   if (t.data_rejected) return 'rejected';
   if (!t.flight_id && (t.nusuk?.flight_code || t.airline?.flight_code)) return 'no_flight'; // waits for Ops' schedule
-  if (source === 'both') return match.status === 'mismatch' ? 'mismatch' : 'to_verify';
-  if (source === 'nusuk_only') return 'awaiting_airline';
-  if (source === 'airline_only') return nusukOffline ? 'flight_data_only' : 'awaiting_nusuk';
-  return 'no_data';
+  if (match.status === 'matched') return 'to_verify';
+  if (match.status === 'mismatch') return 'mismatch';
+  if (t.airline) return 'awaiting_mission';
+  return t.nusuk || t.mission ? 'awaiting_airline' : 'no_data';
 }
 
 /** The airline company a traveler belongs to: the flight's airline, else the code the row carries. */
 function airlineCodeOf(t, flight) { return flight?.airline_code || t.airline_code || null; }
 
 /** One row from one traveler — the shared core of every grouping and of `travelerDetail`. */
-function buildRow(state, t, nusukOffline, now) {
+function buildRow(state, t, now) {
   const res = (state.residences || []).find((r) => r.id === t.residence_id) || null;
   const flight = (state.flights || []).find((f) => f.id === t.flight_id) || null;
   const area = (state.collectionAreas || []).find((a) => a.id === (res?.collection_area_id ?? t.collection_area_id)) || null;
@@ -124,7 +117,7 @@ function buildRow(state, t, nusukOffline, now) {
   const airline = airlineCode ? ((state.airlines || []).find((a) => a.code === airlineCode) || null) : null;
   const source = sourceOf(t);
   const match = matchStatus(t);
-  const stage = stageOf(t, source, match, nusukOffline);
+  const stage = stageOf(t, match);
   const bagsToTag = t.data_verified ? bagsAwaitingVerify(state, t.id).length : 0;
   const bagCount = (state.bags || []).filter((b) => b.traveler_id === t.id && !b.legacy && !b.withdrawn).length;
   // Verified but no bags: the visit could not open when they were verified (no area, collection closed…), or they were
@@ -156,10 +149,9 @@ function buildRow(state, t, nusukOffline, now) {
     noCollectionReason: block && block.code !== 'ALREADY_OPEN' ? block.message : null,
     canOpenCollection,
     // Verified is a verdict on the DATA, so it stays — but bags added after it was given still need
-    // Backend's step, and `matchAndVerify` is what gives it to them. Only while all three sources
+    // Backend's step, and `matchAndVerify` is what gives it to them. Only while the sources
     // agree: anything else is a data question, and the row asks that first.
     canVerify: stage === 'to_verify' || (stage === 'verified' && match.status === 'matched' && bagsToTag > 0) || canOpenCollection,
-    canVerifyFromFlightData: stage === 'flight_data_only' && !!t.flight_id,
   };
 }
 
@@ -174,21 +166,14 @@ const flightOrder = (r) => (r.flight ? `${r.flight.code} ${r.flight.flight_date 
  */
 export function collectionRows(state, user, filters = {}) {
   assertCan(user, 'traveler:read');
-  const nusuk = nusukStatus(state);
   return live(scopeFilter(user, 'travelers', state.travelers))
     .filter((t) => (filters.flightId ? t.flight_id === filters.flightId : true))
     .filter((t) => (filters.areaId ? t.collection_area_id === filters.areaId : true))
-    .map((t) => buildRow(state, t, nusuk.offline, filters.now))
+    .map((t) => buildRow(state, t, filters.now))
     .filter((r) => (filters.airlineCode ? r.airlineCode === filters.airlineCode : true))
     .sort((a, b) => flightOrder(a).localeCompare(flightOrder(b))
       || String(a.traveler.name).localeCompare(String(b.traveler.name)));
 }
-
-/**
- * A row "Verify all matched" takes. The `to_verify` stage alone is not enough: it also holds a
- * traveler Nusuk and the airline know who is still off the Hajj Mission roster.
- */
-function isReadyToVerify(r) { return r.stage === 'to_verify' && r.match.status === 'matched'; }
 
 /** Per-stage counts for a set of rows, plus the handful of totals both screens show. */
 function tally(rows) {
@@ -197,13 +182,11 @@ function tally(rows) {
   let airlineOnlyVerified = 0;
   let bagsToTag = 0;
   let travelersToTag = 0;
-  let matchedToVerify = 0;
   let collectionsToOpen = 0;
   for (const r of rows) {
     stages[r.stage]++;
     if (!r.mapped) unmapped++;
     if (r.verifiedSource === 'airline_only') airlineOnlyVerified++;
-    if (isReadyToVerify(r)) matchedToVerify++;
     if (r.canOpenCollection) collectionsToOpen++;
     if (r.canVerify && r.bagsToTag) { bagsToTag += r.bagsToTag; travelersToTag++; }
   }
@@ -216,7 +199,7 @@ function tally(rows) {
     airlineOnlyVerified,
     bagsToTag,
     travelersToTag,
-    matchedToVerify,
+    matchedToVerify: stages.to_verify,
     collectionsToOpen,
     stages,
   };
@@ -262,22 +245,21 @@ export function byFlight(state, user, filters = {}) {
 }
 
 /**
- * Nusuk-wise: which source holds the traveler, in the order the desk cares about
- * (flight-data-only first — those are the ones the fallback is for).
+ * Source-wise: which sources hold the traveler, those missing a required one first.
  * @param {object} state @param {object} user @param {object} [filters] see collectionRows
  */
-export function byNusuk(state, user, filters = {}) {
+export function bySource(state, user, filters = {}) {
   const rows = collectionRows(state, user, filters);
-  const order = ['airline_only', 'both', 'nusuk_only', 'none'];
   const what = {
-    both: 'In Nusuk and in the airline\'s flight data — these are matched and verified normally.',
-    nusuk_only: 'Nusuk knows them; the airline file has not arrived yet.',
-    airline_only: 'Only the airline\'s flight data has them — no Nusuk record to match against.',
-    none: 'Neither source holds this traveler; the row was created by hand.',
+    no_mission: 'In the airline file, but not on the Hajj Mission list. They cannot be verified until they are.',
+    no_airline: 'The airline file does not have them yet. They cannot be verified until it does.',
+    required: 'In both required sources. Nusuk does not have them, which is fine: it is optional.',
+    all: 'In both required sources and in Nusuk.',
+    none: 'No source holds this traveler; the row was created by hand.',
   };
-  return order.map((id) => {
+  return Object.entries(what).map(([id, text]) => {
     const group = rows.filter((r) => r.source === id);
-    return { key: id, label: DATA_SOURCES[id], what: what[id], rows: group, ...tally(group) };
+    return { key: id, label: DATA_SOURCES[id], what: text, rows: group, ...tally(group) };
   }).filter((g) => g.travelers > 0);
 }
 
@@ -355,8 +337,7 @@ function groupByAirline(rows) {
  * @param {object} state
  */
 export function airlineBreakdown(state) {
-  const nusuk = nusukStatus(state);
-  const rows = live(state.travelers).map((t) => buildRow(state, t, nusuk.offline));
+  const rows = live(state.travelers).map((t) => buildRow(state, t));
   return groupByAirline(rows).map(({ rows: _rows, ...g }) => g);
 }
 
@@ -376,7 +357,7 @@ const COMPARE_FIELDS = Object.freeze([
 const same = (a, b) => String(a ?? '').replace(/\s+/g, ' ').trim().toUpperCase() === String(b ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
 
 /**
- * One traveler, both sides: what Nusuk returned, what the airline company's flight data holds,
+ * One traveler, every side: what the airline file, the Hajj Mission list and Nusuk hold,
  * field by field, against the airline's own policy and this traveler's bags and tags.
  *
  * Read-only and scoped exactly like `collectionRows` — an area-scoped role can only open a
@@ -389,7 +370,7 @@ export function travelerDetail(state, user, travelerId) {
   const t = live(scopeFilter(user, 'travelers', state.travelers)).find((x) => x.id === travelerId);
   if (!t) throw new ServiceError('NOT_FOUND', 'Traveler not found.');
   const nusuk = nusukStatus(state);
-  const row = buildRow(state, t, nusuk.offline);
+  const row = buildRow(state, t);
   const disputed = row.match.fields;
   const settled = t.mismatch_resolved?.fields || [];
   const fields = COMPARE_FIELDS.map((f) => {
@@ -458,7 +439,7 @@ export function collectionSummary(state, user, filters = {}) {
  */
 export function verifyAllMatched(state, filters, ctx) {
   assertCan(ctx.user, 'traveler:verify');
-  const rows = collectionRows(state, ctx.user, filters || {}).filter(isReadyToVerify);
+  const rows = collectionRows(state, ctx.user, filters || {}).filter((r) => r.stage === 'to_verify');
   // `withoutBags`: verified, but their visit could not be opened (each row states why), so they have no bags yet.
   let withoutBags = 0;
   for (const r of rows) if (matchAndVerify(state, r.traveler.id, ctx).collectionBlocked) withoutBags++;
@@ -492,68 +473,4 @@ export function tagLateBookedBags(state, filters, ctx) {
   let bags = 0;
   for (const r of rows) bags += matchAndVerify(state, r.traveler.id, ctx).bagsVerified;
   return { travelers: rows.length, bags };
-}
-
-/* ───────────────────────── the flight-data-only fallback ───────────────────────── */
-
-function requireFallback(state, travelerId, reason) {
-  if (String(reason || '').trim().length < 3) throw new ServiceError('REASON_REQUIRED', 'A reason is required to verify a traveler from the airline\'s flight data alone.');
-  const t = (state.travelers || []).find((x) => x.id === travelerId);
-  if (!t || t.legacy) throw new ServiceError('NOT_FOUND', 'Traveler not found.');
-  if (t.data_verified) throw new ServiceError('ALREADY_VERIFIED', `${t.name} is already verified.`);
-  if (!t.airline) throw new ServiceError('NO_AIRLINE_DATA', `There is no airline flight data for ${t.name} to verify from — import the airline file first.`);
-  if (t.nusuk) throw new ServiceError('HAS_NUSUK', `${t.name} is in Nusuk data — match & verify instead.`);
-  if (!t.flight_id) throw new ServiceError('NO_FLIGHT', `${t.name}'s airline record names flight "${sourceFlightLabel(t.airline) || '—'}", which Check In does not have. Create the flight first.`);
-  return t;
-}
-
-/**
- * Verify a traveler from the airline's flight data alone. Only offered while Nusuk is not
- * answering, and only for a traveler Nusuk has never returned: the reason is mandatory, the
- * traveler is stamped `verified_source: 'airline_only'`, it is audited and Ops is told.
- * Bags go Declared → Data Verified exactly as a matched verification does.
- * @param {object} state @param {string} travelerId @param {string} reason @param {object} ctx
- */
-export function verifyFromFlightData(state, travelerId, reason, ctx) {
-  assertCan(ctx.user, 'traveler:verify');
-  const nusuk = nusukStatus(state);
-  if (nusuk.ok) throw new ServiceError('NUSUK_AVAILABLE', 'Nusuk is answering — sync Nusuk and match the record instead of verifying from flight data alone.');
-  const t = requireFallback(state, travelerId, reason);
-  const flight = (state.flights || []).find((f) => f.id === t.flight_id);
-  t.data_verified = true;
-  t.data_rejected = false;
-  t.verified_source = 'airline_only';
-  t.verified_from_flight_data = { reason: String(reason).trim(), by: ctx.user?.id ?? null, at: nowIso(ctx), nusuk_note: nusuk.note, flight_code: flight?.code ?? null };
-  let advanced = 0;
-  for (const bag of (state.bags || []).filter((b) => b.traveler_id === t.id && b.status === 'Declared')) {
-    advanceBag(state, bag.id, 'Data Verified', { user: ctx.user, now: ctx.now, note: `Airline flight data only (Nusuk unavailable): ${String(reason).trim()}` });
-    advanced++;
-  }
-  audit(state, ctx, { action: 'traveler.verify_flight_data_only', entity: 'Traveler', entityId: t.id, after: { flight: flight?.code ?? null, bags: advanced, verified_source: 'airline_only' }, note: String(reason).trim() });
-  notify(state, {
-    role: ROLE.OPS_MANAGER, severity: 'warning',
-    title: `Verified from flight data only: ${t.name}`,
-    body: `${flightLabel(flight) || 'no flight'} · no Nusuk record (${nusuk.note}). Reason: ${String(reason).trim()}`,
-  }, ctx);
-  return { traveler: t, bagsVerified: advanced };
-}
-
-/**
- * The same fallback for every flight-data-only traveler (optionally one flight). One reason covers
- * the batch — it is the outage that is being recorded, not a per-traveler decision.
- * @param {object} state @param {{ flightId?: string|null, areaId?: string|null }} filters
- * @param {string} reason @param {object} ctx
- */
-export function verifyAllFromFlightData(state, filters, reason, ctx) {
-  assertCan(ctx.user, 'traveler:verify');
-  const rows = collectionRows(state, ctx.user, filters || {}).filter((r) => r.canVerifyFromFlightData);
-  if (!rows.length) throw new ServiceError('NOTHING_TO_VERIFY', 'No traveler is waiting to be verified from flight data.');
-  let verified = 0;
-  let bags = 0;
-  for (const r of rows) {
-    const res = verifyFromFlightData(state, r.traveler.id, reason, ctx);
-    verified++;
-    bags += res.bagsVerified;
-  }
-  return { verified, bags };
 }

@@ -1,179 +1,128 @@
 /**
- * Reports — one roll-up over a chosen time range, plus CSV exports of the bag, exception and
- * scan ledgers. Every number comes from shared/services/reportService.js.
+ * Reports (docs/reports-page-plan.md): 1 right now · 2 what was done in a period · 3 the flights of that period.
+ * The period buttons stand on part 2 and never change part 1. Every number comes from `opsOverview`; this page counts nothing.
  */
-import { S, read, chip, store, user } from '../data.js';
+import { read, chip } from '../data.js';
 import * as rep from '../../../shared/services/reportService.js';
+import { aboutMinutes } from '../../../shared/services/forecastService.js';
 import { itemLedger, ITEM_COLUMNS } from '../../../shared/services/securityCheckService.js';
 import { voucherLedger, VOUCHER_COLUMNS } from '../../../shared/services/transportVoucherRecords.js';
 import { vouchersLink } from '../../../shared/ui/transportVoucherPage.js';
-import { resetDemoData } from '../../../shared/services/adminService.js';
-import { esc, fmtDateTime, downloadBlob, emptyState, toast, confirmDialog } from '../ui.js';
-import { kpiTile } from '../components/kpi-tile.js';
+import { esc, fmtDate, fmtDateTime, fmtTime, downloadBlob, emptyState } from '../ui.js';
+import { countWords as words, printReport } from '../../../shared/ui/reportsPrint.js';
+import { mountOverflows, overflowHtml } from '../../../shared/ui/overflow.js';
 import { outlookChipHtml } from '../../../shared/ui/windowBar.js';
 import { flightLabel } from '../../../shared/flight.js';
 
-let el = null;
-let hours = 24;
+/** Flights listed at once; the Flight summary has all of them. */
+const SHOWN = 50;
 
-export function render(params, app) { el = app; draw(); return { destroy, refresh: draw, poll: draw }; }
+let el = null;
+let period = 'today';
+let drawn = '';
+
+export function render(params, app) { el = app; drawn = ''; draw(); return { destroy, refresh: draw, poll: draw }; }
 export function destroy() { el = null; }
 
-const stat = (k, v) => `<div><span class="k">${esc(k)}</span><span class="v">${esc(v ?? '—')}</span></div>`;
-const onTime = (t) => (t.judged ? `${t.onTime} of ${t.judged} (${t.percent}%)` : '—');
-const mins = (n) => (n == null ? '—' : `${n} min`);
+const minutes = (n) => (n == null ? '—' : aboutMinutes(n));
 
-function section(title, body) {
-  return `<section class="card"><h2 class="section-title">${esc(title)}</h2>${body}</section>`;
+const tile = (n, label, href, tone) => `<a class="fg-tile rp-tile ${n ? tone : ''}" href="${href}"><span class="n">${n}</span><span class="l">${esc(words(n, label))}</span></a>`;
+
+function nowHtml(d) {
+  const most = Math.max(...d.where.map((l) => l.count), 1);
+  return `<section class="card" id="rp-now">
+    <div class="rp-head"><h2 class="section-title">Right now</h2><span class="fs-sm muted">The period below does not change these</span></div>
+    <div class="fg-tiles">
+      ${tile(d.flightsToWatch, 'flight(s) behind or at risk', '#/forecast', 'is-warn')}
+      ${tile(d.bagsToDeliver, 'bag(s) still to deliver', '#/reports/flights', '')}
+      ${tile(d.bagsMissing, 'bag(s) missing', '#/reports/vouchers', 'is-stop')}
+      ${tile(d.openProblems, 'open problem(s)', '#/exceptions', 'is-warn')}
+    </div>
+    ${d.where.length ? `<h3 class="rp-sub">Where the bags still to deliver are</h3>
+      <div id="rp-where">${d.where.map((l) => `<div class="rp-line"><span>${esc(l.label)}</span><span class="n">${l.count}</span><span class="fs-bar" aria-hidden="true"><span style="width:${Math.round((l.count / most) * 100)}%"></span></span></div>`).join('')}</div>`
+    : '<p class="muted">No bag is waiting to be delivered.</p>'}
+    ${linksHtml(d.also, 'Also:')}
+  </section>`;
 }
 
-function flightTable(r) {
-  return `<div class="table-wrap"><table><thead><tr>
-      <th>Flight</th><th>Cut-off</th><th class="num">Bags</th><th class="num">To move</th><th class="num">Accounted</th>
-      <th class="num">Residence→WH</th><th class="num">WH dwell</th><th class="num">WH→Airport</th><th>State</th></tr></thead>
-    <tbody>${r.flights.map((f) => `<tr>
-      <td>${esc(flightLabel(f.flight))}</td>
-      <td>${esc(fmtDateTime(f.flight.cut_off_at))}</td>
-      <td class="num">${f.counts.total}</td>
-      <td class="num">${f.counts.toMove}</td>
-      <td class="num">${f.counts.accounted}</td>
-      <td class="num">${esc(mins(f.avgResidenceToWarehouseMin))}</td>
-      <td class="num">${esc(mins(f.avgWarehouseDwellMin))}</td>
-      <td class="num">${esc(mins(f.avgWarehouseToAirportMin))}</td>
-      <td>${['Cancelled', 'Completed'].includes(f.flight.status)
-    ? chip(f.flight.status, f.flight.status === 'Cancelled' ? 'red' : 'green')
-    : `<span title="${esc(f.outlook.reason)}">${outlookChipHtml(f.outlook)}</span>`}</td>
-    </tr>`).join('') || '<tr><td colspan="9" class="muted">No flights.</td></tr>'}</tbody></table></div>`;
+const linksHtml = (items, title = '') => (items.length ? `<p class="rp-links">${title ? `<strong>${title}</strong> ` : ''}${items.map((x) => `<a href="${x.href}"><b>${x.n}</b> ${esc(words(x.n, x.label))}</a>`).join('')}</p>` : '');
+
+const periodText = (p) => (p.key === 'all' ? 'Everything on record' : p.key === 'yesterday' ? fmtDate(p.since) : p.key === 'today' ? `${fmtDate(p.since)}, until now` : `${fmtDate(p.since)} until now`);
+
+function doneHtml(d, p) {
+  const t = d.trucks;
+  return `<section class="card mt" id="rp-done">
+    <div class="rp-head"><div><h2 class="section-title">What was done</h2><span class="fs-sm muted" id="rp-period">${esc(periodText(p))}</span></div>
+      <div class="segmented" role="tablist" aria-label="Period">${rep.REPORT_PERIODS.map(([key, label]) => `<button type="button" class="tab" role="tab" aria-selected="${key === p.key}" data-period="${key}">${label}</button>`).join('')}</div></div>
+    <h3 class="rp-sub">Bags that reached each step</h3>
+    <ol class="rp-steps">${d.steps.map((s) => `<li><span class="n">${s.n}</span><span class="l">${esc(s.label)}</span></li>`).join('')}</ol>
+    <h3 class="rp-sub">How long it took, on average</h3>
+    <div class="rp-times">
+      ${d.times.map((x) => `<div><span class="l">${esc(x.label)}</span><strong>${esc(minutes(x.minutes))}</strong><span class="fs-xs muted">${esc(x.minutes == null ? 'none in this period' : x.how)}</span></div>`).join('')}
+      <div><span class="l">Trucks on time</span><strong>${t.judged ? `${t.onTime} of ${t.judged} (${t.percent}%)` : '—'}</strong><span class="fs-xs muted">${!t.judged ? 'none in this period' : t.waited ? `bags waited ${esc(minutes(t.waited))} in total` : 'no bag waited for a truck'}</span></div>
+    </div>
+    <h3 class="rp-sub">Problems</h3>
+    ${linksHtml(d.problems) || '<p class="muted">No problems in this period.</p>'}
+  </section>`;
+}
+
+function flightsHtml(rows) {
+  return `<section class="card mt" id="rp-flights">
+    <div class="rp-head"><div><h2 class="section-title">Flights of this period</h2><span class="fs-sm muted">Cut-off in the period, or bags that moved in it. Their numbers are as they are now</span></div>
+      <div class="row gap-2 wrap"><a class="btn btn-secondary" id="flight-summary" href="#/reports/flights">Open flight summary</a>${vouchersLink('#/reports/vouchers')}</div></div>
+    ${rows.length ? `<div class="table-wrap"><table class="fs-cards"><thead><tr><th>Flight</th><th>Cut-off</th><th class="num">Bags</th><th class="num">On the aircraft</th><th class="num">Still to deliver</th><th>State</th></tr></thead>
+      <tbody>${rows.slice(0, SHOWN).map((r) => `<tr>
+        <td><a href="#/reports/flights/${encodeURIComponent(r.flight.id)}"><strong>${esc(flightLabel(r.flight))}</strong></a></td>
+        <td data-label="Cut-off">${esc(fmtDateTime(r.flight.cut_off_at))}</td>
+        <td class="num" data-label="Bags">${r.bags}</td><td class="num" data-label="On aircraft">${r.onAircraft}</td><td class="num" data-label="To deliver">${r.toDeliver}</td>
+        <td data-label="State">${['Cancelled', 'Completed'].includes(r.flight.status)
+    ? chip(r.flight.status === 'Completed' ? 'Closed' : 'Cancelled', r.flight.status === 'Cancelled' ? 'red' : 'green')
+    : `<span title="${esc(r.outlook.reason)}">${outlookChipHtml(r.outlook)}</span>`}</td></tr>`).join('')}</tbody></table></div>
+      ${rows.length > SHOWN ? `<p class="fs-sm muted">The first ${SHOWN} of ${rows.length}. The flight summary has all of them.</p>` : ''}`
+    : '<p class="muted">No flights in this period.</p>'}
+  </section>`;
 }
 
 function draw() {
   if (!el) return;
-  const r = read((s, u) => rep.opsReport(s, u, { now: Date.now(), sinceHours: hours }), null);
+  const now = Date.now();
+  const r = read((s, u) => rep.opsOverview(s, u, { period, now }), null);
   if (!r) { el.innerHTML = emptyState({ message: 'Reports are not available for this account.' }); return; }
+  // The page is read again every few seconds: leave it alone (and the keyboard focus in it) when nothing is new.
+  const next = JSON.stringify([r.now, r.done, r.flights, r.period.key, r.period.since]);
+  if (next === drawn && el.querySelector('#rp-now')) { el.querySelector('#rp-at').textContent = fmtTime(now); return; }
+  drawn = next;
   el.innerHTML = `
-    <div class="page-header">
-      <div><h1 class="page-title">Reports</h1>
-        <p class="page-subtitle">${esc(fmtDateTime(r.range.since))} → ${esc(fmtDateTime(r.range.until))}</p></div>
-      <div class="segmented" role="tablist" aria-label="Time range">
-        ${[[6, '6 h'], [24, '24 h'], [72, '3 days'], [24 * 30, 'Season']].map(([h, label]) => `
-          <button type="button" class="tab" role="tab" aria-selected="${hours === h}" data-hours="${h}">${label}</button>`).join('')}
-      </div>
-    </div>
-
-    <div class="grid grid-cols-4 mb">
-      ${kpiTile({ label: 'Bags in the system', value: r.totals.bags })}
-      ${kpiTile({ label: 'Still to move', value: r.totals.bagsToMove })}
-      ${kpiTile({ label: 'Live flights', value: r.totals.flightsLive })}
-      ${kpiTile({ label: 'Open exceptions', value: r.exceptions.open })}
-    </div>
-
-    ${section('Flights and window compliance', flightTable(r))}
-
-    <div class="report-grid mt">
-      ${section('Residence check-in', `<div class="stat-list">
-        ${stat('Collected', r.checkin.collected)}
-        ${stat('Traveler absent', r.checkin.absent)}
-        ${stat('Called off (flight cancelled)', r.checkin.cancelled)}
-        ${Object.entries(r.checkin.byStatus).map(([k, v]) => stat(k, v)).join('')}
-      </div>`)}
-      ${section('Transport', `<div class="stat-list">
-        ${stat('Collection trips dispatched', r.transport.tripsDispatched)}
-        ${stat('Collection trips arrived', r.transport.tripsArrived)}
-        ${stat('Airport runs', r.transport.airportTrips)}
-        ${stat('Bags moved', r.transport.bagsMoved + r.transport.airportBagsMoved)}
-        ${stat('Average pickup → warehouse', mins(r.transport.avgMinutes))}
-        ${stat('Collection trucks on time', onTime(r.trucksOnTime.collection))}
-        ${stat('Airport trucks on time', onTime(r.trucksOnTime.airport))}
-        ${stat('Bags waited for trucks', mins(r.trucksOnTime.collection.bagsWaited + r.trucksOnTime.airport.bagsWaited))}
-        ${stat('Reroutes', r.transport.reroutes)}
-      </div>`)}
-      ${section('Transport vouchers', `<div class="stat-list">
-        ${stat('Issued in range', r.transportVouchers.issued)}
-        ${stat('Cancelled in range', r.transportVouchers.cancelled)}
-        ${stat('Received in full', r.transportVouchers.received)}
-        ${stat('Received with a difference', r.transportVouchers.difference)}
-        ${stat('Bags missing', r.transportVouchers.missingBags)}
-        ${stat('On the road or at the airport now', r.transportVouchers.onRoad)}
-        ${stat('Signed by SGS in range', r.transportVouchers.sgsSigned)}
-        ${stat('Waiting for SGS now', r.transportVouchers.sgsToSign)}
-      </div><div class="mt">${vouchersLink('#/reports/vouchers')}</div>`)}
-      ${section('Warehouse', `<div class="stat-list">
-        ${stat('Received in range', r.warehouse.received)}
-        ${stat('Screened in range', r.warehouse.screened)}
-        ${stat('Loaded to airport trucks', r.warehouse.loaded)}
-        ${stat('In holding now', r.warehouse.held)}
-        ${stat('Average dwell', mins(r.warehouse.avgDwellMin))}
-        ${stat('Over the 2 h timer now', r.warehouse.overTimerNow)}
-      </div>`)}
-      ${section('Prohibited items', `<div class="stat-list">
-        ${stat('Bags set aside in range', r.security.bagsChecked)}
-        ${stat('Average time set aside', mins(r.security.avgSetAsideMin))}
-        ${stat('Bags refused in range', r.security.refused)}
-        ${stat('Kept in store now', r.security.inStore)}
-        ${Object.entries(r.security.byType).map(([k, v]) => stat(k, v)).join('')}
-      </div>`)}
-      ${section('Airport', `<div class="stat-list">
-        ${stat('Received at the airport', r.airport.receivedAtAirport)}
-        ${stat('Handed to the Airport Authority', r.airport.handedOver)}
-        ${stat('Loaded on aircraft', r.airport.loadedOnAircraft)}
-      </div>`)}
-      ${section('Exceptions', `<div class="stat-list">
-        ${stat('Open', r.exceptions.open)}
-        ${stat('Resolved in range', r.exceptions.resolvedInRange)}
-        ${stat('Average time to resolve', mins(r.exceptions.avgResolutionMin))}
-        ${Object.entries(r.exceptions.byType).map(([k, v]) => stat(k, v)).join('') || stat('By type', 'none')}
-      </div>`)}
-      ${section('Scans', `<div class="stat-list">
-        ${stat('Total in range', r.scans.total)}
-        ${stat('Refused', r.scans.failed)}
-        ${Object.entries(r.scans.byMethod).map(([k, v]) => stat(k, v)).join('')}
-      </div>`)}
-      ${section('Bags by status', `<div class="stat-list">
-        ${Object.entries(r.bags.byStatus).filter(([, v]) => v > 0).map(([k, v]) => stat(k, v)).join('') || stat('No bags', 0)}
-      </div>`)}
-    </div>
-
-    <div class="toolbar mt">
-      <button type="button" class="btn btn-secondary" data-csv="bags">Export bags CSV</button>
-      <button type="button" class="btn btn-secondary" data-csv="exceptions">Export exceptions CSV</button>
-      <button type="button" class="btn btn-secondary" data-csv="scans">Export scans CSV</button>
-      <button type="button" class="btn btn-secondary" data-csv="prohibited-items">Export prohibited items CSV</button>
-      <button type="button" class="btn btn-secondary" data-csv="transport-vouchers">Export transport vouchers CSV</button>
-    </div>
-
-    <section class="card mt danger-zone">
-      <h2 class="section-title">Demo data</h2>
-      <p class="fs-sm">Rebuilds the departure store from the seed — the whole demo starts again from the same place.
-      The arrival apps and the old per-app stores are not touched.</p>
-      <p class="fs-sm muted">Currently holding ${S().flights.length} flight(s), ${S().travelers.length} traveler(s), ${S().bags.length} bag(s).</p>
-      <button type="button" class="btn btn-danger" id="reset">Reset demo data</button>
-    </section>`;
-
-  el.querySelectorAll('[data-hours]').forEach((b) => b.addEventListener('click', () => { hours = Number(b.getAttribute('data-hours')); draw(); }));
-  el.querySelectorAll('[data-csv]').forEach((b) => b.addEventListener('click', () => exportCsv(b.getAttribute('data-csv'))));
-  el.querySelector('#reset').addEventListener('click', openReset);
-}
-
-async function openReset() {
-  const ok = await confirmDialog({
-    title: 'Reset the demo data?',
-    body: 'The departure store is rebuilt from the seed. Anything done in the demo since the last reset is gone.',
-    confirmLabel: 'Reset demo data',
-    danger: true,
-    requireText: 'RESET',
-  });
-  if (!ok) return;
-  try {
-    const next = resetDemoData(store(), { user: user(), now: Date.now() });
-    toast(`Demo data rebuilt — ${next.flights.length} flights, ${next.travelers.length} travelers, ${next.bags.length} bags.`, 'success');
+    <div class="page-header"><div><h1 class="page-title">Reports</h1><p class="page-subtitle">Riyadh time, <span id="rp-at">${esc(fmtTime(now))}</span></p></div>
+      <div class="page-actions">${downloadHtml(r.period.label)}<button type="button" class="btn btn-primary" id="rp-print">Print</button></div></div>
+    ${nowHtml(r.now)}${doneHtml(r.done, r.period)}${flightsHtml(r.flights)}`;
+  el.querySelectorAll('[data-period]').forEach((b) => b.addEventListener('click', () => {
+    period = b.getAttribute('data-period');
     draw();
-  } catch (err) {
-    toast(err.message || String(err), 'error');
-  }
+    el.querySelector(`[data-period="${period}"]`)?.focus({ preventScroll: true });
+  }));
+  // Read again on the tap: the paper holds the numbers of that moment.
+  el.querySelector('#rp-print').addEventListener('click', () => { const at = Date.now(); const data = read((s, u) => rep.opsOverview(s, u, { period, now: at }), null); if (data) printReport(data, periodText(data.period), at); });
+  mountOverflows(el);
+  /** @type {any} */ (window).lucide?.createIcons?.();
+  el.querySelectorAll('[data-csv]').forEach((b) => b.addEventListener('click', () => exportCsv(b.getAttribute('data-csv'))));
 }
+
+/** The files, and what each one holds. Only the scans follow the period. */
+const FILES = [
+  ['bags', 'Bags', 'Every bag, with the time of each step'],
+  ['exceptions', 'Problems', 'Every exception, open and solved'],
+  ['prohibited-items', 'Prohibited items', 'Every item found at screening'],
+  ['transport-vouchers', 'Transport vouchers', 'Every voucher, cancelled ones too'],
+  ['scans', 'Scans', 'For technical checks'],
+];
+const downloadHtml = (periodLabel) => overflowHtml({
+  label: 'Download a CSV file', text: 'Download',
+  items: FILES.map(([kind, label, holds]) => ({ label, detail: `${holds}. ${kind === 'scans' ? `Period: ${periodLabel}` : 'All, until now'}`, data: { csv: kind } })),
+});
 
 const COLUMNS = {
-  bags: ['bag_id', 'tag_no', 'airline_tag_no', 'status', 'traveler', 'nusuk_id', 'flight', 'flight_status', 'area', 'weight_kg', 'extra',
+  bags: ['bag_id', 'airline_tag_no', 'status', 'traveler', 'nusuk_id', 'flight', 'flight_date', 'flight_status', 'area', 'weight_kg', 'extra',
     'checked_in_at', 'received_at_warehouse_at', 'screened_at', 'received_at_airport_at', 'loaded_on_aircraft_at', 'updated_at'],
   exceptions: ['id', 'type', 'severity', 'status', 'raised_at', 'raised_by', 'owner', 'bag_id', 'flight_id', 'area_id', 'value', 'notes', 'resolution', 'resolved_at', 'closed_at'],
   scans: ['id', 'at', 'step', 'method', 'symbology', 'result', 'raw_value', 'user_id', 'bag_id', 'flight_id', 'device_id'],
@@ -182,10 +131,10 @@ const COLUMNS = {
 };
 
 function exportCsv(kind) {
-  const since = Date.now() - hours * 3600e3;
+  const { since, until } = rep.reportPeriod(period, Date.now());
   const rows = read((s, u) => (kind === 'bags' ? rep.bagLedger(s, u, {})
     : kind === 'prohibited-items' ? itemLedger(s, u) : kind === 'transport-vouchers' ? voucherLedger(s, u) : kind === 'exceptions' ? rep.exceptionLedger(s, u)
-      : rep.scanLedger(s, u, { since })), []);
+      : rep.scanLedger(s, u, { since, until })), []);
   if (!rows) return;
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
   downloadBlob(`check-in-${kind}-${stamp}.csv`, rep.toCsv(COLUMNS[kind], rows), 'text/csv');

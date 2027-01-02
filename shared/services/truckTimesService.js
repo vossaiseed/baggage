@@ -124,12 +124,15 @@ export function truckReport(state, user, { since = null, now = Date.now() } = {}
   const visitOf = new Map((state.collectionAssignments || []).flatMap((a) => (a.handed_bag_ids || []).map((id) => [id, a])));
   const bagsById = new Map((state.bags || []).map((b) => [b.id, b]));
   const arrivals = /** @type {Arrival[]} */ ([]);
-  for (const trip of (state.trips || []).filter((t) => ms(t.dispatched_at) >= from && ms(t.dispatched_at) <= now)) {
+  /** A truck belongs to the period it reached the place in (not scanned: when it was loaded). */
+  const inPeriod = (t) => t >= from && t <= now;
+  for (const trip of state.trips || []) {
     const row = { trip, type: trip.type, sentAt: ms(trip.dispatched_at) };
     if (trip.type === 'Airport') {
       const starts = (trip.bag_ids || []).map((id) => bagsById.get(id)).map((b) => ms(b?.screening_started_at || b?.screened_at)).filter(Number.isFinite);
       if (!trip.bag_ids?.length) continue;
       const arrivedAt = row.sentAt + truckTiming().baseToWarehouseMinutes * M;
+      if (!inPeriod(arrivedAt)) continue;
       const readyAt = starts.length ? Math.min(...starts) : NaN;
       arrivals.push({ ...row, place: (state.warehouses || []).find((w) => w.id === trip.warehouse_id)?.name || 'Warehouse', bags: trip.bag_ids.length, arrivedAt, readyAt: readyAt || null, ...verdictOf(arrivedAt, readyAt) });
       continue;
@@ -138,6 +141,7 @@ export function truckReport(state, user, { since = null, now = Date.now() } = {}
       const key = place(stop.residence_id);
       const handed = (trip.bag_ids || []).map((id) => visitOf.get(id)).filter((a) => a && place(a.residence_id) === key).map((a) => ms(a.handed_at)).filter(Number.isFinite);
       const arrivedAt = stop.arrived_marked ? ms(stop.arrived_at) : NaN;
+      if (!inPeriod(arrivedAt || ms(stop.loaded_at) || row.sentAt)) continue;
       const readyAt = handed.length ? Math.max(...handed) : NaN;
       arrivals.push({ ...row, place: residences.get(stop.residence_id)?.building || stop.residence_id, bags: stop.loaded_count, arrivedAt: arrivedAt || null, readyAt: readyAt || null, ...verdictOf(arrivedAt, readyAt) });
     }

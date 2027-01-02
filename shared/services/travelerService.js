@@ -37,6 +37,31 @@ const flightOfRecord = (rec, before) => {
 /* ───────────────────────── Nusuk / airline upserts (used by login-sync and Backend) ───────────────────────── */
 
 /**
+ * Save the address a source gives for a traveler. Nusuk's wins over the Hajj Mission's, whichever file came first, except
+ * once a visit is open on the mission's address: the collector and the truck are already sent there.
+ * @param {'Nusuk'|'Hajj Mission'} source
+ */
+function saveResidence(state, t, r, source) {
+  const area = areaForDistrict(state, r.district);
+  let res = state.residences.find((x) => x.id === t.residence_id) || state.residences.find((x) => (x.traveler_ids || []).includes(t.id));
+  if (!res) {
+    res = { id: `RES-${pad(nextCounter(state, 'residence'), 5)}`, traveler_ids: [t.id], building: r.building, flat_no: r.flat_no, street: r.street, district: r.district,
+      collection_area_id: area?.id ?? null, lat: r.lat, lng: r.lng, contact_phone: r.contact_phone, landmark: r.landmark, source, corrected: {}, change_log: [] };
+    state.residences.push(res);
+  } else {
+    const fromMission = res.source === 'Hajj Mission';
+    if (source === 'Hajj Mission' && !fromMission) return;
+    if (fromMission && activeAssignment(state, t.id)) return;
+    for (const k of ['building', 'street', 'district', 'lat', 'lng']) res[k] = r[k];
+    for (const k of ['flat_no', 'landmark', 'contact_phone']) if (!res.corrected?.[k]) res[k] = r[k];
+    if (!res.collection_area_id || fromMission || res.source === 'Nusuk') res.collection_area_id = res.manual_area ? res.collection_area_id : (area?.id ?? null);
+    if (fromMission) res.source = source;
+  }
+  t.residence_id = res.id;
+  t.collection_area_id = res.collection_area_id;
+}
+
+/**
  * Create or update a Traveler + Residence from a Nusuk record. Fields the traveler corrected
  * (flat no., landmark, contact phone) are NEVER overwritten by a later sync.
  * @returns {{ traveler: any, created: boolean }}
@@ -44,10 +69,18 @@ const flightOfRecord = (rec, before) => {
 export function upsertFromNusuk(state, rec, ctx = {}) {
   const id = `TRV-${rec.nusuk_id}`;
   let t = state.travelers.find((x) => x.id === id) || state.travelers.find((x) => !x.legacy && x.nusuk_id === rec.nusuk_id);
-  // The airline's file can arrive first (or alone, while Nusuk is down). Nusuk then names the SAME person: match the
-  // airline-only record by passport — as `upsertFromAirline` does the other way round — instead of creating a duplicate.
-  // Whatever Nusuk says is then compared with what was verified from the airline's data (stage "recheck").
-  if (!t) t = state.travelers.find((x) => !x.legacy && !x.nusuk && x.airline && norm(x.passport) === norm(rec.passport));
+  // The airline's file usually arrives first, and Nusuk is optional. Nusuk then names the SAME person: match the
+  // record it already has by passport — as `upsertFromAirline` does the other way round — instead of creating a duplicate;
+  // when the passports disagree, by the same name on the same flight, if that is one person only (a MISMATCH to review).
+  // Whatever Nusuk says is then compared with what was verified without it (stage "recheck").
+  if (!t) {
+    const waiting = state.travelers.filter((x) => !x.legacy && !x.nusuk && x.airline);
+    t = waiting.find((x) => [x.passport, x.airline.passport, x.mission?.passport].some((p) => p && norm(p) === norm(rec.passport)));
+    if (!t) {
+      const sameName = waiting.filter((x) => norm(x.airline.name) === norm(rec.name) && sameDeparture(x.airline, rec));
+      if (sameName.length === 1) t = sameName[0];
+    }
+  }
   const created = !t;
   if (t && !t.nusuk_id) t.nusuk_id = rec.nusuk_id;
   const { flight } = findDeparture(state, rec, nowIso(ctx));
@@ -66,22 +99,7 @@ export function upsertFromNusuk(state, rec, ctx = {}) {
   if (rec.boarding_pass_no && !t.boarding_pass_verified) t.boarding_pass_no = rec.boarding_pass_no;
   t.nusuk_synced_at = nowIso(ctx);
 
-  // residence
-  const r = rec.residence;
-  if (r) {
-    let res = state.residences.find((x) => x.id === t.residence_id) || state.residences.find((x) => (x.traveler_ids || []).includes(t.id));
-    if (!res) {
-      res = { id: `RES-${pad(nextCounter(state, 'residence'), 5)}`, traveler_ids: [t.id], building: r.building, flat_no: r.flat_no, street: r.street, district: r.district,
-        collection_area_id: area?.id ?? null, lat: r.lat, lng: r.lng, contact_phone: r.contact_phone, landmark: r.landmark, source: 'Nusuk', corrected: {}, change_log: [] };
-      state.residences.push(res);
-    } else {
-      for (const k of ['building', 'street', 'district', 'lat', 'lng']) res[k] = r[k];
-      for (const k of ['flat_no', 'landmark', 'contact_phone']) if (!res.corrected?.[k]) res[k] = r[k];
-      if (!res.collection_area_id || res.source === 'Nusuk') res.collection_area_id = res.manual_area ? res.collection_area_id : (area?.id ?? null);
-    }
-    t.residence_id = res.id;
-    t.collection_area_id = res.collection_area_id;
-  }
+  if (rec.residence) saveResidence(state, t, rec.residence, 'Nusuk');
   return { traveler: t, created };
 }
 
@@ -139,7 +157,7 @@ export function upsertFromAirline(state, rec, ctx = {}) {
  * Attach a Hajj Mission record to the traveler it names. Matched by passport (the one on file, Nusuk's or the airline's);
  * failing that, by the same name when exactly one traveler has no mission record yet — a passport that disagrees is a
  * MISMATCH for Backend to review, not a new traveler. A mission record that names nobody here is NOT turned into a
- * traveler: it has no flight and no residence.
+ * traveler: it has no flight. Its address is used when Nusuk has given none.
  * @returns {{ traveler: any|null, created: boolean }} `created` = this traveler had no mission record before
  */
 export function upsertFromMission(state, rec) {
@@ -153,6 +171,7 @@ export function upsertFromMission(state, rec) {
   if (!t) return { traveler: null, created: false };
   const created = !t.mission;
   t.mission = { name: rec.name, passport: rec.passport, group_no: rec.group_no ?? null };
+  if (rec.residence) saveResidence(state, t, rec.residence, 'Hajj Mission');
   return { traveler: t, created };
 }
 
@@ -252,7 +271,7 @@ export function collectionBlock(state, t, ctx = {}) {
   if (activeAssignment(state, t.id)) return { code: 'ALREADY_OPEN', message: 'This traveler already has a collection.' };
   if (!collectionOpenFor(flight, ctx)) return { code: 'COLLECTION_CLOSED', message: `Residence collection for ${flightLabel(flight)} has closed.` };
   const res = state.residences.find((r) => r.id === t.residence_id);
-  if (!res) return { code: 'NO_RESIDENCE', message: 'No residence on file.' };
+  if (!res) return { code: 'NO_RESIDENCE', message: 'No address yet. It comes with the Hajj Mission or Nusuk file.' };
   if (!state.collectionAreas.some((a) => a.id === res.collection_area_id)) return { code: 'UNMAPPED', message: 'The address is not linked to a collection area.' };
   if (!state.airlines.some((a) => a.code === flight.airline_code)) return { code: 'NO_AIRLINE', message: `${flight.airline_code || 'This airline'} has no airline policy.` };
   return null;

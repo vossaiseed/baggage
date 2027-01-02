@@ -21,6 +21,8 @@ const DEFAULTS = Object.freeze({
   // Flights come only from the airline's schedule that Ops uploads (flightService.importFlightSchedule). A Nusuk or
   // airline file naming a flight that is not in it holds those pilgrims and tells Ops. Off: the imports make the flight.
   flightsFromSchedule: true,
+  // A truck (collection or airport) never takes more bags than this, however big it is (docs/truck-limit-plan.md).
+  maxBagsPerTruck: 50,
   // Minutes used to send trucks on time (shared/time/truckTiming.js). Drive times can be set per area in Ops → Areas.
   truckTiming: {
     earlyMin: 10, earlyMax: 15,      // arrive this long before loading / screening starts

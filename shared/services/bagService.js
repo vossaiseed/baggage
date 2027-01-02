@@ -130,8 +130,19 @@ export function advanceBag(state, bagId, toStatus, ctx = {}) {
 /* ───────────────────────── named side-status helpers ───────────────────────── */
 
 /**
+ * May this bag go to the holding area (its flight being cancelled)? From Checked-in through Received at Airport, and a
+ * rebooked bag still on its rack (with or without its new tag) whose new flight is cancelled too.
+ * @param {any} bag
+ */
+export function canBeHeld(bag) {
+  const idx = statusIndex(bag.status);
+  return onRackAgain(bag) || (idx >= statusIndex('Checked-in') && idx <= statusIndex('Received at Airport'));
+}
+const onRackAgain = (bag) => bag.status === SIDE_STATUSES.REBOOKED || (bag.status === 'Tag Assigned' && !!bag.held_from_status);
+
+/**
  * Cancelled-flight bag -> "Held – Cancelled Flight" (warehouse holding area).
- * Allowed from Checked-in through Received at Airport, only if the flight is Cancelled.
+ * Only if the flight is Cancelled, and `canBeHeld`.
  * @param {object} state @param {string} bagId @param {{user?:object, holdingArea?:string, holdingRack?:string, now?:any, note?:string, system?:boolean}} ctx
  */
 export function holdForCancelledFlight(state, bagId, ctx = {}) {
@@ -139,13 +150,12 @@ export function holdForCancelledFlight(state, bagId, ctx = {}) {
   authorize(ctx, 'bag:hold', bag);
   const flight = (state.flights || []).find((f) => f.id === bag.flight_id);
   if (!flight || flight.status !== 'Cancelled') throw new BagStateError('FLIGHT_NOT_CANCELLED', 'Only bags of a cancelled flight can be held.');
-  const idx = statusIndex(bag.status);
-  if (idx < statusIndex('Checked-in') || idx > statusIndex('Received at Airport')) {
+  if (!canBeHeld(bag)) {
     throw new BagStateError('INVALID_TRANSITION', `A bag that is "${bag.status}" cannot be moved to holding.`);
   }
   const at = nowIso(ctx);
   const before = bag.status;
-  bag.held_from_status = before;
+  if (!onRackAgain(bag)) bag.held_from_status = before; // held a second time: it still left the line where it did the first time
   bag.holding_area = ctx.holdingArea ?? bag.holding_area ?? null;
   bag.holding_rack = ctx.holdingRack ?? bag.holding_rack ?? null;
   bag.held_at = at;

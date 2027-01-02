@@ -1,14 +1,12 @@
 /**
- * Data collection — Nusuk + the airline's flight data, grouped flight-wise, airline-wise,
- * Nusuk-wise or area-wise (collectionDataService owns the grouping, so Ops and Admin see the
+ * Data collection — the airline file + the Hajj Mission list (both required) and Nusuk (optional),
+ * grouped flight-wise, airline-wise, source-wise or area-wise (collectionDataService owns the grouping, so Ops and Admin see the
  * same numbers).
  *
- * Normal path:  Sync Nusuk → Import airline file → match & verify (fix / reject a mismatch).
- * Nusuk down:   Import airline file → "Verify from flight data" with a reason; the traveler is
- *               badged "Flight data only" everywhere afterwards.
+ * Path: Import airline file → Import Hajj Mission file → match & verify (fix / reject a mismatch).
+ * Nusuk can be added at any time; nobody waits for it, but a record it holds must agree.
  *
- * Any row opens a detail drawer: what Nusuk returned beside what the airline company's flight
- * data holds, field by field, against that airline's policy and the traveler's bags and tags.
+ * Any row opens a detail drawer: what the three sources hold, field by field, against that airline's policy and the traveler's bags and tags.
  */
 import { sampleRecordsOn } from '../../../shared/sample.js';
 import { S, run, read, chip, flightOptions } from '../data.js';
@@ -24,7 +22,7 @@ import { flightLabel, sourceFlightLabel } from '../../../shared/flight.js';
 let el = null;
 let flightId = '';
 let airlineCode = '';
-let view = 'flight'; // flight | airline | nusuk | area | all
+let view = 'flight'; // flight | airline | source | area | all
 /** Groups folded shut, as `view|key`; kept while the page polls and redraws. */
 const collapsed = new Set();
 const foldKey = (g) => `${view}|${g.key ?? g.label}`;
@@ -35,7 +33,7 @@ export function destroy() { el = null; }
 const VIEWS = [
   { id: 'flight', label: 'By flight' },
   { id: 'airline', label: 'By airline' },
-  { id: 'nusuk', label: 'By Nusuk source' },
+  { id: 'source', label: 'By data source' },
   { id: 'area', label: 'By collection area' },
   { id: 'all', label: 'All travelers' },
 ];
@@ -49,12 +47,12 @@ function stageChip(r) {
 }
 
 function sourceChip(r) {
-  const color = { both: 'green', nusuk_only: 'blue', airline_only: 'amber', none: 'red' }[r.source];
+  const color = { all: 'green', required: 'green', no_mission: 'amber', no_airline: 'amber', none: 'red' }[r.source];
   return chip(r.sourceLabel, color);
 }
 
 /** The columns the current grouping (or filter) already answers are dropped from the rows. */
-const HIDDEN_COLUMNS = { flight: ['flight'], airline: ['airline'], nusuk: ['source'], area: ['area'], all: [] };
+const HIDDEN_COLUMNS = { flight: ['flight'], airline: ['airline'], source: ['source'], area: ['area'], all: [] };
 
 /** Which columns this render drops: what the grouping answers, plus what a filter has pinned. */
 function hiddenColumns() {
@@ -97,9 +95,8 @@ function groupCounts(g) {
     s.to_verify ? chip(`${s.to_verify} to verify`, 'blue') : '',
     g.bagsToTag ? chip(`${g.bagsToTag} bag(s) to tag`, 'blue') : '',
     s.mismatch ? chip(`${s.mismatch} mismatch`, 'amber') : '',
-    s.flight_data_only ? chip(`${s.flight_data_only} flight data only`, 'amber') : '',
-    s.awaiting_nusuk ? chip(`${s.awaiting_nusuk} awaiting Nusuk`, 'grey') : '',
-    s.awaiting_airline ? chip(`${s.awaiting_airline} awaiting flight data`, 'grey') : '',
+    s.awaiting_airline ? chip(`${s.awaiting_airline} awaiting airline data`, 'grey') : '',
+    s.awaiting_mission ? chip(`${s.awaiting_mission} awaiting Hajj Mission`, 'grey') : '',
     s.recheck ? chip(`${s.recheck} to re-check`, 'amber') : '',
     s.rejected ? chip(`${s.rejected} rejected`, 'red') : '',
     g.unmapped ? chip(`${g.unmapped} unmapped`, 'red') : '',
@@ -136,21 +133,21 @@ function banner(n) {
   return n.ok
     ? `<div class="card" style="margin-block-end:var(--s4);border-inline-start:4px solid var(--success)">
         <strong>Nusuk connected</strong> <span class="fs-sm muted">(${esc(n.mode)}) — ${esc(n.note)}</span>
-        <div class="fs-sm muted">Travelers are matched against Nusuk before they are verified.</div></div>`
-    : `<div class="card" style="margin-block-end:var(--s4);border-inline-start:4px solid var(--danger)">
+        <div class="fs-sm muted">Nusuk is optional. Travelers it does hold are checked against it too.</div></div>`
+    : `<div class="card" style="margin-block-end:var(--s4);border-inline-start:4px solid var(--warning)">
         <strong>Nusuk is not answering</strong> <span class="fs-sm muted">— ${esc(n.note)}</span>
-        <div class="fs-sm">Collect from the airline's flight data only: import the airline file, then
-        <em>Verify from flight data</em> (a reason is required and Operations is notified).</div></div>`;
+        <div class="fs-sm">Carry on: Nusuk is optional. The airline file and the Hajj Mission list are enough to verify.</div></div>`;
 }
 
 function tiles(sum) {
   const t = (n, label, tone = '') => `<div class="tile ${tone}"><span class="n">${n}</span><span class="l">${esc(label)}</span></div>`;
+  const awaiting = sum.stages.awaiting_airline + sum.stages.awaiting_mission;
   return `<div class="kpi-grid">
     ${t(sum.travelers, 'Travelers')}
     ${t(sum.verified, 'Verified', sum.verified ? 'ok' : '')}
     ${t(sum.stages.to_verify, 'To verify', sum.stages.to_verify ? 'warn' : 'ok')}
     ${t(sum.stages.mismatch, 'Mismatch', sum.stages.mismatch ? 'warn' : 'ok')}
-    ${t(sum.stages.flight_data_only + sum.airlineOnlyVerified, 'Flight data only', (sum.stages.flight_data_only + sum.airlineOnlyVerified) ? 'warn' : 'ok')}
+    ${t(awaiting, 'Awaiting data', awaiting ? 'warn' : 'ok')}
     ${t(sum.unmapped, 'Unmapped address', sum.unmapped ? 'bad' : 'ok')}
   </div>`;
 }
@@ -162,28 +159,26 @@ function draw() {
   if (!sum) return;
   const groups = view === 'flight' ? read((s, u) => cd.byFlight(s, u, filters), [])
     : view === 'airline' ? read((s, u) => cd.byAirline(s, u, filters), [])
-      : view === 'nusuk' ? read((s, u) => cd.byNusuk(s, u, filters), [])
+      : view === 'source' ? read((s, u) => cd.bySource(s, u, filters), [])
         : view === 'area' ? read((s, u) => cd.byArea(s, u, filters), [])
           : null;
   const unmapped = be.unmappedAddresses(S());
-  const fallbackWaiting = sum.stages.flight_data_only;
 
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">Data collection</h1>
-      <p class="page-subtitle">Nusuk + the airline's flight data → matched, mismatch, or flight data only</p></div></div>
+      <p class="page-subtitle">The airline file and the Hajj Mission list must agree before a traveler is verified. Nusuk is optional.</p></div></div>
     ${banner(sum.nusuk)}
     ${tiles(sum)}
     <div class="align-grid import-bar" role="group" aria-label="Import data">
-      <button type="button" class="btn btn-secondary" id="sync">${sampleRecordsOn() ? 'Sync Nusuk' : 'Import Nusuk file'}</button>
-      <button type="button" class="btn btn-secondary" id="sync-mission">${sampleRecordsOn() ? 'Sync Hajj Mission' : 'Import Hajj Mission file'}</button>
       <button type="button" class="btn btn-secondary" id="import">Import airline file</button>
+      <button type="button" class="btn btn-secondary" id="sync-mission">${sampleRecordsOn() ? 'Sync Hajj Mission' : 'Import Hajj Mission file'}</button>
+      <button type="button" class="btn btn-secondary" id="sync">${sampleRecordsOn() ? 'Sync Nusuk' : 'Import Nusuk file'} (optional)</button>
     </div>
-    ${sum.matchedToVerify || fallbackWaiting || sum.bagsToTag || sum.collectionsToOpen ? `<div class="bulk-bar">
+    ${sum.matchedToVerify || sum.bagsToTag || sum.collectionsToOpen ? `<div class="bulk-bar">
       <span class="bulk-label">Bulk actions</span>
       ${sum.matchedToVerify ? `<button type="button" class="btn btn-secondary" id="verify-all">Verify all ${sum.matchedToVerify} matched</button>` : ''}
       ${sum.bagsToTag ? `<button type="button" class="btn btn-secondary" id="tag-booked">Tag ${sum.bagsToTag} bag(s) added since verifying</button>` : ''}
       ${sum.collectionsToOpen ? `<button type="button" class="btn btn-secondary" id="open-collections">Arrange ${sum.collectionsToOpen} missing collection(s)</button>` : ''}
-      ${fallbackWaiting ? `<button type="button" class="btn btn-secondary" id="verify-fd">Verify ${fallbackWaiting} from flight data</button>` : ''}
     </div>` : ''}
     <div class="align-grid">
       <select id="air" aria-label="Airline"><option value="">All airlines</option>${airlineOptions()}</select>
@@ -192,9 +187,9 @@ function draw() {
       ${groups ? foldAllHtml(collapsed, groups.map(foldKey)) : ''}
     </div>
     ${unmapped.length ? `<div class="card" style="margin-block-end:var(--s5)"><h2 class="section-title">Unmapped address <span class="chip chip-red">${unmapped.length}</span></h2>
-      <p class="fs-sm muted">Every traveler needs a residence linked to a collection area before their bags can be collected.</p>
-      <ul class="stack gap-2">${unmapped.map((u) => `<li class="row" style="justify-content:space-between;gap:var(--s3);flex-wrap:wrap"><span><strong>${esc(u.traveler.name)}</strong> · ${esc(u.flight)} · ${u.residence ? `${esc(u.residence.building)}, ${esc(u.residence.district)}` : 'no residence'}</span>
-        <span class="row gap-2"><select data-area="${esc(u.traveler.id)}">${S().collectionAreas.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select><button type="button" class="btn btn-secondary" data-map="${esc(u.traveler.id)}">Link area</button></span></li>`).join('')}</ul></div>` : ''}
+      <p class="fs-sm muted">Every traveler needs a residence linked to a collection area before their bags can be collected. A missing address comes with the Hajj Mission or Nusuk file.</p>
+      <ul class="stack gap-2">${unmapped.map((u) => `<li class="row" style="justify-content:space-between;gap:var(--s3);flex-wrap:wrap"><span><strong>${esc(u.traveler.name)}</strong> · ${esc(u.flight)} · ${u.residence ? `${esc(u.residence.building)}, ${esc(u.residence.district)}` : 'no address yet'}</span>
+        ${u.residence ? `<span class="row gap-2"><select data-area="${esc(u.traveler.id)}">${S().collectionAreas.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select><button type="button" class="btn btn-secondary" data-map="${esc(u.traveler.id)}">Link area</button></span>` : ''}</li>`).join('')}</ul></div>` : ''}
     ${groups
     ? (groups.length ? groups.map((g) => groupCard(g, groupSub(g), true)).join('') : '<p class="muted">No travelers.</p>')
     : groupCard({ label: 'All travelers', rows: read((s, u) => cd.collectionRows(s, u, filters), []) || [], ...sum })}`;
@@ -246,10 +241,8 @@ function draw() {
     run((s, c) => cd.openMissingCollections(s, filters, c), (r) => `${r.travelers} collection(s) arranged, ${r.bags} bag(s).`, draw);
   });
   el.querySelector('#import').addEventListener('click', openImport);
-  el.querySelector('#verify-fd')?.addEventListener('click', () => openFlightDataBulk(fallbackWaiting));
   el.querySelectorAll('[data-verify]').forEach((b) => b.addEventListener('click', () => run((s, c) => be.matchAndVerify(s, b.dataset.verify, c), (r) => (r.collectionBlocked ? `Verified — no bags yet. ${r.collectionBlocked}` : `Verified — collection arranged, ${r.bagsVerified} bag(s).`), draw)));
   el.querySelectorAll('[data-fix]').forEach((b) => b.addEventListener('click', () => openFix(b.dataset.fix)));
-  el.querySelectorAll('[data-flightdata]').forEach((b) => b.addEventListener('click', () => openFlightData(b.dataset.flightdata)));
   el.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => openReject(b.dataset.reject)));
   el.querySelectorAll('[data-detail]').forEach((b) => b.addEventListener('click', () => openDetail(b.dataset.detail)));
   el.querySelectorAll('[data-map]').forEach((b) => b.addEventListener('click', () => {
@@ -276,8 +269,7 @@ function airlineOptions() {
  * Split a row's applicable actions into the one it is asking for and the rest.
  *
  * `main` is the first that applies, in the order the desk works them; everything else that
- * applies goes behind the row's ⋯ — never dropped, because a mismatch can also be verifiable
- * from flight data and the row must offer both. Reject is always last, and always in the menu.
+ * applies goes behind the row's ⋯ — never dropped. Reject is always last, and always in the menu.
  * A table of 14 rows used to render 14 primary buttons.
  */
 function rowActions(r, t) {
@@ -285,8 +277,7 @@ function rowActions(r, t) {
   // A verified traveler keeps this action while bags added after the verdict wait at "Declared":
   // same call, but it is the bags it is asking for now, so the button says so.
   if (r.canVerify) avail.push({ label: r.bagsToTag ? `Verify & tag ${r.bagsToTag} new bag(s)` : r.canOpenCollection ? 'Arrange collection' : 'Match & verify', data: { verify: t.id }, iconName: 'badge-check' });
-  if (r.stage === 'mismatch' || r.stage === 'recheck') avail.push({ label: 'Fix the mismatch', data: { fix: t.id }, iconName: 'pencil' });
-  if (r.canVerifyFromFlightData) avail.push({ label: 'Verify from flight data', data: { flightdata: t.id }, iconName: 'database' });
+  if (r.stage === 'mismatch' || (r.stage === 'recheck' && r.match.status === 'mismatch')) avail.push({ label: 'Fix the mismatch', data: { fix: t.id }, iconName: 'pencil' });
   const rest = avail.slice(1);
   // Always openable: the airline's own record for this traveler is the thing the desk checks against.
   rest.push({ label: 'Traveler details', data: { detail: t.id }, iconName: 'user-search' });
@@ -324,11 +315,11 @@ function verifiedMessage(r) {
 /** What an upload did about flights: the ones it created, and any it could not. */
 const flightNote = (r) => `${r.flights_created?.length ? ` Flight ${r.flights_created.join(', ')} created — the cut-off is a guess until Ops sets the real one.` : ''}${r.unscheduled?.length ? ` Not in the flight schedule yet: ${r.unscheduled.join(', ')}. Those pilgrims wait until Ops uploads it (Ops has been told).` : ''}${r.moved?.length ? ` ${r.moved.length} pilgrim(s) moved to their new flight date: verify them again.` : ''}${r.stuck?.length ? ` ${r.stuck.length} pilgrim(s) stay on their first flight, their collection had started: ${r.stuck.join(', ')}. Ops has been told.` : ''}${r.unknown_airlines?.length ? ` No flight made for airline ${r.unknown_airlines.join(', ')}: add it in Admin → Airline policy.` : ''}`;
 
-/** The three files a traveler is checked against. */
+/** The files a traveler is checked against: the airline's and the Hajj Mission's, plus Nusuk's when there is one. */
 const UPLOADS = {
   nusuk: {
     title: 'Import Nusuk file', columns: ['nusuk_id', 'name', 'passport', 'flight', 'flight_date', 'building', 'flat_no', 'street', 'district', 'phone', 'landmark'],
-    note: 'The first four are required. flight_date (YYYY-MM-DD) is the day the flight leaves; it is needed when the same flight number flies on more than one date. The district links the address to a collection area.',
+    note: 'This file is optional: travelers are verified without it. In it, the first four columns are required. flight_date (YYYY-MM-DD) is the day the flight leaves; it is needed when the same flight number flies on more than one date. The district links the address to a collection area.',
     send: (s, csv, c) => be.importNusukFile(s, csv, c),
     done: (r) => `Nusuk: ${r.rows} rows (${r.created} new).${flightNote(r)}`,
   },
@@ -339,10 +330,10 @@ const UPLOADS = {
     done: (r) => `Airline data: ${r.rows} rows (${r.created} new).${flightNote(r)}`,
   },
   mission: {
-    title: 'Import Hajj Mission file', columns: ['passport', 'name', 'group_no'],
-    note: 'Passport and name are required.',
+    title: 'Import Hajj Mission file', columns: be.MISSION_COLUMNS,
+    note: 'Import the airline file first. Passport and name are required. Fill in the address (building, flat_no, street, district, phone, landmark) for travelers who are not in the Nusuk file: without one nobody can be sent to collect their bags. The district links the address to a collection area.',
     send: (s, csv, c) => be.importHajjMissionFile(s, csv, c),
-    done: (r) => `Hajj Mission: ${r.rows} rows, ${r.created} new${r.unmatched ? `, ${r.unmatched} not on any traveler` : ''}.`,
+    done: (r) => `Hajj Mission: ${r.rows} rows, ${r.created} new${r.unmatched ? `, ${r.unmatched} not on any traveler (import the airline file first, then this file again)` : ''}.`,
   },
 };
 
@@ -404,7 +395,7 @@ export function openFix(id, after = draw) {
   const m = be.matchStatus(t);
   const d = openDrawer({ title: `Fix mismatch — ${t.name}`, bodyHtml: `
     ${m.fields.map((f) => `<fieldset class="card" style="margin-block-end:var(--s3)"><legend class="fw-semibold">${esc(f)}</legend>
-      ${(f === 'flight' ? ['nusuk', 'airline'] : ['nusuk', 'airline', 'mission']).map((src) => `<label class="checkbox-row"><input type="radio" name="c-${f}" value="${src}" /> <span><strong>${SOURCE_LABEL[src]}:</strong> ${esc(f === 'flight' ? sourceFlightLabel(t[src]) : t[src][f])}</span></label>`).join('')}</fieldset>`).join('')}
+      ${be.sourcesFor(t, f).map((src) => `<label class="checkbox-row"><input type="radio" name="c-${f}" value="${src}" /> <span><strong>${SOURCE_LABEL[src]}:</strong> ${esc(f === 'flight' ? sourceFlightLabel(t[src]) : t[src][f])}</span></label>`).join('')}</fieldset>`).join('')}
     <div class="field"><label for="why">Reason <span class="req">*</span></label><textarea id="why" rows="3"></textarea></div>`,
     footerHtml: '<button type="button" class="btn btn-primary" id="save">Apply fix</button>' });
   d.el.querySelector('#save').addEventListener('click', () => {
@@ -413,36 +404,8 @@ export function openFix(id, after = draw) {
   });
 }
 
-function openFlightData(id) {
-  const t = S().travelers.find((x) => x.id === id);
-  const d = openDrawer({ title: `Verify from flight data — ${t.name}`, bodyHtml: `
-    <p class="fs-sm">Nusuk has no record for this traveler and is not answering, so only the airline's flight data is available:</p>
-    <ul class="fs-sm stack gap-1">
-      <li>Name: <strong>${esc(t.airline?.name || '—')}</strong></li>
-      <li>Passport: <strong>${esc(t.airline?.passport || '—')}</strong></li>
-      <li>Flight: <strong>${esc(sourceFlightLabel(t.airline) || '—')}</strong></li>
-      <li>Booking ref: <strong>${esc(t.booking_ref || '—')}</strong></li>
-    </ul>
-    <p class="fs-sm muted">The traveler stays badged “Flight data only” until Nusuk confirms them. Operations is notified.</p>
-    <div class="field"><label for="why">Reason <span class="req">*</span></label><textarea id="why" rows="3" placeholder="Nusuk unavailable — verified against the airline manifest"></textarea></div>`,
-    footerHtml: '<button type="button" class="btn btn-primary" id="go">Verify from flight data</button>' });
-  d.el.querySelector('#go').addEventListener('click', () => run(
-    (s, c) => cd.verifyFromFlightData(s, id, d.el.querySelector('#why').value, c),
-    (r) => (r.bagsVerified ? `Verified from flight data — ${r.bagsVerified} bag(s) now "Data Verified".` : 'Verified from flight data — no bags declared yet.'), () => { closeDrawer(); draw(); }));
-}
-
-function openFlightDataBulk(n) {
-  const d = openDrawer({ title: `Verify ${n} traveler(s) from flight data`, bodyHtml: `
-    <p class="fs-sm">Every traveler the airline's flight data holds that Nusuk has never returned${flightId ? ' on this flight' : ''}. One reason covers the batch — it is the outage being recorded.</p>
-    <div class="field"><label for="why">Reason <span class="req">*</span></label><textarea id="why" rows="3" placeholder="Nusuk outage — verified against the airline manifest"></textarea></div>`,
-    footerHtml: '<button type="button" class="btn btn-primary" id="go">Verify from flight data</button>' });
-  d.el.querySelector('#go').addEventListener('click', () => run(
-    (s, c) => cd.verifyAllFromFlightData(s, { flightId: flightId || null, airlineCode: airlineCode || null }, d.el.querySelector('#why').value, c),
-    (r) => `${r.verified} traveler(s) verified from flight data${r.bags ? ` — ${r.bags} bag(s) now "Data Verified"` : ''}.`, () => { closeDrawer(); draw(); }));
-}
-
 /**
- * One traveler, both sides. Read-only: every action on this traveler already has its own screen
+ * One traveler, every source. Read-only: every action on this traveler already has its own screen
  * and its own confirmation — this answers "what does the airline company actually say about them".
  */
 export function openDetail(id) {
@@ -459,7 +422,7 @@ export function openDetail(id) {
     return `<span class="fs-xs muted">one source only</span>`;
   };
   const fieldRows = d.fields.map((f) => `<tr>
-    <td>${esc(f.label)}</td><td>${cell(f.nusuk)}</td><td>${cell(f.airline)}</td><td>${cell(f.mission)}</td><td>${verdict(f)}</td></tr>`).join('');
+    <td>${esc(f.label)}</td><td>${cell(f.airline)}</td><td>${cell(f.mission)}</td><td>${cell(f.nusuk)}</td><td>${verdict(f)}</td></tr>`).join('');
 
   const bagRows = d.bags.map((b) => `<tr>
     <td class="mono">${b.airlineTagNo ? esc(b.airlineTagNo) : chip('No airline tag', 'amber')}</td>
@@ -489,13 +452,13 @@ export function openDetail(id) {
         : `${chip('No airline', 'grey')} <span class="muted">Neither the flight nor the airline record names one.</span>`}</p>`}
       <p class="fs-sm muted">Flight <strong>${esc(d.flightCode || dash)}</strong>${d.flight ? ` · ${esc(d.flight.route || '')} · ${esc(d.flight.status)} · cut-off ${esc(fmtDateTime(d.flight.cut_off_at))}` : ' — Check In does not have this flight.'}</p>
 
-      <h3 class="section-title">Nusuk vs the airline's flight data vs the Hajj Mission roster</h3>
-      <div class="table-wrap"><table><thead><tr><th>Field</th><th>Nusuk</th><th>Airline record</th><th>Hajj Mission</th><th></th></tr></thead>
+      <h3 class="section-title">Airline vs Hajj Mission vs Nusuk</h3>
+      <div class="table-wrap"><table><thead><tr><th>Field</th><th>Airline record</th><th>Hajj Mission</th><th>Nusuk (optional)</th><th></th></tr></thead>
         <tbody>${fieldRows}</tbody></table></div>
       ${d.traveler.mission?.group_no ? `<p class="fs-xs muted">Hajj Mission group <strong>${esc(d.traveler.mission.group_no)}</strong>.</p>` : ''}
       <p class="fs-xs muted">${d.match.status === 'mismatch'
         ? `Unresolved: ${esc(d.match.fields.join(', '))} — fix it from the row's ⋯ menu.`
-        : d.match.status === 'missing' ? `Not in ${esc(d.match.missing_from)} data.` : 'All three sources agree on every compared field.'}</p>
+        : d.match.status === 'missing' ? `Not in ${esc(d.match.missing_from)} data.` : d.traveler.nusuk ? 'All three sources agree on every compared field.' : 'The airline and the Hajj Mission agree. Nusuk has no record, which is fine: it is optional.'}</p>
 
       <h3 class="section-title">Residence &amp; collection</h3>
       <ul class="fs-sm stack gap-1" style="margin-block-end:var(--s3)">

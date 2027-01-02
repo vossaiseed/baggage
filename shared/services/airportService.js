@@ -2,7 +2,7 @@
  * airportService — everything the Airport Coordinator does at the airport, the last Check In stage
  * before the bags belong to the airline:
  *
- *   incoming airport trucks → seal check at the gate → offload (the truck's QR once, then a typed
+ *   incoming airport trucks → the truck's QR scanned once (that is its arrival) → seal check → offload (a typed
  *   count against the truck's load) → the SGS officer signs the truck's Transport voucher, which is
  *   the bags' "Handed to Airport Authority" step (docs/sgs-signature-plan.md).
  *
@@ -15,7 +15,7 @@ import { assertCan, scopeFilter } from '../rbac.js';
 import { SIDE_STATUSES } from '../constants.js';
 import { forecast, computeAlerts } from '../time/window.js';
 import { advanceBag, holdForCancelledFlight, tagOf } from './bagService.js';
-import { releaseTripResources } from './transportService.js';
+import { markAtAirport, releaseTripResources } from './transportService.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { raiseException } from './exceptionService.js';
@@ -191,14 +191,19 @@ function offloadableTrip(state, tripId, user) {
 }
 
 /**
- * Step 1 of the offload: scan the TRUCK's QR once (its id or plate). Bags are not scanned one by one any
- * more — a bag is scanned once, at check-in — so the truck scan opens the offload and the count decides it
- * (`confirmOffloadCount`). Another truck's code is refused.
+ * The truck is at the airport: scan its QR once (its id or plate). That scan marks the trip Arrived (owner's request:
+ * the Coordinator confirms it, not the Transport Manager) and is the only truck scan here: the seal check and then the
+ * typed count (`confirmOffloadCount`) follow. Another truck's code is refused and changes nothing.
+ * A truck marked arrived before this rule, and never scanned, is still scanned here; its arrival time stays.
  * @param {{ value:string, method:string, symbology?:string, device_id?:string }} scan
  * @returns {{ ok: boolean, result: string, message: string, trip?: object }}
  */
 export function scanTruckAtAirport(state, tripId, scan, ctx) {
-  const trip = offloadableTrip(state, tripId, ctx.user);
+  // `trip:update` is not enough: the Transport Manager holds it too, and this is the Coordinator's step.
+  assertCan(ctx.user, 'bag:advance:Received at Airport');
+  const trip = findTrip(state, tripId, ctx.user, 'trip:update');
+  if (!['En Route', 'Arrived'].includes(trip.status)) throw new ServiceError('INVALID_STATE', `This truck is "${trip.status}" — it has not left the warehouse yet.`);
+  if (trip.offload?.completed_at) throw new ServiceError('ALREADY_OFFLOADED', 'This truck has already been offloaded.');
   const truck = state.trucks.find((t) => t.id === trip.truck_id);
   const base = { step: 'AIRPORT_TRUCK_QR', method: scan.method, symbology: scan.symbology || 'QR', device_id: scan.device_id, raw_value: scan.value };
   const value = norm(scan.value);
@@ -206,15 +211,20 @@ export function scanTruckAtAirport(state, tripId, scan, ctx) {
     recordScan(state, { ...base, result: 'UNKNOWN', note: `Expected ${truck?.id || trip.truck_id}` }, ctx);
     return { ok: false, result: 'UNKNOWN', message: `That is not ${truck?.id || trip.truck_id}'s QR code. Scan the truck at the gate.` };
   }
+  if (trip.offload?.truck_scan_at) {
+    recordScan(state, { ...base, result: 'DUPLICATE', note: 'Arrival already confirmed' }, ctx);
+    return { ok: false, result: 'DUPLICATE', message: `${trip.truck_id} has already been scanned here.` };
+  }
   recordScan(state, { ...base, result: 'OK' }, ctx);
+  if (trip.status === 'En Route') markAtAirport(state, trip, ctx);
   trip.offload = trip.offload || { started_at: nowIso(ctx), completed_at: null };
   trip.offload.truck_scan_at = nowIso(ctx);
-  audit(state, ctx, { action: 'airport.offload_start', entity: 'Trip', entityId: trip.id, after: { truck_id: trip.truck_id, expected: trip.bag_ids.length } });
-  return { ok: true, result: 'OK', message: `${trip.truck_id} confirmed — ${trip.bag_ids.length} bag(s) should come off. Count them and type the number.`, trip };
+  audit(state, ctx, { action: 'airport.truck_scan', entity: 'Trip', entityId: trip.id, after: { truck_id: trip.truck_id, expected: trip.bag_ids.length } });
+  return { ok: true, result: 'OK', message: `${trip.truck_id} arrived. ${trip.seal_check ? 'Count the bags that come off.' : 'Check its seal next.'}`, trip };
 }
 
 /**
- * Step 2 of the offload: the person COUNTS the bags that came off and types the number. Equal to what the
+ * The offload: the person COUNTS the bags that came off and types the number. Equal to what the
  * warehouse loaded → every bag is received in one step. Different → a High Count Mismatch is raised, nothing
  * is received, and the screen switches to "find the difference": a checklist of the loaded bags where the
  * ones that did come off are ticked (`receiveCheckedBags`). No bag's tag is scanned at the airport — it was

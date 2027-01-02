@@ -7,8 +7,8 @@
  * A live implementation (CHECKIN_NUSUK_MODE=live) would call the Nusuk API here.
  *
  * Outage: `state.simulated.outages.nusuk` makes this adapter behave like the real thing when
- * Nusuk is down — `probe` reports it and every fetch throws `NUSUK_UNAVAILABLE`. That is what
- * puts the Backend desk into flight-data-only mode (collectionDataService); it is the same
+ * Nusuk is down — `probe` reports it and every fetch throws `NUSUK_UNAVAILABLE`. Nusuk
+ * is optional, so the Backend desk carries on without it; it is the same
  * `state.simulated.*` demo switch shape the airline feed uses for a manifest gap.
  */
 import { NUSUK_RECORDS, BOARDING_PASS_OVERRIDES } from './simulatedData.js';

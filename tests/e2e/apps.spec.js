@@ -828,9 +828,10 @@ test('the flight cut-off field reads and writes Riyadh time, whatever the device
 
   // and a time typed into it is read as Riyadh, not as New York
   await clickInOverflow(page, '[data-edit]');
-  await page.fill('#e-cut', '2026-12-31T18:00');
+  const day = new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10); // always ahead: a past cut-off is not saved
+  await page.fill('#e-cut', `${day}T18:00`);
   await page.click('#e-go');
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).flights[0].cut_off_at)).toBe('2026-12-31T15:00:00.000Z');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).flights[0].cut_off_at)).toBe(`${day}T15:00:00.000Z`);
   expect(errors).toEqual([]);
   await context.close();
 });
@@ -968,18 +969,18 @@ test.describe('the shared store', () => {
     expect(roles).toContain('window_monitor');
   });
 
-  test('Nusuk goes down: Backend collects from the flight data alone and Ops sees it on the area', async ({ page }) => {
+  test('Nusuk goes down: Backend verifies on the airline and the Hajj Mission, and Ops sees it on the area', async ({ page }) => {
     await page.goto('/backend-team/index.html?seed=departure#/login');
     await page.waitForLoadState('networkidle');
 
-    // Backend groups the desk flight-wise, Nusuk-wise and area-wise off one read model.
+    // Backend groups the desk flight-wise, source-wise and area-wise off one read model.
     await signIn(page, 'backend-team', 'BE-001');
     await page.goto('/backend-team/index.html#/data');
     await expect(page.getByText('Nusuk connected')).toBeVisible();
     const headings = await page.locator('.section-title').allInnerTexts();
     expect(headings.filter((h) => /^[A-Z]{2} \d+ · /.test(h)).map((h) => h.split(' · ')[0])).toEqual(['SV 1821', 'SV 1944', 'GA 981', 'PK 760', 'GA 7005']); // earliest cut-off first
-    await page.selectOption('#view', 'nusuk');
-    await expect(page.getByText('Nusuk only')).toBeVisible();
+    await page.selectOption('#view', 'source');
+    await expect(page.getByRole('heading', { name: 'No Hajj Mission record' })).toBeVisible();
     await page.selectOption('#view', 'area');
     await expect(page.getByRole('heading', { name: 'Aziziyah' })).toBeVisible();
 
@@ -989,31 +990,43 @@ test.describe('the shared store', () => {
     await clickInOverflow(page, '[data-outage="nusuk"]');
     await expect(page.locator('[data-outage="nusuk"]')).toHaveText('End simulated outage');
 
-    // Backend imports a traveler Nusuk has never returned, and verifies them from the flight data.
+    // Backend imports a traveler Nusuk has never returned. They wait for the Hajj Mission, not for Nusuk.
     // (the Backend session is still open — each app keeps its own, in the one shared store)
     await page.goto('/backend-team/index.html#/data');
     await expect(page.getByText('Nusuk is not answering')).toBeVisible();
+    await expect(page.locator('.import-bar button')).toHaveText(['Import airline file', 'Sync Hajj Mission', 'Sync Nusuk (optional)']);
     await page.locator('#import').click();
     await page.fill('#t', 'booking_ref,passport,name,flight,boarding_pass_no\nGAN6V9,ZZ9999999,Bilal Haq,GA 7005,BP-GA7005-009');
     await page.locator('#go').click();
-    await page.selectOption('#view', 'nusuk');
-    await expect(page.getByText('Flight data only').first()).toBeVisible();
-    await page.locator('[data-flightdata]').click();
-    await page.fill('#why', 'Browser check: Nusuk outage — verified against the airline manifest.');
-    await page.locator('.drawer #go').click();
-    const traveler = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7')).travelers.find((t) => t.booking_ref === 'GAN6V9'));
-    expect(traveler).toMatchObject({ data_verified: true, verified_source: 'airline_only' });
+    const row = page.locator('tbody tr', { hasText: 'Bilal Haq' });
+    await expect(row).toContainText('Awaiting Hajj Mission');
+    await expect(row.getByRole('button', { name: 'Match & verify' })).toHaveCount(0);
+    await page.evaluate(async () => {
+      const { getStore } = await import('/shared/store.js');
+      const be = await import('/shared/services/backendService.js');
+      const store = getStore();
+      const s = store.get();
+      be.importHajjMissionFile(s, 'passport,name,building,flat_no,district\nZZ9999999,Bilal Haq,Mission House,12,Aziziyah', { user: s.users.find((u) => u.id === 'BE-001'), now: Date.now() });
+      store.save();
+    });
+    await page.reload();
+    await expect(row).toContainText('To verify');
+    await row.getByRole('button', { name: 'Match & verify' }).click();
+    await expect(row).toContainText('Verified');
+    const visit = await page.evaluate(() => {
+      const d = JSON.parse(localStorage.getItem('rabel_v7'));
+      const t = d.travelers.find((x) => x.booking_ref === 'GAN6V9');
+      return [t.nusuk, t.data_verified, d.collectionAssignments.filter((a) => a.traveler_id === t.id).map((a) => a.collection_area_id)];
+    });
+    expect(visit).toEqual([null, true, ['AREA-AZIZIYAH']]);
 
-    // Ops is told, and the collection areas screen says the same thing.
+    // The collection areas screen says the same thing.
     await signIn(page, 'operations-manager', 'OPS-001');
     await page.goto('/operations-manager/index.html#/areas');
     await expect(page.getByText('Nusuk is not answering')).toBeVisible();
     await clickInOverflow(page, '[data-data="AREA-AZIZIYAH"]');
     await expect(page.getByRole('heading', { name: 'Flight-wise' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Nusuk-wise' })).toBeVisible();
-    const opsNotified = await page.evaluate(() => JSON.parse(localStorage.getItem('rabel_v7'))
-      .notifications.some((n) => (n.roles || []).includes('ops_manager') && /flight data only/i.test(n.title)));
-    expect(opsNotified).toBe(true);
+    await expect(page.getByRole('heading', { name: 'Source-wise' })).toBeVisible();
   });
 
   test('travelers airline-wise: Backend groups them, drills into one, and Admin counts the same', async ({ page }) => {
@@ -1037,10 +1050,10 @@ test.describe('the shared store', () => {
     await expect(page.locator('.card .section-title', { hasText: /^[A-Z]{2} \d+ · / })).toHaveText([/^SV 1821 · \d+ \w{3}$/, /^SV 1944 · \d+ \w{3}$/]);
     await expect(page.locator('thead th', { hasText: 'Airline' })).toHaveCount(0);
 
-    // Any row opens the airline company's own record for that traveler, beside Nusuk's.
+    // Any row opens the airline company's own record for that traveler, beside the other sources.
     await clickInOverflow(page, '[data-detail]');
     await expect(page.getByRole('heading', { name: 'Airline company' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: "Nusuk vs the airline's flight data" })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Airline vs Hajj Mission vs Nusuk' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Bags & tags' })).toBeVisible();
     await expect(page.locator('.drawer').getByText('Saudia')).toBeVisible();
     await expect(page.locator('.drawer td', { hasText: 'Booking ref' })).toBeVisible();

@@ -297,12 +297,8 @@ describe('something changes before the truck leaves', () => {
 describe('on the road and at the airport', () => {
   const APC = () => s.users.find((u) => u.id === 'APC-001');
   const label = () => voucherStatus(run()).label;
-  const arrive = () => tr.arriveAtAirport(s, trip.id, c(TM));
-  const openTruck = (seal = 'SEAL-4471') => {
-    const r = ap.checkSeal(s, trip.id, { sealNo: seal, intact: true }, c(APC()));
-    ap.scanTruckAtAirport(s, trip.id, { value: run().truck_id, method: 'HANDHELD' }, c(APC()));
-    return r;
-  };
+  const arrive = () => ap.scanTruckAtAirport(s, trip.id, { value: run().truck_id, method: 'HANDHELD' }, c(APC()));
+  const openTruck = (seal = 'SEAL-4471') => ap.checkSeal(s, trip.id, { sealNo: seal, intact: true }, c(APC()));
 
   it('is followed from issue to the last bag', () => {
     load(...ids);
@@ -415,7 +411,6 @@ describe('the records', () => {
   };
   const receive = (n, bagIds) => {
     ap.checkSeal(s, trip.id, { sealNo: 'SEAL-9000', intact: true }, c(who2('APC-001')));
-    ap.scanTruckAtAirport(s, trip.id, { value: 'TRK-003', method: 'HANDHELD' }, c(who2('APC-001')));
     ap.confirmOffloadCount(s, trip.id, n, c(who2('APC-001')));
     if (bagIds) ap.receiveCheckedBags(s, trip.id, { bagIds, reportMissing: true }, c(who2('APC-001')));
   };
@@ -454,7 +449,7 @@ describe('the records', () => {
 
   it('hide every seal from the Coordinator until the seal check: on the list, in the CSV and in the search', () => {
     story();
-    tr.arriveAtAirport(s, trip.id, c(TM));
+    ap.scanTruckAtAirport(s, trip.id, { value: 'TRK-003', method: 'HANDHELD' }, c(who2('APC-001')));
     const APC = who2('APC-001');
     const all = () => JSON.stringify([rec.voucherLedger(s, APC), rec.voucherRecords(s, APC).map((r) => [r.seal, r.changes])]);
     expect(all()).not.toContain('SEAL-');
@@ -466,7 +461,7 @@ describe('the records', () => {
 
   it('the CSV has every column and the whole result', () => {
     story();
-    tr.arriveAtAirport(s, trip.id, c(TM));
+    ap.scanTruckAtAirport(s, trip.id, { value: 'TRK-003', method: 'HANDHELD' }, c(who2('APC-001')));
     receive(1, [ids[0]]);
     const [now, old] = rec.voucherLedger(s, WM);
     for (const row of [now, old]) expect(Object.keys(row)).toEqual([...rec.VOUCHER_COLUMNS]);
@@ -480,7 +475,7 @@ describe('the records', () => {
     story();
     const report = (opts = {}) => opsReport(s, who2('OPS-001'), { now: t + 1000, sinceHours: 24, ...opts }).transportVouchers;
     expect(report()).toEqual({ issued: 2, cancelled: 1, received: 0, difference: 0, missingBags: 0, sgsSigned: 0, sgsToSign: 0, onRoad: 1 });
-    tr.arriveAtAirport(s, trip.id, c(TM));
+    ap.scanTruckAtAirport(s, trip.id, { value: 'TRK-003', method: 'HANDHELD' }, c(who2('APC-001')));
     receive(1, [ids[0]]);
     expect(report()).toEqual({ issued: 2, cancelled: 1, received: 0, difference: 1, missingBags: 1, sgsSigned: 0, sgsToSign: 1, onRoad: 0 });
     expect(report({ now: t + 48 * 3600e3 })).toMatchObject({ issued: 0, cancelled: 0, difference: 0, missingBags: 0 });

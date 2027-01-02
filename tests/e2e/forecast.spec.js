@@ -119,6 +119,7 @@ test('Areas and Reports use the same words: On time · At risk · Behind · Will
   await shot(page, 'areas');
 
   await page.goto('/operations-manager/index.html#/reports');
+  await page.getByRole('tab', { name: 'All', exact: true }).click();
   const row = (code) => page.locator('tr', { hasText: code }).first();
   await expect(row('GA 981').locator('[data-outlook]')).toHaveText('At risk');
   await expect(row('SV 1821').locator('[data-outlook]')).toHaveText('Will miss cut-off');

@@ -10,6 +10,7 @@
  */
 import { S, user, run, runScan, chip, esc } from '../data.js';
 import * as wh from '../../../shared/services/warehouseService.js';
+import { roomOn, truckCapacity } from '../../../shared/services/transportService.js';
 import { cancelVoucher, issueVoucher, voucherNeeds } from '../../../shared/services/transportVoucherService.js';
 import { voucherNo, voucherProblem } from '../../../shared/transportVoucher.js';
 import { printVoucher } from '../../../shared/ui/transportVoucherPrint.js';
@@ -121,6 +122,7 @@ function truckHtml(trip) {
       <div id="scanner-host"></div></div>` : ''}
     ${open && confirmed && !mismatch ? `<div class="stack gap-2"><h3 class="fs-md fw-semibold" style="margin:0">2 · Pick the bags, count them, load</h3>
       <p class="fs-sm muted">Tick the screened bags going on ${esc(trip.truck_id)} below. Then count them on the truck and type the number — it has to match.</p>
+      <p class="fs-sm ${roomOn(S(), trip) ? 'muted' : 'text-danger'}" id="truck-room">${roomOn(S(), trip) ? `${esc(trip.truck_id)} can take ${roomOn(S(), trip)} more bag(s), ${truckCapacity(S(), trip.truck_id)} in all.` : `${esc(trip.truck_id)} is full. Issue the voucher; the other bags need the next truck.`}</p>
       <form class="form-row" id="load-form">
         <input type="number" inputmode="numeric" min="0" name="counted" id="counted" placeholder="Bags counted on the truck" aria-label="Bags counted on the truck" autocomplete="off" />
         <button type="submit" class="btn btn-primary" id="load-go" disabled>Load the picked bags</button>
@@ -230,11 +232,12 @@ function draw() {
     const counted = /** @type {HTMLInputElement} */ (form.querySelector('#counted'));
     const go = /** @type {HTMLButtonElement} */ (form.querySelector('#load-go'));
     const hint = el.querySelector('#load-hint');
+    const room = roomOn(S(), trip);
     const sync = () => {
       const n = picked.size;
-      go.disabled = !n;
+      go.disabled = !n || n > room;
       go.textContent = n ? `Load the ${n} picked bag${n === 1 ? '' : 's'}` : 'Load the picked bags';
-      if (hint) hint.textContent = !n ? 'Pick at least one screened bag.' : (counted.value === '' ? `Count the bags on the truck and type the number (${n} picked).` : '');
+      if (hint) hint.textContent = n > room ? `There is room for ${room} bag(s) and ${n} are picked. Untick ${n - room}; they go on the next truck.` : !n ? 'Pick at least one screened bag.' : (counted.value === '' ? `Count the bags on the truck and type the number (${n} picked).` : '');
     };
     el.querySelectorAll('[data-pick]').forEach((c) => c.addEventListener('change', () => {
       const box = /** @type {HTMLInputElement} */ (c);
@@ -246,9 +249,14 @@ function draw() {
     el.querySelectorAll('[data-pick-flight]').forEach((c) => c.addEventListener('change', () => {
       const box = /** @type {HTMLInputElement} */ (c);
       const ids = String(box.dataset.pickFlight).split(',');
-      for (const id of ids) if (box.checked) picked.add(id); else picked.delete(id);
-      box.closest('.card')?.querySelectorAll('[data-pick]').forEach((x) => { /** @type {HTMLInputElement} */ (x).checked = box.checked; });
+      // A flight bigger than the truck: tick what there is room for. Tapping it again clears them.
+      const add = box.checked ? ids.filter((id) => !picked.has(id)).slice(0, Math.max(0, room - picked.size)) : [];
+      if (add.length) add.forEach((id) => picked.add(id)); else ids.forEach((id) => picked.delete(id));
+      box.closest('.card')?.querySelectorAll('[data-pick]').forEach((x) => { const i = /** @type {HTMLInputElement} */ (x); i.checked = picked.has(i.dataset.pick); });
+      box.checked = ids.every((id) => picked.has(id));
       sync();
+      const left = ids.length - ids.filter((id) => picked.has(id)).length;
+      if (add.length && left && hint) hint.textContent += ` ${left} bag(s) of this flight do not fit and wait for the next truck.`;
     }));
     counted.addEventListener('input', sync);
     sync();

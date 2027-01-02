@@ -3,8 +3,8 @@
  *   Collection: one card per BUILDING on the run — count it, load it, or leave it behind — then
  *               depart with what is on board and arrive at the warehouse. A mismatch blocks only
  *               its own building; stops still pending at departure are reported to Ops.
- *   Airport:    the warehouse loads, seals and issues the Transport voucher → drive → arrive at the
- *               airport gate, where the Coordinator checks the seal and offloads.
+ *   Airport:    the warehouse loads, seals and issues the Transport voucher → drive → the Coordinator
+ *               scans the truck at the airport (that marks it Arrived), checks the seal and offloads.
  */
 import { S, user, run, chip } from '../../data.js';
 import { tripTimes } from '../../../../shared/services/truckTimingService.js';
@@ -13,6 +13,7 @@ import { roadChanges, voucherNo, voucherProblem, voucherStatus } from '../../../
 import { printVoucher } from '../../../../shared/ui/transportVoucherPrint.js';
 import { esc, fmtTime, fmtDateTime, toast, openDrawer, closeDrawer } from '../../ui.js';
 import { navigate } from '../../router.js';
+import { ARRIVED_AT_BUILDING, shownTripStatus, truckIsAt } from '../../../../shared/tripStatus.js';
 import { flightLabel } from '../../../../shared/flight.js';
 
 let el = null;
@@ -35,7 +36,7 @@ function draw() {
     : (buildings.join(' · ') || `${area} pickup`);
   el.innerHTML = `
     <div class="page-header"><div><h1 class="page-title">${esc(where)}</h1>
-      <p class="page-subtitle">${esc(trip.id)} · ${esc(airport ? '' : area)}${airport ? '' : ' · '}${esc(truck?.id || '')} / ${esc(driver?.name || '')} · ${chip(trip.status, trip.status === 'Arrived' ? 'green' : 'blue')}</p></div></div>
+      <p class="page-subtitle">${esc(trip.id)} · ${esc(airport ? '' : area)}${airport ? '' : ' · '}${esc(truck?.id || '')} / ${esc(driver?.name || '')} · ${chip(shownTripStatus(trip), ['Arrived', ARRIVED_AT_BUILDING].includes(shownTripStatus(trip)) ? 'green' : 'blue')}</p></div></div>
     ${airport ? airportBody(trip) : collectionBody(trip)}
     <p class="fs-xs muted mt">Dispatched ${esc(fmtDateTime(trip.dispatched_at))}${trip.seal_no ? ` · sealed ${esc(trip.seal_no)}` : ''}</p>
     <a class="btn btn-ghost mt" href="#/${airport ? 'airport-trips' : 'collection-trips'}">&larr; Back to ${airport ? 'airport' : 'collection'} trips</a>`;
@@ -74,7 +75,7 @@ function stopCard(trip, stop, time) {
   return `<div class="card stack gap-3" data-stop="${esc(stop.residence_id)}">
     <div class="row gap-2 wrap" style="justify-content:space-between;align-items:baseline">
       <h2 class="section-title" style="margin:0">${esc(residence?.building || stop.residence_id)}</h2>
-      ${chip(stop.status, STOP_TONE[stop.status] || 'grey')}
+      ${stop.status === 'Pending' && truckIsAt(stop) ? chip('Arrived', 'green') : chip(stop.status, STOP_TONE[stop.status] || 'grey')}
     </div>
     <p class="fs-xs muted">${esc([residence?.street, residence?.district].filter(Boolean).join(', '))}${open ? ` · check-in is “${esc(readiness)}”` : ''}</p>
     ${atDoor && time && stop.status !== 'Collected' ? timeLine(stop, time) : ''}
@@ -102,12 +103,15 @@ function collectionBody(trip) {
 
   const times = tripTimes(S(), trip, Date.now());
   if (['Dispatched', 'Loaded'].includes(trip.status)) {
+    const holds = tr.truckCapacity(S(), trip.truck_id);
+    const room = Math.max(0, holds - trip.bag_ids.length);
     const partly = stops.filter((x) => x.status === 'Collected').reduce((n, x) => n + tr.tripStop(S(), x).leftBehind, 0);
     return `<div class="stack gap-3">
       <p class="fs-sm muted">The Check-in Staff at each building scan ${esc(trip.truck_id)}'s QR label when it arrives. Bags are not scanned here — the count below is what matches.</p>
       ${stops.map((stop) => stopCard(trip, stop, times.stops.find((x) => x.stop === stop))).join('')}
       <div class="card stack gap-3">
         <h2 class="section-title">${collected ? `${trip.bag_ids.length} bag(s) on board from ${collected} building(s)` : 'Nothing loaded yet'}</h2>
+        ${collected ? `<p class="fs-sm ${room && !trip.full_alert_at ? 'muted' : 'text-danger'}" data-room>${room ? `${esc(trip.truck_id)} can take ${room} more bag(s), ${holds} in all.` : `${esc(trip.truck_id)} is full.`}${trip.full_alert_at ? ' Ops has been told that another truck is needed if bags are waiting.' : ''}</p>` : ''}
         <p class="fs-sm muted">${collected
     ? `Depart when you are done here.${left ? ` ${left} building(s) not collected will be left behind and reported to Ops.` : ''}${partly ? ` ${partly} bag(s) at buildings already loaded are not on board; they go back on Dispatch and Ops is told.` : ''}`
     : 'Load at least one building before departing.'}</p>
@@ -191,15 +195,14 @@ function airportBody(trip) {
   if (trip.status === 'En Route') {
     return `<div class="card stack gap-3">
       <h2 class="section-title">En route to the airport — ${trip.bag_ids.length} bag(s)</h2>
-      <p class="fs-sm muted">Seal <strong>${esc(trip.seal_no || '—')}</strong>. Mark arrival at the airport gate; the Coordinator checks the seal before the doors open.</p>
+      <p class="fs-sm muted">Seal <strong>${esc(trip.seal_no || '—')}</strong>. The Airport Coordinator scans ${esc(trip.truck_id)}'s QR label when it gets there: that marks it <strong>Arrived</strong>.</p>
       ${voucherLines(trip)}
-      <button type="button" class="btn btn-primary btn-lg" id="arrive-airport">Arrived at the airport</button>
       ${trip.transport_voucher ? '<button type="button" class="btn btn-secondary" id="print-voucher">Print voucher</button>' : ''}
     </div>`;
   }
   const offloaded = !!trip.offload?.completed_at;
   return `<div class="card stack gap-2">
-    <h2 class="section-title">${offloaded ? 'Run complete' : 'At the airport gate'}</h2>
+    <h2 class="section-title">${offloaded ? 'Run complete' : 'Arrived at the airport'}</h2>
     <p class="fs-sm muted">${offloaded
       ? `${trip.bag_ids.length - (trip.offload.missing_bag_ids?.length || 0)} of ${trip.bag_ids.length} bag(s) were received at the airport.${trip.offload.missing_bag_ids?.length ? ' The others were reported missing to Ops.' : ''} The truck and driver are free again.`
       : `${trip.bag_ids.length} bag(s) are waiting for the Airport Coordinator to check seal ${esc(trip.seal_no || '—')} and offload. The truck stays on this run until it is empty.`}</p>
@@ -211,5 +214,4 @@ function airportBody(trip) {
 function wireAirport(trip) {
   el.querySelector('#depart-airport')?.addEventListener('click', () => run((s, c) => tr.departForAirport(s, trip.id, c), (t) => `${voucherNo(t)} is on the road — ${t.bag_ids.length} bag(s) in transit.`, draw));
   el.querySelectorAll('#print-voucher').forEach((b) => b.addEventListener('click', () => printVoucher(S(), trip)));
-  el.querySelector('#arrive-airport')?.addEventListener('click', () => run((s, c) => tr.arriveAtAirport(s, trip.id, c), 'Arrived — the Coordinator has been told.', draw));
 }
