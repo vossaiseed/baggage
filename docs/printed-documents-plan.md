@@ -93,7 +93,7 @@ Ops → Flights → **Departure update**: choose a day, see that day's flights b
 
 * A cancelled flight stays on the list, marked **Cancelled**.
 * A missing value is shown as **missing**, with a count at the top ("2 flights have no destination"), so it is fixed before printing.
-* Pages 1–4 (**team schedule**) and page 86 (**flight information sheet**) are two more prints of the same data. Group leader and group staff names are not in Check In, so those lines stay blank to write on.
+* Pages 1–4 (**team schedule**) and page 86 (**flight information sheet**) are two more prints of the same data. Group leader names are not in Check In, so those lines stay blank to write on. Staff names are printed when Ops has assigned them (`ops-assign-checkin-plan.md`), else blank.
 
 ## 6 · Flight manifest
 
@@ -201,7 +201,7 @@ These are outside the three papers, but the reference files brought them up.
 | Where | Ops → Flights → **Departure update** → **Team schedule**: the schedule of a day, and the information sheets of its flights. One flight's sheet also from its ⋯ on Flights |
 | Day | The day collection **opens**, not the flight date: a flight at 02:00 is collected the day before |
 | Group | One per flight and building, numbered in the order collection opens. The number is worked out, not stored: print again after a change |
-| Written by hand | Group leader, mobile, group staff; check-in supervisor and staff; the signature |
+| Written by hand | Group leader, mobile; check-in supervisor; the signature; staff names where Ops assigned nobody |
 | Loading instruction | The warehouse of the collection area. The sample's "Direct to JMC Terminal" is not used: Check In always goes through the warehouse (§8, question 3) |
 | Left out | Cancelled flights, and passengers rebooked after their check-in: nothing is left to collect. An address that is not known is named above the list |
 | Information sheet | Every hotel with its passengers instead of Location 1 and 2; the drivers whose truck carries the flight's bags (or was sent to its hotels), with mobile and truck, and empty lines up to three |

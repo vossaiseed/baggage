@@ -10,6 +10,7 @@
  */
 import { ROLE } from '../constants.js';
 import { addressKey } from '../address.js';
+import { plannedFor } from '../visitOwner.js';
 import { isSetAside } from '../securityBlock.js';
 import { stageAt, windowFor } from '../time/window.js';
 import { sendWindow, truckTiming } from '../time/truckTiming.js';
@@ -32,7 +33,8 @@ export const buildingKey = (residence) => addressKey(residence) || residence?.id
  *
  * A collector at a building finishes the person they are with, then the others there, at the pace Backend → Check-in
  * uses. A building nobody has set off for is an ESTIMATE: it takes its turn behind the collector's other work, most
- * urgent flight first. A flight whose collection has not opened yet does not hold the building back.
+ * urgent flight first. Visits Ops gave to one person wait for that person, also when a colleague is free or already at
+ * the building; the building is ready when the last of them is done. A flight whose collection has not opened yet does not hold the building back.
  * @param {any} state @param {number} now
  * @returns {Map<string, { readyAt: number|null, basis: 'waiting'|'firm'|'estimate'|'none', visitsLeft: number, closesAt: number|null, afterClose: boolean }>}
  */
@@ -62,6 +64,9 @@ export function collectionPlan(state, now) {
     b.closesAt = Math.min(...mine.map((x) => (x.flight.cut_off_at ? ms(windowFor(x.flight.cut_off_at).collection.end) : Infinity)));
     b.place = Math.min(...mine.map((x) => place.get(x.flight.id) ?? 99));
     b.toVisit = b.visits.filter((a) => TO_VISIT.includes(a.status)).length;
+    /** Visits still to make per person; the key null is the work nobody was given. @type {Map<string|null, number>} */
+    b.todo = new Map();
+    for (const a of b.visits.filter((x) => TO_VISIT.includes(x.status))) { const id = plannedFor(state, a)?.id ?? null; b.todo.set(id, (b.todo.get(id) || 0) + 1); }
     b.toHandOver = b.visits.filter((a) => a.status === 'Collected').length;
   }
 
@@ -78,14 +83,20 @@ export function collectionPlan(state, now) {
       const here = atDoor.length > 0 || !own.some((a) => a.status === 'En Route');
       const since = Math.max(...finished, ...(atDoor.length ? [Math.min(...atDoor.map((a) => ms(a.arrived_at)))] : []));
       const eta = Math.min(...own.filter((a) => a.status === 'En Route').map((a) => ms(a.eta || now)));
-      working.push({ b, id, here, begins: here ? since : eta, people: Math.ceil(b.toVisit / team.length) });
+      working.push({ b, id, here, begins: here ? since : eta, people: (b.todo.get(id) || 0) + Math.ceil((b.todo.get(null) || 0) / team.length) });
     }
+    if (team.length) for (const id of [...team, null]) b.todo.delete(id); // what stays waits for someone who has not set off
   }
   working.sort((x, y) => Number(y.here) - Number(x.here) || x.begins - y.begins);
   const seen = new Set();
   for (const w of working) {
     const cursor = freeAt.get(w.id) ?? now;
     // The person at the door may be nearly done; one who takes longer than usual is taken as finishing now.
+    if (!w.people) { // the rest here is a colleague's: this one only hands over
+      w.b.readyAt = Math.max(w.b.readyAt ?? 0, now);
+      w.b.basis = 'firm';
+      continue;
+    }
     const done = w.here && !seen.has(w.id) ? Math.max(w.begins + pace, now) + (w.people - 1) * pace
       : Math.max(w.begins, cursor, now) + w.people * pace;
     seen.add(w.id);
@@ -94,17 +105,20 @@ export function collectionPlan(state, now) {
     w.b.basis = 'firm';
   }
 
-  for (const b of [...buildings.values()].filter((x) => !x.basis).sort((x, y) => x.opensAt - y.opensAt || x.place - y.place || x.name.localeCompare(y.name))) {
+  for (const b of [...buildings.values()].filter((x) => !x.basis || x.todo.size).sort((x, y) => x.opensAt - y.opensAt || x.place - y.place || x.name.localeCompare(y.name))) {
     if (!b.toVisit) {
       b.basis = b.toHandOver ? 'firm' : 'waiting';
       b.readyAt = b.toHandOver ? now : Math.max(...b.visits.map((a) => ms(a.handed_at || now)));
       continue;
     }
-    const able = state.users.filter((u) => freeAt.has(u.id) && (u.all_areas || u.area_id === b.areaId)).sort((x, y) => freeAt.get(x.id) - freeAt.get(y.id))[0];
-    if (!able) { b.basis = 'none'; b.readyAt = null; continue; }
     b.basis = 'estimate';
-    b.readyAt = Math.max(freeAt.get(able.id), b.opensAt) + truckTiming().collectorTravelMinutes * M + b.toVisit * pace;
-    freeAt.set(able.id, b.readyAt);
+    for (const [id, count] of [...b.todo].sort((x, y) => Number(y[0] !== null) - Number(x[0] !== null))) { // given to someone first, then whoever is free
+      const who = id ?? state.users.filter((u) => freeAt.has(u.id) && (u.all_areas || u.area_id === b.areaId)).sort((x, y) => freeAt.get(x.id) - freeAt.get(y.id))[0]?.id;
+      if (!who) { b.basis = 'none'; b.readyAt = null; break; }
+      const done = Math.max(freeAt.get(who), b.opensAt) + truckTiming().collectorTravelMinutes * M + count * pace;
+      freeAt.set(who, done);
+      b.readyAt = Math.max(b.readyAt ?? 0, done);
+    }
   }
 
   return new Map([...buildings.values()].map((b) => [b.key, {

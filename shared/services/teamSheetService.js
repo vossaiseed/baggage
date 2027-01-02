@@ -1,15 +1,17 @@
 /**
  * The two papers for the collection teams (docs/printed-documents-plan.md §13): the team schedule of one day, one team
- * per flight and building, and the information sheet of one flight. Read-only and worked out on every call. Who is in a
- * team is not in Check In, so those boxes are printed empty and filled in by hand.
+ * per flight and building, and the information sheet of one flight. Read-only and worked out on every call. Staff names
+ * are the people Ops assigned (docs/ops-assign-checkin-plan.md); leaders and mobiles are not in Check In, so those boxes,
+ * and the staff where nobody was assigned, are printed empty and filled in by hand.
  */
 import { assertCan } from '../rbac.js';
-import { residenceOrder } from '../address.js';
+import { addressKey, residenceOrder } from '../address.js';
 import { airportInfo, destinationOf } from '../airports.js';
 import { flightLabel, riyadhDate } from '../flight.js';
 import { windowFor } from '../time/window.js';
 import { placesOf } from './departureUpdateService.js';
 import { passengersOf } from './flightManifestService.js';
+import { assignedNames, assignedTo, NOT_STARTED } from '../visitOwner.js';
 import { ServiceError } from './errors.js';
 
 const ms = (at) => new Date(at).getTime();
@@ -26,6 +28,15 @@ function collections(state) {
     const { start, end } = windowFor(flight.cut_off_at).collection;
     return { flight, from: start, to: end, day: riyadhDate(start), travelers: toCollect(state, flight.id) };
   }).filter((c) => c.travelers.length);
+}
+
+/** Who Ops sent to these passengers, and how many visits still have nobody. `place`: one building only. */
+function staffOf(state, flightId, travelers, place = null) {
+  const key = place && addressKey(place.residence);
+  const homes = key && new Set(state.residences.filter((r) => addressKey(r) === key).map((r) => r.id));
+  const people = new Set(travelers.filter((t) => !homes || homes.has(t.residence_id)).map((t) => t.id));
+  const visits = (state.collectionAssignments || []).filter((a) => a.flight_id === flightId && a.status !== 'Cancelled' && people.has(a.traveler_id));
+  return { staff: assignedNames(state, visits), unassigned: visits.filter((a) => NOT_STARTED.includes(a.status) && !assignedTo(state, a)).length };
 }
 
 /** The days bags are collected, earliest first, and the one to open with: today, else the next one, else the last. */
@@ -51,6 +62,7 @@ export function teamSchedule(state, user, date) {
     return {
       flight: c.flight, destination: airportInfo(destinationOf(c.flight)), from: c.from, to: c.to,
       building: p.name, location: p.residence.district || area?.name || '', pax: p.pax,
+      ...staffOf(state, c.flight.id, c.travelers, p),
       warehouse: state.warehouses.find((w) => w.id === area?.warehouse_id)?.name || '',
     };
   })).map((t, i) => ({ ...t, no: i + 1 }));
@@ -92,6 +104,7 @@ export function flightSheet(state, user, flightId) {
   return {
     flight, destination: airportInfo(destinationOf(flight)), from: collection?.start || null, to: collection?.end || null,
     places: places.sort((a, b) => residenceOrder(a.residence, b.residence)).map((p) => ({ building: p.name, location: p.residence.district || '', pax: p.pax })),
+    staff: staffOf(state, flight.id, travelers).staff,
     pax: travelers.length, unknown, drivers: driversOf(state, flight.id, travelers), dutyManager: flight.duty_manager || '', remarks: flight.remarks || '',
   };
 }

@@ -109,4 +109,26 @@ describe('collection priority (Backend → Check-in and the Check-in Staff home)
   it('a flight past its cut-off takes no collector time from the live ones', () => {
     expect(show([row('GONE', -1, 50), row('LIVE', 5, 2)])).toEqual([['GONE', 'overdue', 1], ['LIVE', 'open', 2]]);
   });
+  describe('visits Ops gave to one person', () => {
+    const two = [...one, { id: 'C2', areaId: null }];
+    const given = (code, cut, ...parts) => ({ ...row(code, cut, 1), visits: parts.map(([staffId, count]) => ({ areaId: 'A', staffId, count })), pending: 1 });
+    it('too many for one person is at risk although a colleague is free, and says who', () => {
+      expect(rank([given('F', 6, [null, 6])], two)[0]).toMatchObject({ band: 'open', heldBy: null }); // 3 h shared by two in 2 h
+      expect(rank([given('F', 6, ['C1', 6])], two)[0]).toMatchObject({ band: 'at_risk', collectors: 1, minutesNeeded: 180, minutesToFinish: 180, heldBy: { id: 'C1', minutes: 180 }, waitsForOthers: false });
+      expect(rank([given('F', 6, ['C1', 3], ['C2', 3])], two)[0]).toMatchObject({ band: 'open', minutesToFinish: 90, heldBy: null });
+    });
+    it('the open visits go to whoever has time left', () => {
+      expect(rank([given('F', 6, ['C1', 4], [null, 4])], two)[0]).toMatchObject({ band: 'open', visitsLeft: 8, minutesToFinish: 120 });
+      expect(rank([given('F', 6, ['C1', 4], [null, 5])], two)[0]).toMatchObject({ band: 'at_risk', heldBy: null }); // nobody in particular
+    });
+    it('a person busy on an earlier flight makes the later one wait; a colleague does not', () => {
+      const later = (who) => rank([given('FIRST', 6, ['C1', 4]), given('LATER', 6.5, [who, 2])], two).find((r) => r.flight.code === 'LATER');
+      expect(later('C1')).toMatchObject({ band: 'at_risk', waitsForOthers: true, minutesNeeded: 60, heldBy: { id: 'C1', minutes: 180 } });
+      expect(later('C2')).toMatchObject({ band: 'open', waitsForOthers: false });
+    });
+    it('the minutes named are that person’s own, also when other work has nobody at all', () => {
+      const r = { ...row('F', 6, 1), visits: [{ areaId: 'A', staffId: 'C1', count: 5 }, { areaId: 'B', staffId: null, count: 1 }] };
+      expect(rank([r], [{ id: 'C1', areaId: 'A' }])[0]).toMatchObject({ band: 'at_risk', minutesToFinish: Infinity, heldBy: { id: 'C1', minutes: 150 } });
+    });
+  });
 });

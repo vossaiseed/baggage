@@ -36,6 +36,20 @@ export function whoseVisit(state, visit, user) {
 /** Who has the visit, as a name for the screen. @returns {any|null} */
 export const visitHolder = (state, visit) => (NOT_STARTED.includes(visit.status) ? assignedTo(state, visit) : state.users.find((u) => u.id === visit.check_in_staff_id) || null);
 
+/**
+ * Whose time the visit takes, for planning (truck times, "At risk"): whoever started it, else the person Ops chose.
+ * Null when Ops chose nobody: that work is shared out over the area, as it always was.
+ */
+export function plannedFor(state, visit) {
+  const person = assignedTo(state, visit);
+  if (!person || NOT_STARTED.includes(visit.status)) return person;
+  const holder = visitHolder(state, visit);
+  return canVisit(holder, visit.collection_area_id) ? holder : person;
+}
+
+/** The names for a paper or a list: who did or has the visits Ops gave to someone. Also once that person's account is closed. */
+export const assignedNames = (state, visits) => [...new Set(visits.filter((a) => a.assigned_staff_id && a.status !== 'Cancelled').map((a) => visitHolder(state, a)?.name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
 /** Started by someone who can no longer go there (disabled, or moved to another area): nobody is really on it. */
 export const isStranded = (state, visit) => ['En Route', 'Arrived', 'Collected'].includes(visit.status) && !canVisit(visitHolder(state, visit), visit.collection_area_id);
 

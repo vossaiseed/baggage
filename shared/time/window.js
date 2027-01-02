@@ -133,9 +133,10 @@ export const COLLECTION_BANDS = Object.freeze(['overdue', 'at_risk', 'open', 'up
  *
  * Time needed is worked out area by area with the collectors who may work there. A collector shared by two flights is
  * given to the earlier cut-off first, so the later flight is not shown as safe when nobody is free for it. A flight
- * past its cut-off takes nobody's time: those visits cannot make the flight.
+ * past its cut-off takes nobody's time: those visits cannot make the flight. Visits Ops gave to one person (`staffId`)
+ * take only that person's time, even when a colleague is free; `heldBy` = who cannot finish theirs in time, and their minutes.
  *
- * @param {{ flight: any, visits: { areaId: string|null, count: number }[], pending: number }[]} rows
+ * @param {{ flight: any, visits: { areaId: string|null, count: number, staffId?: string|null }[], pending: number }[]} rows
  *   `visits` still to make, per area; `pending` = visits left + bags checked in but not handed over
  * @param {{ id: string, areaId: string|null }[]} collectors active collectors; `areaId: null` works every area
  * @param {{ now: Date|string|number, minutesPerVisit: number }} opts
@@ -153,16 +154,29 @@ export function collectionPriority(rows, collectors, { now, minutesPerVisit }) {
     const closesAt = w ? w.collection.end : null;
     const minutesLeft = closesAt ? (ms(closesAt) - t) / M : Infinity;
     const team = new Set();
+    const alone = new Map(); // assigned visits: each person's minutes for this flight only
+    let heldBy = null;
     let finish = 0; // minutes from now until the last visit is done; Infinity when an area has nobody
     if (cut(r) > t) {
-      for (const v of r.visits.filter((x) => x.count > 0)) {
+      const todo = r.visits.filter((x) => x.count > 0);
+      for (const v of todo.filter((x) => x.staffId)) {
+        team.add(v.staffId);
+        const done = (busy.get(v.staffId) || 0) + v.count * minutesPerVisit;
+        busy.set(v.staffId, done);
+        alone.set(v.staffId, (alone.get(v.staffId) || 0) + v.count * minutesPerVisit);
+        if (done > minutesLeft && done > (heldBy?.minutes || 0)) heldBy = { id: v.staffId, minutes: done };
+        finish = Math.max(finish, done);
+      }
+      for (const v of todo.filter((x) => !x.staffId)) {
         const able = collectors.filter((c) => c.areaId === null || c.areaId === v.areaId);
         able.forEach((c) => team.add(c.id));
         const done = shareWork(busy, able.map((c) => c.id), v.count * minutesPerVisit);
+        if (alone.size) shareWork(alone, able.map((c) => c.id), v.count * minutesPerVisit);
         finish = Math.max(finish, done);
       }
     }
     const visitsLeft = left(r);
+    const needed = alone.size ? Math.max(...alone.values()) : team.size ? (visitsLeft * minutesPerVisit) / team.size : 0;
     let band = 'upcoming';
     if (r.pending <= 0) band = 'done';
     else if (minutesLeft <= 0) band = 'overdue';
@@ -170,9 +184,10 @@ export function collectionPriority(rows, collectors, { now, minutesPerVisit }) {
     return {
       ...r, band, visitsLeft, closesAt, opensAt: w ? w.start : null,
       collectors: team.size,
-      minutesNeeded: team.size ? (visitsLeft * minutesPerVisit) / team.size : 0,
+      minutesNeeded: needed,
       minutesToFinish: finish,
-      waitsForOthers: Number.isFinite(finish) && team.size > 0 && finish > (visitsLeft * minutesPerVisit) / team.size + 1,
+      waitsForOthers: Number.isFinite(finish) && team.size > 0 && finish > needed + 1,
+      heldBy: band === 'at_risk' ? heldBy : null,
     };
   });
   let n = 0;

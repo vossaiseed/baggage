@@ -53,6 +53,35 @@ describe('the team schedule', () => {
   });
 });
 
+describe('the staff Ops assigned', () => {
+  const visit = (who, flight, staff, extra = {}) => s.collectionAssignments.push({ id: `V-${who}`, traveler_id: who, flight_id: flight, residence_id: `R-${who}`, collection_area_id: 'AREA-AZIZIYAH', status: 'Assigned', assigned_staff_id: staff, ...extra });
+  const staff = () => teamSchedule(s, OPS, '2026-06-19').teams.map((t) => [t.building, t.staff, t.unassigned]);
+  const last = (html) => html.match(/<td>([^<]*(?:<br>[^<]*)*)<\/td><\/tr><\/tbody>/)[1];
+  beforeEach(() => {
+    for (const [id, name] of [['Y', 'Yusuf'], ['Z', 'Zaid <b>']]) s.users.push({ ...s.users.find((u) => u.id === 'CHK-001'), id, name });
+  });
+
+  it('are named on their own building, once each, and nobody is made up', () => {
+    visit('A', 'NIGHT', null, { check_in_staff_id: 'CHK-001' }); visit('B', 'NIGHT', 'Z'); visit('C', 'NIGHT', 'Y');
+    expect(staff()).toEqual([['Tower 2', ['Yusuf', 'Zaid <b>'], 0], ['Tower 10', [], 1]]);
+    const html = teamScheduleHtml(teamSchedule(s, OPS, '2026-06-19'), NOW);
+    expect(html.split('<section').slice(1).map(last)).toEqual(['Yusuf<br>Zaid &lt;b&gt;', '']);
+  });
+
+  it('follow whoever really went, and leave out cancelled visits and disabled people', () => {
+    visit('A', 'NIGHT', 'Y', { status: 'Collected', check_in_staff_id: 'Z' }); visit('B', 'NIGHT', 'Y', { status: 'Cancelled' }); visit('C', 'NIGHT', 'Y');
+    s.users.find((u) => u.id === 'Y').status = 'Disabled';
+    expect(staff()).toEqual([['Tower 2', [], 1], ['Tower 10', ['Zaid <b>'], 0]]);
+  });
+
+  it('fill the lines of the information sheet; a third name shares the last line', () => {
+    const names = () => flightSheetHtml(flightSheet(s, OPS, 'NIGHT'), NOW).split('Staff names')[1].split('<h2>')[0];
+    expect(names()).not.toContain('Yusuf');
+    visit('A', 'NIGHT', 'Y'); visit('B', 'NIGHT', 'Z'); visit('D', 'NIGHT', 'CHK-001');
+    for (const n of ['Yusuf', 'Zaid &lt;b&gt;', s.users.find((u) => u.id === 'CHK-001').name]) expect(names()).toContain(n);
+  });
+});
+
 describe('the flight information sheet', () => {
   const trip = (id, extra) => s.trips.push(makeTrip({ id, type: 'Collection', status: 'Dispatched', driver_id: 'DRV-001', truck_id: 'TRK-001', dispatched_at: `2026-06-19T0${id.length}:00:00Z`, ...extra }));
 

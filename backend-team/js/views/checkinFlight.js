@@ -83,7 +83,7 @@ function rowHtml(i) {
     <div class="desk-row-main">
       <div class="desk-top"><button type="button" class="desk-name" data-act="panel" data-id="${esc(t.id)}">${esc(t.name)}</button>${chip(i.stateLabel, i.identityFailed ? 'red' : i.stuck ? 'amber' : TONE[i.status] || 'grey')}
         ${i.minutes && i.group !== 'done' ? `<span class="muted fs-xs">for ${esc(ago(i.minutes))}</span>` : ''}</div>
-      <p class="desk-line muted">${esc(r ? `${r.building}, flat ${r.flat_no}` : 'No address')} · ${esc(i.areaName || 'no area')}${i.collector ? ` · ${esc(i.collector.name)}` : ''}</p>
+      <p class="desk-line muted">${esc(r ? `${r.building}, flat ${r.flat_no}` : 'No address')} · ${esc(i.areaName || 'no area')}${i.assigned ? ` · Assigned to ${esc(i.assigned.name)}` : i.collector ? ` · ${esc(i.collector.name)}` : ''}</p>
       <p class="desk-line muted">${i.bags.length ? `${i.tagged} of ${plural(i.bags.length, 'bag')} tagged` : 'No bags yet'} · Boarding pass: ${esc(i.boardingPass.toLowerCase())}</p>
       ${noteHtml(i)}
     </div>
