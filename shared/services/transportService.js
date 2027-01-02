@@ -157,7 +157,7 @@ export function setTruckStatus(state, id, status, ctx) {
 export const STOP_READINESS = Object.freeze(['Verified', 'Checking in', 'Ready', 'Collected', 'Blocked']);
 
 /** Assignment statuses that mean "do not send a truck". */
-const BLOCKED_ASSIGNMENT_STATUSES = Object.freeze(['Traveler Absent', 'Rescheduled', 'Cancelled']);
+export const BLOCKED_ASSIGNMENT_STATUSES = Object.freeze(['Traveler Absent', 'Rescheduled', 'Cancelled']);
 /** Assignment statuses that mean check-in is on site but has not handed over yet. */
 const ON_SITE_ASSIGNMENT_STATUSES = Object.freeze(['En Route', 'Arrived', 'Collected']);
 
@@ -1065,21 +1065,35 @@ export function rerouteTrip(state, tripId, input, ctx) {
 
 /* ───────────────────────── reports ───────────────────────── */
 
-/** Simple trip-history summary for the Transport Manager's Reports screen. */
-export function reportSummary(state, { since } = /** @type {{since?:string|number|Date}} */ ({})) {
-  const sinceMs = since ? new Date(since).getTime() : 0;
-  const trips = state.trips.filter((t) => t.type === 'Collection' && new Date(t.dispatched_at).getTime() >= sinceMs);
-  const arrived = trips.filter((t) => t.status === 'Arrived');
-  const bagsMoved = arrived.reduce((n, t) => n + t.bag_ids.length, 0);
-  const durations = arrived.filter((t) => t.arrived_at).map((t) => new Date(t.arrived_at).getTime() - new Date(t.dispatched_at).getTime());
-  const avgMinutes = durations.length ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length / 60000) : null;
-  const airport = state.trips.filter((t) => t.type === 'Airport' && new Date(t.dispatched_at).getTime() >= sinceMs);
-  const airportArrived = airport.filter((t) => t.status === 'Arrived');
+/**
+ * What the trucks did in a period, for the Transport and the Ops Reports pages. An event counts when it HAPPENED:
+ * a truck sent before the period that arrives in it is an arrival of this period. Collection and airport journeys
+ * are never added up: the same bag rides both.
+ * @param {any} state @param {{ since?: string|number|Date|null, until?: string|number|Date|null }} [period]
+ */
+export function reportSummary(state, { since = null, until = null } = {}) {
+  const from = since ? new Date(since).getTime() : -Infinity;
+  const to = until ? new Date(until).getTime() : Infinity;
+  const inPeriod = (iso) => { const t = new Date(iso).getTime(); return t >= from && t <= to; };
+  const arrivedIn = (t) => t.status === 'Arrived' && !!t.arrived_at && inPeriod(t.arrived_at);
+  const collection = state.trips.filter((t) => t.type === 'Collection');
+  const airport = state.trips.filter((t) => t.type === 'Airport');
+  const arrived = collection.filter(arrivedIn);
+  const airportArrived = airport.filter(arrivedIn);
+  const bagsOn = (trips) => new Set(trips.flatMap((t) => t.bag_ids.filter((id) => !(t.offload?.missing_bag_ids || []).includes(id)))).size;
+  /** The drive only: from leaving the last building (or the warehouse) to the gate. */
+  const avgDrive = (trips) => {
+    const drives = trips.filter((t) => t.departed_at).map((t) => new Date(t.arrived_at).getTime() - new Date(t.departed_at).getTime());
+    return drives.length ? Math.round(drives.reduce((a, b) => a + b, 0) / drives.length / 60000) : null;
+  };
   return {
-    tripsDispatched: trips.length, tripsArrived: arrived.length, tripsActive: trips.filter((t) => ACTIVE_TRIP_STATUSES.includes(t.status)).length,
-    bagsMoved, avgMinutes, reroutes: state.rerouteLogs.filter((r) => trips.some((t) => t.id === r.trip_id)).length,
-    airportTrips: airport.length, airportTripsArrived: airportArrived.length,
-    airportBagsMoved: airportArrived.reduce((n, t) => n + t.bag_ids.length, 0),
-    trips: [...trips, ...airport].sort((a, b) => b.dispatched_at.localeCompare(a.dispatched_at)),
+    tripsDispatched: collection.filter((t) => inPeriod(t.dispatched_at)).length, tripsArrived: arrived.length,
+    /** Now, not in the period. */
+    tripsActive: collection.filter((t) => ACTIVE_TRIP_STATUSES.includes(t.status)).length,
+    bagsMoved: bagsOn(arrived), avgMinutes: avgDrive(arrived), airportAvgMinutes: avgDrive(airportArrived),
+    reroutes: state.rerouteLogs.filter((r) => inPeriod(r.at)).length,
+    airportTrips: airport.filter((t) => inPeriod(t.dispatched_at)).length, airportTripsArrived: airportArrived.length,
+    airportBagsMoved: bagsOn(airportArrived),
+    trips: [...collection, ...airport].filter((t) => inPeriod(t.dispatched_at) || arrivedIn(t)).sort((a, b) => b.dispatched_at.localeCompare(a.dispatched_at)),
   };
 }

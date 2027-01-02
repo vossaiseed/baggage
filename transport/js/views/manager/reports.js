@@ -79,11 +79,11 @@ function draw() {
     ${timing(truckReport(S(), user(), { since, now: Date.now() }))}
     <h2 class="section-title mt">Trips</h2>
     <div class="kpi-grid mt">
-      <div class="tile"><span class="n">${r.tripsDispatched}</span><span class="l">Trips dispatched</span></div>
-      <div class="tile ok"><span class="n">${r.tripsArrived}</span><span class="l">Trips completed</span></div>
-      <div class="tile"><span class="n">${r.bagsMoved}</span><span class="l">Bags moved</span></div>
-      <div class="tile"><span class="n">${r.avgMinutes ?? '—'}</span><span class="l">Avg. pickup-to-warehouse (min)</span></div>
-      <div class="tile ${r.reroutes ? 'warn' : 'ok'}"><span class="n">${r.reroutes}</span><span class="l">Reroutes</span></div>
+      <div class="tile"><span class="n">${r.tripsDispatched}</span><span class="l">Collection trips sent</span></div>
+      <div class="tile ok"><span class="n">${r.tripsArrived}</span><span class="l">Collection trips arrived</span></div>
+      <div class="tile"><span class="n">${r.bagsMoved}</span><span class="l">Bags to the warehouse</span></div>
+      <div class="tile"><span class="n">${r.avgMinutes ?? '—'}</span><span class="l">Avg. drive to the warehouse (min)</span></div>
+      <div class="tile ${r.reroutes ? 'warn' : 'ok'}"><span class="n">${r.reroutes}</span><span class="l">Trucks or drivers changed</span></div>
       <div class="tile"><span class="n">${r.airportTrips}</span><span class="l">Airport runs</span></div>
       <div class="tile ok"><span class="n">${r.airportBagsMoved}</span><span class="l">Bags to the airport</span></div>
     </div>

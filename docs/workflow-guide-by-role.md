@@ -31,7 +31,7 @@ role, the step number and the exact message.
 | --- | --- |
 | Sample travelers, flights and bags were pre-loaded | **No sample data.** The six files you upload *are* the data |
 | The Nusuk / airline imports created the flights, with a guessed cut-off | **Ops takes the flight schedule from the airline and uploads it** (Flights → **Import flight schedule**). It is the only thing that makes a flight; a pilgrim whose flight is not in it waits as **Flight not in the schedule** and cannot be verified. Nusuk and Hajj Mission stay with Backend |
-| Two sources matched a traveler | **Three sources must agree:** Nusuk, the airline file and the Hajj Mission roster |
+| Nusuk and the airline matched a traveler | **The airline file and the Hajj Mission roster must agree.** Nusuk is optional; if it holds the traveler it must agree too |
 | Travelers went to a check-in counter | **No counter.** Check-in Staff go to the traveler's residence, check in and tag the bags there, and hand them to Transport |
 | A truck was sent to a district | A truck is sent to **buildings** (address stops), and can go as soon as Backend has verified the traveler |
 | Check In made up the tag numbers when Backend verified | **The airline sends the tags** (and the boarding passes) in its **documents file**, one line per tag. Backend imports it under **From the airline** and the file is checked line by line; a wrong line is refused with why. The bags reach Tag Assigned as soon as both the file and Match & verify are done, in either order |
@@ -51,7 +51,7 @@ Do the steps in order. Each role's own steps, with more detail, are in sections 
 | --- | --- | --- | --- |
 | 1 | Admin | imports the airline policy | SV and GA appear in the airline list |
 | 1b | Ops | imports the airline's flight schedule | flights SV 1821 / GA 981 now exist; Backend is told |
-| 2 | Backend | imports Nusuk → airline → Hajj Mission | the pilgrims are on their flights |
+| 2 | Backend | imports airline → Hajj Mission → Nusuk (optional) | the pilgrims are on their flights |
 | 3 | Ops | sets the real cut-offs | flights re-rank P1 / P2; the collection window follows |
 | 4 | — | *(removed: travelers no longer book)* | — |
 | 5 | Backend | **Verify all**: creates each collection and its bags (at Data Verified, waiting for the airline's tags) | Transport gets "Pickup verified — building"; Check-in sees the customers |
@@ -186,9 +186,9 @@ work at the start, in the middle (if a row says **No bags yet**) and at the very
 
 | Step | Do | You should see |
 | --- | --- | --- |
-| BE-1 | **Data collection** → **Import Nusuk file** → paste → **Import** *(flow 2)* | "Nusuk: 2 rows (2 new)." (Before Ops' schedule it adds "Not in the flight schedule yet: SV 1821, GA 981" and the rows read **Flight not in the schedule**) |
-| BE-2 | **Import airline file** | "Airline data: 2 rows (0 new)." |
-| BE-3 | **Import Hajj Mission file** | "Hajj Mission: 2 rows, 2 new." Both travelers read **matched · To verify** *(matching needs all three; in between they are not matched yet)* |
+| BE-1 | **Data collection** → **Import airline file** → paste → **Import** *(flow 2)* | "Airline data: 2 rows (2 new)." (Before Ops' schedule it adds "Not in the flight schedule yet: SV 1821, GA 981" and the rows read **Flight not in the schedule**) |
+| BE-2 | **Import Hajj Mission file** | "Hajj Mission: 2 rows, 2 new." Both travelers read **matched · To verify** |
+| BE-3 | **Import Nusuk file (optional)**. This run uses it for the addresses and the Nusuk IDs; without it the addresses go in the Hajj Mission file | "Nusuk: 2 rows (0 new)." Still **matched** |
 | BE-4 | Wait for **Ops (flow 3)** to set the cut-offs | — |
 | BE-5 | **Verify all 2 matched** → confirm *(flow 5)* | both **Verified**. Each gets a collection and 2 bags (the airline's allowance), at **Data Verified**: they wait for the airline's tags. The Transport Manager is told "Pickup verified — <building>", once per building |
 | BE-5b | When the airline sends its documents file: **Tags & boarding pass** → **From the airline** → **Import airline documents file** → paste (or choose the file) → **Import and verify** *(flow 7)* | "Airline documents: 4 tag(s) accepted. 4 bag(s) tagged." All 4 bags at **Tag Assigned**. The rows read **Printed pack overdue**. When the airline's printed pack arrives, press **Mark received** on the flight: **Received late** here, because OP-1 moved the cut-offs to under 48 h away (on the schedule's own cut-off: **Printed pack to come**, then **Received on time**). Part of a flight only → **Some still missing**, and Ops and you get "Airline documents short". A wrong line is refused and listed with why; the rest go in |
@@ -201,7 +201,7 @@ work at the start, in the middle (if a row says **No bags yet**) and at the very
 **Hands on:** BE-5 → Transport (a building is now dispatchable); BE-8 → Ops (the flight can be closed).
 **Not yours:** advancing bags to Checked-in, Screened, Received at Airport… (other roles' steps).
 **Branches:** mismatch / missing / fix / reject, unmapped address (**Link area**), boarding-pass verify/fix,
-manual confirmation with a reason, Nusuk down (collect from the airline's data alone) → by-role section 2
+manual confirmation with a reason, a traveler who is not in Nusuk → by-role section 2
 (B1–B17, B13 series); filters and the late-bag path alone → `testing-guide.md` C3, D.
 
 ---
@@ -219,6 +219,8 @@ end. You are the only role that may work an exception off.
 | OP-1b | *(once)* **Areas** → ⋯ → **Edit** → *Truck: minutes from the warehouse* and *between two buildings* | Dispatch uses them at once. Empty = the usual 25 and 10 minutes. After 10 trips in 24 hours the app uses the real time by itself. Raise the number when traffic is heavy: it counts at once |
 | OP-1d | *(any time)* **Forecast** | the next 24 hours, flights past their cut-off on top. **At risk** = not late yet, but will be at today's pace: act now. Imported flights are under **Cut-off to confirm** until you enter the real time (**Edit cut-off**) |
 | OP-1c | *(any time)* **Flights**: look at the four tiles | **Delayed** first (*Will miss cut-off* or *Behind*, with why), then **On time**, **Completed** (*Ready to close* has the **Closure** button), **Cancelled**. Tap a tile to see only that group |
+| OP-1e | *(any time)* **Reports** → **Flight summary** → open a flight | its bags and where they are, and the truck and driver of each part of the journey. **Print** and **Download CSV** are there |
+| OP-1f | *(end of the shift)* **Reports** → **Today**, **Yesterday**, **Last 7 days** or **All** | *Right now* shows what still needs you; *What was done* shows the bags of each step, the times and the problems of that period. **Print** gives one page; **Download** gives the files |
 | OP-2 | *(any time)* **Exceptions** | everything the other roles raised; empty on a clean run |
 | OP-2d | *(any time)* the bell | "Flight not in the schedule: …" when Backend imports a pilgrim whose flight your schedule does not have: ask the airline and upload it |
 | OP-2c | *(any time)* the bell | "Airline documents received: …" when Backend imports the airline's documents file ("Airline documents short" when some are missing, also sent to Backend); **"No airline documents yet: …"** (also to Backend) once per flight when they are still missing 48 h before a confirmed cut-off. Call the airline |
@@ -262,7 +264,7 @@ truck to the airport. You dispatch **and** run the trip — there is no separate
 | Step | Do | You should see |
 | --- | --- | --- |
 | TM-1 | **Dispatch** → tick **both buildings** → **Send truck to selected** *(flow 9)* | both stops read **Verified**, "0 of 2 bag(s) handed over" → "Truck on its way to 2 building(s)." (TRIP-000001). The truck may leave **before** Check-in has finished |
-| TM-0 | *(once)* **Trucks** → **Change size** → how many bags each truck really holds | Dispatch suggests trucks and limits loading by this number |
+| TM-0 | *(once)* **Trucks** → **Change size** → how many bags each truck really holds | Dispatch suggests trucks and limits loading by this number, **never more than 50 bags on one truck**, to the warehouse or to the airport. When a truck is full, you and Ops are told to send another one |
 | TM-1b | **Send each truck when Dispatch says so.** Every building shows *Ready · drive · send* times and **Later**, **Get ready**, **Send now** or **Late**. The list is in sending order | a truck sent at **Send now** is there 10–15 minutes before loading. The times move by themselves when check-in is faster or slower |
 | TM-1d | **Take the suggested truck**: each building names a truck and a driver. Tap **Send TRK-00x** beside it. For several buildings on one truck, tick them and use **Send truck to N buildings** | the smallest free truck that takes all the bags. A hotel with more bags than one truck holds gets two: send the first, then the second. Ticked buildings are visited in the order their bags are ready |
 | TM-1c | Wait for Check-in to confirm the truck at the building (CI-6c) | a message "Truck TRK-001 is at Al-Safwa Hotel"; the trip changes from **Dispatched** to **Arrived at building** (Dispatch, Collection trips, the trip itself), and its building shows **Arrived** and **Confirmed by Check-in** |

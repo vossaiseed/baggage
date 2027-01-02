@@ -3,7 +3,7 @@
  *
  *   cut-off −12h ─ collection 8h ─ −4h ─ warehouse 2h ─ −2h ─ drive 2h ─ cut-off
  */
-import { WINDOW, BAG_STATUSES, ACCOUNTED_STATUSES } from '../constants.js';
+import { WINDOW, BAG_STATUSES, ACCOUNTED_STATUSES, SIDE_STATUSES } from '../constants.js';
 
 const H = 3600e3;
 const M = 60e3;
@@ -91,8 +91,10 @@ export function computeAlerts(now, flight, bags) {
   if (!flight?.cut_off_at || ['Cancelled', 'Completed'].includes(flight.status)) return [];
   const t = ms(now);
   const w = windowFor(flight.cut_off_at);
-  const live = (bags || []).filter((b) => b.flight_id === flight.id && !b.withdrawn && !ACCOUNTED_STATUSES.includes(b.status) && BAG_STATUSES.includes(b.status));
-  const below = (status) => live.filter((b) => BAG_STATUSES.indexOf(b.status) < BAG_STATUSES.indexOf(status)).length;
+  const live = (bags || []).filter((b) => b.flight_id === flight.id && !b.withdrawn && !ACCOUNTED_STATUSES.includes(b.status) && (BAG_STATUSES.includes(b.status) || b.status === SIDE_STATUSES.REBOOKED));
+  /** Rebooked and still on its rack: it is late for the truck and the airport, but nobody has to collect it. */
+  const onRack = (b) => b.status === SIDE_STATUSES.REBOOKED || (b.status === 'Tag Assigned' && !!b.held_from_status);
+  const below = (status, stage) => live.filter((b) => !(stage === 'collection' && onRack(b)) && BAG_STATUSES.indexOf(b.status) < BAG_STATUSES.indexOf(status)).length;
   const out = [];
   const rules = [
     { stage: 'collection', at: w.collection.end, needs: 'Loaded to Collection Truck', label: 'Residence collection is past its 8 h slot' },
@@ -100,7 +102,7 @@ export function computeAlerts(now, flight, bags) {
   ];
   for (const r of rules) {
     if (t > ms(r.at)) {
-      const n = below(r.needs);
+      const n = below(r.needs, r.stage);
       if (n > 0) out.push({ level: 'amber', stage: r.stage, count: n, message: `${r.label} — ${n} bag(s) behind` });
     }
   }

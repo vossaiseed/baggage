@@ -321,6 +321,11 @@ export function auditFacets(state, user) {
 
 /* ───────────────────────── demo data ───────────────────────── */
 
+/** What "Reset demo data" does, in the words both pages show: with the sample records off it leaves nothing. */
+export const resetMeaning = () => (sampleRecordsOn()
+  ? 'Deletes everything done so far and puts the sample flights, travelers and bags back. The arrival apps are not touched.'
+  : 'Deletes every flight, traveler, bag, trip and exception, on every device that shares this data. Nothing is put back: only the standard sign-in accounts, areas, drivers and trucks stay. The arrival apps are not touched.');
+
 /**
  * Rebuild the v7 store from scratch: migrations (which re-import the old `rabel_ui_*` keys,
  * read-only as always) then the departure seed. Takes the store, not the state, because the

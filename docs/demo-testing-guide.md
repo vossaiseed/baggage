@@ -36,7 +36,7 @@ through Supabase. So turn sharing **off** as well, or the sample records reach e
 
 **Start from clean sample data.** In the private window, open any departure app with `?seed=departure` once:
 `http://localhost:5173/pilgrim/index.html?seed=departure`. The data is rebuilt and the parameter is stripped from the
-URL. (Same as *Admin → Integrations → Reset demo data* or *Ops → Reports → Reset demo data*.) After a reset every
+URL. (Same as *Admin → Integrations → Reset demo data*.) After a reset every
 console signs you out: sign in again. Without step 1 the same address **empties the shared data for everyone**.
 
 ### A3 · Open one tab per role and sign them all in
@@ -305,7 +305,7 @@ Backend tab.
 | 14.1 | Traveler | Siti's **Track** | Both bags **Loaded on Aircraft**, stage *At the airport*. |
 | 14.2 | Window Monitor | `window-monitor/index.html` as `MON-001` | One read-only wall board: the same flight counts as Ops, the areas, the exception totals. Full-screen button, 30 s refresh, and no action anywhere except **Raise to Ops**. |
 | 14.3 | Ops | **Flights** → SV 1821 → **Bags & details** | The counts agree with the monitor exactly — both read the same model. |
-| 14.4 | Ops | **Reports** → **Export bags CSV**, then exceptions and scans | CSVs download. The bag ledger carries the full 12-step history and every scan carries a method. |
+| 14.4 | Ops | **Reports** → **Download** → **Bags**, then **Problems** and **Scans** | CSVs download. The bag ledger carries the full 12-step history and every scan carries a method. |
 | 14.5 | Ops | **Closure** | SV 1821 is **not** ready: Asif Karim's and Fatima Noor's 4 bags have not moved. That is right, a flight closes only when every bag is accounted for. To see one close, rack all 8 bags of SV 1944 (C22), then **Closure** → SV 1944 → **Checklist** → **Close flight**. Do it after C23 and C24. |
 | 14.6 | Admin | **Audit** | The whole run: verifying, tags, check-in, every bag status, the voucher and the manifest. |
 

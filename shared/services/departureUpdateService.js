@@ -51,6 +51,13 @@ function vouchersOf(state, flightId, bags) {
   return { vouchers: vouchers.map(({ no, tripId, ids }) => ({ no, tripId, bags: ids.length })), covered: new Set(vouchers.flatMap((v) => v.ids)).size };
 }
 
+/** How a flight is doing in one word, and why. @param {any} row from `listFlights` @returns {{ state: { word: string, tone: string }, reason: string }} */
+export function flightState({ flight, outlook }) {
+  if (flight.status === 'Cancelled') return { state: { word: 'Cancelled', tone: 'red' }, reason: flight.cancel_reason || '' };
+  if (flight.status === 'Completed') return { state: { word: 'Completed', tone: 'green' }, reason: outlook.reason };
+  return { state: { word: outlook.word, tone: { red: 'red', amber: 'amber', risk: 'amber' }[outlook.level] || 'green' }, reason: outlook.reason };
+}
+
 /** The days that have flights, earliest first, and the one to open with: today, else the next one, else the last. */
 export function departureDays(state, user, { now = Date.now() } = {}) {
   assertCan(user, 'departure_update:read');
@@ -82,9 +89,7 @@ export function departureUpdate(state, user, date, { now = Date.now() } = {}) {
       pax: travelers.length, paxCheckedIn: people.filter((p) => p.checkedIn).length, bags: bags.length, ...vouchersOf(state, f.id, bags),
       collection: cancelled ? null : collectionOf(state, f), ...placesOf(state, travelers),
       dutyManager: f.duty_manager || '', remarks: f.remarks || '',
-      state: cancelled ? { word: 'Cancelled', tone: 'red' } : f.status === 'Completed' ? { word: 'Completed', tone: 'green' }
-        : { word: r.outlook.word, tone: { red: 'red', amber: 'amber', risk: 'amber' }[r.outlook.level] || 'green' },
-      reason: cancelled ? f.cancel_reason || '' : r.outlook.reason, missing,
+      ...flightState(r), missing,
     };
   }).sort((a, b) => ms(a.departureAt || a.flight.cut_off_at || 8e15) - ms(b.departureAt || b.flight.cut_off_at || 8e15) || a.flight.code.localeCompare(b.flight.code));
   const live = rows.filter((r) => r.flight.status !== 'Cancelled');

@@ -40,9 +40,12 @@ export const SIDE_STATUSES = Object.freeze({
 });
 export const SIDE_STATUS_LIST = Object.freeze(Object.values(SIDE_STATUSES));
 
-/** Statuses that count as "accounted for" when a flight closes. */
+/**
+ * Statuses that count as "accounted for" when a flight closes. `Rebooked` is NOT one: the bag now belongs to the new
+ * flight, still has no tag for it and stands on its rack, so that flight must wait for it.
+ */
 export const ACCOUNTED_STATUSES = Object.freeze([
-  'Loaded on Aircraft', SIDE_STATUSES.HELD, SIDE_STATUSES.REBOOKED, SIDE_STATUSES.RETURNED, SIDE_STATUSES.REFUSED,
+  'Loaded on Aircraft', SIDE_STATUSES.HELD, SIDE_STATUSES.RETURNED, SIDE_STATUSES.REFUSED,
 ]);
 
 /** The bag stays behind for good: the traveler's other bags go on without it. */

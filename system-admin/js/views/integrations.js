@@ -60,10 +60,8 @@ function draw() {
 
     <section class="card mt danger-zone">
       <h2 class="section-title">Demo data</h2>
-      <p class="fs-sm">Rebuilds the departure store (<span class="mono">rabel_v7</span>) from the seed: migrations re-import the old
-      <span class="mono">rabel_ui_*</span> keys read-only, then the demo scenario is laid down again. The arrival apps' own stores are not touched.</p>
-      <p class="fs-sm muted">Everything the demo has done since the last reset — bookings, check-ins, trips, exceptions — is rebuilt from scratch.
-      Currently holding ${S().flights.length} flight(s), ${S().travelers.length} traveler(s), ${S().bags.length} bag(s), ${S().auditLog.length} audit entries.</p>
+      <p class="fs-sm">${esc(adm.resetMeaning())}</p>
+      <p class="fs-sm muted">Currently holding ${S().flights.length} flight(s), ${S().travelers.length} traveler(s), ${S().bags.length} bag(s), ${S().auditLog.length} audit entries.</p>
       <button type="button" class="btn btn-danger" id="reset">Reset demo data</button>
     </section>`;
 
@@ -80,7 +78,7 @@ function draw() {
 async function openReset() {
   const ok = await confirmDialog({
     title: 'Reset the demo data?',
-    body: 'The v7 store is rebuilt from the seed. Anything done in the demo since the last reset is gone. The arrival apps and the old per-app stores are untouched.',
+    body: adm.resetMeaning(),
     confirmLabel: 'Reset demo data',
     danger: true,
     requireText: 'RESET',
@@ -88,7 +86,7 @@ async function openReset() {
   if (!ok) return;
   try {
     const next = adm.resetDemoData(store(), { user: user(), now: Date.now() });
-    toast(`Demo data rebuilt — ${next.flights.length} flights, ${next.travelers.length} travelers, ${next.bags.length} bags.`, 'success');
+    toast(`Demo data reset: ${next.flights.length} flights, ${next.travelers.length} travelers, ${next.bags.length} bags.`, 'success');
     draw();
   } catch (err) {
     toast(err.message || String(err), 'error');

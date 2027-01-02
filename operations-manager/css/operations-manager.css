@@ -135,16 +135,43 @@
 .exc-row.sev-critical,.exc-row.sev-high{background:var(--danger-soft)}
 .exc-log{margin:0;padding-inline-start:var(--s5);font-size:var(--fs-xs);color:var(--muted)}
 
-/* Report sections */
-.report-grid{display:grid;gap:var(--s4);grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+/* Closure checklist */
 .stat-list{display:flex;flex-direction:column;gap:var(--s2);font-size:var(--fs-sm)}
 .stat-list > div{display:flex;justify-content:space-between;gap:var(--s3)}
 .stat-list .k{color:var(--muted)}
 .stat-list .v{font-family:var(--mono);font-weight:var(--fw-semibold)}
 
-/* The one destructive action an Ops Manager has */
-.danger-zone{border-color:var(--danger)}
-.danger-zone .section-title{color:var(--danger)}
+/* Reports page (js/views/reports.js) */
+.rp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s2) var(--s4);flex-wrap:wrap}
+.rp-head .section-title{margin-block-end:2px}
+.rp-head + .table-wrap{margin-block-start:var(--s4)}
+.rp-sub{margin:var(--s5) 0 var(--s2);font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text-2)}
+.rp-tile{text-decoration:none}
+.fg-tile.rp-tile .n{color:var(--text)}
+.rp-tile .l{white-space:normal}
+.rp-tile.is-warn{border-color:var(--warning);background:var(--warning-soft)}
+.rp-tile.is-stop{border-color:var(--danger);background:var(--danger-soft)}
+.fg-tile.rp-tile.is-stop .n{color:var(--danger)}
+.rp-line{display:grid;grid-template-columns:minmax(0,1.4fr) 48px minmax(0,2fr);gap:var(--s3);align-items:center;padding-block:5px;font-size:var(--fs-sm)}
+.rp-line .n{text-align:end;font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums}
+.rp-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden}
+.rp-steps li{display:flex;flex-direction:column;gap:2px;padding:var(--s3) var(--s4)}
+.rp-steps li + li{border-inline-start:1px solid var(--border)}
+.rp-steps .n{font-size:var(--fs-xl);font-weight:var(--fw-bold);line-height:1.1;font-variant-numeric:tabular-nums}
+.rp-steps .l,.rp-times .l{font-size:var(--fs-sm);color:var(--text-2)}
+.rp-times{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s4)}
+.rp-times > div{display:flex;flex-direction:column;gap:2px}
+.rp-links{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s5);margin:var(--s2) 0 0;font-size:var(--fs-sm)}
+.rp-links a{color:inherit}
+@media (max-width:767px){
+  .rp-times{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
+  .rp-steps{grid-template-columns:1fr}
+  .rp-steps li{flex-direction:row-reverse;justify-content:space-between;align-items:center;padding:6px var(--s3)}
+  .rp-steps li + li{border-inline-start:0;border-block-start:1px solid var(--border)}
+  .rp-steps .n{font-size:var(--fs-md)}
+  .rp-head .segmented{width:100%}
+  .rp-head .segmented button{flex:1 1 auto;padding-inline:var(--s2)}
+}
 
 /* Flights page: Delayed · On time · Completed · Cancelled (docs/ops-flight-groups-plan.md) */
 .fg-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s3);margin-block:var(--s4)}
@@ -170,3 +197,28 @@
 .fg-tile.fg-behind.has .n,.fg-tile.fg-risk.has .n{color:var(--warning)}
 .fg-tile.fg-risk.has{border-color:var(--warning)}
 .fc-title-late{color:var(--danger)}
+
+/* Flight summary report (js/views/flightSummary.js) */
+.fs-line{display:grid;grid-template-columns:minmax(0,1.6fr) 84px minmax(0,1fr) 150px;gap:var(--s3);align-items:center;padding-block:var(--s2);border-block-start:1px solid var(--border)}
+.fs-line:first-child{border-block-start:0}
+.fs-line.is-empty{color:var(--muted)}
+.fs-line .n{text-align:end;font-variant-numeric:tabular-nums}
+.fs-line .when{text-align:end;white-space:nowrap}
+.fs-bar{height:8px;border-radius:var(--r-pill);background:var(--surface-2);overflow:hidden}
+.fs-bar > span{display:block;height:100%;background:var(--accent)}
+.fs-bar.side > span{background:var(--warning)}
+.fs-nowrap{white-space:nowrap}
+.fs-run-title{font-size:var(--fs-md);margin-block:var(--s4) var(--s2)}
+.fs-run{display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--s2)}
+.fs-run + .fs-run{margin-block-start:var(--s1,4px)}
+@media (max-width:767px){
+  .fs-line{grid-template-columns:minmax(0,1fr) auto}
+  .fs-line .fs-bar,.fs-line .when{display:none}
+  /* each row of the table becomes a card: the heading stands beside its value */
+  .fs-cards thead{display:none}
+  .fs-cards,.fs-cards tbody,.fs-cards tr,.fs-cards td{display:block;width:100%}
+  .fs-cards tr{padding-block:var(--s3);border-block-end:1px solid var(--border)}
+  .fs-cards td{border:0!important;padding:3px var(--s3)!important;text-align:start!important;white-space:normal}
+  .fs-cards td[data-label]{display:grid;grid-template-columns:96px minmax(0,1fr);gap:var(--s2)}
+  .fs-cards td[data-label]::before{content:attr(data-label);color:var(--muted);font-family:var(--font);font-size:var(--fs-sm)}
+}

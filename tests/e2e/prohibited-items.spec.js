@@ -306,9 +306,11 @@ for (const [name, size] of /** @type {[string, {width:number,height:number}][]} 
     if (name === 'desktop') {
       await signIn(page, 'operations-manager', 'OPS-001');
       await page.goto('/operations-manager/index.html#/reports');
+      await page.getByRole('button', { name: 'Download a CSV file' }).click();
       const [ops] = await Promise.all([page.waitForEvent('download'), page.locator('[data-csv="prohibited-items"]').click()]);
       expect(ops.suggestedFilename()).toContain('prohibited-items');
-      await expect(page.locator('section', { hasText: 'Bags set aside in range' }).last()).toContainText('Kept in store now');
+      await page.getByRole('tab', { name: 'Last 7 days' }).click(); // they were set aside three days ago
+      await expect(page.locator('#rp-done')).toContainText(/2 bags set aside at screening/);
 
       await signIn(page, 'backend-team', 'BE-001');
       await page.goto('/backend-team/index.html#/data');

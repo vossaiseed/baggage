@@ -243,6 +243,34 @@ describe('rebookBags', () => {
     expect(() => fl.rebookBags(s, { bagIds: [ids[2]], newFlightId: PK }, ctx(WM))).toThrow(PermissionError);
   });
 
+  it('the new flight cannot close while a rebooked bag waits for its tag, and the forecast counts the bag', () => {
+    const ids = heldBags();
+    fl.rebookBags(s, { bagIds: [ids[0]], newFlightId: PK }, ctx(OPS));
+    for (const b of s.bags) if (b.flight_id === PK && b.id !== ids[0]) b.status = 'Loaded on Aircraft';
+    const list = fl.closureChecklist(s, PK, OPS, { now: NOW });
+    expect(list.canClose).toBe(false);
+    expect(list.outstanding.map((x) => x.bag.id)).toEqual([ids[0]]);
+    expect(fl.listFlights(s, OPS, { now: NOW }).find((r) => r.flight.id === PK).group.label).not.toBe('Ready to close');
+    expect(fl.forecastBoard(s, OPS, { now: NOW }).find((r) => r.flight.id === PK).bagsToMove).toBe(1);
+    // At cut-off it is late for the airport, and nobody is told to collect it at a residence.
+    const cut = new Date(flight(PK).cut_off_at).getTime();
+    expect(fl.closureChecklist(s, PK, OPS, { now: cut }).alerts.map((a) => a.stage)).toEqual(['warehouse', 'airport']);
+  });
+
+  it('a second cancelled flight: the rebooked bag goes back to holding and can be rebooked again', () => {
+    const ids = heldBags();
+    const from = s.bags.find((b) => b.id === ids[0]).held_from_status;
+    fl.rebookBags(s, { bagIds: ids.slice(0, 2), newFlightId: PK }, ctx(OPS));
+    retagRebooked(s, ids[1], { airlineTagNo: '2140030098' }, ctx(BE));
+    fl.cancelFlight(s, PK, { reason: 'Withdrawn too.' }, ctx(OPS));
+    const q = wh.holdingQueue(s, WM);
+    expect(q.toHold.map((b) => b.id)).toEqual(expect.arrayContaining(ids.slice(0, 2)));
+    expect([...q.awaitingRetag, ...q.readyToRelease]).toEqual([]);
+    expect(wh.holdBags(s, ids.slice(0, 2), { rack: 'R2' }, ctx(WM)).held).toBe(2);
+    expect(s.bags.find((b) => b.id === ids[0])).toMatchObject({ status: SIDE_STATUSES.HELD, held_from_status: from });
+    expect(fl.rebookBags(s, { bagIds: ids.slice(0, 2), newFlightId: SV }, ctx(OPS)).rebooked).toHaveLength(2);
+  });
+
   it('a rebooked bag re-enters the line once Backend re-tags it', () => {
     const ids = heldBags();
     fl.rebookBags(s, { bagIds: [ids[0]], newFlightId: PK }, ctx(OPS));

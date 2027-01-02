@@ -15,7 +15,7 @@
 import { assertCan, scopeFilter } from '../rbac.js';
 import { WINDOW, SIDE_STATUSES } from '../constants.js';
 import { forecast, computeAlerts } from '../time/window.js';
-import { advanceBag, holdForCancelledFlight, returnToTraveler, releaseRebookedToLoading, statusIndex, tagOf, unloadFromAirportTruck } from './bagService.js';
+import { advanceBag, canBeHeld, holdForCancelledFlight, returnToTraveler, releaseRebookedToLoading, statusIndex, tagOf, unloadFromAirportTruck } from './bagService.js';
 import { isSetAside, securityBlock } from '../securityBlock.js';
 import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
@@ -492,12 +492,11 @@ export function takeOffBag(state, tripId, bagId, ctx) {
 export function holdingQueue(state, user) {
   assertCan(user, 'bag:read');
   const mine = myBags(state, user);
-  const inHoldRange = (b) => statusIndex(b.status) >= statusIndex('Checked-in') && statusIndex(b.status) <= statusIndex('Received at Airport');
   return {
-    toHold: mine.filter((b) => isCancelled(state, b) && inHoldRange(b)),
+    toHold: mine.filter((b) => isCancelled(state, b) && canBeHeld(b)),
     held: mine.filter((b) => b.status === SIDE_STATUSES.HELD).sort((a, b) => String(a.holding_rack).localeCompare(String(b.holding_rack))),
-    awaitingRetag: mine.filter((b) => b.status === SIDE_STATUSES.REBOOKED),
-    readyToRelease: mine.filter((b) => b.status === 'Tag Assigned' && !b.retag_required && (b.previous_tags || []).length
+    awaitingRetag: mine.filter((b) => !isCancelled(state, b) && b.status === SIDE_STATUSES.REBOOKED),
+    readyToRelease: mine.filter((b) => !isCancelled(state, b) && b.status === 'Tag Assigned' && !b.retag_required && (b.previous_tags || []).length
       && statusIndex(b.held_from_status || '') >= statusIndex('Received at Warehouse')),
   };
 }

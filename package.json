@@ -13,7 +13,8 @@
     "build": "node scripts/build-check.mjs",
     "seed:departure": "node scripts/seed-departure.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run seed:departure",
-    "shots": "node scripts/capture-homes.mjs"
+    "shots": "node scripts/capture-homes.mjs",
+    "guides:pdf": "node scripts/guides-pdf.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
