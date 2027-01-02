@@ -103,12 +103,15 @@ function collectionBody(trip) {
 
   const times = tripTimes(S(), trip, Date.now());
   if (['Dispatched', 'Loaded'].includes(trip.status)) {
+    const holds = tr.truckCapacity(S(), trip.truck_id);
+    const room = Math.max(0, holds - trip.bag_ids.length);
     const partly = stops.filter((x) => x.status === 'Collected').reduce((n, x) => n + tr.tripStop(S(), x).leftBehind, 0);
     return `<div class="stack gap-3">
       <p class="fs-sm muted">The Check-in Staff at each building scan ${esc(trip.truck_id)}'s QR label when it arrives. Bags are not scanned here — the count below is what matches.</p>
       ${stops.map((stop) => stopCard(trip, stop, times.stops.find((x) => x.stop === stop))).join('')}
       <div class="card stack gap-3">
         <h2 class="section-title">${collected ? `${trip.bag_ids.length} bag(s) on board from ${collected} building(s)` : 'Nothing loaded yet'}</h2>
+        ${collected ? `<p class="fs-sm ${room && !trip.full_alert_at ? 'muted' : 'text-danger'}" data-room>${room ? `${esc(trip.truck_id)} can take ${room} more bag(s), ${holds} in all.` : `${esc(trip.truck_id)} is full.`}${trip.full_alert_at ? ' Ops has been told that another truck is needed if bags are waiting.' : ''}</p>` : ''}
         <p class="fs-sm muted">${collected
     ? `Depart when you are done here.${left ? ` ${left} building(s) not collected will be left behind and reported to Ops.` : ''}${partly ? ` ${partly} bag(s) at buildings already loaded are not on board; they go back on Dispatch and Ops is told.` : ''}`
     : 'Load at least one building before departing.'}</p>

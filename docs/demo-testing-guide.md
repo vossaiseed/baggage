@@ -337,7 +337,7 @@ fresh reset — the seed deliberately leaves one traveler set up for each case.
 | C7 | Boarding-pass fix | **Boarding pass** → Ahmad Yusuf → **Fix & re-verify** with a reason | Verified, flag cleared. |
 | C8 | No airline tags | automated only: The sample airlines can all issue tags, so this cannot be shown by hand (`tests/unit/departureFlow.test.js`) | The bags wait at **Data Verified**, listed on Backend → Tags under **Waiting for an airline tag** with **Issue tag(s)**, and Ops is told once. There is no other tag to use instead. |
 | C9 | Damaged tag | After C13: **Tags** → **Void & replace** | Old tag **Void**; a spare from the same batch if there is one, else a new tag from the airline. The request closes. |
-| C10 | Nusuk outage fallback | **Admin → Integrations → Simulate outage** on Nusuk, then Backend → **Verify from flight data** with a reason | Only works while Nusuk is down and only for a traveler Nusuk never returned. Bags advance to Data Verified, Ops is notified. When Nusuk returns and disagrees, the traveler comes back as **recheck**. |
+| C10 | Nusuk is optional | **Admin → Integrations → Simulate outage** on Nusuk, then Backend: a traveler in the airline file and on the Hajj Mission list still verifies. | Banner "Nusuk is not answering … Nusuk is optional"; the row reads **Verified** |
 | C11 | Manifest gap | Set the console switch below, then **Manifest** | The gap is shown. Confirming by hand demands a reason; **Notify Ops** raises a High *Manifest Gap*. |
 | C12 | No airline feed | **Manifest** → PK 760 | PIA reads *Not connected*; a manual confirmation with a reason is the only route. |
 

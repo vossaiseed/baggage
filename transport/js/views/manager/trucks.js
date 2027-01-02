@@ -1,5 +1,6 @@
 /** Transport Manager: truck roster — create, change the size, set Available/Off duty (Busy trucks must be rerouted off their trip first). */
 import { S, run, pillClass } from '../../data.js';
+import { getConfig } from '../../../../shared/config.js';
 import * as tr from '../../../../shared/services/transportService.js';
 import { esc, openDrawer, closeDrawer, toast } from '../../ui.js';
 
@@ -23,6 +24,7 @@ function draw() {
     <div class="toolbar"><button type="button" class="btn btn-primary" id="new">New truck</button>
       <button type="button" class="btn btn-secondary" id="qr-all" ${rows.length ? '' : 'disabled'}>Print all QR labels</button></div>
     <p class="fs-sm muted">Every truck wears its QR label. The Warehouse Manager and the Airport Coordinator scan it once instead of scanning each bag.</p>
+    <p class="fs-sm muted" id="truck-limit">One truck takes at most ${getConfig().maxBagsPerTruck} bags, even when it is bigger.</p>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>ID</th><th>Plate</th><th>Capacity (bags)</th><th>Status</th><th>Driver</th><th>Actions</th></tr></thead>
       <tbody>${rows.map(row).join('') || '<tr><td colspan="6" class="muted">No trucks yet.</td></tr>'}</tbody></table></div>`;
   el.querySelector('#new').addEventListener('click', openCreate);

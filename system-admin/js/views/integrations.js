@@ -43,8 +43,8 @@ function row(r) {
     }],
   })}</span>
     </div>
-    ${r.id === 'nusuk' ? `<p class="fs-xs muted">With Nusuk down, Backend → Data collection switches to the airline's flight data alone:
-      a traveler Nusuk has never returned can be verified from the flight data with a reason, and stays badged “Flight data only”.</p>` : ''}
+    ${r.id === 'nusuk' ? `<p class="fs-xs muted">Nusuk is optional. With it down, Backend → Data collection carries on: travelers are verified
+      from the airline file and the Hajj Mission list.</p>` : ''}
   </article>`;
 }
 

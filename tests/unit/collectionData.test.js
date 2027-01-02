@@ -21,6 +21,9 @@ const AIRLINE_ONLY_CSV = [
 let s; let BE; let OPS; let CHK1; let ADM;
 const ctx = (user, now = NOW) => ({ user, now });
 
+const putOnMission = (name = 'Bilal Haq', address = '') => be.importHajjMissionFile(s, `passport,name,group_no,building,flat_no,district,phone\nZZ9999999,${name},G-12,${address}`, ctx(BE));
+const importNusuk = (name, passport = 'ZZ9999999', address = '') => be.importNusukFile(s, `nusuk_id,name,passport,flight,building,flat_no,district\n2000000777,${name},${passport},GA 7005,${address}`, ctx(BE));
+
 /** Import the airline-only traveler and give them one Declared bag. @returns {any} the traveler */
 function addAirlineOnlyTraveler() {
   be.importAirlineFile(s, AIRLINE_ONLY_CSV, ctx(BE));
@@ -71,13 +74,13 @@ describe('collection rows', () => {
   it('classifies every traveler by which source holds them', () => {
     addAirlineOnlyTraveler();
     const rows = cd.collectionRows(s, BE);
-    const by = (id) => rows.filter((r) => r.source === id);
-    expect(by('both').length).toBe(13);        // 13 Nusuk records also in the airline file
-    expect(by('nusuk_only').length).toBe(1);   // Khalid Rahman is deliberately absent from it
-    expect(by('airline_only').length).toBe(1); // the flight-data-only import above
+    const by = (id) => rows.filter((r) => r.source === id).map((r) => r.traveler.name).sort();
+    expect(by('all')).toHaveLength(12);
+    expect(by('no_airline')).toEqual(['Khalid Rahman']);
+    expect(by('no_mission')).toEqual(['Bilal Haq', 'Mariam Khan']);
     expect(by('none')).toHaveLength(0);
-    expect(by('nusuk_only')[0].traveler.name).toBe('Khalid Rahman');
-    expect(by('airline_only')[0].sourceLabel).toBe('Flight data only');
+    putOnMission();
+    expect(cd.collectionRows(s, BE).filter((r) => r.source === 'required').map((r) => r.traveler.name)).toEqual(['Bilal Haq']);
   });
 
   it('gives each traveler exactly one stage, with the action the desk takes next', () => {
@@ -93,11 +96,13 @@ describe('collection rows', () => {
     expect(ver.verifiedSource).toBe('matched');
   });
 
-  it('an airline-only traveler waits for Nusuk while Nusuk answers, and becomes actionable when it does not', () => {
+  it('an airline-only traveler waits for the Hajj Mission, never for Nusuk, whether Nusuk answers or not', () => {
     const t = addAirlineOnlyTraveler();
-    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'awaiting_nusuk', canVerifyFromFlightData: false });
+    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'awaiting_mission', canVerify: false });
     takeNusukDown();
-    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'flight_data_only', canVerifyFromFlightData: true });
+    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'awaiting_mission', canVerify: false });
+    putOnMission();
+    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'to_verify', source: 'required', canVerify: true });
   });
 
   it('is scoped: area staff only ever see their own area, Ops and Backend see everything', () => {
@@ -128,13 +133,12 @@ describe('groupings', () => {
     expect(groups[0].label).toBe('GA 7005 · 2 Jun');
   });
 
-  it('nusuk-wise: flight-data-only first, then both, then Nusuk-only', () => {
+  it('source-wise: those missing a required source first', () => {
     addAirlineOnlyTraveler();
-    const groups = cd.byNusuk(s, BE);
-    expect(groups.map((g) => g.key)).toEqual(['airline_only', 'both', 'nusuk_only']);
-    expect(groups[0]).toMatchObject({ label: 'Flight data only', travelers: 1 });
-    expect(groups[0].what).toMatch(/no Nusuk record/);
-    expect(groups[1].travelers).toBe(13);
+    putOnMission();
+    const groups = cd.bySource(s, BE);
+    expect(groups.map((g) => [g.key, g.travelers])).toEqual([['no_mission', 1], ['no_airline', 1], ['required', 1], ['all', 12]]);
+    expect(groups[2].what).toMatch(/optional/);
   });
 
   it('area-wise: unmapped travelers last, each area carrying its own flight breakdown', () => {
@@ -226,92 +230,117 @@ describe('groupings', () => {
   });
 });
 
-describe('verify from flight data (Nusuk unavailable)', () => {
-  it('verifies the traveler and their bags from the airline flight data, with a reason on the record', () => {
+describe('the airline and the Hajj Mission are required, Nusuk is optional', () => {
+  const ADDRESS = 'Mission House,12,Aziziyah,+966500000099';
+
+  it('verifies a traveler Nusuk does not hold, on the other two', () => {
     const t = addAirlineOnlyTraveler();
-    takeNusukDown();
-    const res = cd.verifyFromFlightData(s, t.id, 'Nusuk outage — checked against the airline manifest', ctx(BE));
-    expect(res.bagsVerified).toBe(1);
-    expect(t.data_verified).toBe(true);
-    expect(t.verified_source).toBe('airline_only');
-    expect(t.verified_from_flight_data).toMatchObject({ by: BE.id, flight_code: 'GA 7005' });
-    expect(t.verified_from_flight_data.reason).toMatch(/Nusuk outage/);
-    expect(s.bags.find((b) => b.id === 'BAG-AO-1').status).toBe('Data Verified');
-    expect(s.bags.find((b) => b.id === 'BAG-AO-1').airline_tag_no).toBeFalsy(); // it waits on Backend → Tags for the airline’s tag
-    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'verified', verifiedSource: 'airline_only' });
-    expect(cd.collectionSummary(s, BE).airlineOnlyVerified).toBe(1);
+    expect(() => be.matchAndVerify(s, t.id, ctx(BE))).toThrowError(/missing from Hajj Mission data/);
+    putOnMission();
+    expect(be.matchStatus(t)).toMatchObject({ status: 'matched', missing: [] });
+    expect(be.matchAndVerify(s, t.id, ctx(BE)).bagsVerified).toBe(1);
+    expect(t).toMatchObject({ data_verified: true, verified_without_nusuk: true });
+    expect(s.bags.find((b) => b.id === 'BAG-AO-1').status_history.at(-1).note).not.toMatch(/Nusuk/);
+    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'verified', verifiedSource: 'matched' });
   });
 
-  it('audits it and tells Operations', () => {
+  it('a traveler in Nusuk and the Hajj Mission still needs the airline', () => {
+    const khalid = s.travelers.find((x) => x.nusuk_id === '2000000013');
+    expect(rowFor(BE, khalid.id)).toMatchObject({ stage: 'awaiting_airline', source: 'no_airline' });
+    expect(() => be.matchAndVerify(s, khalid.id, ctx(BE))).toThrowError(/missing from airline data/);
+  });
+
+  it('a mismatch between the two is fixed without Nusuk, which cannot be chosen', () => {
     const t = addAirlineOnlyTraveler();
-    takeNusukDown();
-    cd.verifyFromFlightData(s, t.id, 'Nusuk outage — airline manifest', ctx(BE));
-    expect(s.auditLog.at(-1)).toMatchObject({ action: 'traveler.verify_flight_data_only', entity_id: t.id });
-    expect(s.notifications.at(-1)).toMatchObject({ roles: ['ops_manager'], severity: 'warning' });
-    expect(s.notifications.at(-1).title).toMatch(/flight data only/i);
+    putOnMission('Bilal Haque');
+    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'mismatch', match: { fields: ['name'] } });
+    expect(be.sourcesFor(t, 'name')).toEqual(['airline', 'mission']);
+    expect(() => be.fixMismatch(s, t.id, { name: 'nusuk' }, 'why', ctx(BE))).toThrowError(expect.objectContaining({ code: 'CHOICE_REQUIRED' }));
+    be.fixMismatch(s, t.id, { name: 'mission' }, 'As on the passport', ctx(BE));
+    expect(t.name).toBe('Bilal Haque');
+    expect(rowFor(BE, t.id).stage).toBe('to_verify');
   });
 
-  it('refuses while Nusuk is answering, without a reason, for a Nusuk traveler, twice, or to a non-Backend user', () => {
+  it('a Nusuk record, when there is one, must agree', () => {
     const t = addAirlineOnlyTraveler();
-    expect(() => cd.verifyFromFlightData(s, t.id, 'because', ctx(BE))).toThrowError(expect.objectContaining({ code: 'NUSUK_AVAILABLE' }));
-
-    takeNusukDown();
-    expect(() => cd.verifyFromFlightData(s, t.id, '', ctx(BE))).toThrowError(expect.objectContaining({ code: 'REASON_REQUIRED' }));
-    expect(() => cd.verifyFromFlightData(s, t.id, 'ab', ctx(BE))).toThrowError(expect.objectContaining({ code: 'REASON_REQUIRED' })); // too short to be a reason
-    expect(() => cd.verifyFromFlightData(s, 'TRV-2000000001', 'has a Nusuk record', ctx(BE))).toThrowError(expect.objectContaining({ code: 'HAS_NUSUK' }));
-    expect(() => cd.verifyFromFlightData(s, 'TRV-NOPE', 'missing', ctx(BE))).toThrowError(expect.objectContaining({ code: 'NOT_FOUND' }));
-    expect(() => cd.verifyFromFlightData(s, t.id, 'no permission', ctx(CHK1))).toThrow(PermissionError);
-
-    cd.verifyFromFlightData(s, t.id, 'Nusuk outage', ctx(BE));
-    expect(() => cd.verifyFromFlightData(s, t.id, 'again', ctx(BE))).toThrowError(expect.objectContaining({ code: 'ALREADY_VERIFIED' }));
+    putOnMission();
+    importNusuk('Bilal Haqq');
+    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'mismatch', source: 'all' });
   });
 
-  it('refuses when the airline record names a flight Check In does not have', () => {
-    be.importAirlineFile(s, ['booking_ref,passport,name,flight,boarding_pass_no', 'XX1111,YY8888888,Ghost Flyer,QR 404,BP-X'].join('\n'), ctx(BE));
-    const t = s.travelers.find((x) => x.booking_ref === 'XX1111');
-    expect(t.flight_id).toBe(null);
-    takeNusukDown();
-    expect(() => cd.verifyFromFlightData(s, t.id, 'Nusuk outage', ctx(BE))).toThrowError(expect.objectContaining({ code: 'NO_FLIGHT' }));
-  });
-
-  it('verifies the whole batch with one reason, then has nothing left to do', () => {
-    addAirlineOnlyTraveler();
-    takeNusukDown();
-    expect(cd.verifyAllFromFlightData(s, { flightId: GA7005 }, 'Nusuk outage — airline manifest', ctx(BE))).toMatchObject({ verified: 1, bags: 1 });
-    expect(() => cd.verifyAllFromFlightData(s, {}, 'Nusuk outage', ctx(BE))).toThrowError(expect.objectContaining({ code: 'NOTHING_TO_VERIFY' }));
-  });
-
-  it('when Nusuk comes back and disagrees, the traveler comes back as "re-check" instead of staying quietly verified', () => {
+  it('Nusuk naming a verified traveler: no second record, quiet when it agrees, a re-check when it does not', () => {
     const t = addAirlineOnlyTraveler();
-    takeNusukDown();
-    cd.verifyFromFlightData(s, t.id, 'Nusuk outage', ctx(BE));
-    adm.setIntegrationOutage(s, 'nusuk', false, ctx(ADM));
-    // Nusuk is back and returns a different name for this passport (what a sync would write).
-    // The Hajj Mission roster holds them too, so this is a disagreement about the name and not a
-    // traveler who is simply off the third list.
-    t.nusuk = { name: 'Bilal Haque', passport: t.passport, flight_code: 'GA 7005' };
-    t.mission = { name: t.name, passport: t.passport, group_no: 'G-12' };
-    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'recheck', source: 'both' });
-    // fixing the mismatch settles it
-    be.fixMismatch(s, t.id, { name: 'nusuk' }, 'Nusuk is the system of record', ctx(BE));
+    putOnMission();
+    be.matchAndVerify(s, t.id, ctx(BE));
+    const before = s.travelers.length;
+    importNusuk('Bilal Haq');
+    expect(s.travelers).toHaveLength(before);
+    expect(t.nusuk_id).toBe('2000000777');
+    expect(rowFor(BE, t.id).stage).toBe('verified');
+    importNusuk('Bilal Haque');
+    expect(rowFor(BE, t.id).stage).toBe('recheck');
+    be.fixMismatch(s, t.id, { name: 'airline' }, 'Checked by phone', ctx(BE));
     expect(rowFor(BE, t.id).stage).toBe('verified');
   });
 
-  it('a Nusuk file that names the same passport attaches to the airline-only traveler — no duplicate — and is re-checked', () => {
+  it('a fix made before Nusuk does not hide a third answer from Nusuk', () => {
     const t = addAirlineOnlyTraveler();
-    takeNusukDown();
-    cd.verifyFromFlightData(s, t.id, 'Nusuk outage', ctx(BE));
-    adm.setIntegrationOutage(s, 'nusuk', false, ctx(ADM));
+    putOnMission('Bilal Haque');
+    be.fixMismatch(s, t.id, { name: 'mission' }, 'As on the passport', ctx(BE));
+    importNusuk('Bilal Haque');
+    expect(be.matchStatus(t).status).toBe('matched'); // the value already chosen
+    importNusuk('Somebody Else');
+    expect(be.matchStatus(t)).toMatchObject({ status: 'mismatch', fields: ['name'] });
+    be.fixMismatch(s, t.id, { name: 'mission' }, 'Nusuk is wrong', ctx(BE));
+    expect(be.matchStatus(t).status).toBe('matched');
+  });
+
+  it('Nusuk with another passport but the same name and flight is the same person, to review', () => {
+    const t = addAirlineOnlyTraveler();
     const before = s.travelers.length;
-    be.importNusukFile(s, `nusuk_id,name,passport,flight\n2000000777,Bilal Haque,${t.passport},GA 7005`, ctx(BE));
+    importNusuk('Bilal Haq', 'ZZ1111111');
     expect(s.travelers).toHaveLength(before);
-    expect(t.nusuk_id).toBe('2000000777');
-    expect(t.nusuk.name).toBe('Bilal Haque');
-    t.mission = { name: t.name, passport: t.passport, group_no: 'G-12' };
-    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'recheck' });
-    // importing the same file again updates that traveler instead of making another
-    be.importNusukFile(s, `nusuk_id,name,passport,flight\n2000000777,Bilal Haque,${t.passport},GA 7005`, ctx(BE));
-    expect(s.travelers).toHaveLength(before);
+    putOnMission();
+    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'mismatch', match: { fields: ['passport'] } });
+  });
+
+  it('the Hajj Mission file can carry the address, so the bags can be collected', () => {
+    be.importAirlineFile(s, AIRLINE_ONLY_CSV, ctx(BE));
+    const t = s.travelers.find((x) => x.booking_ref === 'GAN6V9');
+    putOnMission();
+    expect(be.matchAndVerify(s, t.id, ctx(BE)).collectionBlocked).toMatch(/No address yet/);
+    putOnMission('Bilal Haq', ADDRESS); // the same file again, now with the address
+    expect(t.collection_area_id).toBe(AZIZIYAH);
+    expect(cd.openMissingCollections(s, {}, ctx(BE)).travelers).toBe(1);
+    expect(s.collectionAssignments.find((a) => a.traveler_id === t.id)).toMatchObject({ status: 'Assigned', collection_area_id: AZIZIYAH });
+  });
+
+  it("Nusuk's address wins over the mission's, until a visit is open", () => {
+    be.importAirlineFile(s, AIRLINE_ONLY_CSV, ctx(BE));
+    const t = s.travelers.find((x) => x.booking_ref === 'GAN6V9');
+    const home = () => s.residences.find((r) => r.id === t.residence_id);
+    putOnMission('Bilal Haq', ADDRESS);
+    importNusuk('Bilal Haq', 'ZZ9999999', 'Nusuk House,3,Shisha');
+    expect(home()).toMatchObject({ building: 'Nusuk House', source: 'Nusuk' });
+    expect(t.collection_area_id).not.toBe(AZIZIYAH);
+    putOnMission('Bilal Haq', ADDRESS);
+    expect(home().building).toBe('Nusuk House');
+
+    const other = be.importAirlineFile(s, AIRLINE_ONLY_CSV.replace('GAN6V9,ZZ9999999,Bilal Haq', 'GAN6V8,ZZ8888888,Omar Said'), ctx(BE));
+    expect(other.created).toBe(1);
+    be.importHajjMissionFile(s, 'passport,name,building,flat_no,district\nZZ8888888,Omar Said,Mission House,12,Aziziyah', ctx(BE));
+    const omar = s.travelers.find((x) => x.booking_ref === 'GAN6V8');
+    be.matchAndVerify(s, omar.id, ctx(BE)); // the visit opens: a collector is sent to this address
+    be.importNusukFile(s, 'nusuk_id,name,passport,flight,building,flat_no,district\n2000000778,Omar Said,ZZ8888888,GA 7005,Nusuk House,3,Shisha', ctx(BE));
+    expect(s.residences.find((r) => r.id === omar.residence_id)).toMatchObject({ building: 'Mission House', collection_area_id: AZIZIYAH });
+  });
+
+  it('a traveler verified from flight data alone before this rule keeps the badge and is asked about', () => {
+    const t = addAirlineOnlyTraveler();
+    Object.assign(t, { data_verified: true, verified_source: 'airline_only' });
+    expect(rowFor(BE, t.id)).toMatchObject({ stage: 'verified', verifiedSource: 'airline_only' });
+    importNusuk('Bilal Haque');
+    expect(rowFor(BE, t.id).stage).toBe('recheck');
   });
 });
 
@@ -467,7 +496,8 @@ describe('Verify all matched does what its number says', () => {
 
   it('does not count a traveler who is still off the Hajj Mission roster', () => {
     const sum = cd.collectionSummary(s, BE);
-    expect(sum.stages.to_verify).toBeGreaterThan(sum.matchedToVerify);
+    expect(sum.stages.awaiting_mission).toBe(1); // Mariam Khan
+    expect(sum.matchedToVerify).toBe(sum.stages.to_verify);
     expect(cd.verifyAllMatched(s, {}, ctx(BE))).toMatchObject({ verified: sum.matchedToVerify });
     expect(cd.collectionSummary(s, BE).matchedToVerify).toBe(0);
   });

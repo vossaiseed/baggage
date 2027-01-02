@@ -71,7 +71,7 @@ Only after Ops has accepted the schedules (1.5). Do these four steps for each ai
 
 | Step | Who | Do this | You should see |
 | --- | --- | --- | --- |
-| 3.1 | Backend | **Data collection** → **Import Nusuk file** → `backend-1-nusuk.csv` | Nusuk: 50 rows (0 new). The airlines already named them |
+| 3.1 | Backend | **Data collection** → **Import Nusuk file (optional)** → `backend-1-nusuk.csv`. Import it here: it brings the addresses | Nusuk: 50 rows (0 new). The airlines already named them |
 | 3.2 | Backend | **Import Hajj Mission file** → `backend-2-hajj-mission.csv` | Hajj Mission: 50 rows, 50 new. |
 | 3.3 | Backend | **Verify all 50 matched** | 50 traveler(s) verified. |
 | 3.4 | Backend | **Tags & boarding pass** → **From the airline** → **Mark received**, 5 times | Printed pack received. The airline has been told. |

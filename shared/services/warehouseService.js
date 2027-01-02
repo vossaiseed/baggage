@@ -21,6 +21,7 @@ import { audit, nowIso } from './audit.js';
 import { notify } from './notify.js';
 import { raiseException } from './exceptionService.js';
 import { recordScan } from './scanService.js';
+import { alertAirportTruckFull, roomOn, truckCapacity } from './transportService.js';
 import { ServiceError } from './errors.js';
 
 const norm = (s) => String(s ?? '').trim().toUpperCase();
@@ -358,6 +359,15 @@ export function scanAirportTruck(state, tripId, scan, ctx) {
   return { ok: true, result: 'OK', message: `${trip.truck_id} confirmed — pick the bags going on it.`, trip };
 }
 
+/** One truck takes at most `truckHolds` bags (docs/truck-limit-plan.md): more than that loads nothing. */
+function assertRoom(state, trip, bags) {
+  const room = roomOn(state, trip);
+  if (bags <= room) return;
+  throw new ServiceError('TRUCK_FULL', room
+    ? `${trip.truck_id} takes at most ${truckCapacity(state, trip.truck_id)} bags and has room for ${room} more. You picked ${bags}: leave ${bags - room} for the next truck.`
+    : `${trip.truck_id} is full (${trip.bag_ids.length} bags). The other bags need the next truck.`);
+}
+
 /**
  * Step 2 of loading: load the picked screened bags in one step, once the person has COUNTED them on the
  * truck and typed the number. The number must equal the bags picked, else nothing moves: a Count Mismatch
@@ -386,6 +396,7 @@ export function loadBagsOntoTruck(state, tripId, input, ctx) {
     }
     return b;
   });
+  assertRoom(state, trip, bags.length);
   if (counted !== bags.length) {
     raiseException(state, {
       type: 'Count Mismatch', severity: 'Medium', flight_id: bags[0]?.flight_id ?? null,
@@ -406,6 +417,7 @@ export function loadBagsOntoTruck(state, tripId, input, ctx) {
     trip.bag_ids.push(bag.id);
   }
   if (trip.loading?.mismatch) trip.loading = { ...trip.loading, mismatch: null };
+  alertAirportTruckFull(state, trip, ctx);
   audit(state, ctx, { action: 'warehouse.load_count_match', entity: 'Trip', entityId: trip.id, after: { loaded: bags.length, onBoard: trip.bag_ids.length } });
   return { ok: true, message: `${bags.length} bag(s) loaded (${trip.bag_ids.length} on board).`, loaded: bags.length, onBoard: trip.bag_ids.length };
 }
@@ -438,6 +450,7 @@ export function loadCheckedBags(state, tripId, input, ctx) {
   if (bags.length !== mismatch.counted) {
     throw new ServiceError('COUNT_MISMATCH', `You counted ${mismatch.counted} bag(s) on ${trip.truck_id} but ticked ${bags.length}. Tick exactly the ones on the truck, or count again.`);
   }
+  assertRoom(state, trip, bags.length);
   for (const bag of bags) {
     advanceBag(state, bag.id, 'Loaded to Airport Truck', { user: ctx.user, now: ctx.now, countMatch: true, note: `Airport truck ${trip.truck_id} (ticked after a count difference)` });
     bag.airport_trip_id = trip.id;
@@ -446,6 +459,7 @@ export function loadCheckedBags(state, tripId, input, ctx) {
   }
   const leftBehind = (mismatch.bag_ids || []).filter((id) => !ids.includes(id)).map((id) => tagOf(state.bags.find((b) => b.id === id)));
   trip.loading = { ...trip.loading, mismatch: null };
+  alertAirportTruckFull(state, trip, ctx);
   audit(state, ctx, { action: 'warehouse.load_checked', entity: 'Trip', entityId: trip.id, after: { loaded: bags.length, onBoard: trip.bag_ids.length, leftBehind } });
   return {
     ok: true, loaded: bags.length, onBoard: trip.bag_ids.length, leftBehind,

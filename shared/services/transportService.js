@@ -11,6 +11,7 @@
  * closes the truck with a sealed Transport voucher, the Manager drives it ("In Transit to Airport") and hands it to the
  * Airport Coordinator, who offloads it (shared/services/airportService.js).
  */
+import { getConfig } from '../config.js';
 import { assertCan, scopeFilter } from '../rbac.js';
 import { makeDriver, makeTruck, makeTrip } from '../models.js';
 import { advanceBag } from './bagService.js';
@@ -217,8 +218,10 @@ function dueBags(state, bags, now) {
   return open.length ? open : bags;
 }
 
-export const truckCapacity = (state, truckId) => state.trucks.find((t) => t.id === truckId)?.capacity_bags ?? Infinity;
-const roomOn = (state, trip) => Math.max(0, truckCapacity(state, trip.truck_id) - (trip.bag_ids || []).length);
+/** How many bags a truck takes, on a collection trip or to the airport: its own size, but never more than the limit for one truck. */
+export const truckHolds = (truck) => Math.min(truck?.capacity_bags ?? Infinity, getConfig().maxBagsPerTruck);
+export const truckCapacity = (state, truckId) => truckHolds(state.trucks.find((t) => t.id === truckId));
+export const roomOn = (state, trip) => Math.max(0, truckCapacity(state, trip.truck_id) - (trip.bag_ids || []).length);
 
 /**
  * What fits, one whole traveler at a time and in the order given, so the person at the door can be told exactly whose
@@ -436,6 +439,76 @@ export function notifyPickupVerified(state, { residence, traveler, bags }, ctx) 
   return Object.assign(notify(state, { role: 'transport_manager', title: `Pickup verified — ${residence.building}`, body, link: '#/' }, ctx), { pickup });
 }
 
+/* ───────────────────────── another truck is needed (docs/truck-limit-plan.md) ───────────────────────── */
+
+/** The bags of these visits that no truck sent so far has room for. */
+function bagsNeedingTruck(state, assignments, now) {
+  const { taken } = truckShares(state, now);
+  return dueBags(state, buildingStatus(state, assignments).outstanding, now).filter((b) => !taken.has(b.id));
+}
+
+/**
+ * Tell the Transport Manager that an ADDRESS has more bags than its truck(s) can take, or, before any truck is sent,
+ * more than one truck takes. Called after anything that changes the bags there or the room on a truck.
+ * One message per address: updated while unread, sent again once read only if more bags need a truck, and marked read
+ * when trucks have been sent for them all.
+ * @param {any} state @param {string} residenceId any residence at the address @param {any} ctx @returns {any|null} the message
+ */
+export function alertAddressNeedsTruck(state, residenceId, ctx) {
+  const residence = (state.residences || []).find((r) => r.id === residenceId);
+  if (!residence) return null;
+  const now = ctx.now ?? Date.now();
+  const key = addressKey(residence) || residence.id;
+  const here = new Set([residence.id, ...state.residences.filter((r) => addressKey(r) === key).map((r) => r.id)]);
+  const bags = bagsNeedingTruck(state, state.collectionAssignments.filter((a) => here.has(a.residence_id)), now).length;
+  const last = state.notifications.filter((n) => n.need_truck?.key === key && !n.need_truck.settled).at(-1) || null;
+  if (!bags) {
+    if (last) { last.unread = false; last.need_truck = { ...last.need_truck, settled: true }; }
+    return null;
+  }
+  const sent = state.trips.filter((t) => t.type === 'Collection' && AT_THE_DOOR.includes(t.status)
+    && (t.stops || []).some((x) => x.status !== 'Skipped' && residencesAt(state, x).has(residence.id))).map((t) => t.truck_id);
+  const onDuty = state.trucks.filter((t) => t.status !== 'Off duty').map(truckHolds);
+  const most = onDuty.length ? Math.max(...onDuty) : getConfig().maxBagsPerTruck;
+  // Once asked for, it stays asked for: the first truck leaving does not make the rest fit anywhere.
+  if (!sent.length && bags <= most && !last) return null;
+  const place = [residence.building || 'this address', residence.district].filter(Boolean).join(', ');
+  const message = sent.length || bags <= most
+    ? { title: `Send another truck to ${residence.building || 'this address'}`, body: sent.length ? `${bags} bag(s) at ${place} do not fit on ${sent.join(' + ')}.` : `${bags} bag(s) are still waiting at ${place}.` }
+    : { title: `${residence.building || 'This address'} needs more than one truck`, body: `${bags} bag(s) at ${place}; one truck takes at most ${most}.` };
+  const need_truck = { key, bags, settled: false };
+  if (last?.unread) return last.need_truck.bags === bags && last.title === message.title && last.body === message.body ? last : Object.assign(last, message, { need_truck, at: nowIso(ctx) });
+  if (last && bags <= last.need_truck.bags) return null; // read already, and nothing more to send
+  return Object.assign(notify(state, { role: 'transport_manager', ...message, severity: 'warning', link: '#/' }, ctx), { need_truck });
+}
+
+/** The same check for every building a trip visits. */
+const alertStops = (state, trip, ctx) => (trip.stops || []).forEach((stop) => alertAddressNeedsTruck(state, stop.residence_id, ctx));
+
+/**
+ * The truck is full: Ops and the Transport Manager are told once per trip to send another one to the AREA, with the
+ * buildings still waiting. Two messages, because a message has one read mark.
+ */
+function alertTruckFull(state, trip, ctx) {
+  if (trip.full_alert_at) return;
+  trip.full_alert_at = nowIso(ctx);
+  const area = findArea(state, trip.area_from);
+  const waiting = new Map();
+  const visits = state.collectionAssignments.filter((a) => a.collection_area_id === area.id);
+  const residenceOf = new Map(visits.map((a) => [a.traveler_id, state.residences.find((r) => r.id === a.residence_id)]));
+  for (const b of bagsNeedingTruck(state, visits, ctx.now ?? Date.now())) {
+    const name = residenceOf.get(b.traveler_id)?.building || 'no building name';
+    waiting.set(name, (waiting.get(name) || 0) + 1);
+  }
+  const bags = [...waiting.values()].reduce((n, x) => n + x, 0);
+  const full = `${trip.truck_id} is full (${trip.bag_ids.length} bags)`;
+  const message = bags
+    ? { title: `${full}: send another truck to ${area.name}`, body: `${bags} bag(s) there have no truck yet: ${[...waiting].map(([name, n]) => `${name} (${n})`).join(', ')}.`, severity: /** @type {const} */ ('warning') }
+    : { title: full, body: `No other bags in ${area.name} are waiting for a truck now.` };
+  notify(state, { role: 'transport_manager', ...message, link: bags ? '#/' : `#/trips/${trip.id}` }, ctx);
+  notify(state, { role: 'ops_manager', ...message, link: '#/areas' }, ctx);
+}
+
 /* ───────────────────────── window board (read-only) ───────────────────────── */
 
 /**
@@ -493,6 +566,25 @@ function findResidence(state, id) {
 }
 
 /**
+ * The AIRPORT truck is full: Ops and the Transport Manager are told once per trip, with what still waits at the warehouse.
+ * The next truck can only be sent when this one has left (one airport truck at a warehouse at a time).
+ */
+export function alertAirportTruckFull(state, trip, ctx) {
+  if (trip.full_alert_at || roomOn(state, trip)) return;
+  trip.full_alert_at = nowIso(ctx);
+  const cancelled = new Set(state.flights.filter((f) => f.status === 'Cancelled').map((f) => f.id));
+  const bags = state.bags.filter((b) => b.warehouse_id === trip.warehouse_id && !b.legacy && !cancelled.has(b.flight_id)
+    && ['Received at Warehouse', 'Screened'].includes(b.status) && !isSetAside(state, b)).length;
+  const where = state.warehouses.find((w) => w.id === trip.warehouse_id)?.name || 'the warehouse';
+  const full = `Airport truck ${trip.truck_id} is full (${trip.bag_ids.length} bags)`;
+  const message = bags
+    ? { title: `${full}: another one is needed`, body: `${bags} bag(s) still wait at ${where}. Send the next airport truck as soon as ${trip.truck_id} leaves.`, severity: /** @type {const} */ ('warning') }
+    : { title: full, body: `No other bags are waiting at ${where} now.` };
+  notify(state, { role: 'transport_manager', ...message, link: '#/' }, ctx);
+  notify(state, { role: 'ops_manager', ...message, link: '#/' }, ctx);
+}
+
+/**
  * Send a driver + truck to one or more BUILDINGS — creates a Collection trip with a stop per
  * building, in the order given (any residence at the address names it). Dispatch is allowed from `Verified` onward: the truck and the
  * Check-in Staff meet at the address, and the truck loads whatever check-in has handed over by the
@@ -535,8 +627,9 @@ export function dispatchCollectionTrip(state, input, ctx) {
   assertTruckFree(state, truck);
 
   const wanted = buildings.reduce((sum, r) => sum + r.bags.toSend, 0);
-  if (buildings.length > 1 && wanted > truck.capacity_bags) {
-    throw new ServiceError('TRUCK_TOO_SMALL', `${truck.id} holds ${truck.capacity_bags} bags and these ${buildings.length} buildings have ${wanted}. Choose a bigger truck, or send two.`);
+  const holds = truckHolds(truck);
+  if (buildings.length > 1 && wanted > holds) {
+    throw new ServiceError('TRUCK_TOO_SMALL', `${truck.id} holds ${holds} bags and these ${buildings.length} buildings have ${wanted}. ${holds < getConfig().maxBagsPerTruck ? 'Choose a bigger truck, or send two.' : 'That is the most one truck may take: send two.'}`);
   }
   const allResidenceIds = buildings.flatMap((r) => r.residenceIds);
 
@@ -557,6 +650,7 @@ export function dispatchCollectionTrip(state, input, ctx) {
   truck.status = 'Busy'; truck.driver_id = driver.id;
   const where = buildings.map((r) => r.residence.building).join(', ');
   notify(state, { role: 'transport_manager', title: `Pickup dispatched — ${where}`, body: `${truck.id} / ${driver.name} is on the way to ${buildings.length} building(s) in ${area.name} for ${n} bag(s).`, link: `#/trips/${trip.id}` }, ctx);
+  alertStops(state, trip, ctx);
   const due = new Date(at).getTime() + truckTimes(state, ctx.now ?? Date.now()).drive(area).minutes * 60e3;
   for (const id of collectorsAt(state, trip.stops[0])) {
     notify(state, { user_id: id, title: `Truck ${truck.id} is on its way`, body: `${buildings[0].residence.building}: about ${riyadhTime(due)} (Riyadh time).` }, ctx);
@@ -595,7 +689,7 @@ export function dispatchAirportTrip(state, input, ctx) {
   const trip = makeTrip({
     id: `TRIP-${String(nextCounter(state, 'trip')).padStart(6, '0')}`, type: 'Airport', status: 'Dispatched',
     warehouse_id: warehouseId, airport_id: input.airportId || state.airports[0]?.id || null,
-    driver_id: driver.id, truck_id: truck.id, expected_count: waiting + coming, dispatched_at: at, dispatched_by: ctx.user.id,
+    driver_id: driver.id, truck_id: truck.id, expected_count: Math.min(waiting + coming, truckHolds(truck)), dispatched_at: at, dispatched_by: ctx.user.id,
   });
   state.trips.push(trip);
   driver.status = 'Busy'; driver.truck_id = truck.id;
@@ -607,7 +701,7 @@ export function dispatchAirportTrip(state, input, ctx) {
     link: unscreened || !waiting ? '#/screening' : '#/loading',
   }, ctx);
   notify(state, { role: 'transport_manager', title: `Airport run — ${truck.id}`, body: `${driver.name} is loading at the warehouse. Seal and drive it once the load is closed.`, link: `#/airport-trips` }, ctx);
-  audit(state, ctx, { action: 'trip.dispatch_airport', entity: 'Trip', entityId: trip.id, after: { warehouse_id: warehouseId, driver_id: driver.id, truck_id: truck.id, expected_count: waiting + coming } });
+  audit(state, ctx, { action: 'trip.dispatch_airport', entity: 'Trip', entityId: trip.id, after: { warehouse_id: warehouseId, driver_id: driver.id, truck_id: truck.id, expected_count: trip.expected_count } });
   return trip;
 }
 
@@ -741,6 +835,8 @@ export function loadStop(state, tripId, residenceId, { presented }, ctx) {
   stop.loaded_at = at;
   trip.status = 'Loaded';
   trip.loaded_at = trip.loaded_at || at;
+  if (tooMany || !roomOn(state, trip)) alertTruckFull(state, trip, ctx);
+  alertStops(state, trip, ctx);
   audit(state, ctx, { action: 'trip.load_stop', entity: 'Trip', entityId: trip.id, after: { residence_id: stop.residence_id, bags: bags.length } });
   return { ok: true, expected: bags.length, presented: n, bagsLoaded: bags.length };
 }
@@ -937,9 +1033,11 @@ export function rerouteTrip(state, tripId, input, ctx) {
 
   trip.driver_id = toDriverId;
   trip.truck_id = toTruckId;
+  if (toTruckId !== fromTruckId) trip.full_alert_at = null; // the new truck may have room, or fill up itself
   if (trip.type === 'Collection' && toTruckId !== fromTruckId) {
     // The scan at the door was of the old truck: the new one has not arrived until Check-in scans it too.
     for (const stop of (trip.stops || []).filter(truckIsAt)) Object.assign(stop, { arrived_at: null, arrived_marked: false, arrived_by: null });
+    if (AT_THE_DOOR.includes(trip.status)) alertStops(state, trip, ctx); // the new truck may take fewer
   }
   const onRoad = trip.type === 'Airport' && trip.status === 'En Route';
   const newSeal = onRoad && toTruckId !== fromTruckId ? String(input.newSealNo || '').trim() : '';

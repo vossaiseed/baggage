@@ -2,10 +2,10 @@
  * Areas — the residence pickup points.
  *
  * Each area also carries its data-collection standing (collectionDataService, the same read model
- * the Backend desk uses): how many of its travelers are verified, flight-wise, and how many were
- * verified from the airline's flight data alone because Nusuk had no record for them. The
+ * the Backend desk uses): how many of its travelers are verified, flight-wise, and which required
+ * source (the airline file, the Hajj Mission list) the others still wait for. The
  * per-area "Data collection" panel breaks the same travelers down flight-wise, airline-wise and
- * Nusuk-wise, so "which airline is holding this area up" is answerable without leaving Ops.
+ * source-wise, so "which airline is holding this area up" is answerable without leaving Ops.
  */
 import { S, run, read, chip } from '../data.js';
 import * as ar from '../../../shared/services/areaService.js';
@@ -69,9 +69,8 @@ function dataLine(d) {
     chip(`${d.verified}/${d.travelers} verified`, d.verified === d.travelers ? 'green' : 'amber'),
     st.to_verify ? chip(`${st.to_verify} to verify`, 'blue') : '',
     st.mismatch ? chip(`${st.mismatch} mismatch`, 'amber') : '',
-    st.flight_data_only ? chip(`${st.flight_data_only} awaiting flight-data verify`, 'amber') : '',
-    st.awaiting_nusuk ? chip(`${st.awaiting_nusuk} awaiting Nusuk`, 'grey') : '',
-    st.awaiting_airline ? chip(`${st.awaiting_airline} awaiting flight data`, 'grey') : '',
+    st.awaiting_airline ? chip(`${st.awaiting_airline} awaiting airline data`, 'grey') : '',
+    st.awaiting_mission ? chip(`${st.awaiting_mission} awaiting Hajj Mission`, 'grey') : '',
     st.recheck ? chip(`${st.recheck} to re-check`, 'amber') : '',
     d.airlineOnlyVerified ? chip(`${d.airlineOnlyVerified} flight data only`, 'amber') : '',
   ].filter(Boolean).join(' ');
@@ -94,9 +93,9 @@ function draw() {
         <button type="button" class="btn btn-primary" id="new">New area</button>
       </div>
     </div>
-    ${nusuk && !nusuk.ok ? `<div class="card" style="margin-block-end:var(--s3);border-inline-start:4px solid var(--danger)">
+    ${nusuk && !nusuk.ok ? `<div class="card" style="margin-block-end:var(--s3);border-inline-start:4px solid var(--warning)">
       <strong>Nusuk is not answering</strong> <span class="fs-sm muted">— ${esc(nusuk.note)}</span>
-      <div class="fs-sm">Backend is collecting from the airline's flight data alone; those travelers carry a “flight data only” badge until Nusuk confirms them.</div></div>` : ''}
+      <div class="fs-sm">Backend carries on: Nusuk is optional, travelers are verified from the airline file and the Hajj Mission list.</div></div>` : ''}
     ${unmapped ? `<div class="card" style="margin-block-end:var(--s3)"><strong>${unmapped.travelers} traveler(s) with no collection area</strong>
       <span class="fs-sm muted">— Backend must link their residence before their bags can be collected.</span>
       <div class="fs-xs muted">${unmapped.flights.map((f) => `${esc(f.label)}: ${f.travelers}`).join(' · ')}</div></div>` : ''}
@@ -180,16 +179,15 @@ function openDetail(areaId) {
   });
 }
 
-/** Flight-wise, airline-wise and Nusuk-wise data collection for one area — read-only; Backend does the work. */
+/** Flight-wise, airline-wise and source-wise data collection for one area — read-only; Backend does the work. */
 function openData(areaId) {
   const area = S().collectionAreas.find((x) => x.id === areaId);
   const flights = read((s, u) => cd.byFlight(s, u, { areaId }), []) || [];
   const airlines = read((s, u) => cd.byAirline(s, u, { areaId }), []) || [];
-  const sources = read((s, u) => cd.byNusuk(s, u, { areaId }), []) || [];
+  const sources = read((s, u) => cd.bySource(s, u, { areaId }), []) || [];
   const sum = read((s, u) => cd.collectionSummary(s, u, { areaId }), null);
-  const cols = (g) => `<td>${g.travelers}</td><td>${g.verified}</td><td>${g.stages.to_verify}</td><td>${g.stages.mismatch}</td>
-    <td>${g.stages.flight_data_only + g.airlineOnlyVerified}</td><td>${g.stages.awaiting_nusuk + g.stages.awaiting_airline}</td>`;
-  const head = '<tr><th>Group</th><th>Travelers</th><th>Verified</th><th>To&nbsp;verify</th><th>Mismatch</th><th>Flight data only</th><th>Awaiting data</th></tr>';
+  const cols = (g) => `<td>${g.travelers}</td><td>${g.verified}</td><td>${g.stages.to_verify}</td><td>${g.stages.mismatch}</td><td>${g.stages.awaiting_airline + g.stages.awaiting_mission}</td>`;
+  const head = '<tr><th>Group</th><th>Travelers</th><th>Verified</th><th>To&nbsp;verify</th><th>Mismatch</th><th>Awaiting data</th></tr>';
   openDrawer({
     title: `${area.name} — data collection`,
     large: true,
@@ -199,17 +197,17 @@ function openData(areaId) {
       <h3 class="section-title">Flight-wise</h3>
       <div class="table-wrap"><table><thead>${head}</thead><tbody>${flights.map((g) => `<tr>
         <td style="white-space:nowrap"><strong>${esc(g.label)}</strong>${g.cutOffAt ? `<div class="fs-xs muted">cut-off ${esc(fmtDateTime(g.cutOffAt))}</div>` : ''}</td>${cols(g)}</tr>`).join('')
-      || '<tr><td colspan="7" class="muted">No travelers in this area.</td></tr>'}</tbody></table></div>
+      || '<tr><td colspan="6" class="muted">No travelers in this area.</td></tr>'}</tbody></table></div>
       <h3 class="section-title">Airline-wise</h3>
       <div class="table-wrap"><table><thead>${head}</thead><tbody>${airlines.map((g) => `<tr>
         <td style="white-space:nowrap"><strong>${esc(g.label)}</strong>
           <div class="fs-xs muted">${g.policy
     ? `${g.policy.bags_allowed}${g.policy.extra_bags_max ? `+${g.policy.extra_bags_max}` : ''} bag(s) · ${g.policy.max_bag_weight_kg} kg · feed ${esc(g.feedStatus)}`
     : 'no airline policy — its tags cannot validate'}</div></td>${cols(g)}</tr>`).join('')
-      || '<tr><td colspan="7" class="muted">No travelers in this area.</td></tr>'}</tbody></table></div>
-      <h3 class="section-title">Nusuk-wise</h3>
+      || '<tr><td colspan="6" class="muted">No travelers in this area.</td></tr>'}</tbody></table></div>
+      <h3 class="section-title">Source-wise</h3>
       <div class="table-wrap"><table><thead>${head}</thead><tbody>${sources.map((g) => `<tr>
         <td><strong style="white-space:nowrap">${esc(g.label)}</strong><div class="fs-xs muted">${esc(g.what)}</div></td>${cols(g)}</tr>`).join('')
-      || '<tr><td colspan="7" class="muted">No travelers in this area.</td></tr>'}</tbody></table></div>`,
+      || '<tr><td colspan="6" class="muted">No travelers in this area.</td></tr>'}</tbody></table></div>`,
   });
 }

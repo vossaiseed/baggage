@@ -62,7 +62,7 @@ function noteHtml(i) {
   const notes = i.needs.map((n) => `<li class="${n.waiting ? 'is-waiting' : ''}">${n.waiting ? `<strong>Collector waiting:</strong> ` : ''}${esc(n.label)}${n.kind === 'data' ? ' (import it on <a href="#/data">Data collection</a>)' : ''}</li>`);
   if (!i.assignment && !i.traveler.data_verified) {
     const m = i.row.match;
-    notes.push(`<li>${esc(m.status === 'mismatch' ? `Mismatch: ${m.fields.join(', ')}` : m.status === 'missing' ? `Not in ${m.missing_from} data` : 'All three sources agree')}</li>`);
+    notes.push(`<li>${esc(m.status === 'mismatch' ? `Mismatch: ${m.fields.join(', ')}` : m.status === 'missing' ? `Not in ${m.missing_from} data` : 'The sources agree')}</li>`);
   }
   if (i.identityFailed) notes.push('<li class="is-bad">Passport did not match 3 times. Check the traveler’s details; Ops has the exception.</li>');
   if (i.missed) notes.push('<li class="is-bad">Collection has closed, so nobody can go back.</li>');

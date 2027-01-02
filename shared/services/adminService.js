@@ -109,8 +109,8 @@ export function testIntegration(state, id, ctx) {
 
 /**
  * Take an integration down (or bring it back) for the demo. Only adapters with a `probe()` can be
- * simulated — today that is Nusuk, and taking it down is what puts the Backend desk into
- * flight-data-only mode. The switch lives on `state.simulated.outages`, outside the domain data,
+ * simulated — today that is Nusuk, and taking it down stops its sync and nothing else:
+ * Nusuk is optional. The switch lives on `state.simulated.outages`, outside the domain data,
  * so "Reset demo data" clears it.
  * @param {object} state @param {string} id @param {boolean} offline @param {object} ctx
  */
