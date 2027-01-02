@@ -11,7 +11,9 @@ Written by Check In and **not yet approved by an Arabic speaker at Rabel**. Corr
 | Master | السجل الرئيسي | |
 | Flights | الرحلات | |
 | Groups | المجموعات | |
+| Staff | الموظفون | |
 | Guide | الدليل | |
+| Rabel International | ربل الدولية | |
 | EXAMPLE, INVENTED DATA | مثال ببيانات غير حقيقية | |
 
 ## Dashboard
@@ -59,7 +61,7 @@ Written by Check In and **not yet approved by an Arabic speaker at Rabel**. Corr
 | Boarding pass number | رقم بطاقة الصعود | |
 | Booking reference | رقم الحجز | |
 | Voucher number | رقم السند | |
-| Number of bags allowed | عدد الحقائب المسموح بها | |
+| Number of bags allotted | عدد الحقائب المخصصة | |
 | Tags assigned | عدد الملصقات | |
 | Tag number 1 | رقم الملصق 1 | |
 | Tag number 2 | رقم الملصق 2 | |
@@ -69,17 +71,20 @@ Written by Check In and **not yet approved by an Arabic speaker at Rabel**. Corr
 | Building number | رقم المبنى | |
 | Collection time | وقت الاستلام | |
 | Group number | رقم المجموعة | |
-| Leader name | اسم قائد المجموعة | |
+| Group leader name | اسم قائد المجموعة | |
 | Hajj mission-related country | دولة بعثة الحج | |
 | Departure location | مكان المغادرة | |
 | Intermediate location | محطة التوقف | |
 | Arrival location | مكان الوصول | |
-| Terminal area | الصالة | |
+| Terminal | الصالة | |
 | Travelers | المسافرون | |
 | Boarding passes received | بطاقات الصعود المستلمة | |
 | Airline part done | اكتمل جزء شركة الطيران | |
 | Rabel part done | اكتمل جزء ربل | |
 | Status | الحالة | |
+| Check-in staff | موظف تسجيل الأمتعة | |
+| Staff name | اسم الموظف | |
+| Staff number | الرقم الوظيفي | |
 
 ## Guide
 
@@ -102,16 +107,17 @@ Written by Check In and **not yet approved by an Arabic speaker at Rabel**. Corr
 | English | Arabic | Correction |
 |---|---|---|
 | 1   Dashboard | اكتب اسم شركة الطيران ورمزها المكوّن من حرفين. كل ملف لشركة طيران واحدة، فلا ترسله إلى شركة أخرى. | |
-| 2   Flights | سطر واحد لكل رحلة مغادرة: خط السير والصالة وعدد الحقائب المسموح بها. | |
+| 2   Flights | سطر واحد لكل رحلة مغادرة: خط السير والصالة وعدد الحقائب المخصصة. | |
 | 3   Groups | سطر واحد لكل مجموعة حج: القائد والدولة. | |
-| 4   Master | سطر واحد لكل مسافر. السطر الفارغ التالي باللون الأخضر الفاتح. الأعمدة التي عليها علامة Automatic تُملأ تلقائيًا. | |
-| 5   Status | العمودان الأولان يوضحان الناقص. العلامة (+2) تعني وجود مشكلتين أخريين في السطر. ينتهي عمل شركة الطيران عندما تظهر كلمة Done في جزئها. | |
+| 4   Staff | سطر واحد لكل موظف تسجيل أمتعة. يُختار الاسم في السجل الرئيسي من هذه القائمة. | |
+| 5   Master | سطر واحد لكل مسافر. السطر الفارغ التالي باللون الأخضر الفاتح. الأعمدة التي عليها علامة Automatic تُملأ تلقائيًا. | |
+| 6   Status | العمودان الأولان يوضحان الناقص. العلامة (+2) تعني وجود مشكلتين أخريين في السطر. ينتهي عمل شركة الطيران عندما تظهر كلمة Done في جزئها. | |
 | Pasting | استخدم «لصق خاص» ثم «القيم» للحفاظ على الصفر في بداية رقم الملصق. | |
 | Folding | زرّا + و − فوق أعمدة السجل الرئيسي لإخفاء التفاصيل وإظهارها. | |
 | Printing | استبعد الأسطر الفارغة بالتصفية في عمود جزء شركة الطيران ثم اطبع، وإلا طُبعت الأسطر الألف كلها. | |
 | ●  Airline | تعبئه شركة الطيران | |
 | ●  Rabel | يعبئه فريق ربل | |
-| ƒ  Automatic | معادلة تلقائية، لا تغيّرها. يمكن تعديل عدد الحقائب المسموح بها فقط لمسافر معيّن. | |
+| ƒ  Automatic | معادلة تلقائية، لا تغيّرها. يمكن تعديل عدد الحقائب المخصصة فقط لمسافر معيّن. | |
 | ✓ Done | مكتمل | |
 | Boarding pass missing | يحتاج إلى تصحيح | |
 | Yellow cell | مطلوب ولم يُعبأ بعد | |

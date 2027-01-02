@@ -4,7 +4,8 @@
     /tmp/v/bin/python scripts/airline-master-design.py            # both files in docs/, in place
     /tmp/v/bin/python scripts/airline-master-design.py --package  # then the folder to send, docs/rabel-package/
 
-It changes the look and the wording "Check In" -> "Rabel", never a formula's logic, a field or a position. Running it
+It changes the look and the wording "Check In" -> "Rabel", never a formula's logic or a field; only the title bar (row 1)
+is laid out here. Fields and columns are added by a script of their own (airline-master-add-staff.py). Running it
 again is safe. LibreOffice works the formulas out, and their results are saved in the file: Excel's Protected View and
 phone previews show the saved results only.
 """
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from copy import copy
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -44,6 +46,7 @@ CHART_COLORS = {**COLORS, '7E3AA8': MID}
 SECTIONS = {
     'Master': ['TRAVELER', 'FLIGHT', 'DOCUMENTS', 'BAGS AND TAGS', 'RESIDENCE COLLECTION', 'HAJJ GROUP', 'ROUTE'],
     'Flights': ['FLIGHT', 'ROUTE', 'BAGS AND TAGS'], 'Groups': ['HAJJ GROUP'],
+    'Staff': ['RESIDENCE COLLECTION'],
 }
 # A section keeps its Master number on every sheet.
 NUMBER = {name: f'{i:02d}' for i, name in enumerate(SECTIONS['Master'], 1)}
@@ -56,14 +59,14 @@ AR_SECTIONS = {
 AR_FIELDS = {
     'Airline part': 'جزء شركة الطيران', 'Rabel part': 'جزء ربل', 'Passport ID': 'رقم جواز السفر', 'Traveler name': 'اسم المسافر',
     'Nusuk ID': 'رقم نسك', 'Flight number': 'رقم الرحلة', 'Flight date': 'تاريخ الرحلة', 'Boarding pass number': 'رقم بطاقة الصعود',
-    'Booking reference': 'رقم الحجز', 'Voucher number': 'رقم السند', 'Number of bags allowed': 'عدد الحقائب المسموح بها',
+    'Booking reference': 'رقم الحجز', 'Voucher number': 'رقم السند', 'Number of bags allotted': 'عدد الحقائب المخصصة',
     'Tags assigned': 'عدد الملصقات', 'Tag number 1': 'رقم الملصق 1', 'Tag number 2': 'رقم الملصق 2', 'Tag number 3': 'رقم الملصق 3',
     'Tag number 4': 'رقم الملصق 4', 'Tag number 1 to 4': 'رقم الملصق 1 إلى 4', 'Building number': 'رقم المبنى',
-    'Collection time': 'وقت الاستلام', 'Group number': 'رقم المجموعة', 'Leader name': 'اسم قائد المجموعة',
+    'Collection time': 'وقت الاستلام', 'Group number': 'رقم المجموعة', 'Group leader name': 'اسم قائد المجموعة',
     'Hajj mission-related country': 'دولة بعثة الحج', 'Departure location': 'مكان المغادرة', 'Intermediate location': 'محطة التوقف',
-    'Arrival location': 'مكان الوصول', 'Terminal area': 'الصالة', 'Travelers': 'المسافرون',
+    'Arrival location': 'مكان الوصول', 'Terminal': 'الصالة', 'Travelers': 'المسافرون',
     'Boarding passes received': 'بطاقات الصعود المستلمة', 'Airline part done': 'اكتمل جزء شركة الطيران', 'Rabel part done': 'اكتمل جزء ربل',
-    'Status': 'الحالة',
+    'Status': 'الحالة', 'Check-in staff': 'موظف تسجيل الأمتعة', 'Staff name': 'اسم الموظف', 'Staff number': 'الرقم الوظيفي',
 }
 AR_DASHBOARD = {
     'Airline name': 'اسم الشركة', 'Airline code': 'رمز الشركة', 'Travelers': 'المسافرون',
@@ -73,8 +76,8 @@ AR_DASHBOARD = {
     'Travelers by country': 'المسافرون حسب الدولة',
 }
 AR_TITLES = {
-    'Airline data master': 'سجل بيانات شركة الطيران', 'Master': 'السجل الرئيسي', 'Flights': 'الرحلات', 'Groups': 'المجموعات', 'Guide': 'الدليل',
-    'EXAMPLE, INVENTED DATA': 'مثال ببيانات غير حقيقية',
+    'Airline data master': 'سجل بيانات شركة الطيران', 'Master': 'السجل الرئيسي', 'Flights': 'الرحلات', 'Groups': 'المجموعات', 'Staff': 'الموظفون', 'Guide': 'الدليل',
+    'Rabel International': 'ربل الدولية', 'EXAMPLE, INVENTED DATA': 'مثال ببيانات غير حقيقية',
 }
 AR_GUIDE = {
     'How to fill it in': 'طريقة التعبئة', 'Reading the marks': 'معاني العلامات', 'Every field': 'جميع الحقول', 'Color palette': 'الألوان',
@@ -84,15 +87,16 @@ AR_GUIDE = {
 # The Guide's instructions, by the first column of their line.
 AR_STEPS = {
     '1   Dashboard': 'اكتب اسم شركة الطيران ورمزها المكوّن من حرفين. كل ملف لشركة طيران واحدة، فلا ترسله إلى شركة أخرى.',
-    '2   Flights': 'سطر واحد لكل رحلة مغادرة: خط السير والصالة وعدد الحقائب المسموح بها.',
+    '2   Flights': 'سطر واحد لكل رحلة مغادرة: خط السير والصالة وعدد الحقائب المخصصة.',
     '3   Groups': 'سطر واحد لكل مجموعة حج: القائد والدولة.',
-    '4   Master': 'سطر واحد لكل مسافر. السطر الفارغ التالي باللون الأخضر الفاتح. الأعمدة التي عليها علامة Automatic تُملأ تلقائيًا.',
-    '5   Status': 'العمودان الأولان يوضحان الناقص. العلامة (+2) تعني وجود مشكلتين أخريين في السطر. ينتهي عمل شركة الطيران عندما تظهر كلمة Done في جزئها.',
+    '4   Staff': 'سطر واحد لكل موظف تسجيل أمتعة. يُختار الاسم في السجل الرئيسي من هذه القائمة.',
+    '5   Master': 'سطر واحد لكل مسافر. السطر الفارغ التالي باللون الأخضر الفاتح. الأعمدة التي عليها علامة Automatic تُملأ تلقائيًا.',
+    '6   Status': 'العمودان الأولان يوضحان الناقص. العلامة (+2) تعني وجود مشكلتين أخريين في السطر. ينتهي عمل شركة الطيران عندما تظهر كلمة Done في جزئها.',
     'Pasting': 'استخدم «لصق خاص» ثم «القيم» للحفاظ على الصفر في بداية رقم الملصق.',
     'Folding': 'زرّا + و − فوق أعمدة السجل الرئيسي لإخفاء التفاصيل وإظهارها.',
     'Printing': 'استبعد الأسطر الفارغة بالتصفية في عمود جزء شركة الطيران ثم اطبع، وإلا طُبعت الأسطر الألف كلها.',
     '●  Airline': 'تعبئه شركة الطيران', '●  Rabel': 'يعبئه فريق ربل',
-    'ƒ  Automatic': 'معادلة تلقائية، لا تغيّرها. يمكن تعديل عدد الحقائب المسموح بها فقط لمسافر معيّن.',
+    'ƒ  Automatic': 'معادلة تلقائية، لا تغيّرها. يمكن تعديل عدد الحقائب المخصصة فقط لمسافر معيّن.',
     '✓ Done': 'مكتمل', 'Boarding pass missing': 'يحتاج إلى تصحيح', 'Yellow cell': 'مطلوب ولم يُعبأ بعد',
 }
 ADDRESS_AR = 'جدة، حي النهضة، طريق الملك عبد العزيز، مركز إيليت الشاطئ، الدور الثاني، مكتب 212'
@@ -113,8 +117,7 @@ def swap(color):
 
 def recolor(cell):
     if (c := swap(cell.font.color)):
-        f = cell.font.copy(color=c)
-        cell.font = f
+        cell.font = cell.font.copy(color=c)
     if cell.fill.fill_type and (c := swap(cell.fill.fgColor)):
         cell.fill = PatternFill('solid', fgColor=c)
     sides = {}
@@ -181,7 +184,7 @@ def beside(cell, text, arabic):
     font = cell.font
     cell.value = f'{text}     {arabic}'
     cell.alignment = Alignment(horizontal='left', vertical='center', readingOrder=1)
-    cell.font = font.copy()
+    cell.font = copy(font)
 
 
 def corner(cell, arabic, side='right'):
@@ -200,6 +203,47 @@ def wording(ws):
             if cell.value == '●  Rabel':
                 cell.font = Font(name='Arial', sz=cell.font.sz, b=True, color=TEAL)
                 cell.fill = fill(LIME)
+
+
+def logo(ws, width, height, col, left, top):
+    image = Image(str(LOGO))
+    image.width, image.height = width, height
+    image.anchor = openpyxl.drawing.spreadsheet_drawing.OneCellAnchor(
+        _from=openpyxl.drawing.spreadsheet_drawing.AnchorMarker(col=col, colOff=left * 9525, row=0, rowOff=top * 9525),
+        ext=openpyxl.drawing.xdr.XDRPositiveSize2D(width * 9525, height * 9525))
+    ws._images = [image]
+
+
+# Sheet: the company's name over these cells, the sheet's title, its Arabic title, the last column that shows.
+HEADING = {
+    'Master': ('C1:D1', 'E1', 'O1', 'Z'), 'Flights': ('C1:D1', 'E1', 'M1', 'M'), 'Groups': ('C1', 'D1', 'E1', 'E'),
+    'Staff': ('B1', 'C1', 'D1', 'D'), 'Guide': ('B1:C1', 'D1', 'F1', 'F'),
+}
+COMPANY = f"Rabel International  |  {AR_TITLES['Rabel International']}"
+
+
+def heading(ws):
+    """Rabel's logo and name on top of a sheet, in row 1, so that no line below it moves. It prints on every page."""
+    company, title, arabic, last = HEADING[ws.title]
+    text = ws['A1'].value or ws[title].value
+    if text == 'Groups     One line per Hajj group.':  # the Guide says it
+        text = 'Groups'
+    for area in [a for a in ws.merged_cells.ranges if a.min_row == 1]:
+        ws.unmerge_cells(str(area))
+    for cell in ws[f'A1:{last}1'][0]:
+        cell.value, cell.fill, cell.border = None, fill(TEAL), Border(bottom=Side(style='thick', color=LIME))
+    ws.row_dimensions[1].height = 54
+    logo(ws, 190, 57, 0, 6, 6)
+    at = company.split(':')[0]
+    ws[at].value = CellRichText(run('RABEL INTERNATIONAL', 11, 'FFFFFF'), run('\n' + rtl(AR_TITLES['Rabel International']), 11, LIME))
+    ws[at].alignment = Alignment(horizontal='left', vertical='center', wrap_text=True, readingOrder=1, indent=1)
+    if ':' in company:
+        ws.merge_cells(company)
+    ws[title].value = text
+    ws[title].font = Font(name='Arial', sz=14, b=True, color='FFFFFF')
+    ws[title].alignment = Alignment(horizontal='left', vertical='center', indent=1)
+    corner(ws[arabic], AR_TITLES[ws.title], 'left' if ws.title == 'Master' else 'right')
+    ws.print_title_rows = '1:1' if ws.title == 'Guide' else '1:4'
 
 
 def dashboard(ws, example):
@@ -240,13 +284,11 @@ def dashboard(ws, example):
             last.font = Font(name='Arial', sz=11, b=True, color='FFFFFF')
             last.alignment = Alignment(horizontal='right', vertical='center', indent=1, readingOrder=2)
 
-    image = Image(str(LOGO))
-    image.width, image.height = 260, 78
-    image.anchor = 'B1'
-    image.anchor = openpyxl.drawing.spreadsheet_drawing.OneCellAnchor(
-        _from=openpyxl.drawing.spreadsheet_drawing.AnchorMarker(col=1, row=0, rowOff=12 * 9525),
-        ext=openpyxl.drawing.xdr.XDRPositiveSize2D(image.width * 9525, image.height * 9525))
-    ws._images = [image]
+    ws.row_dimensions[1].height = 24
+    ws['E1'].value = COMPANY
+    ws['E1'].font = Font(name='Arial', sz=11, b=True, color=LIME)
+    ws['E1'].alignment = Alignment(horizontal='left', vertical='bottom', readingOrder=1)
+    logo(ws, 260, 78, 1, 0, 18)
 
     # The foot of the company's own form: Arabic, English, contact.
     ws.row_dimensions[44].height = 8
@@ -286,9 +328,7 @@ def fields(ws):
         text = plain(cell.value)
         if text in AR_FIELDS and not ws.column_dimensions[cell.column_letter].hidden:
             under(cell, text, AR_FIELDS[text])
-    ws.row_dimensions[4].height = 44 if ws.title == 'Groups' else 56
-    at = {'Master': ('H1', 'left'), 'Flights': ('M1', 'right'), 'Groups': ('E1', 'right')}[ws.title]
-    corner(ws[at[0]], AR_TITLES[ws.title], at[1])
+    ws.row_dimensions[4].height = 44 if ws.title in ('Groups', 'Staff') else 56
 
 
 PALETTE = [
@@ -301,14 +341,15 @@ PALETTE = [
 
 def guide(ws):
     ws.page_setup.fitToHeight = 2
-    ws['B7'].value = plain(ws['B7'].value).replace('light blue', 'light green')
-    start = next(r for r in range(1, ws.max_row + 1) if plain(ws.cell(r, 1).value) == 'Color palette') + 1
+    line = {plain(ws.cell(r, 1).value): r for r in range(1, ws.max_row + 1)}
+    fields_at = line['Every field']
+    start = line['Color palette'] + 1
     for r, (name, one, two, use) in enumerate(PALETTE, start):
         ws.cell(r, 1).value, ws.cell(r, 4).value = name, use
         ws.cell(r, 2).fill = fill(one)
         ws.cell(r, 3).fill = fill(two) if two else PatternFill()
         ws.cell(r, 5).value = f'#{one}' + (f'  #{two}' if two else '')
-    r = 58
+    r = line['Contact']
     ws.cell(r, 1).value = 'Contact'
     ws.cell(r, 1)._style = ws['A3']._style
     for c in range(2, 7):
@@ -321,7 +362,6 @@ def guide(ws):
             ws.merge_cells(f'B{i}:F{i}')
         ws.cell(i, 2).alignment = Alignment(horizontal='left', vertical='center', indent=ws['B4'].alignment.indent)
         ws.row_dimensions[i].height = 23
-    corner(ws['F1'], AR_TITLES['Guide'])
     for r in range(3, ws.max_row + 1):
         text = plain(ws.cell(r, 1).value)
         name = text.removesuffix(' *')
@@ -332,9 +372,9 @@ def guide(ws):
         elif name in AR_GUIDE:
             beside(ws.cell(r, 1), text, AR_GUIDE[name])
             continue
-        elif name in AR_STEPS and r < 21:
+        elif name in AR_STEPS and r < fields_at:
             under(ws.cell(r, 2), plain(ws.cell(r, 2).value), AR_STEPS[name], 10)
-        elif name in AR_FIELDS and r > 21:
+        elif name in AR_FIELDS and r > fields_at:
             under(ws.cell(r, 1), text, AR_FIELDS[name])
         else:
             continue
@@ -359,6 +399,8 @@ def restyle(path, out):
             fields(ws)
     dashboard(first, example)
     guide(wb['Guide'])
+    for name in HEADING:
+        heading(wb[name])
     wb.properties.creator = wb.properties.lastModifiedBy = 'Rabel International'
     wb.properties.title = 'Airline data master' + (' (example)' if example else '')
     wb.save(out)
@@ -420,14 +462,14 @@ def package():
     shutil.copyfile(example, PACKAGE / 'Rabel-Airline-Data-Master-Example.xlsx')
 
     wb = openpyxl.load_workbook(example, rich_text=True)
-    for name, key, last in (('Master', 'D', 'Y'), ('Flights', 'A', 'M'), ('Groups', 'A', 'E')):
+    for name, key, last in (('Master', 'D', 'Z'), ('Flights', 'A', 'M'), ('Groups', 'A', 'E'), ('Staff', 'A', 'D')):
         ws = wb[name]
         used = max(c.row for c in ws[key] if c.value is not None)
         ws.print_area = f'A1:{last}{used}'  # in this copy only: in the real file it would leave out lines added later
     with tempfile.TemporaryDirectory() as tmp:
-        copy = Path(tmp) / 'Rabel-Airline-Data-Master-Preview.xlsx'
-        wb.save(copy)
-        with zipfile.ZipFile(copy) as src, zipfile.ZipFile(f'{tmp}/c.xlsx', 'w', zipfile.ZIP_DEFLATED) as dst:
+        preview = Path(tmp) / 'Rabel-Airline-Data-Master-Preview.xlsx'
+        wb.save(preview)
+        with zipfile.ZipFile(preview) as src, zipfile.ZipFile(f'{tmp}/c.xlsx', 'w', zipfile.ZIP_DEFLATED) as dst:
             for item in src.namelist():
                 data = src.read(item)
                 if item.startswith('xl/charts/chart'):
@@ -435,8 +477,8 @@ def package():
                 elif item.startswith('xl/worksheets/sheet'):  # LibreOffice now and then drops a plain line break while reading
                     data = re.sub(rb'(<t[^>]*>)\n', rb'\1_x000a_', data)
                 dst.writestr(item, data)
-        shutil.move(f'{tmp}/c.xlsx', copy)
-        subprocess.run(['soffice', '--headless', f'-env:UserInstallation=file://{tmp}/lo', '--convert-to', 'pdf', '--outdir', str(PACKAGE), str(copy)],
+        shutil.move(f'{tmp}/c.xlsx', preview)
+        subprocess.run(['soffice', '--headless', f'-env:UserInstallation=file://{tmp}/lo', '--convert-to', 'pdf', '--outdir', str(PACKAGE), str(preview)],
                        check=True, capture_output=True)
 
     wb = openpyxl.Workbook()
